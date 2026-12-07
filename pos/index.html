@@ -110,11 +110,23 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 .colores button.sel{border-color:var(--tx)}
 .menu button{display:block;width:100%;text-align:left;margin-bottom:.4em}
 /* Comprobante */
-.ticket{font-family:ui-monospace,"Roboto Mono",Menlo,Consolas,monospace;font-size:.88em;background:#fff;color:#111;border:1px dashed #bbb;border-radius:8px;padding:1em;line-height:1.4}
+.ticket{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;font-size:.9em;background:#fff;color:#111;border:1px dashed #bbb;border-radius:8px;padding:1em;line-height:1.4}
 .ticket .c{text-align:center}
+.ticket .m{color:#555}
 .ticket hr{border:0;border-top:1px dashed #999;margin:.5em 0}
 .ticket .l{display:flex;justify-content:space-between;gap:.5em}
-.ticket .tot{font-size:1.25em;font-weight:700}
+.ticket .i{display:grid;grid-template-columns:2.7rem 1fr auto;gap:.5em;margin:.3em 0}
+.ticket .i>span:last-child{text-align:right;white-space:nowrap}
+.ticket .i small{display:block;color:#555;font-size:.85em}
+.ticket .i.cab{font-size:.75em;font-weight:700;color:#555;margin:0}
+.ticket .box{display:flex;justify-content:space-between;border:1.5px solid #111;border-radius:6px;padding:.35em .6em;margin:.5em 0;font-weight:700;font-size:1.3em;background:#f2f2f2}
+.ticket img.logo{max-width:62%;max-height:90px;margin-bottom:.3em}
+.logo-vista{display:flex;align-items:center;justify-content:center;min-height:64px;border:1px dashed var(--bd);border-radius:12px;background:#fff;padding:.4em}
+.logo-vista img{max-width:100%;max-height:80px}
+.tipo-desc{display:flex;gap:.3em;flex:none!important}
+.tipo-desc button{min-width:3em}
+.tipo-desc button.sel{background:var(--acc);color:var(--acc-tx);border-color:var(--acc)}
+.subtot{text-align:center;color:var(--mut);margin-top:-.3em}
 .estado{margin:.6em 0;padding:.6em .8em;border-radius:10px;background:var(--card2)}
 .estado.mal{color:var(--mal)}
 /* Ventas del día */
@@ -261,7 +273,7 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.1';
+const VERSION = '1.2';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
@@ -412,7 +424,7 @@ async function iniciar() {
 async function cargarSesion() {
   const s = await rpc('mi_sesion');
   if (!s) throw new Error('Esta cuenta no está asociada a ningún negocio.');
-  negocio = s; guardar(K.neg, s);
+  negocio = s; guardar(K.neg, s); logoPromesa();
 }
 
 function bloqueo(txt) { $('bloqueoTxt').textContent = txt; pantalla('pBloqueo'); }
@@ -802,15 +814,37 @@ $('bCobrar').onclick = $('mCobrar').onclick = () => abrirCobro();
 // ---------- cobrar ----------
 function abrirCobro() {
   if (!carro.length) return;
-  const tot = totalCarro();
-  let medio = 'efectivo';
-  const billetes = [...new Set([1000, 2000, 5000, 10000, 20000].map(b => Math.ceil(tot / b) * b).filter(x => x > tot))].sort((a, b) => a - b).slice(0, 4);
-  ventana('<h2>Cobrar</h2><div class="grande">' + plata(tot) + '</div>' +
+  const sub = totalCarro();
+  let medio = 'efectivo', tipoDesc = '$', desc = 0, tot = sub, descMal = '';
+  ventana('<h2>Cobrar</h2><div class="grande" id="cTot">' + plata(sub) + '</div><div class="subtot oculto" id="cSub"></div>' +
     '<div class="medios">' + Object.keys(MEDIOS).filter(m => m !== 'otro').map(m => '<button data-m="' + m + '">' + MEDIOS[m] + '</button>').join('') + '</div>' +
     '<div id="zEfectivo"><label>Recibido</label><input id="cRec" inputmode="numeric" autocomplete="off" placeholder="Monto que entrega el cliente">' +
-    '<div class="billetes"><button data-b="' + tot + '">Exacto</button>' + billetes.map(b => '<button data-b="' + b + '">' + plata(b) + '</button>').join('') + '</div>' +
-    '<div class="vuelto" id="cVuelto"></div></div><div class="aviso" id="cAviso"></div>' +
-    '<div class="botones"><button onclick="cerrarVentana()">Volver</button><button class="pri" id="cOk">Confirmar ' + plata(tot) + '</button></div>');
+    '<div class="billetes" id="cBilletes"></div><div class="vuelto" id="cVuelto"></div></div>' +
+    '<button class="enlace" id="cExtra" type="button">＋ Descuento o nota</button>' +
+    '<div id="zExtra" class="oculto"><label>Descuento</label><div class="fila"><input id="cDesc" inputmode="decimal" autocomplete="off" placeholder="0">' +
+    '<div class="tipo-desc"><button type="button" data-td="$" class="sel">$</button><button type="button" data-td="%">%</button></div></div>' +
+    '<label>Nota en el comprobante (opcional)</label><input id="cNota" maxlength="200" autocomplete="off" placeholder="Ej.: Cliente Juan Pérez"></div>' +
+    '<div class="aviso" id="cAviso"></div>' +
+    '<div class="botones"><button onclick="cerrarVentana()">Volver</button><button class="pri" id="cOk">Confirmar ' + plata(sub) + '</button></div>');
+  const billetes = () => {
+    const bs = [...new Set([1000, 2000, 5000, 10000, 20000].map(b => Math.ceil(tot / b) * b).filter(x => x > tot))].sort((a, b) => a - b).slice(0, 4);
+    $('cBilletes').innerHTML = '<button data-b="' + tot + '">Exacto</button>' + bs.map(b => '<button data-b="' + b + '">' + plata(b) + '</button>').join('');
+    $('cBilletes').querySelectorAll('[data-b]').forEach(b => b.onclick = () => { $('cRec').value = b.dataset.b; calc(); });
+  };
+  const totales = () => {
+    const x = leerNum($('cDesc').value); descMal = '';
+    if ($('cDesc').value.trim() === '') desc = 0;
+    else if (x == null || x < 0) { desc = 0; descMal = 'Descuento no válido'; }
+    else if (tipoDesc === '%') { if (x > 100) { desc = 0; descMal = 'El descuento no puede ser más de 100%'; } else desc = Math.round(sub * x / 100); }
+    else if (x > sub) { desc = 0; descMal = 'El descuento es mayor que el total'; } else desc = Math.round(x);
+    tot = sub - desc;
+    $('cTot').textContent = plata(tot);
+    $('cSub').classList.toggle('oculto', !desc);
+    $('cSub').textContent = 'Subtotal ' + plata(sub) + ' − descuento ' + plata(desc) + (tipoDesc === '%' && desc ? ' (' + num(x) + '%)' : '');
+    $('cOk').textContent = 'Confirmar ' + plata(tot);
+    $('cAviso').textContent = descMal;
+    billetes(); calc();
+  };
   const marcar = () => {
     document.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('sel', b.dataset.m === medio));
     $('zEfectivo').classList.toggle('oculto', medio !== 'efectivo'); calc();
@@ -820,25 +854,33 @@ function abrirCobro() {
     $('cVuelto').innerHTML = medio === 'efectivo' && r != null ? (r >= tot ? 'Vuelto: <b>' + plata(r - tot) + '</b>' : '<span style="color:var(--mal)">Faltan ' + plata(tot - r) + '</span>') : '';
   };
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { medio = b.dataset.m; marcar(); });
-  document.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { $('cRec').value = b.dataset.b; calc(); });
+  document.querySelectorAll('[data-td]').forEach(b => b.onclick = () => {
+    tipoDesc = b.dataset.td; document.querySelectorAll('[data-td]').forEach(x => x.classList.toggle('sel', x === b)); totales(); $('cDesc').focus();
+  });
+  $('cExtra').onclick = () => { $('zExtra').classList.remove('oculto'); $('cExtra').classList.add('oculto'); $('cDesc').focus(); };
+  $('cDesc').oninput = totales;
   $('cRec').oninput = calc;
-  $('cRec').onkeydown = e => { if (e.key === 'Enter') $('cOk').click(); };
-  marcar();
+  ['cRec', 'cDesc', 'cNota'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') $('cOk').click(); });
+  billetes(); marcar();
   if (matchMedia('(pointer:fine)').matches) $('cRec').focus();
   $('cOk').onclick = () => {
+    if (descMal) return $('cAviso').textContent = descMal;
     const rec = medio === 'efectivo' ? leerNum($('cRec').value) : null;
     if (rec != null && rec < tot) return $('cAviso').textContent = 'El monto recibido es menor que el total';
-    cobrar(medio, rec);
+    cobrar(medio, rec, desc, $('cNota').value.trim());
   };
 }
 
-function cobrar(medio, recibido) {
+function cobrar(medio, recibido, descuento, nota) {
+  descuento = Math.round(descuento || 0);
   const venta = {
     id: uuid(), medio, recibido,
     us: usuario && usuario.id, us_nom: usuario && usuario.nom,
     items: carro.map(i => ({ pid: i.pid, cod: i.cod, nom: i.nom, pre: i.pre, cant: i.cant }))
   };
-  const reg = { venta, estado: 'pendiente', res: null, err: null, t: Date.now(), total: totalCarro(), uni: carro.map(i => i.uni) };
+  if (descuento) venta.descuento = descuento;
+  if (nota) venta.nota = nota;
+  const reg = { venta, estado: 'pendiente', res: null, err: null, t: Date.now(), total: totalCarro() - descuento, uni: carro.map(i => i.uni) };
   cola.push(reg); guardar(K.cola, cola);
   carro = []; guardarCarro(); $('carro').classList.remove('abierto');
   verComprobante(reg);
@@ -916,24 +958,10 @@ $('hStock').onclick = abrirStockPendiente;
 
 // ---------- comprobante ----------
 let comprobanteAbierto = null;
-function ticketHTML(v) {
-  // v: { numero, t, items:[{nom,cant,pre,subtotal}], total, medio, recibido, vuelto, us_nom, estado, anul_mot }
-  const n = (negocio && negocio.negocio) || {};
-  const l = (a, b) => '<div class="l"><span>' + a + '</span><span>' + b + '</span></div>';
-  return '<div class="ticket"><div class="c"><b>' + esc(n.nombre || 'El Timonel') + '</b>' +
-    (n.rut ? '<br>RUT ' + esc(n.rut) : '') + (n.giro ? '<br>' + esc(n.giro) : '') +
-    (n.direccion ? '<br>' + esc(n.direccion) + (n.comuna ? ', ' + esc(n.comuna) : '') : '') + (n.telefono ? '<br>Tel. ' + esc(n.telefono) : '') +
-    '</div><hr><div class="c"><b>COMPROBANTE DE VENTA ' + (v.numero ? 'N° ' + String(v.numero).padStart(6, '0') : '(pendiente)') + '</b><br>' + fechaHora(v.t) +
-    (v.us_nom ? '<br>Atendió: ' + esc(v.us_nom) : '') + '</div><hr>' +
-    v.items.map(i => '<div>' + esc(i.nom) + '</div>' + l('&nbsp;&nbsp;' + num(i.cant) + ' x ' + plata(i.pre), plata(i.subtotal != null ? i.subtotal : Math.round(i.pre * i.cant)))).join('') +
-    '<hr>' + '<div class="l tot"><span>TOTAL</span><span>' + plata(v.total) + '</span></div>' +
-    l(MEDIOS[v.medio] || v.medio, v.recibido != null ? plata(v.recibido) : '') + (v.vuelto != null ? l('Vuelto', plata(v.vuelto)) : '') +
-    (v.estado === 'anulada' ? '<hr><div class="c"><b>*** VENTA ANULADA ***</b>' + (v.anul_mot ? '<br>' + esc(v.anul_mot) : '') + '</div>' : '') +
-    '<hr><div class="c">' + (n.pie ? esc(n.pie) + '<br>' : '') + '<small>Comprobante interno. No válido como boleta.</small></div></div>';
-}
+function ticketHTML(v) { return filasHTML(ticketFilas(v)); }
 function datosDeReg(reg) {
-  const r = reg.res || {};
-  return { numero: r.numero, t: reg.t, items: reg.venta.items, total: r.total != null ? r.total : reg.total, medio: reg.venta.medio,
+  const r = reg.res || {}, desc = r.descuento != null ? Number(r.descuento) : Number(reg.venta.descuento) || 0;
+  return { numero: r.numero, t: reg.t, items: reg.venta.items, total: r.total != null ? r.total : reg.total, descuento: desc, nota: reg.venta.nota, medio: reg.venta.medio,
            recibido: reg.venta.recibido, vuelto: r.vuelto != null ? r.vuelto : (reg.venta.recibido != null ? reg.venta.recibido - reg.total : null), us_nom: reg.venta.us_nom };
 }
 function verComprobante(reg) {
@@ -959,53 +987,111 @@ function verComprobante(reg) {
 function imprimir(v) { $('impresion').innerHTML = ticketHTML(v); window.print(); }
 // ---------- comprobante como imagen (PNG) o PDF, con el mismo diseño ----------
 function ticketFilas(v) {
+  // v: { numero, t, items:[{nom,cant,pre,subtotal}], total, descuento, nota, medio, recibido, vuelto, us_nom, estado, anul_mot }
   const n = (negocio && negocio.negocio) || {}, F = [];
-  const c = (s, neg, g) => F.push({ k: 'c', s, neg, g }), l = (a, b, neg, g) => F.push({ k: 'l', a, b, neg, g }), hr = () => F.push({ k: 'hr' });
-  c(n.nombre || 'El Timonel', 1, 1.15);
-  if (n.rut) c('RUT ' + n.rut); if (n.giro) c(n.giro);
-  if (n.direccion) c(n.direccion + (n.comuna ? ', ' + n.comuna : '')); if (n.telefono) c('Tel. ' + n.telefono);
-  hr(); c('COMPROBANTE DE VENTA ' + (v.numero ? 'N° ' + String(v.numero).padStart(6, '0') : '(pendiente)'), 1);
-  c(fechaHora(v.t)); if (v.us_nom) c('Atendió: ' + v.us_nom);
+  const c = (s, neg, g, m) => F.push({ k: 'c', s, neg, g, m }), l = (a, b, neg, g, m) => F.push({ k: 'l', a, b, neg, g, m }), hr = () => F.push({ k: 'hr' });
+  if (n.logo) { logoPromesa(); F.push({ k: 'img', src: n.logo, img: logoListo() }); }
+  c(n.nombre || 'El Timonel', 1, 1.3);
+  if (n.giro) c(n.giro, 0, 0.88, 1);
+  if (n.rut) c('RUT ' + n.rut, 0, 0.88, 1);
+  if (n.direccion) c(n.direccion + (n.comuna ? ', ' + n.comuna : ''), 0, 0.88, 1);
+  if (n.telefono) c('Tel. ' + n.telefono, 0, 0.88, 1);
   hr();
-  v.items.forEach(i => { F.push({ k: 't', s: i.nom }); l('  ' + num(i.cant) + ' x ' + plata(i.pre), plata(i.subtotal != null ? i.subtotal : Math.round(i.pre * i.cant))); });
-  hr(); l('TOTAL', plata(v.total), 1, 1.25);
+  c('COMPROBANTE DE VENTA', 1, 0.9);
+  c(v.numero ? 'N° ' + String(v.numero).padStart(6, '0') : 'N° (pendiente)', 1, 1.25);
+  c(fechaHora(v.t) + (v.us_nom ? ' · Atendió: ' + v.us_nom : ''), 0, 0.85, 1);
+  hr();
+  F.push({ k: 'i', cab: 1, g: 0.75, q: 'CANT.', s: 'DESCRIPCIÓN', b: 'TOTAL' });
+  v.items.forEach(i => {
+    const sub = i.subtotal != null ? Number(i.subtotal) : Math.round(i.pre * i.cant);
+    F.push({ k: 'i', q: num(i.cant), s: i.nom, d: Number(i.cant) !== 1 ? num(i.cant) + ' × ' + plata(i.pre) : '', b: plata(sub) });
+  });
+  hr();
+  const art = v.items.reduce((a, i) => a + (Number.isInteger(Number(i.cant)) ? Number(i.cant) : 1), 0), desc = Number(v.descuento) || 0;
+  l('Artículos', String(art), 0, 0.88, 1);
+  if (desc) { l('Subtotal', plata(Number(v.total) + desc)); l('Descuento', '−' + plata(desc)); }
+  F.push({ k: 'box', a: 'TOTAL', b: plata(v.total) });
   l(MEDIOS[v.medio] || v.medio || '', v.recibido != null ? plata(v.recibido) : '');
   if (v.vuelto != null) l('Vuelto', plata(v.vuelto));
+  if (v.nota) { hr(); F.push({ k: 't', s: 'Nota: ' + v.nota, g: 0.92 }); }
   if (v.estado === 'anulada') { hr(); c('*** VENTA ANULADA ***', 1); if (v.anul_mot) c(v.anul_mot); }
-  hr(); if (n.pie) c(n.pie); c('Comprobante interno. No válido como boleta.', 0, 0.8);
+  hr(); if (n.pie) c(n.pie, 1); c('Comprobante interno. No válido como boleta.', 0, 0.75, 1);
   return F;
+}
+// Logo del negocio (data URL guardado en negocios.logo): se carga una vez para dibujarlo en la imagen/PDF.
+let logoCache = { src: null, img: null, lista: Promise.resolve(null) };
+function logoPromesa() {
+  const src = negocio && negocio.negocio && negocio.negocio.logo;
+  if (!src) return Promise.resolve(null);
+  if (logoCache.src !== src) {
+    const img = new Image();
+    logoCache = { src, img, lista: new Promise(r => { img.onload = () => r(img); img.onerror = () => r(null); }) };
+    img.src = src;
+  }
+  return logoCache.lista;
+}
+function logoListo() {
+  const i = logoCache.img, src = negocio && negocio.negocio && negocio.negocio.logo;
+  return i && logoCache.src === src && i.complete && i.naturalWidth ? i : null;
 }
 function ticketCanvas(v, escala) { return filasCanvas(ticketFilas(v), escala); }
 function filasCanvas(filas, escala) {
-  const W = 360, P = 20, ANCHO = W - 2 * P, BASE = 15, INTER = 1.45;
-  const FUENTE = 'ui-monospace,"Roboto Mono","DejaVu Sans Mono",Menlo,Consolas,"Courier New",monospace';
+  const W = 360, P = 20, ANCHO = W - 2 * P, BASE = 15, INTER = 1.45, QW = 46;
+  const FUENTE = 'system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
   const cv = document.createElement('canvas'), cx = cv.getContext('2d');
-  const fuente = f => (f.neg ? 'bold ' : '') + Math.round(BASE * (f.g || 1)) + 'px ' + FUENTE;
-  const partir = s => { // corta en líneas que quepan en el ancho
+  const fuente = f => (f.neg || f.cab ? 'bold ' : '') + Math.round(BASE * (f.g || 1)) + 'px ' + FUENTE;
+  const partir = (s, ancho) => { // corta en líneas que quepan en el ancho
+    ancho = ancho || ANCHO;
     const out = []; let lin = '';
     String(s).split(/\s+/).filter(Boolean).forEach(p => {
-      while (cx.measureText(p).width > ANCHO) { // palabra más larga que el ancho
-        let k = p.length; while (k > 1 && cx.measureText(p.slice(0, k)).width > ANCHO) k--;
+      while (cx.measureText(p).width > ancho) { // palabra más larga que el ancho
+        let k = p.length; while (k > 1 && cx.measureText(p.slice(0, k)).width > ancho) k--;
         if (lin) { out.push(lin); lin = ''; } out.push(p.slice(0, k)); p = p.slice(k);
       }
       const prueba = lin ? lin + ' ' + p : p;
-      if (cx.measureText(prueba).width <= ANCHO) lin = prueba; else { out.push(lin); lin = p; }
+      if (cx.measureText(prueba).width <= ancho) lin = prueba; else { out.push(lin); lin = p; }
     });
     if (lin || !out.length) out.push(lin);
     return out;
   };
+  // Columna de totales de la tabla de productos: tan ancha como el monto más largo
+  let TW = 56;
+  filas.forEach(f => { if (f.k === 'i') { cx.font = fuente(f); TW = Math.max(TW, cx.measureText(f.b || '').width); } });
+  const NW = ANCHO - QW - TW - 10;
+  const GRIS = '#555', NEGRO = '#111';
   const ops = []; let y = P;
+  const txt = (t, f, yy, x, al, col) => ops.push({ t, f, y: yy, x, al, col: col || (f.m ? GRIS : NEGRO) });
   filas.forEach(f => {
     const tam = BASE * (f.g || 1), lh = tam * INTER;
     if (f.k === 'hr') { ops.push({ hr: true, y: y + lh * 0.35 }); y += lh * 0.7; return; }
+    if (f.k === 'img') {
+      if (!f.img) return;
+      const k = Math.min(220 / f.img.naturalWidth, 90 / f.img.naturalHeight), w = f.img.naturalWidth * k, h = f.img.naturalHeight * k;
+      ops.push({ img: f.img, x: (W - w) / 2, y, w, h }); y += h + 8; return;
+    }
     cx.font = fuente(f);
+    if (f.k === 'box') {
+      const t2 = BASE * 1.3, h = t2 * 1.9;
+      ops.push({ caja: true, y: y + 3, h });
+      const f2 = { neg: 1, g: 1.3 };
+      txt(f.a, f2, y + 3 + (h - t2) / 2, P + 10, 'left'); txt(f.b, f2, y + 3 + (h - t2) / 2, W - P - 10, 'right');
+      y += h + 9; return;
+    }
+    if (f.k === 'i') {
+      const lin = partir(f.s, NW);
+      txt(f.q, f, y + (lh - tam) / 2, P, 'left', f.cab ? GRIS : null);
+      txt(f.b, f, y + (lh - tam) / 2, W - P, 'right', f.cab ? GRIS : null);
+      lin.forEach(t => { txt(t, f, y + (lh - tam) / 2, P + QW, 'left', f.cab ? GRIS : null); y += lh; });
+      if (f.d) { const fd = { g: 0.82, m: 1 }, td = BASE * 0.82; txt(f.d, fd, y - 2, P + QW, 'left'); y += td * INTER; }
+      y += 3; return;
+    }
     const sangria = f.k === 'l' && /^\s+/.test(f.a) ? cx.measureText(f.a.match(/^\s+/)[0]).width : 0;
     const lineas = partir(f.k === 'l' ? f.a : f.s);
     lineas.forEach((t, i) => {
-      ops.push({ t, f, y: y + (lh - tam) / 2, x: f.k === 'c' ? W / 2 : P + (i ? 0 : sangria), al: f.k === 'c' ? 'center' : 'left' });
+      txt(t, f, y + (lh - tam) / 2, f.k === 'c' ? W / 2 : P + (i ? 0 : sangria), f.k === 'c' ? 'center' : 'left');
       if (f.k === 'l' && i === lineas.length - 1 && f.b) {
         if (sangria + cx.measureText(t).width + cx.measureText(f.b).width + 10 > ANCHO) y += lh;
-        ops.push({ t: f.b, f, y: y + (lh - tam) / 2, x: W - P, al: 'right' });
+        txt(f.b, f, y + (lh - tam) / 2, W - P, 'right');
       }
       y += lh;
     });
@@ -1015,10 +1101,15 @@ function filasCanvas(filas, escala) {
   cv.width = Math.round(W * escala); cv.height = Math.round(H * escala);
   cx.scale(escala, escala);
   cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H);
-  cx.fillStyle = '#111'; cx.strokeStyle = '#999'; cx.lineWidth = 1; cx.setLineDash([4, 3]); cx.textBaseline = 'top';
+  cx.textBaseline = 'top';
   ops.forEach(o => {
-    if (o.hr) { cx.beginPath(); cx.moveTo(P, o.y); cx.lineTo(W - P, o.y); cx.stroke(); return; }
-    cx.font = fuente(o.f); cx.textAlign = o.al; cx.fillText(o.t, o.x, o.y);
+    if (o.hr) { cx.strokeStyle = '#999'; cx.lineWidth = 1; cx.setLineDash([4, 3]); cx.beginPath(); cx.moveTo(P, o.y); cx.lineTo(W - P, o.y); cx.stroke(); return; }
+    if (o.img) { cx.drawImage(o.img, o.x, o.y, o.w, o.h); return; }
+    if (o.caja) {
+      cx.setLineDash([]); cx.fillStyle = '#f2f2f2'; cx.strokeStyle = NEGRO; cx.lineWidth = 1.5;
+      cx.beginPath(); if (cx.roundRect) cx.roundRect(P, o.y, ANCHO, o.h, 6); else cx.rect(P, o.y, ANCHO, o.h); cx.fill(); cx.stroke(); return;
+    }
+    cx.fillStyle = o.col; cx.font = fuente(o.f); cx.textAlign = o.al; cx.fillText(o.t, o.x, o.y);
   });
   return cv;
 }
@@ -1060,17 +1151,21 @@ function descargar(blob, nombre) {
 }
 const esPC = () => !nativo() && !(window.matchMedia && matchMedia('(pointer:coarse)').matches);
 let compartiendo = false;
-function compartirComprobante(v, tipo, boton) {
+async function compartirComprobante(v, tipo, boton) {
+  await logoPromesa(); // que el logo esté cargado antes de dibujar
   return compartirFilas(ticketFilas(v), 'Comprobante-' + (v.numero ? String(v.numero).padStart(6, '0') : 'pendiente'), tipo, boton);
 }
 // Mismas filas en HTML (para ver en pantalla o imprimir)
 function filasHTML(F) {
-  const tam = f => f.g ? ' style="font-size:' + f.g + 'em"' : '', b = (f, t) => f.neg ? '<b>' + t + '</b>' : t;
+  const tam = f => f.g ? ' style="font-size:' + f.g + 'em"' : '', b = (f, t) => f.neg ? '<b>' + t + '</b>' : t, m = f => f.m ? ' m' : '';
   return '<div class="ticket">' + F.map(f =>
     f.k === 'hr' ? '<hr>' :
-    f.k === 'c' ? '<div class="c"' + tam(f) + '>' + b(f, esc(f.s)) + '</div>' :
-    f.k === 't' ? '<div' + tam(f) + '>' + b(f, esc(f.s)) + '</div>' :
-    '<div class="l"' + tam(f) + '><span>' + b(f, esc(f.a).replace(/^ +/, m => '&nbsp;'.repeat(m.length))) + '</span><span>' + b(f, esc(f.b || '')) + '</span></div>').join('') + '</div>';
+    f.k === 'img' ? '<div class="c"><img class="logo" alt="" src="' + esc(f.src) + '"></div>' :
+    f.k === 'box' ? '<div class="box"><span>' + esc(f.a) + '</span><span>' + esc(f.b) + '</span></div>' :
+    f.k === 'i' ? '<div class="i' + (f.cab ? ' cab' : '') + '"><span>' + esc(f.q) + '</span><span>' + esc(f.s) + (f.d ? '<small>' + esc(f.d) + '</small>' : '') + '</span><span>' + esc(f.b) + '</span></div>' :
+    f.k === 'c' ? '<div class="c' + m(f) + '"' + tam(f) + '>' + b(f, esc(f.s)) + '</div>' :
+    f.k === 't' ? '<div class="' + m(f).trim() + '"' + tam(f) + '>' + b(f, esc(f.s)) + '</div>' :
+    '<div class="l' + m(f) + '"' + tam(f) + '><span>' + b(f, esc(f.a).replace(/^ +/, x => '&nbsp;'.repeat(x.length))) + '</span><span>' + b(f, esc(f.b || '')) + '</span></div>').join('') + '</div>';
 }
 async function compartirFilas(F, base, tipo, boton) {
   if (compartiendo) return; compartiendo = true;
@@ -1107,7 +1202,7 @@ async function abrirVentas(dia) {
     const [a, m, d] = dia.split('-').map(Number), ini = new Date(a, m - 1, d), fin = new Date(a, m - 1, d + 1);
     const [res, ventas] = await Promise.all([
       rpc('pos_resumen', { p_desde: dia }),
-      api('ventas?select=id,numero,t,total,medio,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
+      api('ventas?select=id,numero,t,total,descuento,nota,medio,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
     ]);
     if ($('dDia').value !== dia) return;
     html += '<div class="resumen"><div><span class="mut">Total vendido</span><b>' + plata(res.total) + '</b></div><div><span class="mut">Ventas</span><b>' + res.ventas + '</b></div>' +
@@ -1293,11 +1388,30 @@ function abrirNegocio() {
   if (!esAdmin()) return toast('Solo un administrador puede cambiar estos datos');
   const n = (negocio && negocio.negocio) || {};
   const campo = (id, txt, ph) => '<label>' + txt + '</label><input id="n_' + id + '" value="' + esc(n[id] || '') + '" placeholder="' + (ph || '') + '" autocomplete="off">';
-  ventana('<h2>Datos del comprobante</h2>' + campo('nombre', 'Nombre del negocio') + campo('rut', 'RUT', '12.345.678-9') + campo('giro', 'Giro') +
+  let logoNuevo = n.logo || null;
+  ventana('<h2>Datos del comprobante</h2>' +
+    '<label>Logo (opcional, sale arriba del comprobante)</label><div class="logo-vista" id="nLogoVista"></div>' +
+    '<div class="fila" style="margin-top:.4em"><button type="button" id="nLogoElegir">🖼 Elegir imagen</button><button type="button" id="nLogoQuitar">Quitar logo</button></div>' +
+    '<input type="file" id="nLogoArchivo" accept="image/*" class="oculto">' +
+    campo('nombre', 'Nombre del negocio') + campo('rut', 'RUT', '12.345.678-9') + campo('giro', 'Giro') +
     campo('direccion', 'Dirección') + campo('comuna', 'Comuna') + campo('telefono', 'Teléfono') + campo('pie', 'Mensaje al pie', '¡Gracias por su compra!') +
     '<div class="aviso" id="nAv"></div><div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="nGuardar">Guardar</button></div>');
+  const vista = () => {
+    $('nLogoVista').innerHTML = logoNuevo ? '<img alt="Logo" src="' + esc(logoNuevo) + '">' : '<span class="mut">Sin logo</span>';
+    $('nLogoQuitar').classList.toggle('oculto', !logoNuevo);
+  };
+  vista();
+  $('nLogoElegir').onclick = () => $('nLogoArchivo').click();
+  $('nLogoQuitar').onclick = () => { logoNuevo = null; vista(); };
+  $('nLogoArchivo').onchange = async () => {
+    const f = $('nLogoArchivo').files[0]; if (!f) return;
+    $('nAv').textContent = '';
+    try { logoNuevo = await achicarLogo(f); vista(); }
+    catch (e) { $('nAv').textContent = 'No se pudo leer la imagen. Prueba con una foto o un PNG/JPG.'; }
+    $('nLogoArchivo').value = '';
+  };
   $('nGuardar').onclick = async () => {
-    const d = { u: Date.now() };
+    const d = { u: Math.max(Date.now(), Number(n.u || 0) + 1), logo: logoNuevo };
     for (const k of ['nombre', 'rut', 'giro', 'direccion', 'comuna', 'telefono', 'pie']) d[k] = $('n_' + k).value.trim() || null;
     if (!d.nombre) return $('nAv').textContent = 'El nombre es obligatorio';
     $('nGuardar').disabled = true;
@@ -1307,7 +1421,8 @@ function abrirNegocio() {
       if (!r || !r.length) throw new Error('La base de datos no aceptó el cambio.');
       await cargarSesion();
       const g = (negocio && negocio.negocio) || {};
-      if (['nombre', 'rut', 'giro', 'direccion', 'comuna', 'telefono', 'pie'].some(k => (g[k] || null) !== d[k])) throw new Error('Los datos no quedaron guardados en la base de datos.');
+      if (['nombre', 'rut', 'giro', 'direccion', 'comuna', 'telefono', 'pie', 'logo'].some(k => (g[k] || null) !== d[k])) throw new Error('Los datos no quedaron guardados en la base de datos.');
+      logoPromesa();
       pintarTodo(); cerrarVentana(); toast('✔ Datos guardados en la nube');
     } catch (e) {
       $('nAv').textContent = 'No se guardaron los datos: ' + (e.estado === 403 || e.codigo === '42501' ? 'la base de datos no dio permiso. Avisa a El Timonel.'
@@ -1315,6 +1430,22 @@ function abrirNegocio() {
       $('nGuardar').disabled = false;
     }
   };
+}
+
+// Achica el logo (máx. 600×240, fondo blanco) para guardarlo dentro de la base de datos.
+async function achicarLogo(archivo) {
+  const url = URL.createObjectURL(archivo);
+  try {
+    const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url; });
+    const k = Math.min(1, 600 / img.naturalWidth, 240 / img.naturalHeight);
+    const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h);
+    let d = cv.toDataURL('image/png');
+    if (d.length > 150000) d = cv.toDataURL('image/jpeg', 0.85);
+    if (d.length > 290000) d = cv.toDataURL('image/jpeg', 0.6);
+    return d;
+  } finally { URL.revokeObjectURL(url); }
 }
 
 // ---------- cierre de caja (por turno: todo lo vendido desde el cierre anterior) ----------

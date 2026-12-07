@@ -105,10 +105,11 @@ async function conectar(page, S) {
       if (!S.licenciaPos) return json({ code: '42501', message: 'El Punto de Venta no está activo para este negocio.' }, 403);
       const ya = S.ventas.find(v => v.id === p.id);
       if (ya) return json(Object.assign({}, ya.res, { repetida: true }));
-      const total = p.items.reduce((s, i) => s + Math.round(i.pre * i.cant), 0);
+      const desc = Math.round(p.descuento || 0), total = p.items.reduce((s, i) => s + Math.round(i.pre * i.cant), 0) - desc;
+      if (desc < 0 || total < 0) return json({ code: '22023', message: 'El descuento es mayor que el total.' }, 400);
       const alertas = [];
       for (const i of p.items) { const pr = S.productos.find(x => x.id === i.pid); if (pr) { pr.stock -= i.cant; if (pr.stock <= pr.min) alertas.push({ pid: pr.id, nom: pr.nom, stock: pr.stock, min: pr.min }); } }
-      const res = { id: p.id, numero: ++S.num, total, vuelto: p.recibido != null ? p.recibido - total : null, t: new Date().toISOString(), inv: true, repetida: false, alertas };
+      const res = { id: p.id, numero: ++S.num, total, descuento: desc, vuelto: p.recibido != null ? p.recibido - total : null, t: new Date().toISOString(), inv: true, repetida: false, alertas };
       S.ventas.push({ id: p.id, p, res, estado: 'ok' });
       return json(res);
     }
@@ -117,7 +118,7 @@ async function conectar(page, S) {
       for (const v of ok) { por[v.p.medio] = por[v.p.medio] || { ventas: 0, total: 0 }; por[v.p.medio].ventas++; por[v.p.medio].total += v.res.total; }
       return json({ ventas: ok.length, total: ok.reduce((s, v) => s + v.res.total, 0), anuladas: 0, anulado_total: 0, por_medio: por, productos: [] });
     }
-    if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
+    if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: v.res.descuento || 0, nota: v.p.nota || null, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
       venta_items: v.p.items.map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant) })) })).reverse());
     if (ruta === '/rest/v1/rpc/pos_caja') {
       const u = S.cierres[S.cierres.length - 1];
@@ -655,6 +656,85 @@ async function pruebaLectorWeb() {
   await b.close();
 }
 
+// Ticket: logo, tabla de productos, descuento y nota
+async function pruebaTicket(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  // Subir logo (una imagen grande de 1200×800 se achica)
+  const logo = Buffer.from((await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1200; c.height = 800;
+    const x = c.getContext('2d'); x.fillStyle = '#1d4ed8'; x.fillRect(0, 0, 1200, 800); x.fillStyle = '#fff'; x.font = 'bold 300px sans-serif'; x.fillText('LOGO', 150, 520);
+    return c.toDataURL('image/png'); })).split(',')[1], 'base64');
+  await page.click('#hMenu'); await page.click('#mNegocio');
+  ok((await texto(page, '#nLogoVista')).includes('Sin logo'), 'logo: al principio dice "Sin logo"');
+  await page.setInputFiles('#nLogoArchivo', { name: 'logo.png', mimeType: 'image/png', buffer: logo });
+  await page.waitForSelector('#nLogoVista img');
+  const tam = await page.evaluate(() => new Promise(r => { const i = new Image(); i.onload = () => r([i.naturalWidth, i.naturalHeight]); i.src = document.querySelector('#nLogoVista img').src; }));
+  ok(tam[0] <= 600 && tam[1] <= 240 && Math.abs(tam[0] / tam[1] - 1.5) < 0.02, 'logo: se achica (' + tam.join('×') + ') sin deformarse');
+  await page.click('#nGuardar'); await page.waitForFunction(() => document.getElementById('ventana').classList.contains('oculto'));
+  ok(String(S.negocio.logo).startsWith('data:image/') && S.negocio.logo.length < 300000, 'logo: se guarda en la nube (' + Math.round(S.negocio.logo.length / 1024) + ' KB)');
+  // Venta con descuento en % y nota
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod'); await page.click('#zProductos .prod');
+  await page.fill('#q', 'queso'); await page.click('#zProductos .prod'); await page.fill('#aCant', '0,5'); await page.click('#aOk');
+  await page.click('#bCobrar');
+  await page.click('#cExtra');
+  await page.fill('#cDesc', '20000');
+  ok((await texto(page, '#cAviso')).includes('mayor que el total'), 'descuento: avisa si es mayor que el total');
+  await page.click('#cOk'); ok(S.llamadasCobro === 0, 'descuento: con un descuento inválido no cobra');
+  await page.click('[data-td="%"]'); await page.fill('#cDesc', '10');
+  ok((await texto(page, '#cTot')) === '$7.632' && (await texto(page, '#cSub')).includes('848') && (await texto(page, '#cOk')).includes('$7.632'),
+     'descuento 10%: $8.480 → $7.632 (muestra subtotal y descuento)');
+  ok((await page.locator('#cBilletes [data-b]').first().getAttribute('data-b')) === '7632', 'descuento: "Exacto" usa el total con descuento');
+  await page.fill('#cNota', 'Cliente Juan Pérez');
+  await page.fill('#cRec', '10000');
+  ok((await texto(page, '#cVuelto')).includes('2.368'), 'descuento: el vuelto se calcula sobre el total con descuento');
+  await foto(page, 'ticket-1-cobro');
+  await page.click('#cOk'); await page.waitForSelector('#tNueva');
+  await page.waitForFunction(() => document.querySelector('.ventana h2').textContent.includes('registrada'));
+  const vp = S.ventas[0].p;
+  ok(vp.descuento === 848 && vp.nota === 'Cliente Juan Pérez' && vp.recibido === 10000, 'descuento y nota llegan a la base');
+  const tk = await texto(page, '.ticket');
+  ok(tk.includes('CANT.') && tk.includes('DESCRIPCIÓN') && tk.includes('2 × $1.990') && tk.includes('$3.980'), 'ticket: tabla Cant. | Descripción | Total con el precio unitario');
+  ok(tk.includes('Artículos3') && tk.includes('Subtotal$8.480') && tk.includes('Descuento−$848'), 'ticket: artículos, subtotal y descuento');
+  ok((await texto(page, '.ticket .box')).replace(/\s/g, '') === 'TOTAL$7.632', 'ticket: total en un recuadro');
+  ok(tk.includes('Nota: Cliente Juan Pérez') && tk.includes('Vuelto$2.368'), 'ticket: nota y vuelto');
+  ok(await page.locator('.ticket img.logo').count() === 1, 'ticket: muestra el logo');
+  await foto(page, 'ticket-2-comprobante');
+  const [baja] = await Promise.all([page.waitForEvent('download'), page.click('#tImagen')]);
+  const png = fs.readFileSync(await baja.path()), ip = infoPNG(png);
+  ok(ip && ip.ancho === 1080, 'ticket: la imagen se genera (' + (ip && ip.ancho + '×' + ip.alto) + ')');
+  if (FOTOS) fs.writeFileSync(path.join(__dirname, 'capturas', 'ticket-imagen.png'), png);
+  // La imagen tiene el logo azul arriba
+  const azul = await page.evaluate(async b64 => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode();
+    const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    const d = x.getImageData(0, 0, i.width, 330).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k + 2] > 180 && d[k] < 80) n++; return n; }, png.toString('base64'));
+  ok(azul > 5000, 'ticket: la imagen incluye el logo arriba');
+  const [bpdf] = await Promise.all([page.waitForEvent('download'), page.click('#tPDF')]);
+  ok(pdfValido(fs.readFileSync(await bpdf.path())), 'ticket: el PDF se genera bien con el logo');
+  await page.click('#tNueva');
+  // Ventas del día: el comprobante guardado muestra descuento y nota
+  await page.click('#hMenu'); await page.click('#mVentas'); await page.waitForSelector('#dCuerpo [data-id]');
+  await page.click('#dCuerpo [data-id]');
+  const tk2 = await texto(page, '.ticket');
+  ok(tk2.includes('Descuento−$848') && tk2.includes('Nota: Cliente Juan Pérez') && tk2.includes('Subtotal$8.480'), 'ventas del día: el comprobante muestra descuento y nota');
+  await page.keyboard.press('Escape');
+  // Venta sin descuento: el ticket no muestra subtotal ni descuento
+  await page.fill('#q', 'galletas'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('[data-m="debito"]'); await page.click('#cOk'); await page.waitForSelector('#tNueva');
+  const tk3 = await texto(page, '.ticket');
+  ok(!tk3.includes('Descuento') && !tk3.includes('Subtotal') && !tk3.includes('Nota') && S.ventas[1].p.descuento === undefined, 'sin descuento: el ticket no lo muestra y no se envía');
+  await page.click('#tNueva');
+  // Quitar el logo
+  await page.click('#hMenu'); await page.click('#mNegocio'); await page.click('#nLogoQuitar'); await page.click('#nGuardar');
+  await page.waitForFunction(() => document.getElementById('ventana').classList.contains('oculto'));
+  ok(S.negocio.logo === null, 'logo: se puede quitar');
+  ok(errores.length === 0, 'ticket: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 // Productos desde la Caja (sin la app de inventario): agregar, editar y borrar
 async function pruebaGestionProductos(browser) {
   const S = nuevoServidor(); S.sinInventario = true;
@@ -867,7 +947,7 @@ async function pruebaAppAndroid(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

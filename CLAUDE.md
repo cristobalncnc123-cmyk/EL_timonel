@@ -64,6 +64,10 @@ Menú → 📦 Productos (solo admin, con o sin licencia de inventario): agregar
 `escDestino`, nombre, precio, unidad, familia, marca), editar y borrar (`del = true`). `guardarProducto` hace PATCH
 solo de esos campos (nunca `stock`) con `u > u guardado` (si no, `tm_sello` lo ignora). Sin inventario las tarjetas
 no muestran stock: las ventas solo descuentan stock si el negocio tiene la licencia de inventario.
+Ticket: `ticketFilas(v)` arma filas `{k:'c'|'l'|'t'|'hr'|'img'|'i'|'box'}` que dibujan igual `filasHTML` (pantalla
+e impresión) y `filasCanvas` (PNG/PDF): logo (`negocios.logo`, data URL ≤300 KB, lo achica `achicarLogo` a 600×240),
+tabla Cant. | Descripción | Total, artículos, subtotal/descuento, total en recuadro, nota. Cobro: "＋ Descuento o nota"
+(descuento en $ o %, se envía en pesos como `descuento`; `pos_cobrar` lo valida y guarda `ventas.descuento`; `nota`).
 
 ## Olvidé la contraseña (hecho en la Caja; falta en el inventario)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con

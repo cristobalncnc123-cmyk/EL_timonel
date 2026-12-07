@@ -369,3 +369,30 @@ select prueba.ok(mi_sesion()->>'modulos' is not null and mi_sesion()->'negocio'-
 select prueba.ok(not tiene_modulo('pos') and not tiene_modulo('inventario') and tiene_modulo('guias'),
                  'panel: el cliente nuevo solo tiene las apps vigentes');
 reset role;
+
+-- ===================== 12. Descuento, nota y logo del comprobante =====================
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+select prueba.ok((pos_cobrar('{"id":"vd1","medio":"efectivo","recibido":5000,"descuento":500,"nota":"  Cliente: Juan  ","items":[{"pid":"p1","pre":1000,"cant":3}]}')->>'total')::numeric = 2500,
+                 'descuento: $3.000 − $500 = total $2.500');
+select prueba.ok((select descuento from ventas where id = 'vd1') = 500 and (select vuelto from ventas where id = 'vd1') = 2500
+             and (select nota from ventas where id = 'vd1') = 'Cliente: Juan',
+                 'descuento: se guarda el descuento, el vuelto sobre el total con descuento y la nota sin espacios');
+select prueba.ok((select sum(subtotal) from venta_items where venta_id = 'vd1') = 3000, 'descuento: los productos conservan su subtotal');
+select prueba.ok((pos_cobrar('{"id":"vd1","medio":"efectivo","descuento":500,"items":[{"pid":"p1","pre":1000,"cant":3}]}')->>'descuento')::numeric = 500,
+                 'descuento: un reintento devuelve el mismo descuento');
+select prueba.falla($$select pos_cobrar('{"id":"vd2","descuento":4000,"items":[{"pre":1000,"cant":3}]}')$$, 'descuento: no puede ser mayor que el total', 'mayor que el total');
+select prueba.falla($$select pos_cobrar('{"id":"vd3","descuento":-100,"items":[{"pre":1000,"cant":3}]}')$$, 'descuento: no puede ser negativo', 'negativo');
+select prueba.falla($$select pos_cobrar('{"id":"vd4","medio":"efectivo","recibido":2000,"descuento":500,"items":[{"pre":1000,"cant":3}]}')$$,
+                    'descuento: el recibido se compara con el total ya descontado', 'menor que el total');
+select prueba.ok((pos_cobrar('{"id":"vd5","medio":"debito","descuento":3000,"items":[{"pre":1000,"cant":3}]}')->>'total')::numeric = 0,
+                 'descuento: se puede regalar todo (total $0)');
+select prueba.ok((pos_cobrar('{"id":"vd6","medio":"debito","items":[{"pre":1000,"cant":1}]}')->>'descuento')::numeric = 0,
+                 'sin descuento: la app anterior sigue funcionando (descuento 0)');
+update negocios set logo = 'data:image/png;base64,iVBORw0KGgo=', u = 199999999999990 where id = mi_negocio();
+select prueba.ok(mi_sesion()->'negocio'->>'logo' = 'data:image/png;base64,iVBORw0KGgo=', 'logo: la app lo puede guardar y llega en mi_sesion');
+select prueba.falla($$update negocios set logo = 'https://sitio-malo.cl/x.png', u = 199999999999991 where id = mi_negocio()$$, 'logo: solo imágenes en data URL', 'negocios_logo_largo');
+select prueba.falla($$update negocios set logo = 'data:image/png;base64,' || repeat('A', 300000), u = 199999999999992 where id = mi_negocio()$$, 'logo: no se aceptan imágenes gigantes', 'negocios_logo_largo');
+update negocios set logo = null, u = 199999999999993 where id = mi_negocio();
+select prueba.ok(mi_sesion()->'negocio'->>'logo' is null, 'logo: se puede quitar');
+reset role;

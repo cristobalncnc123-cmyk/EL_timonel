@@ -103,6 +103,12 @@ begin
   alter table public.productos add column if not exists min numeric;
   -- 'caja' = creado desde la Caja (venta rápida): se avisa hasta que le ingresen stock
   alter table public.productos add column if not exists origen text not null default '';
+  -- Logo del comprobante (imagen chica en data URL, la achica la Caja antes de subirla)
+  alter table public.negocios add column if not exists logo text;
+  if not exists (select 1 from pg_constraint where conname = 'negocios_logo_largo') then
+    alter table public.negocios add constraint negocios_logo_largo
+      check (logo is null or (length(logo) <= 300000 and logo like 'data:image/%'));
+  end if;
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -348,7 +354,7 @@ grant select on public.negocios, public.miembros, public.licencias to authentica
 grant select, insert, update, delete on public.productos, public.usuarios, public.familias, public.movimientos to authenticated;
 -- Del negocio, la app solo puede editar sus datos visibles (no el id).
 revoke insert, update, delete on public.negocios from authenticated;
-grant update (nombre, rut, giro, direccion, comuna, telefono, correo, pie, zona, u) on public.negocios to authenticated;
+grant update (nombre, rut, giro, direccion, comuna, telefono, correo, pie, zona, logo, u) on public.negocios to authenticated;
 revoke insert, update, delete on public.miembros, public.licencias from authenticated;
 
 revoke all on function public.mi_negocio(), public.tiene_modulo(text), public.mi_sesion() from public, anon;

@@ -50,6 +50,8 @@ create table if not exists public.ventas (
 );
 create index if not exists ventas_negocio_t   on public.ventas (negocio_id, t);
 create index if not exists ventas_negocio_srv on public.ventas (negocio_id, srv);
+-- Descuento a toda la venta, en pesos (total = suma de productos − descuento)
+alter table public.ventas add column if not exists descuento numeric(14, 2) not null default 0;
 
 create table if not exists public.venta_items (
   venta_id    text not null references public.ventas(id) on delete cascade,
@@ -185,6 +187,8 @@ declare
   v_cant    numeric;
   v_sub     numeric;
   v_total   numeric := 0;
+  v_desc    numeric := round(coalesce(nullif(p->>'descuento', '')::numeric, 0));  -- descuento a toda la venta ($)
+  v_nota    text := left(nullif(trim(p->>'nota'), ''), 200);
   v_rec     numeric := nullif(p->>'recibido', '')::numeric;
   v_vuelto  numeric;
   v_num     bigint;
@@ -213,7 +217,7 @@ begin
     if v_ex.negocio_id <> v_neg then
       raise exception 'Id de venta inválido.' using errcode = '22023';
     end if;
-    return jsonb_build_object('id', v_ex.id, 'numero', v_ex.numero, 'total', v_ex.total,
+    return jsonb_build_object('id', v_ex.id, 'numero', v_ex.numero, 'total', v_ex.total, 'descuento', v_ex.descuento,
                               'vuelto', v_ex.vuelto, 't', v_ex.t, 'inv', v_ex.inv,
                               'repetida', true, 'alertas', '[]'::jsonb);
   end if;
@@ -238,6 +242,15 @@ begin
     v_total := v_total + round(v_pre * v_cant);
   end loop;
 
+  -- Descuento: no negativo y no mayor que la suma de los productos
+  if v_desc < 0 then
+    raise exception 'El descuento no puede ser negativo.' using errcode = '22023';
+  end if;
+  if v_desc > v_total then
+    raise exception 'El descuento (%) es mayor que el total (%).', v_desc, v_total using errcode = '22023';
+  end if;
+  v_total := v_total - v_desc;
+
   if v_medio = 'efectivo' and v_rec is not null then
     if v_rec < v_total then
       raise exception 'El monto recibido (%) es menor que el total (%).', v_rec, v_total using errcode = '22023';
@@ -248,9 +261,9 @@ begin
   v_inv := public.tiene_modulo('inventario');
   v_num := public.siguiente_numero(v_neg, 'venta');
 
-  insert into public.ventas (id, negocio_id, numero, t, total, medio, recibido, vuelto, us, us_nom, nota, inv, srv)
-  values (v_id, v_neg, v_num, v_t, v_total, v_medio, v_rec, v_vuelto,
-          p->>'us', p->>'us_nom', nullif(p->>'nota', ''), v_inv, public.ahora_ms());
+  insert into public.ventas (id, negocio_id, numero, t, total, descuento, medio, recibido, vuelto, us, us_nom, nota, inv, srv)
+  values (v_id, v_neg, v_num, v_t, v_total, v_desc, v_medio, v_rec, v_vuelto,
+          p->>'us', p->>'us_nom', v_nota, v_inv, public.ahora_ms());
 
   for v_it in select * from jsonb_array_elements(v_items) loop
     v_n    := v_n + 1;
@@ -295,7 +308,7 @@ begin
     end if;
   end loop;
 
-  return jsonb_build_object('id', v_id, 'numero', v_num, 'total', v_total, 'vuelto', v_vuelto,
+  return jsonb_build_object('id', v_id, 'numero', v_num, 'total', v_total, 'descuento', v_desc, 'vuelto', v_vuelto,
                             't', v_t, 'inv', v_inv, 'repetida', false, 'alertas', v_alertas);
 end $$;
 

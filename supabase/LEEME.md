@@ -70,6 +70,11 @@ Página: `admin/index.html` → https://cristobalncnc123-cmyk.github.io/EL_timon
   (`SUPABASE_SECRET_KEYS`, o la antigua `SUPABASE_SERVICE_ROLE_KEY`); nunca va en el repositorio ni en el navegador.
 - Pruebas: sección 11 de `tests/sql/pruebas.sql`, `node tests/funciones/probar.mjs`, `node tests/admin/probar.js`.
 
+## Ticket: logo, descuento y nota (aplicado el 2026-12-07)
+- `negocios.logo`: imagen en data URL (máx. 300 KB, restricción `negocios_logo_largo`); la app la puede editar y llega en `mi_sesion`.
+- `ventas.descuento` (pesos): `pos_cobrar` acepta `descuento` (0 ≤ descuento ≤ suma de productos) y `nota` (máx. 200
+  caracteres). `total` ya viene con el descuento, así que resúmenes y cierres no cambian.
+
 ## productos.origen (aplicado el 2026-12-07)
 `'caja'` = creado desde la venta rápida de la Caja. La app de inventario no lo envía, así que la marca se
 conserva. La Caja avisa estos productos mientras no tengan stock.
