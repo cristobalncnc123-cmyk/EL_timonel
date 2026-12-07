@@ -43,6 +43,13 @@ usuarios que el inventario) → venta. Buscador + pistola USB (código + Enter) 
 ZXing), botones rápidos (`pos_botones`, los configura un admin), cobro con vuelto, comprobante
 (compartir; imprimir solo en PC), cola de ventas sin internet, ventas del día y anulación (admin).
 
+## Pendiente (pedido por el usuario)
+- **"Olvidé la contraseña"** en la pantalla de ingreso de la Caja (y luego del inventario):
+  `POST /auth/v1/recover` con `redirect_to` = página de la Caja en GitHub Pages; al volver con
+  `#type=recovery&access_token=…`, mostrar formulario y `PUT /auth/v1/user {password}`.
+  Requiere agregar esa URL en Supabase → Authentication → URL Configuration (Redirect URLs).
+  (El 2026-12-07 se le puso una contraseña nueva a la cuenta del negocio porque la había olvidado.)
+
 ## Reglas
 - No borres ni cambies los `debug.keystore`. No guardes secretos (contraseña del negocio, `service_role`).
 - Después de cualquier cambio: corre las dos suites de pruebas y agrega pruebas nuevas.
