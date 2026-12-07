@@ -1,0 +1,49 @@
+# El Timonel · Apps para negocios (repositorio único)
+
+Guía para cualquier sesión de Claude Code. Léela antes de tocar código.
+
+## El usuario
+- Habla español (Chile); toda la interfaz y los mensajes van en español. Explica cada paso sin jerga
+  y dile qué tiene que hacer él. Marca **El Timonel** (no mezclar con "Comercial Gallardo").
+- Prueba en su celular y tablet Android, y quiere usar la caja también en PC. Lo que no se pueda
+  probar aquí (cámara, compartir, impresora) dilo claramente.
+
+## Idea
+Apps **independientes que se venden por separado** y se conectan solas si el negocio tiene varias:
+Inventario, Punto de venta (Caja) y Guías de despacho (pendiente). No se hablan entre ellas: comparten
+la base de datos Supabase (proyecto `gljfxzqadxgyqexvbtcz`). Cada negocio tiene licencias por módulo.
+
+## Estructura
+```
+index.html, manifest…, icon-*.png  versión antigua (Google Sheets) publicada en GitHub Pages: NO tocar
+pos/                 app de Caja (una página, sin dependencias). También es la versión web para PC:
+                     https://cristobalncnc123-cmyk.github.io/EL_timonel/pos/
+apps/pos/            envoltorio Android (Capacitor 7). El workflow copia pos/ a www/.
+                     debug.keystore = firma fija de la Caja (no cambiar ni borrar)
+.github/workflows/caja.yml   compila el APK (artefacto "caja-apk")
+supabase/            nucleo.sql, pos.sql (ya aplicados en Supabase) y LEEME.md
+tests/sql/           pruebas del SQL en PostgreSQL local (python3 tests/sql/probar.py)
+tests/pos/           pruebas de la Caja en Chromium con Supabase simulado (node tests/pos/probar.js)
+```
+La app de **inventario** (Capacitor, `app.eltimonel.inventario`) aún NO está en este repositorio;
+el usuario debe subirla. Cuando llegue: `apps/inventario/` + carpeta común para login/PIN/escáner.
+
+## Base de datos (resumen; detalle en supabase/LEEME.md)
+- `negocios`, `miembros` (cuenta → negocio), `licencias` (inventario | pos | guias).
+- Todas las tablas llevan `negocio_id` (por defecto `mi_negocio()`) y RLS por negocio.
+- `srv`, `u`, `t` en **milisegundos** (bigint), salvo `ventas.t` (fecha). Gana el `u` más reciente (`tm_sello`).
+- El stock lo descuenta la base: `pos_cobrar` (idempotente por id de venta), `pos_anular`, `pos_resumen`.
+- Comprobantes **internos** (no SII) con correlativo por negocio. SII queda para más adelante.
+- Administración (solo SQL Editor): `admin_alta_negocio(...)`, `admin_licencia(...)`.
+- Cambios de SQL: agrégalos a los scripts (idempotentes), con pruebas, y aplícalos con cuidado.
+
+## Caja (pos/index.html)
+Cuenta del negocio (solo se guarda el refresh token) → usuario con PIN (`h = sha256("id:pin")`, mismos
+usuarios que el inventario) → venta. Buscador + pistola USB (código + Enter) + cámara (BarcodeDetector o
+ZXing), botones rápidos (`pos_botones`, los configura un admin), cobro con vuelto, comprobante
+(compartir; imprimir solo en PC), cola de ventas sin internet, ventas del día y anulación (admin).
+
+## Reglas
+- No borres ni cambies los `debug.keystore`. No guardes secretos (contraseña del negocio, `service_role`).
+- Después de cualquier cambio: corre las dos suites de pruebas y agrega pruebas nuevas.
+- Entrega: commit y push (compila el APK); dile al usuario dónde descargarlo y si debe hacer algo en Supabase.

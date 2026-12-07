@@ -65,6 +65,37 @@ create table if not exists public.venta_items (
 );
 create index if not exists venta_items_negocio_pid on public.venta_items (negocio_id, pid);
 
+-- Botones rápidos del POS (productos sin código: pan, bolsas, hielo…).
+-- Los configura el administrador desde la app y se ven en todos los equipos.
+create table if not exists public.pos_botones (
+  id          text primary key,
+  negocio_id  text not null default public.mi_negocio() references public.negocios(id),
+  nom         text not null,
+  pre         numeric(14, 2),               -- vacío = preguntar el precio al vender
+  uni         text not null default 'unidad' check (uni in ('unidad', 'kilo', 'litro')),
+  pid         text,                         -- producto del inventario (opcional: descuenta stock)
+  color       text,
+  orden       int  not null default 0,
+  u           bigint not null default 0,
+  del         boolean not null default false,
+  srv         bigint not null default 0
+);
+create index if not exists pos_botones_negocio_srv on public.pos_botones (negocio_id, srv);
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.pos_botones'::regclass and tgname = 'nucleo_sello') then
+    create trigger nucleo_sello before insert or update on public.pos_botones
+      for each row execute function public.nucleo_sello();
+  end if;
+end $$;
+alter table public.pos_botones enable row level security;
+drop policy if exists del_negocio on public.pos_botones;
+create policy del_negocio on public.pos_botones for all to authenticated
+  using (negocio_id = public.mi_negocio()) with check (negocio_id = public.mi_negocio());
+revoke all on public.pos_botones from anon;
+grant select, insert, update on public.pos_botones to authenticated;
+revoke delete on public.pos_botones from authenticated;   -- se borran con del = true
+
 -- ---------------------------------------------------------------------
 -- 2. Seguridad: el teléfono solo LEE ventas de su negocio.
 -- ---------------------------------------------------------------------

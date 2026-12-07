@@ -158,6 +158,23 @@ select prueba.falla($$select pos_cobrar('{"id":"va1","items":[{"nom":"x","pre":1
 select prueba.falla($$select pos_anular('va1', 'x', 'prueba')$$, 'no puede anular ventas ajenas', 'no existe');
 reset role;
 
+-- ===================== Botones rápidos =====================
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+insert into pos_botones (id, nom, pre, uni, u) values ('b-pan', 'Pan', 2400, 'kilo', 1), ('b-bolsa', 'Bolsa', null, 'unidad', 1);
+select prueba.ok((select count(*) from pos_botones) = 2 and (select negocio_id from pos_botones where id = 'b-pan') = mi_negocio(),
+                 'botones rápidos: se crean en el negocio propio');
+select prueba.ok((select srv from pos_botones where id = 'b-pan') > 1700000000000, 'botones rápidos: reciben hora srv');
+update pos_botones set pre = 2000, u = 0 where id = 'b-pan';
+select prueba.ok((select pre from pos_botones where id = 'b-pan') = 2400, 'botones rápidos: gana el cambio más reciente');
+select prueba.falla($$delete from pos_botones where id = 'b-pan'$$, 'botones rápidos: no se borran, se marcan del', 'permission denied');
+select prueba.falla($$insert into pos_botones (id, nom, uni) values ('b-x', 'X', 'caja')$$, 'botones rápidos: unidad no válida', 'check');
+reset role;
+set role authenticated;
+select prueba.como('otro@prueba.cl');
+select prueba.ok((select count(*) from pos_botones) = 0, 'botones rápidos: otro negocio no los ve');
+reset role;
+
 -- ===================== 5. Anular =====================
 set role authenticated;
 select prueba.como('timonel@prueba.cl');

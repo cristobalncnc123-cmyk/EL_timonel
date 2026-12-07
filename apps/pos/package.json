@@ -1,0 +1,19 @@
+{
+  "name": "el-timonel-caja",
+  "version": "1.0.0",
+  "private": true,
+  "description": "El Timonel · Caja (punto de venta). La app web está en /pos; GitHub Actions la copia a www/ y compila el APK.",
+  "scripts": {
+    "web": "rm -rf www && mkdir www && cp -r ../../pos/. www/",
+    "sync": "npm run web && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11",
+    "@capacitor/share": "7.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "7.6.11"
+  }
+}

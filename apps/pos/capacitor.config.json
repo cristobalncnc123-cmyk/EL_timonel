@@ -1,0 +1,8 @@
+{
+  "appId": "app.eltimonel.caja",
+  "appName": "El Timonel Caja",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

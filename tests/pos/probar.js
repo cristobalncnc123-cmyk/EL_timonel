@@ -1,0 +1,307 @@
+#!/usr/bin/env node
+// Pruebas de la app de caja (pos/index.html) en Chromium sin pantalla.
+// Uso (desde la raíz):  node tests/pos/probar.js        (necesita Playwright)
+// Supabase se reemplaza por uno simulado (rutas de red interceptadas), que
+// imita PostgREST y las funciones mi_sesion, pos_cobrar y pos_resumen.
+// Con FOTOS=1 guarda capturas en tests/pos/capturas/.
+'use strict';
+const path = require('path'), fs = require('fs'), crypto = require('crypto');
+const { chromium } = require('playwright');
+
+const RAIZ = path.resolve(__dirname, '..', '..');
+const URL_APP = 'file://' + path.join(RAIZ, 'pos', 'index.html');
+const SB = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
+const FOTOS = process.env.FOTOS === '1';
+const sha = t => crypto.createHash('sha256').update(t).digest('hex');
+
+let bien = 0, mal = 0;
+function ok(cond, nombre) { if (cond) { bien++; console.log('OK    ' + nombre); } else { mal++; console.log('FALLA ' + nombre); } }
+
+// ---------- Supabase simulado ----------
+function nuevoServidor() {
+  const S = {
+    caido: false, licenciaPos: true, refrescos: 0,
+    productos: [
+      { id: 'p1', cod: '7801234567890', nom: 'Bebida Cola 1,5 L', fam: 'Bebidas', marca: 'Cola', uni: 'unidad', pre: 1990, stock: 10, min: 3, del: false, srv: 1000 },
+      { id: 'p2', cod: '7809876543210', nom: 'Galletas Agua', fam: 'Galletas', marca: '', uni: 'unidad', pre: 990, stock: 4, min: 3, del: false, srv: 1001 },
+      { id: 'p3', cod: '', nom: 'Queso Gauda', fam: 'Lácteos', marca: '', uni: 'kilo', pre: 9000, stock: 2, min: 0, del: false, srv: 1002 },
+      { id: 'p9', cod: '111', nom: 'Producto borrado', uni: 'unidad', pre: 1, stock: 0, min: 0, del: true, srv: 1003 }
+    ],
+    usuarios: [
+      { id: 'adm1', nom: 'Cristobal', rol: 'admin', h: sha('adm1:1234'), del: false },
+      { id: 'emp1', nom: 'Ana', rol: 'empleado', h: sha('emp1:5555'), del: false },
+      { id: '__rec', nom: '', rol: 'rec', h: sha('x'), del: false }
+    ],
+    botones: [{ id: 'b1', nom: 'Pan', pre: 2400, uni: 'kilo', pid: null, color: '#d97706', orden: 0, del: false }],
+    ventas: [], llamadasCobro: 0, num: 0, negocio: { id: 'n1', nombre: 'El Timonel', rut: '11.111.111-1', pie: 'Gracias por su compra', zona: 'America/Santiago' }
+  };
+  return S;
+}
+
+async function conectar(page, S) {
+  await page.route(SB + '/**', async route => {
+    const req = route.request(), url = new URL(req.url()), ruta = url.pathname, m = req.method();
+    const json = (d, st) => route.fulfill({ status: st || 200, contentType: 'application/json', body: d == null ? '' : JSON.stringify(d) });
+    if (S.caido) return route.abort('internetdisconnected');
+    if (ruta === '/auth/v1/token') {
+      const b = JSON.parse(req.postData() || '{}');
+      if (url.searchParams.get('grant_type') === 'password') {
+        if (b.email !== 'negocio@prueba.cl' || b.password !== 'clave123') return json({ error: 'invalid_grant', error_description: 'Invalid login credentials' }, 400);
+      } else { S.refrescos++; if (b.refresh_token !== 'rt-ok') return json({ error: 'invalid_grant' }, 400); }
+      return json({ access_token: 'at-ok', refresh_token: 'rt-ok', expires_in: 3600, user: { email: 'negocio@prueba.cl' } });
+    }
+    if (req.headers()['authorization'] !== 'Bearer at-ok') return json({ message: 'JWT expired' }, 401);
+    const cuerpo = req.postData() ? JSON.parse(req.postData()) : null;
+    if (ruta === '/rest/v1/rpc/mi_sesion') return json({ negocio: S.negocio, modulos: S.licenciaPos ? ['inventario', 'pos'] : ['inventario'] });
+    if (ruta === '/rest/v1/productos') { const desde = Number((url.searchParams.get('srv') || 'gt.0').slice(3)); return json(S.productos.filter(p => p.srv > desde)); }
+    if (ruta === '/rest/v1/usuarios' && m === 'GET') return json(S.usuarios);
+    if (ruta === '/rest/v1/pos_botones' && m === 'GET') return json(S.botones.filter(b => !b.del));
+    if (ruta === '/rest/v1/pos_botones' && m === 'POST') {
+      const i = S.botones.findIndex(b => b.id === cuerpo.id); if (i >= 0) S.botones[i] = cuerpo; else S.botones.push(cuerpo); S.ultimoBoton = cuerpo; return json(null, 201);
+    }
+    if (ruta === '/rest/v1/rpc/pos_cobrar') {
+      S.llamadasCobro++;
+      const p = cuerpo.p;
+      if (!S.licenciaPos) return json({ code: '42501', message: 'El Punto de Venta no está activo para este negocio.' }, 403);
+      const ya = S.ventas.find(v => v.id === p.id);
+      if (ya) return json(Object.assign({}, ya.res, { repetida: true }));
+      const total = p.items.reduce((s, i) => s + Math.round(i.pre * i.cant), 0);
+      const alertas = [];
+      for (const i of p.items) { const pr = S.productos.find(x => x.id === i.pid); if (pr) { pr.stock -= i.cant; if (pr.stock <= pr.min) alertas.push({ pid: pr.id, nom: pr.nom, stock: pr.stock, min: pr.min }); } }
+      const res = { id: p.id, numero: ++S.num, total, vuelto: p.recibido != null ? p.recibido - total : null, t: new Date().toISOString(), inv: true, repetida: false, alertas };
+      S.ventas.push({ id: p.id, p, res, estado: 'ok' });
+      return json(res);
+    }
+    if (ruta === '/rest/v1/rpc/pos_resumen') {
+      const ok = S.ventas.filter(v => v.estado === 'ok'), por = {};
+      for (const v of ok) { por[v.p.medio] = por[v.p.medio] || { ventas: 0, total: 0 }; por[v.p.medio].ventas++; por[v.p.medio].total += v.res.total; }
+      return json({ ventas: ok.length, total: ok.reduce((s, v) => s + v.res.total, 0), anuladas: 0, anulado_total: 0, por_medio: por, productos: [] });
+    }
+    if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
+      venta_items: v.p.items.map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant) })) })).reverse());
+    if (ruta === '/rest/v1/rpc/pos_anular') { const v = S.ventas.find(x => x.id === cuerpo.p_id); v.estado = 'anulada'; S.anulada = cuerpo; return json({ estado: 'anulada' }); }
+    return json({ message: 'ruta no simulada: ' + m + ' ' + ruta }, 404);
+  });
+}
+
+const visible = async (page, sel) => page.locator(sel).first().isVisible();
+const texto = async (page, sel) => (await page.locator(sel).first().textContent()) || '';
+const foto = async (page, nombre) => { if (FOTOS) { fs.mkdirSync(path.join(__dirname, 'capturas'), { recursive: true }); await page.screenshot({ path: path.join(__dirname, 'capturas', nombre + '.png') }); } };
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+
+async function ingresar(page) {
+  await page.fill('#lCorreo', 'negocio@prueba.cl'); await page.fill('#lClave', 'clave123'); await page.click('#fLogin button');
+  await page.waitForSelector('#pPin:not(.oculto)');
+}
+async function pin(page, nombre, clave) {
+  await page.click('#pinUsuarios button:has-text("' + nombre + '")');
+  for (const d of clave) await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk');
+}
+
+async function pruebaPC(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+
+  // Cuenta del negocio
+  ok(await visible(page, '#pLogin'), 'sin sesión se pide la cuenta del negocio');
+  await page.fill('#lCorreo', 'negocio@prueba.cl'); await page.fill('#lClave', 'mala'); await page.click('#fLogin button');
+  await page.waitForFunction(() => document.getElementById('lAviso').textContent);
+  ok((await texto(page, '#lAviso')).includes('incorrectos'), 'contraseña mala: avisa "Correo o contraseña incorrectos"');
+  await page.fill('#lClave', 'clave123'); await page.click('#fLogin button');
+  await page.waitForSelector('#pPin:not(.oculto)');
+  ok(!(await page.evaluate(() => localStorage.getItem('pos.ses.v1'))).includes('clave123'), 'la contraseña no se guarda en el equipo');
+  const nombres = await page.locator('#pinUsuarios button').allTextContents();
+  ok(nombres.length === 2 && nombres.join().includes('Cristobal') && nombres.join().includes('Ana'), 'muestra los usuarios del inventario (sin la fila de recuperación)');
+
+  // PIN
+  await pin(page, 'Cristobal', '9999');
+  await page.waitForFunction(() => document.getElementById('pinAviso').textContent);
+  ok((await texto(page, '#pinAviso')) === 'PIN incorrecto', 'PIN incorrecto: avisa y no entra');
+  await page.click('#pinVolver'); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(true, 'PIN correcto (mismo cálculo que la app de inventario): entra a la caja');
+  await foto(page, 'pc-1-caja');
+  ok((await page.locator('#zProductos .prod').count()) === 3, 'lista los 3 productos vivos (no el borrado)');
+  ok((await texto(page, '#zRapidos')).includes('Pan'), 'muestra los botones rápidos de la nube');
+
+  // Buscar y agregar
+  await page.fill('#q', 'galleta');
+  ok((await page.locator('#zProductos .prod').count()) === 1, 'buscar "galleta" encuentra 1 producto');
+  await page.click('#zProductos .prod'); await page.click('#zProductos .prod');
+  ok((await page.locator('#items .item').count()) === 1 && (await texto(page, '#items output')) === '2', 'tocar 2 veces suma cantidad en la misma línea');
+  // Pistola USB: código + Enter en el buscador
+  await page.fill('#q', '7801234567890'); await page.press('#q', 'Enter');
+  ok((await page.locator('#items .item').count()) === 2 && (await page.inputValue('#q')) === '', 'código de barras + Enter agrega el producto y limpia el buscador');
+  // Pistola USB con el foco fuera del buscador
+  await page.click('#hNeg');
+  await page.keyboard.type('7801234567890', { delay: 5 }); await page.keyboard.press('Enter');
+  ok((await page.locator('#items .item').first().locator('output').textContent()) === '2' || (await page.locator('#items output').allTextContents()).includes('2'),
+     'la pistola funciona aunque el buscador no tenga el foco');
+  // Botón rápido por kilo
+  await page.click('#zRapidos .rapidos button');
+  await page.fill('#aCant', '0,5'); await page.click('#aOk');
+  ok((await texto(page, '#items')).includes('Pan') && (await texto(page, '#items')).includes('$1.200'), 'botón Pan por kilo: 0,5 kg × $2.400 = $1.200');
+  // Producto por kilo de la lista
+  await page.fill('#q', 'queso'); await page.click('#zProductos .prod');
+  await page.fill('#aCant', '0,25'); await page.press('#aCant', 'Enter');
+  ok((await texto(page, '#items')).includes('$2.250'), 'queso por kilo: 0,25 kg × $9.000 = $2.250');
+  // Código desconocido → venta rápida
+  await page.fill('#q', '7800000000000'); await page.press('#q', 'Enter');
+  ok(await visible(page, '#vPre'), 'código desconocido: ofrece venta rápida');
+  await page.fill('#vNom', 'Chicle'); await page.fill('#vPre', '300'); await page.click('#vOk');
+  const total = 2 * 990 + 2 * 1990 + 1200 + 2250 + 300;
+  ok((await texto(page, '#cTotal')) === '$' + total.toLocaleString('es-CL'), 'total del carro = ' + total);
+  ok(JSON.parse(await page.evaluate(() => localStorage.getItem('pos.carro.v1'))).length === 5, 'el carro se guarda (no se pierde si se cierra la app)');
+
+  // Cobrar en efectivo
+  await page.click('#bCobrar');
+  ok((await texto(page, '.ventana .grande')) === '$' + total.toLocaleString('es-CL'), 'la ventana de cobro muestra el total');
+  await page.fill('#cRec', '5.000');
+  ok((await texto(page, '#cVuelto')).includes('Faltan'), 'si el monto no alcanza, avisa cuánto falta');
+  await page.fill('#cRec', '20000');
+  ok((await texto(page, '#cVuelto')).includes('$' + (20000 - total).toLocaleString('es-CL')), 'calcula el vuelto');
+  await foto(page, 'pc-2-cobro');
+  await page.click('#cOk');
+  await page.waitForFunction(() => document.querySelector('.ventana h2') && document.querySelector('.ventana h2').textContent.includes('registrada'));
+  ok((await texto(page, '.ticket')).includes('N° 000001'), 'comprobante N° 000001');
+  ok((await texto(page, '.ticket')).includes('11.111.111-1') && (await texto(page, '.ticket')).includes('Gracias por su compra'), 'el comprobante lleva RUT y mensaje del negocio');
+  ok((await texto(page, '.ticket')).includes('No válido como boleta'), 'dice que es comprobante interno');
+  await foto(page, 'pc-3-comprobante');
+  const v1 = S.ventas[0].p;
+  ok(v1.medio === 'efectivo' && v1.recibido === 20000 && v1.us === 'adm1' && v1.items.length === 5, 'la venta llega a la base con medio, monto, usuario y productos');
+  ok(v1.items.find(i => i.nom === 'Pan').pid === null && v1.items.find(i => i.nom === 'Queso Gauda').cant === 0.25, 'los productos van con id y cantidades correctas');
+  ok(S.productos.find(p => p.id === 'p2').stock === 2, 'el stock se descuenta en la base (galletas 4 → 2)');
+  ok((await texto(page, '#toast')).includes('Poco stock'), 'avisa poco stock');
+  await page.click('#tNueva');
+  ok((await page.locator('#items .item').count()) === 0, 'después de cobrar, el carro queda vacío');
+
+  // Sin internet: la venta queda guardada y se envía sola
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  S.caido = true;
+  await page.click('#bCobrar'); await page.click('[data-m="debito"]'); await page.click('#cOk');
+  await page.waitForFunction(() => document.querySelector('.estado') && document.querySelector('.estado').textContent.includes('Sin conexión'));
+  ok(true, 'sin internet: avisa que la venta quedó guardada');
+  ok((await texto(page, '.ticket')).includes('(pendiente)'), 'el comprobante dice "pendiente" mientras no hay número');
+  ok((await texto(page, '#hNube')).includes('1 por enviar'), 'el encabezado muestra "1 por enviar"');
+  S.caido = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.waitForFunction(() => document.querySelector('.ticket') && document.querySelector('.ticket').textContent.includes('000002'));
+  ok(true, 'al volver internet se envía sola y recibe N° 000002');
+  await page.evaluate(() => enviarCola()); await esperar(200);
+  ok(S.ventas.length === 2, 'no se duplica la venta al reintentar');
+  await page.click('#tNueva');
+
+  // Venta rechazada por la base (licencia vencida)
+  S.licenciaPos = false;
+  await page.fill('#q', 'galletas'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForFunction(() => document.querySelector('.estado.mal'));
+  ok((await texto(page, '.estado.mal')).includes('no está activo'), 'si la base rechaza la venta, se muestra el motivo');
+  await page.click('#tRecuperar');
+  ok((await page.locator('#items .item').count()) === 1, '"Volver al carro" recupera los productos');
+  S.licenciaPos = true;
+  await page.click('#cVaciar'); await page.click('#cfSi');
+
+  // Ventas del día
+  await page.click('#hMenu'); await page.click('#mVentas');
+  await page.waitForSelector('.resumen');
+  ok((await texto(page, '.resumen')).includes('$' + (total + 1990).toLocaleString('es-CL')), 'ventas del día: total vendido');
+  ok((await page.locator('.lista-ventas [data-id]').count()) === 2, 'ventas del día: lista los 2 comprobantes');
+  await page.locator('.lista-ventas [data-id]').first().click();
+  await page.click('#vAnular'); await page.fill('#aMot', 'Cliente devolvió'); await page.click('#aSi');
+  await page.waitForFunction(() => document.querySelector('.ventana h2') && document.querySelector('.ventana h2').textContent.includes('Ventas del día'));
+  ok(S.anulada && S.anulada.p_mot.includes('Cliente devolvió') && S.anulada.p_us === 'adm1', 'el administrador puede anular con motivo');
+  await foto(page, 'pc-4-ventas');
+  await page.keyboard.press('Escape');
+
+  // Botones rápidos (administrador)
+  await page.click('#hMenu'); await page.click('#mBotones'); await page.click('#bNuevo');
+  await page.fill('#bNom', 'Bolsa'); await page.fill('#bPre', '50'); await page.click('[data-col="#0f9d6b"]'); await page.click('#bGuardar');
+  await page.waitForFunction(() => document.querySelectorAll('#zRapidos .rapidos button').length === 2);
+  ok(S.ultimoBoton.nom === 'Bolsa' && S.ultimoBoton.pre === 50 && S.ultimoBoton.color === '#0f9d6b' && S.ultimoBoton.u > 0, 'crear botón rápido lo guarda en la nube');
+  await page.keyboard.press('Escape');
+  await page.click('#zRapidos .rapidos button:has-text("Bolsa")');
+  ok((await texto(page, '#items')).includes('Bolsa'), 'botón con precio fijo agrega directo');
+
+  // Empleado: no administra
+  await page.click('#hMenu'); await page.click('#mUsuario'); await pin(page, 'Ana', '5555');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.click('#hMenu');
+  ok(!(await page.locator('#mBotones').count()) && !(await page.locator('#mSalir').count()), 'un empleado no ve "Botones rápidos" ni "Cerrar sesión"');
+  await page.keyboard.press('Escape');
+
+  // Reabrir la app: sigue con la sesión y el usuario
+  await page.reload(); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok((await texto(page, '#hUsuario')) === 'Ana', 'al reabrir sigue la misma sesión y usuario');
+  ok((await page.locator('#items .item').count()) === 1, 'al reabrir conserva el carro');
+
+  ok(errores.length === 0, 'sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
+async function pruebaCelular(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await foto(page, 'cel-1-pin');
+  await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(await visible(page, '.barra-movil'), 'celular: barra inferior con total y Cobrar');
+  ok(await page.evaluate(() => { const r = document.getElementById('carro').getBoundingClientRect(); return r.top >= innerHeight - 5; }), 'celular: el carro está escondido hasta tocarlo');
+  await page.tap('#zProductos .prod >> nth=0'); await page.tap('#zProductos .prod >> nth=1');
+  ok((await texto(page, '#mCant')) === '2 productos', 'celular: la barra cuenta los productos');
+  await foto(page, 'cel-2-caja');
+  await page.tap('#mVer'); await esperar(300);
+  ok(await page.evaluate(() => document.getElementById('carro').getBoundingClientRect().top < innerHeight / 2), 'celular: "Ver carro" abre el carro');
+  await foto(page, 'cel-3-carro');
+  await page.tap('#bCobrar'); await page.tap('[data-b]'); await page.tap('#cOk');
+  await page.waitForFunction(() => document.querySelector('.ticket') && document.querySelector('.ticket').textContent.includes('000001'));
+  ok(true, 'celular: cobro con "Exacto" registra la venta');
+  await foto(page, 'cel-4-comprobante');
+  ok(errores.length === 0, 'celular: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
+async function pruebaPrimerUso(browser) {
+  // Negocio nuevo que compró solo el POS: aún no tiene usuarios
+  const S = nuevoServidor(); S.usuarios = [];
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 800 } });
+  const page = await ctx.newPage();
+  await conectar(page, S);
+  await page.route(SB + '/rest/v1/usuarios', async route => {
+    if (route.request().method() === 'POST') { S.usuarios.push(JSON.parse(route.request().postData())); return route.fulfill({ status: 201, body: '' }); }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(S.usuarios) });
+  });
+  await page.goto(URL_APP); await ingresar(page);
+  ok(await visible(page, '#pinCrear'), 'negocio nuevo sin usuarios: ofrece crear el administrador');
+  await page.click('#pinCrear'); await page.fill('#nNom', 'Dueña'); await page.fill('#nPin', '4321'); await page.fill('#nPin2', '4321'); await page.click('#nOk');
+  await page.waitForSelector('#pinUsuarios button:has-text("Dueña")');
+  const u = S.usuarios[0];
+  ok(u && u.rol === 'admin' && u.h === sha(u.id + ':4321'), 'el administrador se crea con el mismo formato de PIN que el inventario');
+  await pin(page, 'Dueña', '4321'); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(true, 'y puede entrar con su PIN');
+  await ctx.close();
+
+  // Sin licencia del POS
+  const S2 = nuevoServidor(); S2.licenciaPos = false;
+  const ctx2 = await browser.newContext(); const p2 = await ctx2.newPage();
+  await conectar(p2, S2); await p2.goto(URL_APP);
+  await p2.fill('#lCorreo', 'negocio@prueba.cl'); await p2.fill('#lClave', 'clave123'); await p2.click('#fLogin button');
+  await p2.waitForSelector('#pBloqueo:not(.oculto)');
+  ok((await texto(p2, '#bloqueoTxt')).includes('licencia'), 'sin licencia del POS: no deja vender y lo explica');
+  await ctx2.close();
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); }
+  catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
+  await browser.close();
+  console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));
+  process.exit(mal ? 1 : 0);
+})();
