@@ -53,6 +53,12 @@ select prueba.falla($$insert into licencias (negocio_id, modulo) values (mi_nego
 select prueba.falla($$update negocios set id = 'otro', u = 99999999999999$$, 'no puede cambiar el id del negocio', 'permission denied');
 update negocios set pie = 'Gracias por su compra', u = 99999999999999;
 select prueba.ok(mi_sesion()->'negocio'->>'pie' = 'Gracias por su compra', 'puede editar el pie del comprobante');
+-- Así lo hace la app (PATCH de PostgREST: filtra por id)
+update negocios set rut = '77.130.858-9', giro = 'Supermercado', u = 99999999999999 + 1 where id = mi_negocio();
+select prueba.ok((select rut from negocios) = '77.130.858-9', 'la app puede guardar los datos del comprobante (como lo hace la Caja)');
+select prueba.ok((select count(*) from negocios) = 1 and (select count(*) from licencias) >= 1, 'la app puede leer su negocio y sus licencias');
+select prueba.falla($$truncate productos$$, 'la app no puede vaciar tablas', 'permission denied');
+select prueba.falla($$truncate negocios$$, 'la app no puede vaciar la tabla de negocios', 'permission denied');
 reset role;
 
 -- ===================== 3. Un segundo negocio, aislado =====================

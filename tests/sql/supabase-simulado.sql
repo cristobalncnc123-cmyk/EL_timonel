@@ -20,7 +20,10 @@ grant usage on schema auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 
 grant usage on schema public to anon, authenticated;
-alter default privileges in schema public grant all on tables to anon, authenticated;
+-- Igual que el proyecto real (revisado el 2026-12-07): las tablas que crea postgres
+-- NO dan lectura ni escritura a anon/authenticated; solo TRUNCATE, REFERENCES, TRIGGER y MAINTAIN.
+-- Cada script debe dar a la app (authenticated) los permisos que necesita.
+alter default privileges in schema public grant truncate, references, trigger on tables to anon, authenticated;
 alter default privileges in schema public grant all on functions to anon, authenticated;
 alter default privileges in schema public grant all on sequences to anon, authenticated;
 

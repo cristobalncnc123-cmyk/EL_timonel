@@ -336,9 +336,14 @@ create policy del_negocio on public.familias    for all to authenticated
 create policy del_negocio on public.movimientos for all to authenticated
   using (negocio_id = public.mi_negocio()) with check (negocio_id = public.mi_negocio());
 
--- Sin sesión (anon) no se ve nada.
+-- Sin sesión (anon) no se ve nada. Ojo: en Supabase las tablas nuevas NO dan lectura a la app
+-- por defecto, así que cada permiso se da aquí de forma explícita (RLS limita al propio negocio).
 revoke all on public.negocios, public.miembros, public.licencias,
               public.productos, public.usuarios, public.familias, public.movimientos from anon;
+revoke truncate, references, trigger on public.negocios, public.miembros, public.licencias,
+              public.productos, public.usuarios, public.familias, public.movimientos from authenticated;
+grant select on public.negocios, public.miembros, public.licencias to authenticated;
+grant select, insert, update, delete on public.productos, public.usuarios, public.familias, public.movimientos to authenticated;
 -- Del negocio, la app solo puede editar sus datos visibles (no el id).
 revoke insert, update, delete on public.negocios from authenticated;
 grant update (nombre, rut, giro, direccion, comuna, telefono, correo, pie, zona, u) on public.negocios to authenticated;

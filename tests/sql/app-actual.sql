@@ -34,6 +34,8 @@ create trigger tm_sello before insert or update on public.movimientos for each r
 create trigger tm_sello before insert or update on public.usuarios    for each row execute function public.tm_sello();
 create trigger tm_sello before insert or update on public.familias    for each row execute function public.tm_sello();
 
+-- En el proyecto real estas tablas sí tienen todos los permisos para anon/authenticated.
+grant all on public.productos, public.movimientos, public.usuarios, public.familias to anon, authenticated;
 alter table public.productos   enable row level security;
 alter table public.movimientos enable row level security;
 alter table public.usuarios    enable row level security;

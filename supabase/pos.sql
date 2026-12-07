@@ -92,9 +92,8 @@ alter table public.pos_botones enable row level security;
 drop policy if exists del_negocio on public.pos_botones;
 create policy del_negocio on public.pos_botones for all to authenticated
   using (negocio_id = public.mi_negocio()) with check (negocio_id = public.mi_negocio());
-revoke all on public.pos_botones from anon;
-grant select, insert, update on public.pos_botones to authenticated;
-revoke delete on public.pos_botones from authenticated;   -- se borran con del = true
+revoke all on public.pos_botones from anon, authenticated;
+grant select, insert, update on public.pos_botones to authenticated;   -- no delete: se borran con del = true
 
 -- ---------------------------------------------------------------------
 -- 2. Seguridad: el teléfono solo LEE ventas de su negocio.
