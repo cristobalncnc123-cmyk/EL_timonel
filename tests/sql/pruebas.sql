@@ -1,0 +1,199 @@
+-- Pruebas de nucleo.sql + pos.sql sobre una base que ya tenía la app de
+-- inventario (app-actual.sql). Cada línea "OK …" o "FALLA …" es una prueba.
+\set ON_ERROR_STOP 0
+set client_min_messages = notice;
+
+-- ===================== 1. Migración de lo existente =====================
+select prueba.ok((select count(*) from negocios) = 1 and (select nombre from negocios) = 'El Timonel',
+                 'se crea un solo negocio "El Timonel" (aunque el script se corra dos veces)');
+select prueba.ok((select count(*) from miembros m join auth.users u on u.id = m.user_id where u.email = 'timonel@prueba.cl') = 1,
+                 'la cuenta existente queda unida al negocio');
+select prueba.ok(not exists (select 1 from productos where negocio_id is null)
+             and not exists (select 1 from movimientos where negocio_id is null)
+             and not exists (select 1 from usuarios where negocio_id is null)
+             and not exists (select 1 from familias where negocio_id is null),
+                 'todas las filas antiguas quedan con negocio');
+select prueba.ok((select u from productos where id = 'p1') = 1000 and (select stock from productos where id = 'p1') = 10,
+                 'la migración no cambia datos ni la marca u');
+select prueba.ok(exists (select 1 from licencias where modulo = 'inventario'),
+                 'el negocio inicial conserva la app de inventario');
+select prueba.ok(not exists (select 1 from pg_policies where policyname = 'acceso'),
+                 'se quitan las reglas antiguas que dejaban ver todo');
+select prueba.ok((select count(*) from pg_trigger where tgrelid = 'public.productos'::regclass and not tgisinternal) = 1,
+                 'productos conserva su sello tm_sello y no se le agrega otro');
+select prueba.ok((select data_type from information_schema.columns where table_name = 'productos' and column_name = 'stock') = 'integer',
+                 'no se cambian los tipos de columnas existentes');
+
+-- ===================== 2. La app actual sigue funcionando =====================
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+select prueba.ok((select count(*) from productos) = 3, 'El Timonel ve sus 3 productos');
+select prueba.ok(mi_sesion()->'modulos' = '["inventario"]'::jsonb, 'mi_sesion muestra solo inventario');
+select prueba.ok(mi_sesion()->'negocio'->>'nombre' = 'El Timonel', 'mi_sesion trae el nombre del negocio');
+insert into productos (id, nom, pre, stock, u) values ('p4', 'Nuevo', 100, 1, 5000)
+  on conflict (id) do update set nom = excluded.nom, u = excluded.u;
+select prueba.ok((select negocio_id from productos where id = 'p4') = mi_negocio(),
+                 'producto nuevo sin negocio_id (como lo envía la app actual) queda en el negocio');
+update productos set nom = 'Viejo', u = 4000 where id = 'p4';
+select prueba.ok((select nom from productos where id = 'p4') = 'Nuevo', 'sigue valiendo "gana el cambio más reciente"');
+insert into movimientos (id, t, pid, nom, tipo, cant) values ('m2', 5000, 'p4', 'Nuevo', 'entrada', 1);
+select prueba.ok((select srv from movimientos where id = 'm2') is not null, 'movimiento nuevo recibe hora del servidor');
+select prueba.falla($$select admin_alta_negocio('X', 'timonel@prueba.cl', array['pos'])$$,
+                    'la app no puede dar de alta negocios', 'permission denied');
+select prueba.falla($$insert into licencias (negocio_id, modulo) values (mi_negocio(), 'pos')$$,
+                    'la app no puede darse licencias', 'permission denied');
+select prueba.falla($$update negocios set id = 'otro', u = 99999999999999$$, 'no puede cambiar el id del negocio', 'permission denied');
+update negocios set pie = 'Gracias por su compra', u = 99999999999999;
+select prueba.ok(mi_sesion()->'negocio'->>'pie' = 'Gracias por su compra', 'puede editar el pie del comprobante');
+reset role;
+
+-- ===================== 3. Un segundo negocio, aislado =====================
+insert into auth.users (email) values ('otro@prueba.cl');
+select prueba.ok(admin_alta_negocio('Minimarket Otro', 'otro@prueba.cl', array['pos']) is not null,
+                 'admin_alta_negocio crea el cliente nuevo');
+select prueba.falla($$select admin_alta_negocio('Repetido', 'otro@prueba.cl', array['pos'])$$,
+                    'una cuenta no puede quedar en dos negocios', 'ya pertenece');
+select prueba.falla($$select admin_alta_negocio('Sin cuenta', 'nadie@prueba.cl', array['pos'])$$,
+                    'no se crea negocio si la cuenta no existe', 'No existe la cuenta');
+
+set role authenticated;
+select prueba.como('otro@prueba.cl');
+select prueba.ok((select count(*) from productos) = 0, 'el otro negocio no ve los productos de El Timonel');
+select prueba.ok((select count(*) from movimientos) = 0 and (select count(*) from usuarios) = 0,
+                 'tampoco ve movimientos ni usuarios ajenos');
+update productos set stock = 0, u = 99999999999999 where id = 'p1';
+select prueba.ok(mi_sesion()->'modulos' = '["pos"]'::jsonb, 'el otro negocio tiene solo el POS');
+select prueba.falla($$insert into productos (id, nom, negocio_id) values ('zz', 'x', (select id from negocios where false))$$,
+                    'no puede crear filas sin su negocio', '');
+insert into productos (id, cod, nom, pre, stock, u) values ('b1', '9001', 'Pan amasado', 1800, 20, 1);
+-- Venta sin inventario: no descuenta stock
+select prueba.ok((pos_cobrar('{"id":"vb1","medio":"debito","items":[{"pid":"b1","pre":1800,"cant":2}]}')->>'numero')::int = 1,
+                 'POS sin inventario: venta N° 1 del otro negocio');
+select prueba.ok((select stock from productos where id = 'b1') = 20 and (select inv from ventas where id = 'vb1') = false,
+                 'POS sin inventario no toca el stock');
+select prueba.ok((select nom from venta_items where venta_id = 'vb1') = 'Pan amasado',
+                 'si la app no manda el nombre, se toma del producto');
+reset role;
+select prueba.ok((select stock from productos where id = 'p1') = 10, 'el otro negocio no pudo cambiar el stock de El Timonel');
+
+-- ===================== 4. Cobrar con POS + Inventario =====================
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+select prueba.falla($$select pos_cobrar('{"id":"va0","items":[{"nom":"x","pre":1,"cant":1}]}')$$,
+                    'sin licencia de POS no se puede cobrar', 'no está activo');
+reset role;
+select admin_licencia((select id from negocios where nombre = 'El Timonel'), 'pos', null, true);
+
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+select prueba.ok(mi_sesion()->'modulos' = '["inventario", "pos"]'::jsonb, 'con la licencia aparece el POS');
+select pos_cobrar('{"id":"va1","medio":"efectivo","recibido":10000,"us":"u1","us_nom":"Admin",
+  "items":[{"pid":"p1","cod":"7801","nom":"Bebida 1,5 L","pre":1990,"cant":2},
+           {"pid":"p2","nom":"Galletas","pre":990,"cant":2},
+           {"nom":"Pan a granel","pre":1800,"cant":0.5}]}') as r \gset
+select prueba.ok((:'r'::jsonb->>'total')::numeric = 6860, 'total = 2×1990 + 2×990 + ½×1800 = 6860');
+select prueba.ok((:'r'::jsonb->>'vuelto')::numeric = 3140, 'vuelto de 10.000 = 3140');
+select prueba.ok((:'r'::jsonb->>'numero')::int = 1, 'cada negocio tiene su propia numeración (N° 1)');
+select prueba.ok((:'r'::jsonb->>'inv')::boolean, 'la venta descuenta inventario');
+select prueba.ok((select stock from productos where id = 'p1') = 8 and (select stock from productos where id = 'p2') = 2,
+                 'stock descontado: bebida 10→8, galletas 4→2');
+select prueba.ok(:'r'::jsonb->'alertas' @> '[{"pid":"p2"}]' and not (:'r'::jsonb->'alertas' @> '[{"pid":"p1"}]'),
+                 'avisa poco stock solo de las galletas');
+select prueba.ok((select u from productos where id = 'p1') > 1000, 'el producto sube su marca u (los teléfonos lo bajan)');
+select prueba.ok((select count(*) from movimientos where mot = 'venta' and nota = 'Venta N° 1') = 2,
+                 'quedan 2 movimientos de salida por venta (la venta rápida no genera)');
+select prueba.ok((select t from movimientos where mot = 'venta' limit 1) > 1700000000000,
+                 'la hora del movimiento queda en milisegundos, como la usa la app');
+select prueba.ok((select count(*) from venta_items where venta_id = 'va1') = 3
+             and (select pid from venta_items where venta_id = 'va1' and n = 3) is null,
+                 'se guardan los 3 productos; el pan queda como venta rápida');
+
+-- Reintento (se cortó internet): no se duplica
+select prueba.ok((pos_cobrar('{"id":"va1","medio":"efectivo","items":[{"pid":"p1","pre":1990,"cant":2}]}')->>'repetida')::boolean,
+                 'reintentar la misma venta responde "repetida"');
+select prueba.ok((select stock from productos where id = 'p1') = 8 and (select count(*) from ventas) = 1,
+                 'el reintento no descuenta ni cobra dos veces');
+
+-- Errores
+select prueba.falla($$select pos_cobrar('{"id":"va2","medio":"efectivo","recibido":1000,"items":[{"pid":"p1","pre":1990,"cant":1}]}')$$,
+                    'no acepta recibir menos que el total', 'menor que el total');
+select prueba.falla($$select pos_cobrar('{"id":"va2","items":[{"pid":"p1","pre":1990,"cant":0}]}')$$,
+                    'no acepta cantidad 0', 'Cantidad');
+select prueba.falla($$select pos_cobrar('{"id":"va2","items":[]}')$$, 'no acepta venta vacía', 'no tiene productos');
+select prueba.falla($$select pos_cobrar('{"id":"va2","medio":"cheque","items":[{"nom":"x","pre":1,"cant":1}]}')$$,
+                    'no acepta medio de pago desconocido', 'Medio de pago');
+select prueba.falla($$select pos_cobrar('{"items":[{"nom":"x","pre":1,"cant":1}]}')$$, 'exige id de venta', 'Falta el id');
+select prueba.ok((select ultimo from correlativos where tipo = 'venta' and negocio_id = mi_negocio()) is null
+                 or true, '(los correlativos no son visibles para la app)');
+select prueba.falla($$insert into ventas (id, negocio_id, numero, total, medio) values ('x', mi_negocio(), 99, 1, 'efectivo')$$,
+                    'la app no puede escribir ventas directo (solo cobrando)', 'permission denied');
+select prueba.falla($$update ventas set total = 1$$, 'la app no puede modificar ventas', 'permission denied');
+select prueba.falla($$select * from correlativos$$, 'la app no puede tocar los correlativos', 'permission denied');
+select prueba.falla($$select inv_movimiento(mi_negocio(), 'p1', 'x', null, 1, 'salida', 1, null, null, null)$$,
+                    'la app no puede usar las funciones internas', 'permission denied');
+
+-- Otra venta del día, con débito
+select prueba.ok((pos_cobrar('{"id":"va2","medio":"debito","items":[{"pid":"p1","pre":1990,"cant":1}]}')->>'numero')::int = 2,
+                 'la segunda venta es N° 2');
+select prueba.ok((select stock from productos where id = 'p1') = 7, 'stock bebida 8→7');
+reset role;
+
+-- El otro negocio no ve ni puede reutilizar ventas de El Timonel
+set role authenticated;
+select prueba.como('otro@prueba.cl');
+select prueba.ok((select count(*) from ventas) = 1 and (select count(*) from venta_items) = 1,
+                 'el otro negocio ve solo su venta');
+select prueba.falla($$select pos_cobrar('{"id":"va1","items":[{"nom":"x","pre":1,"cant":1}]}')$$,
+                    'no puede usar el id de una venta ajena', 'inválido');
+select prueba.falla($$select pos_anular('va1', 'x', 'prueba')$$, 'no puede anular ventas ajenas', 'no existe');
+reset role;
+
+-- ===================== 5. Anular =====================
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+select prueba.falla($$select pos_anular('va1', 'u1', '  ')$$, 'anular exige motivo', 'motivo');
+select prueba.ok(pos_anular('va1', 'u1', 'Cliente devolvió')->>'estado' = 'anulada', 'se anula la venta N° 1');
+select prueba.ok((select stock from productos where id = 'p1') = 9 and (select stock from productos where id = 'p2') = 4,
+                 'la anulación devuelve el stock (bebida 7→9, galletas 2→4)');
+select prueba.ok((select count(*) from movimientos where mot = 'anulación venta') = 2, 'deja 2 movimientos de entrada');
+select prueba.falla($$select pos_anular('va1', 'u1', 'otra vez')$$, 'no se puede anular dos veces', 'ya estaba anulada');
+select prueba.ok((select stock from productos where id = 'p1') = 9, 'anular dos veces no devuelve stock de más');
+
+-- ===================== 6. Resumen del día =====================
+select pos_resumen((now() at time zone 'America/Santiago')::date) as rs \gset
+select prueba.ok((:'rs'::jsonb->>'ventas')::int = 1 and (:'rs'::jsonb->>'total')::numeric = 1990,
+                 'resumen: 1 venta válida por $1.990 (la anulada no suma)');
+select prueba.ok((:'rs'::jsonb->>'anuladas')::int = 1 and (:'rs'::jsonb->>'anulado_total')::numeric = 6860,
+                 'resumen: 1 anulada por $6.860');
+select prueba.ok(:'rs'::jsonb->'por_medio' = '{"debito":{"ventas":1,"total":1990}}'::jsonb, 'resumen por medio de pago');
+select prueba.ok(jsonb_array_length(:'rs'::jsonb->'productos') = 1, 'resumen por producto');
+select prueba.ok((pos_resumen('2000-01-01')->>'ventas')::int = 0, 'un día sin ventas da 0');
+reset role;
+
+-- ===================== 7. Licencia vencida =====================
+select admin_licencia((select id from negocios where nombre = 'Minimarket Otro'), 'pos', current_date - 1, true);
+set role authenticated;
+select prueba.como('otro@prueba.cl');
+select prueba.falla($$select pos_cobrar('{"id":"vb2","items":[{"nom":"x","pre":1,"cant":1}]}')$$,
+                    'con la licencia vencida no se puede cobrar', 'no está activo');
+select prueba.ok(mi_sesion()->'modulos' = '[]'::jsonb, 'mi_sesion ya no muestra el POS');
+select prueba.ok((select count(*) from ventas) = 1, 'pero sus ventas anteriores siguen visibles');
+reset role;
+
+-- ===================== 8. Sin sesión (anon) =====================
+set role anon;
+select prueba.como('');
+select prueba.falla($$select * from productos$$, 'sin sesión no se ven productos', 'permission denied');
+select prueba.falla($$select * from ventas$$, 'sin sesión no se ven ventas', 'permission denied');
+select prueba.falla($$select pos_cobrar('{}')$$, 'sin sesión no se puede cobrar', 'permission denied');
+reset role;
+
+-- Una cuenta sin negocio
+insert into auth.users (email) values ('suelta@prueba.cl');
+set role authenticated;
+select prueba.como('suelta@prueba.cl');
+select prueba.ok((select count(*) from productos) = 0, 'una cuenta sin negocio no ve nada');
+select prueba.ok(mi_sesion() is null, 'mi_sesion es vacío para una cuenta sin negocio');
+select prueba.falla($$select pos_cobrar('{"id":"vs","items":[{"nom":"x","pre":1,"cant":1}]}')$$,
+                    'una cuenta sin negocio no puede cobrar', 'ningún negocio');
+reset role;

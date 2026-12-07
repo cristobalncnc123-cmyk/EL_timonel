@@ -1,0 +1,379 @@
+-- =====================================================================
+--  El Timonel · NÚCLEO
+--  Base común para las apps Inventario, Punto de Venta y Guías.
+--
+--  Qué hace:
+--    · Crea "negocios", "miembros" (qué cuenta pertenece a qué negocio)
+--      y "licencias" (qué apps tiene contratadas cada negocio).
+--    · Agrega negocio_id a productos, usuarios, familias y movimientos,
+--      y asigna los datos que ya existen al negocio inicial.
+--    · Cambia la seguridad (RLS): cada negocio ve SOLO sus datos.
+--
+--  Cómo se usa: Supabase → SQL Editor → pegar todo → Run.
+--  Se puede ejecutar varias veces: no duplica ni borra nada.
+--  Si algo falla, no se aplica nada (todo va en una sola transacción).
+-- =====================================================================
+
+begin;
+
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------------
+-- 1. Tablas del núcleo
+-- ---------------------------------------------------------------------
+
+create table if not exists public.negocios (
+  id         text primary key default gen_random_uuid()::text,
+  nombre     text not null,
+  rut        text,
+  giro       text,
+  direccion  text,
+  comuna     text,
+  telefono   text,
+  correo     text,
+  pie        text,                                   -- texto al pie del comprobante
+  zona       text not null default 'America/Santiago', -- zona horaria para "el día"
+  u          bigint not null default 0,
+  del        boolean not null default false,
+  creado     timestamptz not null default now(),
+  srv        timestamptz not null default now()
+);
+
+-- Una cuenta de Supabase (Authentication → Users) pertenece a un negocio.
+create table if not exists public.miembros (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  negocio_id text not null references public.negocios(id),
+  creado     timestamptz not null default now()
+);
+
+-- Qué apps tiene contratadas cada negocio. Solo tú (desde el SQL Editor)
+-- puedes cambiarlas; las apps solo las leen.
+create table if not exists public.licencias (
+  negocio_id text not null references public.negocios(id),
+  modulo     text not null check (modulo in ('inventario', 'pos', 'guias')),
+  desde      date not null default current_date,
+  vence      date,                                   -- vacío = no vence
+  activa     boolean not null default true,
+  nota       text,
+  primary key (negocio_id, modulo)
+);
+
+-- ---------------------------------------------------------------------
+-- 2. Tablas compartidas (ya existen si usas la app de inventario;
+--    si no existen, se crean). Luego se asegura que tengan las columnas
+--    que el núcleo necesita, sin cambiar las que ya están.
+-- ---------------------------------------------------------------------
+
+create table if not exists public.productos (
+  id text primary key, cod text, nom text, fam text, marca text, uni text, prov text,
+  pre numeric, stock numeric, min numeric, venc text, img text,
+  u bigint, del boolean default false, srv timestamptz default now()
+);
+create table if not exists public.usuarios (
+  id text primary key, nom text, rol text, h text,
+  u bigint, del boolean default false, srv timestamptz default now()
+);
+create table if not exists public.familias (
+  id text primary key, nom text, color text,
+  u bigint, del boolean default false, srv timestamptz default now()
+);
+create table if not exists public.movimientos (
+  id text primary key, t bigint, pid text, nom text, cod text, pre numeric,
+  tipo text, cant numeric, mot text, nota text, us text,
+  srv timestamptz default now()
+);
+
+do $$
+declare
+  tb text;
+begin
+  foreach tb in array array['productos', 'usuarios', 'familias', 'movimientos'] loop
+    execute format('alter table public.%I add column if not exists negocio_id text references public.negocios(id)', tb);
+    execute format('alter table public.%I add column if not exists srv timestamptz', tb);
+    execute format('alter table public.%I alter column srv set default now()', tb);
+    execute format('create index if not exists %I on public.%I (negocio_id, srv)', tb || '_negocio_srv', tb);
+    if tb <> 'movimientos' then
+      execute format('alter table public.%I add column if not exists u bigint', tb);
+      execute format('alter table public.%I add column if not exists del boolean default false', tb);
+    end if;
+  end loop;
+  alter table public.productos add column if not exists stock numeric;
+  alter table public.productos add column if not exists min numeric;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 3. Funciones que usan las apps
+-- ---------------------------------------------------------------------
+
+-- Negocio de la cuenta que inició sesión (null si la cuenta no tiene negocio).
+create or replace function public.mi_negocio() returns text
+language sql stable security definer set search_path = public as $$
+  select negocio_id from public.miembros where user_id = auth.uid()
+$$;
+
+-- ¿El negocio de esta cuenta tiene activa la app indicada?
+create or replace function public.tiene_modulo(p_modulo text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1
+    from public.licencias l
+    join public.negocios n on n.id = l.negocio_id
+    where l.negocio_id = public.mi_negocio()
+      and l.modulo = p_modulo
+      and l.activa
+      and (l.vence is null or l.vence >= (now() at time zone n.zona)::date)
+  )
+$$;
+
+-- Lo que una app pide al iniciar sesión: datos del negocio y apps activas.
+create or replace function public.mi_sesion() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select case when n.id is null then null else jsonb_build_object(
+    'negocio', to_jsonb(n) - 'u' - 'del' - 'srv',
+    'modulos', coalesce((
+      select jsonb_agg(m order by m)
+      from unnest(array['inventario', 'pos', 'guias']) m
+      where public.tiene_modulo(m)
+    ), '[]'::jsonb)
+  ) end
+  from (select 1) x
+  left join public.negocios n on n.id = public.mi_negocio()
+$$;
+
+-- Hora del servidor y regla "gana el cambio más reciente" (campo u).
+-- Solo se instala en tablas que no tengan ya su propio sello (tm_sello).
+create or replace function public.nucleo_sello() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and new.u is not null and old.u is not null and new.u <= old.u then
+    return null;               -- cambio más antiguo que lo guardado: se ignora
+  end if;
+  new.srv := now();
+  return new;
+end $$;
+
+create or replace function public.nucleo_sello_srv() returns trigger
+language plpgsql as $$
+begin
+  new.srv := now();
+  return new;
+end $$;
+
+do $$
+declare
+  tb text;
+begin
+  foreach tb in array array['negocios', 'productos', 'usuarios', 'familias'] loop
+    if not exists (
+      select 1 from pg_trigger
+      where tgrelid = ('public.' || tb)::regclass and not tgisinternal
+        and tgname in ('tm_sello', 'nucleo_sello')
+    ) then
+      execute format('create trigger nucleo_sello before insert or update on public.%I
+                      for each row execute function public.nucleo_sello()', tb);
+    end if;
+  end loop;
+  if not exists (
+    select 1 from pg_trigger
+    where tgrelid = 'public.movimientos'::regclass and not tgisinternal
+      and tgname in ('tm_sello', 'nucleo_sello')
+  ) then
+    create trigger nucleo_sello before insert or update on public.movimientos
+      for each row execute function public.nucleo_sello_srv();
+  end if;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 4. Datos que ya existían: se asignan al negocio inicial.
+--    ►► Solo si en Authentication → Users hay MÁS DE UNA cuenta, escribe
+--       abajo el correo de la cuenta del negocio (v_correo). Con una sola
+--       cuenta no hay que tocar nada.
+-- ---------------------------------------------------------------------
+
+do $$
+declare
+  v_nombre  text := 'El Timonel';
+  v_correo  text := '';
+  v_negocio text;
+  v_usuario uuid;
+  v_hay     boolean;
+begin
+  select exists (select 1 from public.productos   where negocio_id is null)
+      or exists (select 1 from public.usuarios    where negocio_id is null)
+      or exists (select 1 from public.familias    where negocio_id is null)
+      or exists (select 1 from public.movimientos where negocio_id is null)
+      or (not exists (select 1 from public.miembros) and exists (select 1 from auth.users))
+    into v_hay;
+  if not v_hay then
+    return;
+  end if;
+
+  -- La cuenta del negocio
+  if v_correo <> '' then
+    select id into v_usuario from auth.users where lower(email) = lower(v_correo);
+    if v_usuario is null then
+      raise exception 'No existe una cuenta con el correo %. Revisa Authentication → Users.', v_correo;
+    end if;
+  elsif (select count(*) from auth.users) = 1 then
+    select id into v_usuario from auth.users;
+  elsif (select count(*) from auth.users) > 1 and not exists (select 1 from public.miembros) then
+    raise exception 'Hay varias cuentas en Authentication → Users. Escribe el correo de la cuenta del negocio en v_correo (sección 4 del script) y vuelve a ejecutarlo.';
+  end if;
+
+  -- El negocio inicial (se reutiliza si ya existe)
+  select negocio_id into v_negocio from public.miembros where user_id = v_usuario;
+  if v_negocio is null then
+    select id into v_negocio from public.negocios where nombre = v_nombre order by creado limit 1;
+  end if;
+  if v_negocio is null then
+    insert into public.negocios (nombre, u) values (v_nombre, (extract(epoch from now()) * 1000)::bigint)
+      returning id into v_negocio;
+  end if;
+  if v_usuario is not null then
+    insert into public.miembros (user_id, negocio_id) values (v_usuario, v_negocio)
+      on conflict (user_id) do nothing;
+  end if;
+
+  -- Sin desactivar los sellos, la regla "gana el más reciente" ignoraría
+  -- estos cambios (u no cambia). Por eso se desactivan un momento.
+  alter table public.productos   disable trigger user;
+  alter table public.usuarios    disable trigger user;
+  alter table public.familias    disable trigger user;
+  alter table public.movimientos disable trigger user;
+  update public.productos   set negocio_id = v_negocio where negocio_id is null;
+  update public.usuarios    set negocio_id = v_negocio where negocio_id is null;
+  update public.familias    set negocio_id = v_negocio where negocio_id is null;
+  update public.movimientos set negocio_id = v_negocio where negocio_id is null;
+  alter table public.productos   enable trigger user;
+  alter table public.usuarios    enable trigger user;
+  alter table public.familias    enable trigger user;
+  alter table public.movimientos enable trigger user;
+
+  -- El negocio que ya usaba la app conserva el inventario.
+  insert into public.licencias (negocio_id, modulo, nota)
+    values (v_negocio, 'inventario', 'Negocio inicial')
+    on conflict do nothing;
+
+  raise notice 'Datos existentes asignados al negocio "%" (id %).', v_nombre, v_negocio;
+end $$;
+
+-- Desde ahora toda fila nueva queda en el negocio de quien la crea,
+-- aunque la app no envíe negocio_id (así la app actual sigue funcionando).
+do $$
+declare
+  tb text;
+begin
+  foreach tb in array array['productos', 'usuarios', 'familias', 'movimientos'] loop
+    execute format('alter table public.%I alter column negocio_id set default public.mi_negocio()', tb);
+    execute format('alter table public.%I alter column negocio_id set not null', tb);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 5. Seguridad (RLS): cada negocio ve y cambia solo lo suyo.
+--    Se quitan las reglas anteriores de estas tablas y se ponen las nuevas.
+-- ---------------------------------------------------------------------
+
+do $$
+declare
+  r record;
+begin
+  for r in
+    select policyname, tablename from pg_policies
+    where schemaname = 'public'
+      and tablename in ('negocios', 'miembros', 'licencias', 'productos', 'usuarios', 'familias', 'movimientos')
+  loop
+    execute format('drop policy %I on public.%I', r.policyname, r.tablename);
+  end loop;
+end $$;
+
+alter table public.negocios    enable row level security;
+alter table public.miembros    enable row level security;
+alter table public.licencias   enable row level security;
+alter table public.productos   enable row level security;
+alter table public.usuarios    enable row level security;
+alter table public.familias    enable row level security;
+alter table public.movimientos enable row level security;
+
+-- Negocio: se puede ver y editar sus datos (nombre, RUT, pie del comprobante).
+create policy negocio_ver    on public.negocios for select to authenticated using (id = public.mi_negocio());
+create policy negocio_editar on public.negocios for update to authenticated
+  using (id = public.mi_negocio()) with check (id = public.mi_negocio());
+
+-- Miembros y licencias: solo lectura de lo propio.
+create policy miembro_ver  on public.miembros  for select to authenticated using (user_id = auth.uid());
+create policy licencia_ver on public.licencias for select to authenticated using (negocio_id = public.mi_negocio());
+
+-- Tablas compartidas: todo, pero solo dentro del propio negocio.
+create policy del_negocio on public.productos   for all to authenticated
+  using (negocio_id = public.mi_negocio()) with check (negocio_id = public.mi_negocio());
+create policy del_negocio on public.usuarios    for all to authenticated
+  using (negocio_id = public.mi_negocio()) with check (negocio_id = public.mi_negocio());
+create policy del_negocio on public.familias    for all to authenticated
+  using (negocio_id = public.mi_negocio()) with check (negocio_id = public.mi_negocio());
+create policy del_negocio on public.movimientos for all to authenticated
+  using (negocio_id = public.mi_negocio()) with check (negocio_id = public.mi_negocio());
+
+-- Sin sesión (anon) no se ve nada.
+revoke all on public.negocios, public.miembros, public.licencias,
+              public.productos, public.usuarios, public.familias, public.movimientos from anon;
+-- Del negocio, la app solo puede editar sus datos visibles (no el id).
+revoke insert, update, delete on public.negocios from authenticated;
+grant update (nombre, rut, giro, direccion, comuna, telefono, correo, pie, zona, u) on public.negocios to authenticated;
+revoke insert, update, delete on public.miembros, public.licencias from authenticated;
+
+revoke all on function public.mi_negocio(), public.tiene_modulo(text), public.mi_sesion() from public, anon;
+grant execute on function public.mi_negocio(), public.tiene_modulo(text), public.mi_sesion() to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 6. Administración (solo tú, desde el SQL Editor). Las apps NO pueden
+--    usar estas funciones.
+--
+--    Dar de alta un cliente nuevo (antes crea su cuenta en
+--    Authentication → Users → Add user):
+--      select admin_alta_negocio('Minimarket Ejemplo', 'correo@cliente.cl', array['pos'], '2027-12-31');
+--
+--    Activar, renovar o cortar una app:
+--      select admin_licencia('<id del negocio>', 'inventario', '2027-12-31', true);
+-- ---------------------------------------------------------------------
+
+create or replace function public.admin_alta_negocio(
+  p_nombre text, p_correo text, p_modulos text[], p_vence date default null
+) returns text
+language plpgsql security definer set search_path = public as $$
+declare
+  v_usuario uuid;
+  v_negocio text;
+  m text;
+begin
+  select id into v_usuario from auth.users where lower(email) = lower(p_correo);
+  if v_usuario is null then
+    raise exception 'No existe la cuenta %. Créala primero en Authentication → Users.', p_correo;
+  end if;
+  if exists (select 1 from public.miembros where user_id = v_usuario) then
+    raise exception 'La cuenta % ya pertenece a un negocio.', p_correo;
+  end if;
+  insert into public.negocios (nombre, correo, u)
+    values (p_nombre, p_correo, (extract(epoch from now()) * 1000)::bigint)
+    returning id into v_negocio;
+  insert into public.miembros (user_id, negocio_id) values (v_usuario, v_negocio);
+  foreach m in array coalesce(p_modulos, '{}') loop
+    insert into public.licencias (negocio_id, modulo, vence) values (v_negocio, m, p_vence);
+  end loop;
+  return v_negocio;
+end $$;
+
+create or replace function public.admin_licencia(
+  p_negocio text, p_modulo text, p_vence date, p_activa boolean default true
+) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.licencias (negocio_id, modulo, vence, activa)
+    values (p_negocio, p_modulo, p_vence, p_activa)
+    on conflict (negocio_id, modulo) do update set vence = excluded.vence, activa = excluded.activa;
+end $$;
+
+revoke all on function public.admin_alta_negocio(text, text, text[], date),
+                       public.admin_licencia(text, text, date, boolean) from public, anon, authenticated;
+
+commit;

@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Prueba los scripts de supabase/ en un PostgreSQL local (sin internet).
+
+Uso (desde la raíz):  python3 tests/sql/probar.py
+Necesita psql y un PostgreSQL al que conectarse como superusuario.
+Se configura con las variables normales de psql (PGHOST, PGPORT, PGUSER).
+Crea y borra bases de datos temporales "timonel_prueba_*".
+"""
+import os, subprocess, sys
+
+RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SQL = os.path.join(RAIZ, "supabase")
+AQUI = os.path.dirname(os.path.abspath(__file__))
+
+
+def psql(base, *args, entrada=None):
+    return subprocess.run(["psql", "-X", "-q", "-d", base, *args], input=entrada,
+                          capture_output=True, text=True)
+
+
+def archivo(base, ruta):
+    r = psql(base, "-v", "ON_ERROR_STOP=1", "-f", ruta)
+    if r.returncode != 0:
+        raise RuntimeError(os.path.basename(ruta) + ": " + r.stderr.strip())
+    return r.stderr
+
+
+def base_nueva(nombre):
+    psql("postgres", "-c", "drop database if exists " + nombre)
+    psql("postgres", "-c", "create database " + nombre)
+    archivo(nombre, os.path.join(AQUI, "supabase-simulado.sql"))
+
+
+def resultados(texto):
+    bien, mal = 0, []
+    for l in texto.split("\n"):
+        l = l.replace("psql:", "").strip()
+        if "NOTICE:  OK" in l:
+            bien += 1
+        elif "NOTICE:  FALLA" in l or "ERROR:" in l:
+            mal.append(l.split("NOTICE:  ")[-1])
+    return bien, mal
+
+
+def escenario(nombre, pasos):
+    base = "timonel_prueba_" + nombre
+    try:
+        base_nueva(base)
+        bien, mal = pasos(base)
+    except RuntimeError as e:
+        bien, mal = 0, ["ERROR " + str(e)]
+    finally:
+        psql("postgres", "-c", "drop database if exists " + base)
+    print(("OK    " if not mal else "FALLA ") + nombre + ": " + str(bien) + " pruebas bien")
+    for l in mal:
+        print("      " + l)
+    return not mal
+
+
+def con_app_actual(base):
+    archivo(base, os.path.join(AQUI, "app-actual.sql"))
+    for _ in range(2):  # dos veces: los scripts se pueden repetir sin daño
+        archivo(base, os.path.join(SQL, "nucleo.sql"))
+        archivo(base, os.path.join(SQL, "pos.sql"))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "pruebas.sql")).stderr)
+
+
+def base_vacia(base):
+    archivo(base, os.path.join(SQL, "nucleo.sql"))
+    archivo(base, os.path.join(SQL, "pos.sql"))
+    r = psql(base, entrada="""
+      select prueba.ok((select count(*) from negocios) = 0, 'base vacía: no inventa negocios');
+      insert into auth.users (email) values ('nuevo@prueba.cl');
+      select admin_alta_negocio('Nuevo', 'nuevo@prueba.cl', array['pos', 'inventario']);
+      set role authenticated;
+      select prueba.como('nuevo@prueba.cl');
+      insert into productos (id, nom, pre, stock, min, u) values ('n1', 'Queso', 5000, 1.5, 0.5, 1);
+      select prueba.ok((pos_cobrar('{"id":"x1","items":[{"pid":"n1","pre":8000,"cant":0.25}]}')->>'total')::numeric = 2000,
+                       'base vacía: vender 0,25 kg a $8.000 = $2.000');
+      select prueba.ok((select stock from productos where id = 'n1') = 1.25, 'base vacía: stock con decimales 1,5→1,25');
+      select prueba.ok((select count(*) from movimientos where mot = 'venta') = 1, 'base vacía: movimiento registrado');
+    """)
+    return resultados(r.stderr)
+
+
+def varias_cuentas(base):
+    archivo(base, os.path.join(AQUI, "app-actual.sql"))
+    psql(base, "-c", "insert into auth.users (email) values ('segunda@prueba.cl')")
+    r = psql(base, "-v", "ON_ERROR_STOP=1", "-f", os.path.join(SQL, "nucleo.sql"))
+    falla = r.returncode != 0 and "Escribe el correo" in r.stderr
+    sigue = psql(base, "-At", "-c",
+                 "select (select count(*) from pg_policies where policyname = 'acceso') = 4"
+                 " and to_regclass('public.negocios') is null").stdout.strip() == "t"
+    mal = []
+    if not falla:
+        mal.append("FALLA con varias cuentas debía pedir el correo")
+    if not sigue:
+        mal.append("FALLA al fallar debía dejar todo como estaba")
+    return (2 - len(mal)), mal
+
+
+def dos_cajas(base):
+    """20 cobros al mismo tiempo sobre el mismo producto (varias cajas)."""
+    from concurrent.futures import ThreadPoolExecutor
+    archivo(base, os.path.join(SQL, "nucleo.sql"))
+    archivo(base, os.path.join(SQL, "pos.sql"))
+    psql(base, entrada="""
+      insert into auth.users (email) values ('caja@prueba.cl');
+      select admin_alta_negocio('Cajas', 'caja@prueba.cl', array['pos', 'inventario']);
+      insert into productos (id, nom, pre, stock, u, negocio_id) values ('c1', 'Bebida', 1000, 100, 1, (select id from negocios));
+    """)
+
+    def cobrar(i):
+        return psql(base, "-At", entrada="set role authenticated; select prueba.como('caja@prueba.cl');"
+                    " select pos_cobrar('{\"id\":\"c%d\",\"items\":[{\"pid\":\"c1\",\"pre\":1000,\"cant\":1}]}')->>'numero';" % i)
+
+    with ThreadPoolExecutor(20) as ex:
+        r = list(ex.map(cobrar, range(20)))
+    errores = [x.stderr.strip() for x in r if "ERROR" in x.stderr]
+    numeros = sorted(int(x.stdout.split()[-1]) for x in r if x.stdout.strip())
+    stock = psql(base, "-At", "-c", "select stock from productos where id = 'c1'").stdout.strip()
+    movs = psql(base, "-At", "-c", "select count(*) from movimientos where mot = 'venta'").stdout.strip()
+    pruebas = [
+        (not errores, "20 cobros simultáneos sin errores " + "; ".join(errores[:2])),
+        (numeros == list(range(1, 21)), "números de comprobante 1 a 20, sin repetir ni saltar"),
+        (stock == "80", "stock 100 → 80 (ningún descuento se pierde); quedó " + stock),
+        (movs == "20", "20 movimientos de venta"),
+    ]
+    return sum(1 for b, _ in pruebas if b), ["FALLA " + n for b, n in pruebas if not b]
+
+
+if __name__ == "__main__":
+    ok = True
+    ok &= escenario("con_app_actual", con_app_actual)
+    ok &= escenario("base_vacia", base_vacia)
+    ok &= escenario("varias_cuentas", varias_cuentas)
+    ok &= escenario("dos_cajas", dos_cajas)
+    print("\nTODO BIEN" if ok else "\nHAY FALLAS")
+    sys.exit(0 if ok else 1)
