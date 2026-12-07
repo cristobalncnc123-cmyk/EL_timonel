@@ -41,8 +41,11 @@ el usuario debe subirla. Cuando llegue: `apps/inventario/` + carpeta común para
 
 ## Caja (pos/index.html)
 Cuenta del negocio (solo se guarda el refresh token) → usuario con PIN (`h = sha256("id:pin")`, mismos
-usuarios que el inventario) → venta. Buscador + pistola USB (código + Enter) + cámara (BarcodeDetector o
-ZXing), botones rápidos (`pos_botones`, los configura un admin), cobro con vuelto, comprobante
+usuarios que el inventario) → venta. Buscador + pistola USB (código + Enter) + cámara: en el APK lector nativo ML Kit
+(`@capacitor-mlkit/barcode-scanning`, cámara detrás de la página transparente, clase `cam-nativo`); en navegador
+BarcodeDetector o ZXing sobre la franja central. Filtro común: solo formatos de productos, dígito verificador
+EAN/UPC, 2 lecturas iguales (3 en Code128/39/ITF-14) y no repite si el código sigue frente a la cámara
+(pruebas con cámara simulada: tests/pos/camara/generar.py), botones rápidos (`pos_botones`, los configura un admin), cobro con vuelto, comprobante
 (compartir como imagen PNG o PDF de 80 mm dibujados en canvas, mismo diseño que en pantalla; en la app
 Android con los complementos Filesystem + Share; en PC se descarga; imprimir solo en PC), cola de ventas sin internet, ventas del día, anulación (admin) y cierre de caja por turno
 (`pos_caja`/`pos_cerrar`, cuadre de efectivo, comprobante del cierre e historial).

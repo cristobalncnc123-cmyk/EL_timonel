@@ -502,6 +502,126 @@ async function pruebaCierre(browser) {
   await ctx.close();
 }
 
+// Productos con códigos EAN/UPC reales (con dígito verificador válido) para probar la cámara
+function conCodigosReales(S) {
+  S.productos.push({ id: 'p5', cod: '7802215505263', nom: 'Leche Entera 1 L', uni: 'unidad', pre: 1100, stock: 20, min: 0, del: false, srv: 1004 },
+                   { id: 'p6', cod: '036000291452', nom: 'Pañuelos UPC', uni: 'unidad', pre: 1500, stock: 5, min: 0, del: false, srv: 1005 });
+  return S;
+}
+
+async function pruebaLectorReglas(browser) {
+  const S = conCodigosReales(nuevoServidor());
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  const r = await page.evaluate(() => {
+    const out = {};
+    out.gtin = [gtinOk('7802215505263'), gtinOk('7802215505264'), gtinOk('036000291452'), gtinOk('96385074'), gtinOk('12345678')];
+    out.upce = expandirUPCE('04252614');
+    out.nec = [lecturasNecesarias('7802215505263', 'EAN_13'), lecturasNecesarias('7802215505264', 'ean_13'), lecturasNecesarias('12345678901234', 'ITF'),
+               lecturasNecesarias('123456', 'itf'), lecturasNecesarias('ABC', 'CODE_128'), lecturasNecesarias('AB12', 'code_128'), lecturasNecesarias('http://x', 'qr_code')];
+    // Filtro con reloj simulado
+    let t = 1000; const real = Date.now; Date.now = () => t; const ok = [];
+    const f = nuevoFiltro(c => ok.push(c));
+    f('7802215505263', 'ean_13'); out.unaVez = ok.length;
+    t += 100; f('7802215505263', 'ean_13'); out.dosVeces = ok.length;
+    for (let i = 0; i < 20; i++) { t += 100; f('7802215505263', 'ean_13'); } out.sigueFrente = ok.length;
+    t += 1500; f('7802215505263', 'ean_13'); t += 100; f('7802215505263', 'ean_13'); out.vuelve = ok.length;
+    t += 2000; f('AB12CD', 'code_128'); t += 100; f('AB12CD', 'code_128'); out.code128dos = ok.length; t += 100; f('AB12CD', 'code_128'); out.code128tres = ok.length;
+    t += 2000; f('7802215505263', 'ean_13'); t += 2000; f('7802215505263', 'ean_13'); out.separadas = ok.length;
+    Date.now = real;
+    out.busca = [buscarCodigo('0036000291452') && buscarCodigo('0036000291452').id, buscarCodigo('7802215505263').id, buscarCodigo('999') === null];
+    return out;
+  });
+  ok(JSON.stringify(r.gtin) === '[true,false,true,true,false]', 'lector: revisa el dígito verificador de EAN-13, UPC-A y EAN-8');
+  ok(r.upce === '042100005264', 'lector: convierte UPC-E a UPC-A para revisarlo');
+  ok(JSON.stringify(r.nec) === '[2,0,0,0,0,3,0]', 'lector: EAN válido pide 2 lecturas, Code128 3; descarta EAN malos, ITF que no son de caja y QR');
+  ok(r.unaVez === 0 && r.dosVeces === 1, 'lector: una sola lectura no basta; dos iguales seguidas sí');
+  ok(r.sigueFrente === 1, 'lector: si el código se queda frente a la cámara no suma más unidades');
+  ok(r.vuelve === 2, 'lector: al retirarlo y mostrarlo de nuevo, suma otra unidad');
+  ok(r.code128dos === 2 && r.code128tres === 3, 'lector: Code128 necesita 3 lecturas iguales');
+  ok(r.separadas === 3, 'lector: dos lecturas muy separadas en el tiempo no cuentan como confirmación');
+  ok(JSON.stringify(r.busca) === '["p6","p5",true]', 'lector: encuentra el producto aunque el código venga con un 0 adelante (UPC-A leído como EAN-13)');
+  await ctx.close();
+}
+
+async function pruebaLectorNativo(browser) {
+  const S = conCodigosReales(nuevoServidor());
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 1280 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => {
+    const n = window.__ml = { llamadas: [], oyente: null };
+    const reg = (k, r) => async o => { n.llamadas.push([k, o]); return r; };
+    window.Capacitor = { isNativePlatform: () => true, Plugins: { BarcodeScanner: {
+      requestPermissions: reg('permiso', { camera: 'granted' }),
+      addListener: (ev, cb) => { n.oyente = cb; n.evento = ev; return { remove: () => { n.oyente = null; n.llamadas.push(['quitar']); } }; },
+      startScan: reg('iniciar'), stopScan: reg('detener'), enableTorch: reg('luz'), disableTorch: reg('sinLuz'),
+      getMaxZoomRatio: reg('zoomMax', { zoomRatio: 8 }), setZoomRatio: reg('zoom')
+    } } };
+    // Simula que la cámara ve un código (como lo envía ML Kit)
+    window.__ver = (raw, format) => n.oyente && n.oyente({ barcodes: [{ rawValue: raw, displayValue: raw, format }] });
+  });
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.tap('#bEscanear'); await page.waitForFunction(() => window.__ml.llamadas.some(l => l[0] === 'iniciar'));
+  const ini = await page.evaluate(() => window.__ml.llamadas.find(l => l[0] === 'iniciar')[1]);
+  ok(ini.resolution === 2 && ini.formats.includes('EAN_13') && !ini.formats.includes('QR_CODE') && !ini.formats.includes('CODABAR'),
+     'app Android: usa el lector nativo (ML Kit) a 1920×1080, solo con formatos de productos');
+  ok(await page.evaluate(() => document.documentElement.classList.contains('cam-nativo') && getComputedStyle(document.getElementById('pVenta')).visibility === 'hidden'
+     && getComputedStyle(document.getElementById('escListo')).visibility === 'visible'), 'app Android: la página se vuelve transparente para ver la cámara; quedan el recuadro y los botones');
+  const cuantos = () => page.evaluate(() => carro.reduce((a, i) => a + i.cant, 0));
+  const ver = async (raw, fmt, veces, pausa) => { for (let i = 0; i < (veces || 1); i++) { await page.evaluate(([r, f]) => window.__ver(r, f), [raw, fmt]); await esperar(pausa || 60); } };
+  await ver('12345678901234', 'ITF', 6); await ver('2002468', 'ITF', 6); await ver('7802215505264', 'EAN_13', 6);
+  ok((await cuantos()) === 0, 'app Android: descarta lecturas con números de más o mal leídas (ITF falsos, dígito verificador malo)');
+  await ver('7802215505263', 'EAN_13', 1);
+  ok((await cuantos()) === 0, 'app Android: una lectura sola no agrega');
+  await ver('7802215505263', 'EAN_13', 1);
+  ok((await cuantos()) === 1 && (await texto(page, '#escMsg')).includes('Leche Entera'), 'app Android: dos lecturas iguales agregan el producto y lo muestra');
+  await ver('7802215505263', 'EAN_13', 12, 80);
+  ok((await cuantos()) === 1, 'app Android: con el código quieto frente a la cámara no se suman unidades');
+  await esperar(1300); await ver('7802215505263', 'EAN_13', 2);
+  ok((await cuantos()) === 2, 'app Android: al volver a mostrarlo suma la segunda unidad');
+  await ver('0036000291452', 'EAN_13', 2);
+  ok((await page.evaluate(() => carro.some(i => i.pid === 'p6'))), 'app Android: código UPC leído con un 0 adelante encuentra el producto');
+  await page.tap('#escLuz'); await page.tap('#escZoom');
+  ok(await page.evaluate(() => window.__ml.llamadas.some(l => l[0] === 'luz') && window.__ml.llamadas.some(l => l[0] === 'zoom' && l[1].zoomRatio === 2)),
+     'app Android: linterna y zoom 2× funcionan');
+  await ver('4006381333931', 'EAN_13', 2); await esperar(200);
+  ok(await page.evaluate(() => !document.documentElement.classList.contains('cam-nativo') && window.__ml.llamadas.some(l => l[0] === 'detener') && window.__ml.oyente === null),
+     'app Android: un código que no está en el inventario cierra la cámara');
+  ok(await visible(page, '#vPre') && (await texto(page, '.ventana')).includes('4006381333931'), 'app Android: y ofrece la venta rápida con ese código');
+  await page.keyboard.press('Escape');
+  await page.tap('#bEscanear'); await page.waitForFunction(() => window.__ml.oyente);
+  await page.tap('#escListo');
+  ok(await page.evaluate(() => window.__ml.oyente === null && !document.documentElement.classList.contains('cam-nativo')), 'app Android: "Listo" apaga la cámara');
+  ok(errores.length === 0, 'lector nativo: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
+async function pruebaLectorWeb() {
+  // Cámara simulada de Chromium mostrando un EAN-13 real (lector del navegador: ZXing)
+  const video = path.join(require('os').tmpdir(), 'timonel-ean-7802215505263.y4m');
+  if (!fs.existsSync(video)) require('child_process').execFileSync('python3', [path.join(__dirname, 'camara', 'generar.py'), '7802215505263', video]);
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + video] });
+  const S = conCodigosReales(nuevoServidor());
+  const ctx = await b.newContext({ viewport: { width: 1000, height: 800 }, permissions: ['camera'] });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.click('#bEscanear');
+  const leyo = await page.waitForFunction(() => carro.some(i => i.pid === 'p5'), null, { timeout: 15000 }).then(() => true, () => false);
+  ok(leyo, 'navegador: la cámara lee el EAN-13 del video y agrega el producto');
+  await foto(page, 'lector-web');
+  await esperar(2500);
+  ok(await page.evaluate(() => carro.reduce((a, i) => a + i.cant, 0)) === 1, 'navegador: con el código quieto frente a la cámara queda 1 unidad (no se repite)');
+  await page.click('#escListo');
+  ok(await page.evaluate(() => !$('vid').srcObject && $('escaner').classList.contains('oculto')), 'navegador: "Listo" apaga la cámara');
+  ok(errores.length === 0, 'lector del navegador: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await b.close();
+}
+
 async function pruebaAppAndroid(browser) {
   // Simula la app instalada (Capacitor): debe escribir el archivo en la caché y compartirlo con Share.
   const S = nuevoServidor();
@@ -545,7 +665,8 @@ async function pruebaAppAndroid(browser) {
 
 (async () => {
   const browser = await chromium.launch();
-  try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser); }
+  try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
+        await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

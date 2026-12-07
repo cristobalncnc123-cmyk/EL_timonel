@@ -40,7 +40,9 @@ jobs:
         run: |
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />|' $M
-          grep -n "CAMERA" $M
+          # Lector de códigos nativo (ML Kit)
+          sed -i 's|</application>|    <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />\n    </application>|' $M
+          grep -n "CAMERA\|mlkit" $M
 
       - name: Firma fija y número de versión
         run: |

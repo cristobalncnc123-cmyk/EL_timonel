@@ -130,6 +130,12 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 #escaner .marco{position:absolute;left:12%;right:12%;top:32%;height:22%;border:3px solid var(--mint);border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none}
 #escaner .acciones{display:flex;gap:.6em;padding:.8em .8em calc(.8em + env(safe-area-inset-bottom));background:#000}
 #escaner .acciones button{flex:1}
+/* App Android: la cámara nativa se ve DETRÁS de la página; se esconde todo menos el recuadro y los botones */
+html.cam-nativo,html.cam-nativo body{background:transparent!important}
+html.cam-nativo body>*{visibility:hidden}
+html.cam-nativo #escaner,html.cam-nativo #toast{visibility:visible}
+html.cam-nativo #escaner{background:transparent}
+html.cam-nativo #vid{visibility:hidden}
 #escaner .msg{position:absolute;top:calc(1em + env(safe-area-inset-top));left:1em;right:1em;text-align:center;color:#fff;text-shadow:0 1px 3px #000}
 #toast{position:fixed;left:50%;top:calc(4.2em + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;background:#151826;color:#fff;padding:.7em 1.1em;border-radius:12px;max-width:92%;box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:.95em}
 @media print{
@@ -233,7 +239,7 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
   <video id="vid" playsinline muted></video>
   <div class="marco"></div>
   <div class="msg" id="escMsg">Apunta al código de barras</div>
-  <div class="acciones"><button id="escLuz">🔦 Linterna</button><button class="pri" id="escListo">Listo</button></div>
+  <div class="acciones"><button id="escLuz">🔦 Linterna</button><button id="escZoom" class="oculto">🔍 1×</button><button class="pri" id="escListo">Listo</button></div>
 </div>
 <div id="toast" class="oculto"></div>
 <div id="impresion"></div>
@@ -650,7 +656,7 @@ function limpiarBusqueda() { $('q').value = ''; pintarProductos(); enfocar(); }
 // Un código leído (pistola USB, cámara o escrito + Enter). Devuelve true si lo resolvió.
 function codigoLeido(cod) {
   cod = String(cod).trim(); if (!cod) return false;
-  const p = Object.values(productos.p).find(x => x.cod && String(x.cod).trim() === cod);
+  const p = buscarCodigo(cod);
   if (p) { agregarProducto(p); limpiarBusqueda(); pitido(); return true; }
   if (/^\d{6,14}$/.test(cod)) {
     toast('El código ' + cod + ' no está en el inventario');
@@ -1277,7 +1283,60 @@ $('ventana').addEventListener('click', ev => { if (ev.target === $('ventana') &&
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('ventana').classList.contains('oculto')) { cerrarVentana(); enfocar(); } });
 
 // ---------- lector de códigos (cámara) ----------
-let flujo = null, lector = null, ultimoCod = '', ultimoT = 0, luz = false;
+// Para no aceptar lecturas malas: solo formatos de productos, dígito verificador de EAN/UPC,
+// y el mismo código leído varias veces seguidas. Un código que sigue frente a la cámara no se suma otra vez.
+// En la app Android se usa el lector nativo de Google (ML Kit); en el navegador, BarcodeDetector o ZXing.
+const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
+function expandirUPCE(c) { // UPC-E (8 dígitos) → UPC-A (12)
+  const s = c[0], d = c.slice(1, 7), v = c[7];
+  const m = d[5] <= '2' ? d.slice(0, 2) + d[5] + '0000' + d.slice(2, 5)
+          : d[5] === '3' ? d.slice(0, 3) + '00000' + d.slice(3, 5)
+          : d[5] === '4' ? d.slice(0, 4) + '00000' + d[4]
+          : d.slice(0, 5) + '0000' + d[5];
+  return s + m + v;
+}
+function gtinOk(c) { // dígito verificador de EAN-8, UPC-A, EAN-13 e ITF-14
+  if (!/^\d{8,14}$/.test(c)) return false;
+  let s = 0; for (let i = c.length - 2, k = 3; i >= 0; i--, k = 4 - k) s += Number(c[i]) * k;
+  return (10 - s % 10) % 10 === Number(c[c.length - 1]);
+}
+const nombreFormato = f => String(f == null ? '' : f).toLowerCase().replace(/[^a-z0-9]+/g, '_');
+// Cuántas lecturas iguales seguidas se piden antes de aceptar (0 = descartar)
+function lecturasNecesarias(cod, fmt) {
+  switch (nombreFormato(fmt)) {
+    case 'ean_13': return /^\d{13}$/.test(cod) && gtinOk(cod) ? 2 : 0;
+    case 'ean_8':  return /^\d{8}$/.test(cod) && gtinOk(cod) ? 2 : 0;
+    case 'upc_a':  return /^\d{12}$/.test(cod) && gtinOk(cod) ? 2 : 0;
+    case 'upc_e':  return /^[01]\d{7}$/.test(cod) && gtinOk(expandirUPCE(cod)) ? 2 : 0;
+    case 'itf':    return /^\d{14}$/.test(cod) && gtinOk(cod) ? 3 : 0; // solo ITF-14 (cajas); los otros ITF inventan números
+    case 'code_128': case 'code_39': return cod.length >= 4 ? 3 : 0;
+    default: return 0;
+  }
+}
+function nuevoFiltro(alAceptar) {
+  const vistos = new Map(); let acept = '', aceptVisto = 0;
+  return (cod, fmt) => {
+    cod = String(cod == null ? '' : cod).trim(); if (!cod) return;
+    const ahora = Date.now();
+    if (cod === acept && ahora - aceptVisto < 1200) { aceptVisto = ahora; return; } // sigue frente a la cámara
+    const nec = lecturasNecesarias(cod, fmt); if (!nec) return;
+    for (const [k, x] of vistos) if (ahora - x.t > 1500) vistos.delete(k);
+    const v = vistos.get(cod) || { n: 0 }; v.n++; v.t = ahora; vistos.set(cod, v);
+    if (v.n >= nec) { vistos.clear(); acept = cod; aceptVisto = ahora; alAceptar(cod, nombreFormato(fmt)); }
+  };
+}
+// Busca el producto por código. Tolera ceros a la izquierda (UPC-A leído como EAN-13) y UPC-E guardado completo.
+function buscarCodigo(cod, fmt) {
+  const lista = Object.values(productos.p).filter(x => x.cod && !x.del);
+  const exacto = lista.find(x => String(x.cod).trim() === cod); if (exacto) return exacto;
+  if (!/^\d+$/.test(cod)) return null;
+  const sin0 = s => s.replace(/^0+/, ''), alt = new Set([sin0(cod)]);
+  if (fmt === 'upc_e' && /^[01]\d{7}$/.test(cod)) alt.add(sin0(expandirUPCE(cod)));
+  return lista.find(x => { const c = String(x.cod).trim(); return /^\d+$/.test(c) && alt.has(sin0(c)); }) || null;
+}
+
+let cam = null; // { modo: 'nativo' | 'web', … } mientras la cámara está abierta
+let luz = false, zoom = 1;
 function pitido() {
   try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain();
     o.frequency.value = 1500; g.gain.value = .08; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .09); } catch (e) {}
@@ -1287,44 +1346,125 @@ function cargarZXing() {
   if (window.ZXing) return Promise.resolve();
   return new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'zxing.min.js'; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar el lector')); document.head.appendChild(s); });
 }
+function lecturaAceptada(cod, fmt) {
+  const p = buscarCodigo(cod, fmt);
+  if (p) {
+    agregarProducto(p); limpiarBusqueda(); pitido();
+    $('escMsg').textContent = '✔ ' + p.nom + ' — muestra el siguiente código o toca Listo';
+    return;
+  }
+  // No está en el inventario: se cierra la cámara y se ofrece la venta rápida con ese código
+  cerrarEscaner();
+  if (!codigoLeido(cod)) toast('El código ' + cod + ' no está en el inventario', 4000);
+}
+const lectorNativo = () => nativo() && window.Capacitor.Plugins && Capacitor.Plugins.BarcodeScanner;
+function mostrarEscaner() {
+  luz = false; zoom = 1;
+  $('escaner').classList.remove('oculto'); $('escLuz').textContent = '🔦 Linterna'; $('escZoom').textContent = '🔍 1×';
+  $('escMsg').textContent = 'Pon el código dentro del recuadro';
+}
 async function abrirEscaner() {
+  if (cam) return;
+  const B = lectorNativo();
+  if (B) {
+    try {
+      const p = await B.requestPermissions();
+      if (p && p.camera && !/granted|limited/.test(p.camera)) return toast('Permite el uso de la cámara: Ajustes → Apps → El Timonel Caja → Permisos', 5000);
+      const filtro = nuevoFiltro(lecturaAceptada);
+      cam = { modo: 'nativo', B, zoomMax: 1 };
+      document.documentElement.classList.add('cam-nativo'); mostrarEscaner();
+      cam.oyente = await B.addListener('barcodesScanned', ev => ((ev && ev.barcodes) || []).forEach(b => filtro(b.rawValue || b.displayValue, b.format)));
+      await B.startScan({ formats: FORMATOS.map(f => f.toUpperCase()), resolution: 2 }); // 1920×1080: códigos chicos
+      try { cam.zoomMax = (await B.getMaxZoomRatio()).zoomRatio || 1; } catch (e) {}
+      $('escZoom').classList.toggle('oculto', cam.zoomMax < 2);
+      return;
+    } catch (e) { cerrarEscaner(); } // si falla el lector nativo, se usa el del navegador
+  }
+  return abrirEscanerWeb();
+}
+async function abrirEscanerWeb() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Este equipo no permite usar la cámara aquí');
-  $('escaner').classList.remove('oculto'); $('escMsg').textContent = 'Apunta al código de barras';
+  const filtro = nuevoFiltro(lecturaAceptada);
+  cam = { modo: 'web' }; mostrarEscaner();
   try {
-    flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
-    const v = $('vid'); v.srcObject = flujo; await v.play();
-    const leido = cod => {
-      const ahora = Date.now(); if (cod === ultimoCod && ahora - ultimoT < 2000) return; ultimoCod = cod; ultimoT = ahora;
-      if (!codigoLeido(cod)) toast('Código ' + cod + ' no reconocido');
-      $('escMsg').textContent = 'Leído: ' + cod + ' — sigue escaneando o toca Listo';
-    };
+    cam.flujo = await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: 'continuous' }] } });
+    const v = $('vid'); v.srcObject = cam.flujo; await v.play();
+    const pista = cam.flujo.getVideoTracks()[0], cap = (pista.getCapabilities && pista.getCapabilities()) || {};
+    if ((cap.focusMode || []).includes('continuous')) pista.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+    cam.zoomMax = cap.zoom ? cap.zoom.max : 1;
+    $('escZoom').classList.toggle('oculto', cam.zoomMax < 2);
+    let det = null;
     if ('BarcodeDetector' in window) {
-      const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'] });
-      const ciclo = async () => {
-        if (!flujo) return;
-        try { const r = await det.detect(v); if (r.length) leido(r[0].rawValue); } catch (e) {}
-        lector = setTimeout(ciclo, 180);
-      };
-      ciclo();
-    } else {
-      await cargarZXing();
-      const z = new ZXing.BrowserMultiFormatReader();
-      lector = { z };
-      z.decodeFromVideoElementContinuously(v, r => { if (r) leido(r.getText()); });
+      try {
+        const sop = await BarcodeDetector.getSupportedFormats(), f = FORMATOS.filter(x => sop.includes(x));
+        if (f.includes('ean_13')) det = new BarcodeDetector({ formats: f });
+      } catch (e) {}
     }
+    if (det) {
+      const ciclo = async () => {
+        if (!cam || cam.modo !== 'web') return;
+        try { (await det.detect(v)).forEach(r => filtro(r.rawValue, r.format)); } catch (e) {}
+        if (cam) cam.reloj = setTimeout(ciclo, 100);
+      };
+      return ciclo();
+    }
+    await cargarZXing();
+    if (!cam) return;
+    const Z = window.ZXing, lector = new Z.MultiFormatReader(), pistas = new Map();
+    pistas.set(Z.DecodeHintType.POSSIBLE_FORMATS, FORMATOS.map(f => Z.BarcodeFormat[f.toUpperCase()]));
+    pistas.set(Z.DecodeHintType.TRY_HARDER, true);
+    lector.setHints(pistas);
+    const lienzo = document.createElement('canvas'), cx = lienzo.getContext('2d', { willReadFrequently: true });
+    const ciclo = () => {
+      if (!cam || cam.modo !== 'web') return;
+      const W = v.videoWidth, H = v.videoHeight;
+      if (W && H) {
+        // Solo la franja del centro (donde está el recuadro): más rápido y menos confusiones
+        const cw = Math.round(W * 0.84), ch = Math.round(H * 0.42), k = Math.min(1, 1280 / cw);
+        lienzo.width = Math.round(cw * k); lienzo.height = Math.round(ch * k);
+        cx.drawImage(v, (W - cw) / 2, (H - ch) / 2, cw, ch, 0, 0, lienzo.width, lienzo.height);
+        try {
+          const r = lector.decodeWithState(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(lienzo))));
+          filtro(r.getText(), Z.BarcodeFormat[r.getBarcodeFormat()]);
+        } catch (e) {} finally { lector.reset(); }
+      }
+      if (cam) cam.reloj = setTimeout(ciclo, 90);
+    };
+    ciclo();
   } catch (e) { cerrarEscaner(); toast(e.name === 'NotAllowedError' ? 'Permite el uso de la cámara para escanear' : 'No se pudo abrir la cámara'); }
 }
 function cerrarEscaner() {
-  if (lector && lector.z) lector.z.reset(); else clearTimeout(lector);
-  lector = null;
-  if (flujo) flujo.getTracks().forEach(t => t.stop());
-  flujo = null; luz = false; $('escaner').classList.add('oculto');
+  const e = cam; cam = null;
+  if (e && e.modo === 'nativo') {
+    try { e.oyente && e.oyente.remove(); } catch (x) {}
+    try { e.B.stopScan(); } catch (x) {}
+  }
+  if (e) clearTimeout(e.reloj);
+  if (e && e.flujo) e.flujo.getTracks().forEach(t => t.stop());
+  $('vid').srcObject = null;
+  document.documentElement.classList.remove('cam-nativo');
+  luz = false; $('escaner').classList.add('oculto');
 }
 $('bEscanear').onclick = abrirEscaner;
 $('escListo').onclick = () => { cerrarEscaner(); enfocar(); };
 $('escLuz').onclick = async () => {
-  const t = flujo && flujo.getVideoTracks()[0]; if (!t) return;
-  try { luz = !luz; await t.applyConstraints({ advanced: [{ torch: luz }] }); } catch (e) { toast('Este equipo no tiene linterna disponible'); }
+  if (!cam) return;
+  try {
+    luz = !luz;
+    if (cam.modo === 'nativo') await (luz ? cam.B.enableTorch() : cam.B.disableTorch());
+    else await cam.flujo.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: luz }] });
+    $('escLuz').textContent = luz ? '🔦 Apagar' : '🔦 Linterna';
+  } catch (e) { luz = false; toast('Este equipo no tiene linterna disponible'); }
+};
+$('escZoom').onclick = async () => {
+  if (!cam) return;
+  zoom = zoom >= Math.min(3, cam.zoomMax) ? 1 : zoom + 1;
+  try {
+    if (cam.modo === 'nativo') await cam.B.setZoomRatio({ zoomRatio: zoom });
+    else await cam.flujo.getVideoTracks()[0].applyConstraints({ advanced: [{ zoom }] });
+    $('escZoom').textContent = '🔍 ' + zoom + '×';
+  } catch (e) { zoom = 1; }
 };
 
 // ---------- arranque y sincronización ----------
