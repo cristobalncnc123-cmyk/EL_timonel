@@ -12,6 +12,8 @@ const RAIZ = path.resolve(__dirname, '..', '..');
 const URL_APP = 'file://' + path.join(RAIZ, 'pos', 'index.html');
 const SB = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const FOTOS = process.env.FOTOS === '1';
+// Token de recuperación con el formato de Supabase (JWT; solo se lee el correo)
+const TOKEN_REC = 'eyJhbGciOiJIUzI1NiJ9.' + Buffer.from(JSON.stringify({ email: 'negocio@prueba.cl', amr: [{ method: 'recovery' }] })).toString('base64url') + '.firma';
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
 
 let bien = 0, mal = 0;
@@ -20,7 +22,7 @@ function ok(cond, nombre) { if (cond) { bien++; console.log('OK    ' + nombre); 
 // ---------- Supabase simulado ----------
 function nuevoServidor() {
   const S = {
-    caido: false, licenciaPos: true, refrescos: 0,
+    caido: false, licenciaPos: true, refrescos: 0, clave: 'clave123',
     productos: [
       { id: 'p1', cod: '7801234567890', nom: 'Bebida Cola 1,5 L', fam: 'Bebidas', marca: 'Cola', uni: 'unidad', pre: 1990, stock: 10, min: 3, del: false, srv: 1000 },
       { id: 'p2', cod: '7809876543210', nom: 'Galletas Agua', fam: 'Galletas', marca: '', uni: 'unidad', pre: 990, stock: 4, min: 3, del: false, srv: 1001 },
@@ -46,10 +48,21 @@ async function conectar(page, S) {
     if (ruta === '/auth/v1/token') {
       const b = JSON.parse(req.postData() || '{}');
       if (url.searchParams.get('grant_type') === 'password') {
-        if (b.email !== 'negocio@prueba.cl' || b.password !== 'clave123') return json({ error: 'invalid_grant', error_description: 'Invalid login credentials' }, 400);
+        if (b.email !== 'negocio@prueba.cl' || b.password !== S.clave) return json({ error: 'invalid_grant', error_description: 'Invalid login credentials' }, 400);
       } else { S.refrescos++; if (b.refresh_token !== 'rt-ok') return json({ error: 'invalid_grant' }, 400); }
       return json({ access_token: 'at-ok', refresh_token: 'rt-ok', expires_in: 3600, user: { email: 'negocio@prueba.cl' } });
     }
+    if (ruta === '/auth/v1/recover') {
+      S.recover = Object.assign({ redirect_to: url.searchParams.get('redirect_to') }, JSON.parse(req.postData() || '{}'));
+      return S.recoverError ? json(S.recoverError.d, S.recoverError.st) : json({});
+    }
+    if (ruta === '/auth/v1/user' && m === 'PUT') {
+      if (req.headers()['authorization'] !== 'Bearer ' + TOKEN_REC) return json({ code: 403, error_code: 'bad_jwt', msg: 'invalid JWT' }, 403);
+      const b = JSON.parse(req.postData() || '{}');
+      if (b.password === S.clave) return json({ code: 422, error_code: 'same_password', msg: 'New password should be different from the old password.' }, 422);
+      S.clave = b.password; return json({ email: 'negocio@prueba.cl' });
+    }
+    if (ruta === '/auth/v1/logout') { S.salidas = (S.salidas || 0) + 1; return json(null, 204); }
     if (req.headers()['authorization'] !== 'Bearer at-ok') return json({ message: 'JWT expired' }, 401);
     const cuerpo = req.postData() ? JSON.parse(req.postData()) : null;
     if (ruta === '/rest/v1/rpc/mi_sesion') return json({ negocio: S.negocio, modulos: S.licenciaPos ? ['inventario', 'pos'] : ['inventario'] });
@@ -345,6 +358,68 @@ async function pruebaPrimerUso(browser) {
   await ctx2.close();
 }
 
+async function pruebaOlvideClave(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  let page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  ok(await visible(page, '#lOlvide'), 'olvidé: el ingreso muestra "¿Olvidaste la contraseña?"');
+  await page.fill('#lCorreo', 'negocio@prueba.cl'); await page.tap('#lOlvide');
+  ok((await page.inputValue('#oCorreo')) === 'negocio@prueba.cl', 'olvidé: trae el correo ya escrito');
+  await page.fill('#oCorreo', 'malo'); await page.tap('#oEnviar');
+  ok((await texto(page, '#oAv')).includes('válido') && !S.recover, 'olvidé: no envía si el correo no es válido');
+  await page.fill('#oCorreo', 'negocio@prueba.cl');
+  S.recoverError = { st: 400, d: { code: 400, error_code: 'email_address_not_authorized', msg: 'Email address not authorized' } };
+  await page.tap('#oEnviar'); await page.waitForFunction(() => document.getElementById('oAv').textContent);
+  ok((await texto(page, '#oAv')).includes('Avisa a El Timonel'), 'olvidé: si Supabase no puede enviar a ese correo, lo explica en español');
+  S.recoverError = { st: 429, d: { code: 429, error_code: 'over_email_send_rate_limit', msg: 'email rate limit exceeded' } };
+  await page.tap('#oEnviar'); await page.waitForFunction(() => document.getElementById('oAv').textContent.includes('minutos'));
+  ok(true, 'olvidé: si se pidieron muchos correos, pide esperar unos minutos');
+  S.recoverError = null;
+  await page.tap('#oEnviar'); await page.waitForSelector('.ventana h2:has-text("Revisa tu correo")');
+  ok(S.recover.email === 'negocio@prueba.cl' && S.recover.redirect_to === 'https://cristobalncnc123-cmyk.github.io/EL_timonel/pos/',
+     'olvidé: pide el correo a Supabase con regreso a la página web de la Caja');
+  await foto(page, 'olvide-1-correo');
+  await page.close();
+
+  // Abrir el enlace del correo
+  page = await ctx.newPage(); page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S);
+  await page.goto(URL_APP + '#access_token=' + TOKEN_REC + '&expires_in=3600&refresh_token=rt-rec&token_type=bearer&type=recovery');
+  await page.waitForSelector('#pNueva:not(.oculto)');
+  ok((await texto(page, '#nvCorreo')) === 'negocio@prueba.cl', 'enlace: muestra la pantalla "Contraseña nueva" con la cuenta');
+  ok(!(await page.evaluate(() => location.href)).includes('access_token'), 'enlace: el token se borra de la barra de direcciones');
+  await page.fill('#nvClave', 'corta'); await page.fill('#nvClave2', 'corta'); await page.tap('#fNueva button');
+  ok((await texto(page, '#nvAviso')).includes('8 caracteres'), 'enlace: pide al menos 8 caracteres');
+  await page.fill('#nvClave', 'nueva2026x'); await page.fill('#nvClave2', 'nueva2026y'); await page.tap('#fNueva button');
+  ok((await texto(page, '#nvAviso')).includes('no coinciden'), 'enlace: avisa si las dos contraseñas no coinciden');
+  await page.fill('#nvClave', 'clave123'); await page.fill('#nvClave2', 'clave123'); await page.tap('#fNueva button');
+  await page.waitForFunction(() => document.getElementById('nvAviso').textContent.includes('distinta'));
+  ok(true, 'enlace: si es la misma contraseña de antes, lo explica');
+  await foto(page, 'olvide-2-nueva');
+  await page.fill('#nvClave', 'nueva2026x'); await page.fill('#nvClave2', 'nueva2026x'); await page.tap('#fNueva button');
+  await page.waitForSelector('#pLogin:not(.oculto)');
+  ok(S.clave === 'nueva2026x' && (await texto(page, '#lAviso')).includes('Contraseña cambiada') && (await page.inputValue('#lCorreo')) === 'negocio@prueba.cl',
+     'enlace: guarda la contraseña nueva y vuelve al ingreso con el correo escrito');
+  await esperar(100);
+  ok(S.salidas === 1, 'enlace: cierra la sesión temporal del enlace');
+  await page.fill('#lClave', 'nueva2026x'); await page.tap('#fLogin button.pri');
+  await page.waitForSelector('#pPin:not(.oculto)');
+  ok(true, 'enlace: se entra con la contraseña nueva');
+  await page.close();
+
+  // Enlace vencido o ya usado
+  page = await ctx.newPage(); page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => localStorage.clear());
+  await conectar(page, S);
+  await page.goto(URL_APP + '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
+  await page.waitForSelector('#pLogin:not(.oculto)');
+  ok((await texto(page, '#lAviso')).includes('venció'), 'enlace vencido: lo explica y deja pedir otro');
+  ok(errores.length === 0, 'olvidé: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaAppAndroid(browser) {
   // Simula la app instalada (Capacitor): debe escribir el archivo en la caché y compartirlo con Share.
   const S = nuevoServidor();
@@ -388,7 +463,7 @@ async function pruebaAppAndroid(browser) {
 
 (async () => {
   const browser = await chromium.launch();
-  try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); }
+  try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

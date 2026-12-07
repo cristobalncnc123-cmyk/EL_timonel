@@ -36,6 +36,8 @@ header button{min-height:40px;padding:.4em .8em}
 .marca{display:flex;align-items:center;gap:.6em;margin-bottom:.6em}
 .marca svg{width:44px;height:44px;color:var(--acc)}
 .aviso{margin-top:.8em;min-height:1.3em;color:var(--mal)}
+.aviso.bien{color:var(--ok)}
+button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7em 0 0;width:100%;text-decoration:underline}
 .usuarios{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.6em;margin-top:.8em}
 .usuarios button{min-height:70px;font-weight:600}
 .usuarios small{display:block;font-weight:400;color:var(--mut)}
@@ -151,6 +153,19 @@ header button{min-height:40px;padding:.4em .8em}
     <label for="lClave">Contraseña</label><input id="lClave" type="password" autocomplete="current-password" required>
     <div class="botones" style="margin-top:1.2em"><button class="pri" style="width:100%">Entrar</button></div>
     <div class="aviso" id="lAviso"></div>
+    <button type="button" class="enlace" id="lOlvide">¿Olvidaste la contraseña?</button>
+  </form>
+</section>
+
+<!-- 1b. Contraseña nueva (al abrir el enlace del correo de recuperación) -->
+<section id="pNueva" class="centro oculto">
+  <form class="caja" id="fNueva">
+    <div class="marca"><svg><use href="#wheel"/></svg><div><h2>Contraseña nueva</h2><div class="mut" id="nvCorreo">Cuenta del negocio</div></div></div>
+    <label for="nvClave">Contraseña nueva</label><input id="nvClave" type="password" autocomplete="new-password" required>
+    <label for="nvClave2">Repite la contraseña</label><input id="nvClave2" type="password" autocomplete="new-password" required>
+    <p class="mut" style="font-size:.9em">Al menos 8 caracteres. Servirá para la Caja y para la app de inventario.</p>
+    <div class="botones"><button class="pri" style="width:100%">Guardar contraseña</button></div>
+    <div class="aviso" id="nvAviso"></div>
   </form>
 </section>
 
@@ -356,7 +371,7 @@ const rpc = (fn, args) => api('rpc/' + fn, { method: 'POST', body: args || {} })
 
 // ---------- pantallas ----------
 function pantalla(id) {
-  for (const p of ['pLogin', 'pPin', 'pBloqueo', 'pVenta']) $(p).classList.toggle('oculto', p !== id);
+  for (const p of ['pLogin', 'pNueva', 'pPin', 'pBloqueo', 'pVenta']) $(p).classList.toggle('oculto', p !== id);
   if (id === 'pVenta') { pintarTodo(); enfocar(); }
 }
 function enfocar() { if (matchMedia('(pointer:fine)').matches && !$('ventana').offsetParent) $('q').focus(); }
@@ -390,7 +405,7 @@ function bloqueo(txt) { $('bloqueoTxt').textContent = txt; pantalla('pBloqueo');
 
 $('fLogin').onsubmit = async ev => {
   ev.preventDefault();
-  const b = ev.target.querySelector('button'); b.disabled = true; $('lAviso').textContent = '';
+  const b = ev.target.querySelector('button'); b.disabled = true; $('lAviso').textContent = ''; $('lAviso').classList.remove('bien');
   try {
     await auth('password', { email: $('lCorreo').value.trim(), password: $('lClave').value });
     $('lClave').value = '';
@@ -398,13 +413,83 @@ $('fLogin').onsubmit = async ev => {
   } catch (e) { $('lAviso').textContent = e.message; }
   b.disabled = false;
 };
+// ---------- olvidé la contraseña ----------
+// El enlace del correo abre la versión web (GitHub Pages); allí se crea la contraseña nueva.
+const URL_WEB = 'https://cristobalncnc123-cmyk.github.io/EL_timonel/pos/';
+const urlRegreso = () => (!nativo() && /^https?:$/.test(location.protocol)) ? location.origin + location.pathname : URL_WEB;
+function errorAuth(d, r) {
+  const c = d.error_code || d.code || '', m = d.msg || d.message || d.error_description || d.error || '';
+  if (c === 'email_address_not_authorized' || /not authorized/i.test(m)) return 'Por ahora no se pueden enviar correos a esta dirección. Avisa a El Timonel para activar el envío de correos.';
+  if (r.status === 429 || /rate.?limit/i.test(c + ' ' + m)) return 'Se pidieron varios correos seguidos. Espera unos minutos y vuelve a intentar.';
+  if (c === 'same_password' || /different from the old/i.test(m)) return 'La contraseña nueva debe ser distinta a la anterior.';
+  if (c === 'weak_password' || /at least|weak/i.test(m)) return 'La contraseña es muy débil: usa al menos 8 caracteres, mezclando letras y números.';
+  if (r.status === 401 || r.status === 403 || /expired|invalid/i.test(m)) return 'El enlace venció o ya se usó. Pide uno nuevo con "¿Olvidaste la contraseña?".';
+  return m || ('Error ' + r.status);
+}
+$('lOlvide').onclick = () => {
+  ventana('<h2>¿Olvidaste la contraseña?</h2><p>Escribe el correo de la cuenta del negocio. Te enviaremos un enlace para crear una contraseña nueva.</p>' +
+    '<label for="oCorreo">Correo</label><input id="oCorreo" type="email" autocomplete="username"><div class="aviso" id="oAv"></div>' +
+    '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="oEnviar">Enviar enlace</button></div>');
+  $('oCorreo').value = $('lCorreo').value.trim(); $('oCorreo').focus();
+  $('oCorreo').onkeydown = ev => { if (ev.key === 'Enter') $('oEnviar').click(); };
+  $('oEnviar').onclick = async () => {
+    const correo = $('oCorreo').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { $('oAv').textContent = 'Escribe un correo válido.'; return; }
+    $('oEnviar').disabled = true; $('oAv').textContent = '';
+    try {
+      const r = await pedir(SB_URL + '/auth/v1/recover?redirect_to=' + encodeURIComponent(urlRegreso()), {
+        method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: correo }) });
+      if (!r.ok) throw new Error(errorAuth(await r.json().catch(() => ({})), r));
+      ventana('<h2>📧 Revisa tu correo</h2><p>Si <b>' + esc(correo) + '</b> es la cuenta del negocio, te llegará un correo con un enlace para crear la contraseña nueva. Revisa también la carpeta de Spam.</p>' +
+        (nativo() ? '<p>El enlace se abre en el navegador. Cuando termines, vuelve a esta app y entra con la contraseña nueva.</p>' : '') +
+        '<p class="mut">El enlace sirve una sola vez y vence en 1 hora.</p><div class="botones"><button class="pri" onclick="cerrarVentana()">Entendido</button></div>');
+    } catch (e) { $('oAv').textContent = e.message; $('oEnviar').disabled = false; }
+  };
+};
+// Al volver desde el enlace del correo: #access_token=…&type=recovery (o #error=… si venció)
+function leerRegreso() {
+  const h = new URLSearchParams(location.hash.replace(/^#/, '')), q = new URLSearchParams(location.search);
+  const g = k => h.get(k) || q.get(k);
+  if (h.get('type') !== 'recovery' && !g('error') && !g('error_code')) return null;
+  try { history.replaceState(null, '', location.pathname); } catch (e) {} // que el token no quede en la barra ni en el historial
+  if (h.get('type') === 'recovery' && h.get('access_token')) return { token: h.get('access_token') };
+  const desc = g('error_description') || g('error') || '';
+  return { error: g('error_code') === 'otp_expired' || /expired|invalid/i.test(desc)
+    ? 'El enlace venció o ya se usó. Pide uno nuevo con "¿Olvidaste la contraseña?".' : 'No se pudo usar el enlace: ' + desc };
+}
+function mostrarNuevaClave(tk) {
+  let correo = '';
+  try { correo = JSON.parse(atob(tk.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch (e) {}
+  $('nvCorreo').textContent = correo || 'Cuenta del negocio';
+  pantalla('pNueva'); $('nvClave').focus();
+  $('fNueva').onsubmit = async ev => {
+    ev.preventDefault();
+    const c1 = $('nvClave').value, c2 = $('nvClave2').value, b = ev.target.querySelector('button');
+    $('nvAviso').textContent = '';
+    if (c1.length < 8) { $('nvAviso').textContent = 'Usa al menos 8 caracteres.'; return; }
+    if (c1 !== c2) { $('nvAviso').textContent = 'Las dos contraseñas no coinciden.'; return; }
+    b.disabled = true;
+    try {
+      const r = await pedir(SB_URL + '/auth/v1/user', { method: 'PUT',
+        headers: { apikey: SB_KEY, Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: c1 }) });
+      if (!r.ok) throw new Error(errorAuth(await r.json().catch(() => ({})), r));
+      // Cerrar la sesión temporal del enlace; se entra de nuevo con la contraseña nueva.
+      pedir(SB_URL + '/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + tk } }).catch(() => {});
+      $('nvClave').value = $('nvClave2').value = '';
+      if (ses && ses.rt) { toast('Contraseña cambiada'); await iniciar(); return; }
+      pantalla('pLogin'); $('lCorreo').value = correo; $('lClave').focus();
+      $('lAviso').textContent = '✅ Contraseña cambiada. Ya puedes entrar con la contraseña nueva.'; $('lAviso').classList.add('bien');
+    } catch (e) { $('nvAviso').textContent = e.message; }
+    b.disabled = false;
+  };
+}
 $('bloqueoReintentar').onclick = () => iniciar();
 $('bloqueoSalir').onclick = () => salirCuenta();
 
 function salirCuenta(msg) {
   for (const k of [K.ses, K.neg, K.prod, K.bot, K.us, K.usr]) localStorage.removeItem(k);
   ses = null; tok = null; negocio = null; productos = { cur: 0, p: {} }; botones = []; usuarios = []; usuario = null;
-  pantalla('pLogin'); if (msg) $('lAviso').textContent = msg;
+  pantalla('pLogin'); $('lAviso').classList.remove('bien'); if (msg) $('lAviso').textContent = msg;
 }
 
 // ---------- datos (bajar de la nube) ----------
@@ -1138,7 +1223,12 @@ document.addEventListener('keydown', ev => {
   else if (ev.key.length === 1) bufer += ev.key;
 });
 
-iniciar().then(() => enviarCola());
+const regreso = leerRegreso();
+if (regreso && regreso.token) { aplicarTema(); mostrarNuevaClave(regreso.token); }
+else iniciar().then(() => {
+  enviarCola();
+  if (regreso && regreso.error) { if (!$('pLogin').classList.contains('oculto')) $('lAviso').textContent = regreso.error; else toast(regreso.error, 6000); }
+});
 </script>
 </body>
 </html>

@@ -45,12 +45,13 @@ ZXing), botones rápidos (`pos_botones`, los configura un admin), cobro con vuel
 (compartir como imagen PNG o PDF de 80 mm dibujados en canvas, mismo diseño que en pantalla; en la app
 Android con los complementos Filesystem + Share; en PC se descarga; imprimir solo en PC), cola de ventas sin internet, ventas del día y anulación (admin).
 
-## Pendiente (pedido por el usuario)
-- **"Olvidé la contraseña"** en la pantalla de ingreso de la Caja (y luego del inventario):
-  `POST /auth/v1/recover` con `redirect_to` = página de la Caja en GitHub Pages; al volver con
-  `#type=recovery&access_token=…`, mostrar formulario y `PUT /auth/v1/user {password}`.
-  Requiere agregar esa URL en Supabase → Authentication → URL Configuration (Redirect URLs).
-  (El 2026-12-07 se le puso una contraseña nueva a la cuenta del negocio porque la había olvidado.)
+## Olvidé la contraseña (hecho en la Caja; falta en el inventario)
+`POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con
+`#access_token=…&type=recovery` → pantalla `pNueva` → `PUT /auth/v1/user {password}` → vuelve al ingreso.
+En la app Android el enlace se abre en el navegador; después se entra en la app con la clave nueva.
+Requisitos en Supabase: la URL de la Caja en Authentication → URL Configuration (Site URL / Redirect URLs).
+El correo de fábrica de Supabase SOLO envía a miembros del equipo de la organización (error
+`email_address_not_authorized`): para clientes reales hace falta SMTP propio (Authentication → SMTP).
 
 ## Reglas
 - No borres ni cambies los `debug.keystore`. No guardes secretos (contraseña del negocio, `service_role`).
