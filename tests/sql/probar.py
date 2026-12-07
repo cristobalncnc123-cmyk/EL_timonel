@@ -63,6 +63,7 @@ def con_app_actual(base):
     for _ in range(2):  # dos veces: los scripts se pueden repetir sin daño
         archivo(base, os.path.join(SQL, "nucleo.sql"))
         archivo(base, os.path.join(SQL, "pos.sql"))
+        archivo(base, os.path.join(SQL, "admin.sql"))
     return resultados(psql(base, "-v", "srv_p1=" + srv_p1, "-f", os.path.join(AQUI, "pruebas.sql")).stderr)
 
 

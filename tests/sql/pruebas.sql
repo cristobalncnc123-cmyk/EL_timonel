@@ -308,3 +308,64 @@ update productos set stock = 9, u = 6000 where id = 'pc1';
 select prueba.ok((select origen from productos where id = 'pc1') = 'caja', 'caja: la marca de origen se conserva cuando el inventario actualiza el producto');
 select prueba.ok((select origen from productos where id = 'p1') = '', 'los productos del inventario quedan con origen vacío');
 reset role;
+
+-- ===================== 11. Panel de administración (operadores) =====================
+insert into auth.users (email) values ('jefe@timonel.cl'), ('cliente.nuevo@prueba.cl');
+insert into plataforma_admins (user_id) select id from auth.users where email = 'jefe@timonel.cl';
+select count(*) as n_negocios from negocios where not del \gset
+select id as id_jefe from auth.users where email = 'jefe@timonel.cl' \gset
+select id as id_cliente from auth.users where email = 'cliente.nuevo@prueba.cl' \gset
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+select prueba.ok(not es_operador(), 'panel: una cuenta de negocio no es operador');
+select prueba.falla($$select op_clientes()$$, 'panel: un negocio no puede ver la lista de clientes', 'no es administradora');
+select prueba.falla($$select op_licencia((select mi_negocio()), 'pos', '2099-01-01', true)$$,
+                    'panel: un negocio no puede darse licencias', 'no es administradora');
+select prueba.falla($$select op_alta('Pirata', 'cliente.nuevo@prueba.cl', array['pos'])$$,
+                    'panel: un negocio no puede dar de alta clientes', 'no es administradora');
+select prueba.falla($$select * from plataforma_admins$$, 'panel: la tabla de operadores no se puede leer', 'permission denied');
+select prueba.falla($$insert into plataforma_admins (user_id) select auth.uid()$$, 'panel: nadie se puede agregar como operador', 'permission denied');
+select prueba.falla($$select op_revisar()$$, 'panel: la función interna no se llama desde la app', 'permission denied');
+reset role;
+set role anon;
+select prueba.falla($$select op_clientes()$$, 'panel: sin sesión no se ve nada', 'permission denied');
+reset role;
+
+set role authenticated;
+select prueba.como('jefe@timonel.cl');
+select prueba.ok(es_operador(), 'panel: la cuenta marcada es operador');
+select prueba.ok(jsonb_array_length(op_clientes()) = :n_negocios,
+                 'panel: el operador ve todos los negocios');
+select prueba.ok((select x->'cuentas'->0->>'correo' from jsonb_array_elements(op_clientes()) x where x->>'nombre' = 'El Timonel') = 'timonel@prueba.cl'
+             and (select (x->>'productos')::int from jsonb_array_elements(op_clientes()) x where x->>'nombre' = 'El Timonel') > 0,
+                 'panel: muestra la cuenta y la cantidad de productos de cada negocio');
+select prueba.ok(op_alta('Almacén Nuevo', 'Cliente.Nuevo@prueba.cl', array['pos', 'inventario'], '2027-12-31') is not null,
+                 'panel: el operador da de alta un negocio (correo sin importar mayúsculas)');
+select prueba.ok((select jsonb_array_length(x->'licencias') from jsonb_array_elements(op_clientes()) x where x->>'nombre' = 'Almacén Nuevo') = 2
+             and (select bool_and((l->>'vigente')::boolean) from jsonb_array_elements(op_clientes()) x, jsonb_array_elements(x->'licencias') l
+                   where x->>'nombre' = 'Almacén Nuevo'),
+                 'panel: el negocio nuevo queda con sus 2 apps vigentes');
+select prueba.falla($$select op_alta('Otra vez', 'cliente.nuevo@prueba.cl', array['pos'])$$, 'panel: una cuenta no puede tener dos negocios', 'ya pertenece');
+select prueba.falla($$select op_alta('Yo mismo', 'jefe@timonel.cl', array['pos'])$$, 'panel: la cuenta del operador no se usa para un cliente', 'administrador');
+select prueba.falla($$select op_alta('X', 'nadie@prueba.cl', array['pos'])$$, 'panel: sin cuenta creada no hay alta', 'No existe la cuenta');
+select prueba.falla($$select op_alta(' ', 'cliente.nuevo@prueba.cl', array['pos'])$$, 'panel: falta el nombre', 'Falta el nombre');
+select prueba.falla($$select op_alta('Y', 'cliente.nuevo@prueba.cl', array['contabilidad'])$$, 'panel: app desconocida', 'desconocida');
+select op_licencia((select x->>'id' from jsonb_array_elements(op_clientes()) x where x->>'nombre' = 'Almacén Nuevo'), 'pos', '2020-01-01', true);
+select prueba.ok((select (l->>'vigente')::boolean from jsonb_array_elements(op_clientes()) x, jsonb_array_elements(x->'licencias') l
+                   where x->>'nombre' = 'Almacén Nuevo' and l->>'modulo' = 'pos') = false,
+                 'panel: una licencia con fecha pasada aparece vencida');
+select prueba.ok((op_licencia((select x->>'id' from jsonb_array_elements(op_clientes()) x where x->>'nombre' = 'Almacén Nuevo'), 'inventario', null, false)->>'activa')::boolean = false,
+                 'panel: cortar una app la deja inactiva');
+select prueba.ok((op_licencia((select x->>'id' from jsonb_array_elements(op_clientes()) x where x->>'nombre' = 'Almacén Nuevo'), 'guias', null, true)->>'modulo') = 'guias',
+                 'panel: agregar una app nueva a un cliente');
+select prueba.ok(op_cuenta_cliente(:'id_cliente') and not op_cuenta_cliente(:'id_jefe'),
+                 'panel: distingue cuentas de clientes de la del operador');
+reset role;
+set role authenticated;
+select prueba.como('cliente.nuevo@prueba.cl');
+select prueba.ok(mi_sesion()->>'modulos' is not null and mi_sesion()->'negocio'->>'nombre' = 'Almacén Nuevo'
+             and (select count(*) from productos) = 0,
+                 'panel: el cliente nuevo entra a SU negocio, vacío');
+select prueba.ok(not tiene_modulo('pos') and not tiene_modulo('inventario') and tiene_modulo('guias'),
+                 'panel: el cliente nuevo solo tiene las apps vigentes');
+reset role;

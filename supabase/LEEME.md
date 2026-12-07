@@ -7,6 +7,8 @@ Cada app se vende por separado. Si un negocio tiene más de una, se conectan sol
 |--------------|---------------------------------------------------------------|-------|
 | `nucleo.sql` | Negocios, licencias, seguridad por negocio. Migra lo que ya hay. | 1     |
 | `pos.sql`    | Punto de venta: ventas, comprobante interno, cobro, anular, resumen. | 2     |
+| `admin.sql`  | Panel de administración: operadores y funciones `op_*`.        | 3     |
+| `functions/admin-clientes/` | Edge Function que crea cuentas de clientes (usa la clave secreta, solo en el servidor). | — |
 
 Cómo ejecutarlos: Supabase → **SQL Editor** → New query → pegar el archivo completo → **Run**.
 Se pueden repetir sin daño. Si algo falla, no se aplica nada.
@@ -22,7 +24,7 @@ Se pueden repetir sin daño. Si algo falla, no se aplica nada.
 - El comprobante es **interno, no tributario** (no es boleta del SII). Los números son correlativos
   por negocio (tabla `correlativos`), y se pueden reutilizar para las guías.
 
-## Administración (solo tú, desde el SQL Editor)
+## Administración desde el SQL Editor (lo mismo que hace el panel)
 
 ```sql
 -- Cliente nuevo (antes crea su cuenta en Authentication → Users → Add user)
@@ -51,6 +53,22 @@ Por turno, no por día: cada cierre toma todas las ventas con `cierre_id` vacío
 tarde (sin internet) cae en el turno siguiente. Si se anula una venta de un turno ya cerrado, cuenta
 como devolución (`anul_cierre_id`) en el turno en que se anuló. Esperado = fondo + efectivo − devoluciones
 en efectivo; diferencia = contado − esperado. `pos_caja_datos` es interna (sin permiso para la app).
+
+## Panel de administración (aplicado el 2026-12-07)
+
+Página: `admin/index.html` → https://cristobalncnc123-cmyk.github.io/EL_timonel/admin/
+- `plataforma_admins(user_id)`: cuentas "operador" (tú). Ninguna app la puede leer ni escribir;
+  se agrega una cuenta solo desde el SQL Editor:
+  `insert into plataforma_admins (user_id) select id from auth.users where lower(email) = lower('…') on conflict do nothing;`
+- `es_operador()`, `op_clientes()` (negocios + cuentas + licencias + uso), `op_alta(nombre, correo, modulos, vence)`,
+  `op_licencia(negocio, modulo, vence, activa)`, `op_cuenta_cliente(user)`. Todas revisan `es_operador()`;
+  `op_revisar()` es interna.
+- Edge Function `admin-clientes` (verify_jwt = false; revisa la sesión ella misma con `es_operador()`):
+  `crear` → `POST /auth/v1/admin/users` (cuenta confirmada) + `op_alta` con la sesión del operador; si el
+  alta falla borra la cuenta recién creada. Si la cuenta ya existía, la usa sin cambiarle la contraseña.
+  `clave` → cambia la contraseña de una cuenta de cliente. La clave secreta la pone Supabase en la función
+  (`SUPABASE_SECRET_KEYS`, o la antigua `SUPABASE_SERVICE_ROLE_KEY`); nunca va en el repositorio ni en el navegador.
+- Pruebas: sección 11 de `tests/sql/pruebas.sql`, `node tests/funciones/probar.mjs`, `node tests/admin/probar.js`.
 
 ## productos.origen (aplicado el 2026-12-07)
 `'caja'` = creado desde la venta rápida de la Caja. La app de inventario no lo envía, así que la marca se

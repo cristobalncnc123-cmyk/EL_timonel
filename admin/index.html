@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#4f46e5">
+<title>El Timonel · Administración</title>
+<link rel="icon" href="../pos/icono.svg" type="image/svg+xml">
+<style>
+:root{--bg:#f5f6fb;--card:#fff;--card2:#eef0f8;--tx:#151826;--mut:#606780;--bd:#dfe2ee;--acc:#4f46e5;--acc-tx:#fff;--ok:#0f9d6b;--mal:#d93a3a;--ojo:#b7791f;--sombra:0 2px 10px rgba(20,24,40,.08);--r:14px}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0d16;--card:#141726;--card2:#1c2034;--tx:#eceefa;--mut:#9aa1bf;--bd:#262b44;--acc:#8b93fa;--acc-tx:#0b0d16;--ok:#3ccf98;--mal:#ff6b6b;--ojo:#f0b44c;--sombra:none}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--bd);background:var(--card);border-radius:12px;padding:.55em .9em;min-height:42px}
+button.pri{background:var(--acc);color:var(--acc-tx);border-color:var(--acc);font-weight:600}
+button.chico{min-height:34px;padding:.3em .7em;font-size:.88em}
+button:disabled{opacity:.45;cursor:default}
+input,select{width:100%;padding:.65em .8em;border:1px solid var(--bd);border-radius:12px;background:var(--card);min-height:44px}
+input:focus,select:focus{outline:2px solid var(--acc);outline-offset:1px}
+label{display:block;font-size:.85em;color:var(--mut);margin:.8em 0 .3em}
+label.check{display:flex;gap:.5em;align-items:center;color:var(--tx);font-size:1em;margin:.4em 0}
+label.check input{width:auto;min-height:0}
+.oculto{display:none!important}
+.mut{color:var(--mut)} .bien{color:var(--ok)} .mal{color:var(--mal)}
+.fila{display:flex;gap:.5em;align-items:center;flex-wrap:wrap}
+.crece{flex:1}
+header{display:flex;align-items:center;gap:.8em;padding:.8em 1.2em;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+header h1{font-size:1.1em;margin:0}
+main{max-width:1000px;margin:0 auto;padding:1em}
+.caja{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);box-shadow:var(--sombra);padding:1.2em}
+.login{max-width:400px;margin:8vh auto}
+.aviso{margin-top:.8em;padding:.6em .8em;border-radius:10px;background:color-mix(in srgb,var(--mal) 12%,transparent);color:var(--mal)}
+.aviso:empty{display:none}
+.resumen{display:flex;gap:.6em;flex-wrap:wrap;margin:.8em 0}
+.resumen div{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:.5em .9em}
+.resumen b{font-size:1.2em}
+.cliente{margin:.7em 0}
+.cliente h3{margin:0;font-size:1.05em}
+.chips{display:flex;gap:.4em;flex-wrap:wrap;margin:.5em 0}
+.chip{font-size:.82em;padding:.2em .6em;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.chip.vigente{color:var(--ok)} .chip.vencida{color:var(--mal)} .chip.inactiva{color:var(--mut)} .chip.pronto{color:var(--ojo)}
+.datos{font-size:.88em;color:var(--mut)}
+.fondo{position:fixed;inset:0;background:rgba(10,12,20,.55);display:flex;align-items:flex-start;justify-content:center;padding:4vh 1em;overflow:auto;z-index:20}
+.ventana{width:100%;max-width:560px}
+.ventana h2{margin:0 0 .4em;font-size:1.15em}
+.lic{border:1px solid var(--bd);border-radius:12px;padding:.6em .8em;margin:.6em 0}
+.lic .fila input[type=date]{width:auto;flex:1;min-width:150px}
+pre.copiar{white-space:pre-wrap;background:var(--card2);border-radius:10px;padding:.8em;font:inherit;margin:.6em 0}
+#toast{position:fixed;left:50%;bottom:1.2em;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:.6em 1em;border-radius:12px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;max-width:90vw}
+#toast.ver{opacity:1}
+code{background:var(--card2);padding:.1em .3em;border-radius:6px;font-size:.9em}
+</style>
+</head>
+<body>
+<header>
+  <h1>El Timonel · Administración</h1>
+  <span class="crece"></span>
+  <span id="hCorreo" class="mut"></span>
+  <button id="hSalir" class="chico oculto">Salir</button>
+</header>
+
+<main>
+  <section id="pLogin" class="oculto">
+    <form id="fLogin" class="caja login">
+      <h2 style="margin-top:0">Panel de clientes</h2>
+      <p class="mut">Solo para la cuenta administradora de El Timonel.</p>
+      <label for="lCorreo">Correo</label><input id="lCorreo" type="email" autocomplete="username" required>
+      <label for="lClave">Contraseña</label><input id="lClave" type="password" autocomplete="current-password" required>
+      <p><button id="lOk" class="pri" style="width:100%">Entrar</button></p>
+      <div id="lAviso" class="aviso"></div>
+    </form>
+  </section>
+
+  <section id="pNoOp" class="oculto">
+    <div class="caja login">
+      <h2 style="margin-top:0">Esta cuenta no es administradora</h2>
+      <p>La cuenta <b id="noCorreo"></b> existe, pero no está marcada como administradora de El Timonel.</p>
+      <p class="mut">Para marcarla, en Supabase → SQL Editor ejecuta:</p>
+      <pre class="copiar" id="noSql"></pre>
+      <button id="noSalir">Salir</button>
+    </div>
+  </section>
+
+  <section id="pPanel" class="oculto">
+    <div class="fila">
+      <input id="q" class="crece" type="search" placeholder="Buscar cliente por nombre, correo o RUT" style="min-width:200px">
+      <button id="bNuevo" class="pri">＋ Nuevo cliente</button>
+      <button id="bRecargar" title="Recargar">↻</button>
+    </div>
+    <div id="resumen" class="resumen"></div>
+    <div id="lista"></div>
+  </section>
+</main>
+
+<div id="fondo" class="fondo oculto"><div id="ventana" class="caja ventana"></div></div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
+const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW';  // clave pública (va en las apps)
+const FN_URL = SB_URL + '/functions/v1/admin-clientes';
+const URL_CAJA = 'https://cristobalncnc123-cmyk.github.io/EL_timonel/pos/';
+const MODULOS = [['inventario', 'Inventario'], ['pos', 'Caja (punto de venta)'], ['guias', 'Guías de despacho']];
+const NOMBRE_MOD = Object.fromEntries(MODULOS);
+const K_SES = 'tm_admin_ses';  // sessionStorage: al cerrar el navegador hay que volver a entrar
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let ses = null, tok = null, tokVence = 0, clientes = [];
+try { ses = JSON.parse(sessionStorage.getItem(K_SES) || 'null'); } catch (_) { ses = null; }
+
+function toast(t) { const e = $('toast'); e.textContent = t; e.classList.add('ver'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('ver'), 3500); }
+function pantalla(id) {
+  for (const p of ['pLogin', 'pNoOp', 'pPanel']) $(p).classList.toggle('oculto', p !== id);
+  $('hSalir').classList.toggle('oculto', id === 'pLogin');
+  $('hCorreo').textContent = id === 'pLogin' ? '' : (ses && ses.email) || '';
+}
+
+// ---------- fechas ----------
+function hoy() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function sumarMeses(base, meses) {
+  const desde = base && base > hoy() ? base : hoy();
+  const [a, m, d] = desde.split('-').map(Number);
+  const f = new Date(a, m - 1 + meses, 1);
+  const ult = new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate();
+  f.setDate(Math.min(d, ult));
+  return f.getFullYear() + '-' + String(f.getMonth() + 1).padStart(2, '0') + '-' + String(f.getDate()).padStart(2, '0');
+}
+function fecha(iso) { if (!iso) return ''; const [a, m, d] = String(iso).slice(0, 10).split('-'); return d + '-' + m + '-' + a; }
+function diasHasta(iso) { return Math.round((new Date(iso + 'T12:00:00') - new Date(hoy() + 'T12:00:00')) / 864e5); }
+function haceCuanto(ts) {
+  if (!ts) return 'nunca';
+  const m = Math.round((Date.now() - new Date(ts)) / 60000);
+  if (m < 60) return 'hace ' + Math.max(m, 1) + ' min';
+  if (m < 1440) return 'hace ' + Math.round(m / 60) + ' h';
+  return fecha(new Date(ts).toISOString());
+}
+
+// ---------- Supabase ----------
+class ErrorSesion extends Error {}
+async function pedir(url, op) {
+  try { return await fetch(url, op); } catch (_) { throw new Error('Sin conexión a internet.'); }
+}
+async function auth(tipo, cuerpo) {
+  const r = await pedir(SB_URL + '/auth/v1/token?grant_type=' + tipo, {
+    method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (tipo === 'refresh_token') throw new ErrorSesion('La sesión expiró. Vuelve a entrar.');
+    throw new Error(/invalid/i.test(d.error_description || d.msg || d.error || '') ? 'Correo o contraseña incorrectos.' : (d.error_description || d.msg || 'No se pudo entrar.'));
+  }
+  tok = d.access_token; tokVence = Date.now() + (d.expires_in || 3600) * 1000 - 60000;
+  ses = { rt: d.refresh_token, email: (d.user && d.user.email) || (ses && ses.email) || '' };
+  sessionStorage.setItem(K_SES, JSON.stringify(ses));
+}
+async function token() {
+  if (tok && Date.now() < tokVence) return tok;
+  if (!ses || !ses.rt) throw new ErrorSesion('Entra con tu cuenta.');
+  await auth('refresh_token', { refresh_token: ses.rt });
+  return tok;
+}
+async function rpc(fn, args) {
+  const r = await pedir(SB_URL + '/rest/v1/rpc/' + fn, {
+    method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(args || {}) });
+  const txt = await r.text();
+  const d = txt ? JSON.parse(txt) : null;
+  if (r.status === 401) { tok = null; throw new ErrorSesion('La sesión expiró. Vuelve a entrar.'); }
+  if (!r.ok) {
+    const e = new Error((d && d.message) || ('Error ' + r.status));
+    if (['PGRST202', '42883'].includes(d && d.code)) e.message = 'Falta ejecutar supabase/admin.sql en Supabase.';
+    throw e;
+  }
+  return d;
+}
+async function funcion(cuerpo) {
+  const r = await pedir(FN_URL, {
+    method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(cuerpo) });
+  const d = await r.json().catch(() => null);
+  if (r.status === 404 && !(d && d.error)) throw new Error('Falta publicar la función "admin-clientes" en Supabase.');
+  if (r.status === 401) { tok = null; throw new ErrorSesion((d && d.error) || 'La sesión expiró. Vuelve a entrar.'); }
+  if (!r.ok || !d || !d.ok) throw new Error((d && d.error) || ('Error ' + r.status));
+  return d;
+}
+function salir(msg) {
+  const rt = ses && ses.rt;
+  if (tok) pedir(SB_URL + '/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + tok } }).catch(() => {});
+  ses = null; tok = null; sessionStorage.removeItem(K_SES); void rt;
+  cerrarVentana();
+  pantalla('pLogin');
+  $('lAviso').textContent = msg || '';
+  $('lClave').value = '';
+}
+function fallo(e) {
+  if (e instanceof ErrorSesion) return salir(e.message);
+  toast('⚠ ' + e.message);
+}
+
+// ---------- inicio ----------
+async function entrar() {
+  try {
+    const op = await rpc('es_operador');
+    if (op !== true) {
+      $('noCorreo').textContent = ses.email;
+      $('noSql').textContent = "insert into plataforma_admins (user_id)\n  select id from auth.users where lower(email) = lower('" + ses.email.replace(/'/g, "''") + "')\n  on conflict do nothing;";
+      return pantalla('pNoOp');
+    }
+    pantalla('pPanel');
+    await cargar();
+  } catch (e) {
+    if (e instanceof ErrorSesion) return salir(e.message);
+    pantalla('pLogin'); $('lAviso').textContent = e.message;
+  }
+}
+async function cargar() {
+  $('lista').innerHTML = '<p class="mut">Cargando…</p>';
+  clientes = await rpc('op_clientes');
+  pintar();
+}
+
+// ---------- lista ----------
+function estadoLic(l) {
+  if (!l.activa) return ['inactiva', 'apagada'];
+  if (l.vence && !l.vigente) return ['vencida', 'venció ' + fecha(l.vence)];
+  if (l.vence && diasHasta(l.vence) <= 15) return ['pronto', 'vence ' + fecha(l.vence)];
+  return ['vigente', l.vence ? 'hasta ' + fecha(l.vence) : 'sin vencimiento'];
+}
+function chipsLic(c) {
+  if (!c.licencias.length) return '<span class="chip inactiva">sin apps</span>';
+  return c.licencias.map((l) => { const [cl, tx] = estadoLic(l); return '<span class="chip ' + cl + '">' + esc(NOMBRE_MOD[l.modulo] || l.modulo) + ' · ' + tx + '</span>'; }).join('');
+}
+function pintar() {
+  const q = $('q').value.trim().toLowerCase();
+  const lista = clientes.filter((c) => !q || [c.nombre, c.rut, c.correo, c.comuna, ...c.cuentas.map((a) => a.correo)].join(' ').toLowerCase().includes(q));
+  const vencidas = clientes.filter((c) => c.licencias.some((l) => estadoLic(l)[0] === 'vencida')).length;
+  const pronto = clientes.filter((c) => c.licencias.some((l) => estadoLic(l)[0] === 'pronto')).length;
+  $('resumen').innerHTML = '<div><b>' + clientes.length + '</b> clientes</div>'
+    + '<div><b class="' + (pronto ? '' : 'mut') + '" style="color:' + (pronto ? 'var(--ojo)' : '') + '">' + pronto + '</b> vencen en 15 días</div>'
+    + '<div><b class="' + (vencidas ? 'mal' : 'mut') + '">' + vencidas + '</b> con apps vencidas</div>';
+  $('lista').innerHTML = lista.length ? lista.map((c) =>
+    '<div class="caja cliente" data-id="' + esc(c.id) + '">'
+    + '<div class="fila"><h3 class="crece">' + esc(c.nombre) + '</h3><button class="chico" data-gestionar="' + esc(c.id) + '">Gestionar</button></div>'
+    + '<div class="datos">' + [c.rut, c.comuna, c.telefono].filter(Boolean).map(esc).join(' · ') + '</div>'
+    + '<div class="chips">' + chipsLic(c) + '</div>'
+    + '<div class="datos">' + (c.cuentas.length ? c.cuentas.map((a) => '👤 ' + esc(a.correo) + ' · último ingreso ' + haceCuanto(a.ultimo_ingreso)).join('<br>') : '⚠ sin cuenta') + '</div>'
+    + '<div class="datos">' + c.productos + ' productos · ' + c.ventas + ' ventas' + (c.ultima_venta ? ' · última ' + haceCuanto(c.ultima_venta) : '') + ' · cliente desde ' + fecha(c.creado) + '</div>'
+    + '</div>').join('')
+    : '<p class="mut">' + (clientes.length ? 'Ningún cliente coincide con la búsqueda.' : 'Aún no hay clientes. Crea el primero con “＋ Nuevo cliente”.') + '</p>';
+}
+
+// ---------- ventanas ----------
+function abrirVentana(html) { $('ventana').innerHTML = html; $('fondo').classList.remove('oculto'); }
+function cerrarVentana() { $('fondo').classList.add('oculto'); $('ventana').innerHTML = ''; }
+function claveAzar() {
+  const a = 'abcdefghjkmnpqrstuvwxyz23456789', b = new Uint32Array(12); crypto.getRandomValues(b);
+  const s = Array.from(b, (n) => a[n % a.length]).join('');
+  return s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8);
+}
+function textoAcceso(nombre, correo, clave) {
+  return 'El Timonel · ' + nombre + '\n'
+    + 'Correo: ' + correo + '\n'
+    + 'Contraseña: ' + clave + '\n'
+    + 'Caja en el computador: ' + URL_CAJA + '\n'
+    + 'Puedes cambiar la contraseña con "¿Olvidaste tu contraseña?".';
+}
+function ventanaCopiar(titulo, texto, extra) {
+  abrirVentana('<h2>' + esc(titulo) + '</h2>' + (extra || '')
+    + '<p class="mut">Envíale estos datos al cliente. La contraseña no se vuelve a mostrar.</p>'
+    + '<pre class="copiar" id="cTexto">' + esc(texto) + '</pre>'
+    + '<div class="fila"><button id="cCopiar" class="pri">Copiar</button>'
+    + '<a id="cWsp" class="crece" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(texto) + '"><button style="width:100%">Enviar por WhatsApp</button></a>'
+    + '<button id="cListo">Listo</button></div>');
+  $('cCopiar').onclick = async () => {
+    try { await navigator.clipboard.writeText(texto); toast('✔ Copiado'); } catch (_) { toast('Selecciona el texto y cópialo a mano.'); }
+  };
+  $('cListo').onclick = cerrarVentana;
+}
+
+function abrirNuevo() {
+  abrirVentana('<h2>Nuevo cliente</h2><form id="nForm">'
+    + '<label for="nNombre">Nombre del negocio</label><input id="nNombre" required maxlength="80">'
+    + '<label for="nCorreo">Correo de la cuenta del cliente</label><input id="nCorreo" type="email" required autocomplete="off">'
+    + '<label for="nClave">Contraseña inicial</label><div class="fila"><input id="nClave" class="crece" required minlength="8" autocomplete="new-password"><button type="button" id="nGenerar" class="chico">Generar</button></div>'
+    + '<label>Apps contratadas</label>'
+    + MODULOS.map(([m, n]) => '<label class="check"><input type="checkbox" name="mod" value="' + m + '"' + (m === 'pos' ? ' checked' : '') + '> ' + n + '</label>').join('')
+    + '<label for="nVence">Vencen el (vacío = no vencen)</label><div class="fila"><input id="nVence" type="date" style="flex:1;width:auto">'
+    + '<button type="button" class="chico" data-meses="1">1 mes</button><button type="button" class="chico" data-meses="12">1 año</button><button type="button" class="chico" data-meses="0">Sin fecha</button></div>'
+    + '<div id="nAviso" class="aviso"></div>'
+    + '<p class="fila"><button type="button" id="nCancelar">Cancelar</button><button id="nOk" class="pri crece">Crear cliente</button></p></form>');
+  $('nClave').value = claveAzar();
+  $('nVence').value = sumarMeses(null, 1);
+  $('nGenerar').onclick = () => { $('nClave').value = claveAzar(); };
+  $('ventana').querySelectorAll('[data-meses]').forEach((b) => { b.onclick = () => { const m = +b.dataset.meses; $('nVence').value = m ? sumarMeses(null, m) : ''; }; });
+  $('nCancelar').onclick = cerrarVentana;
+  $('nNombre').focus();
+  $('nForm').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const modulos = [...$('ventana').querySelectorAll('input[name=mod]:checked')].map((i) => i.value);
+    const datos = { accion: 'crear', nombre: $('nNombre').value.trim(), correo: $('nCorreo').value.trim().toLowerCase(),
+                    clave: $('nClave').value, modulos, vence: $('nVence').value || null };
+    if (!modulos.length) { $('nAviso').textContent = 'Elige al menos una app.'; return; }
+    if (datos.clave.length < 8) { $('nAviso').textContent = 'La contraseña debe tener al menos 8 caracteres.'; return; }
+    $('nOk').disabled = true; $('nOk').textContent = 'Creando…'; $('nAviso').textContent = '';
+    try {
+      const r = await funcion(datos);
+      await cargar().catch(() => {});
+      if (r.cuenta_nueva) ventanaCopiar('✔ Cliente creado', textoAcceso(datos.nombre, datos.correo, datos.clave));
+      else ventanaCopiar('✔ Cliente creado', textoAcceso(datos.nombre, datos.correo, '(la que ya tenía; no se cambió)'),
+        '<p class="aviso" style="color:var(--ojo);background:transparent;padding:0">Esa cuenta ya existía: se le asignó el negocio y conserva su contraseña.</p>');
+    } catch (e) {
+      if (e instanceof ErrorSesion) return salir(e.message);
+      $('nAviso').textContent = e.message;
+      $('nOk').disabled = false; $('nOk').textContent = 'Crear cliente';
+    }
+  };
+}
+
+function abrirGestion(id) {
+  const c = clientes.find((x) => x.id === id);
+  if (!c) return;
+  const lic = (m) => c.licencias.find((l) => l.modulo === m);
+  abrirVentana('<h2>' + esc(c.nombre) + '</h2>'
+    + '<div class="datos">' + [c.rut, c.comuna, c.telefono].filter(Boolean).map(esc).join(' · ') + '</div>'
+    + '<h3 style="margin:1em 0 .2em;font-size:1em">Apps</h3>'
+    + MODULOS.map(([m, n]) => {
+      const l = lic(m);
+      const est = l ? estadoLic(l) : ['inactiva', 'no contratada'];
+      return '<div class="lic" data-mod="' + m + '"><div class="fila"><b class="crece">' + n + '</b><span class="chip ' + est[0] + '">' + est[1] + '</span></div>'
+        + '<label class="check"><input type="checkbox" class="gActiva"' + (l && l.activa ? ' checked' : '') + '> Activa</label>'
+        + '<div class="fila"><input type="date" class="gVence" value="' + esc(l && l.vence ? l.vence : '') + '" title="Vence (vacío = no vence)">'
+        + '<button type="button" class="chico" data-mas="1">+1 mes</button><button type="button" class="chico" data-mas="12">+1 año</button><button type="button" class="chico" data-mas="0">Sin fecha</button>'
+        + '<button type="button" class="chico pri gGuardar">Guardar</button></div></div>';
+    }).join('')
+    + '<h3 style="margin:1em 0 .2em;font-size:1em">Cuentas</h3>'
+    + (c.cuentas.length ? c.cuentas.map((a) => '<div class="lic" data-user="' + esc(a.id) + '"><div class="fila"><span class="crece">👤 ' + esc(a.correo) + '<br><span class="datos">último ingreso ' + haceCuanto(a.ultimo_ingreso) + '</span></span>'
+      + '<button type="button" class="chico gClave">Cambiar contraseña</button></div></div>').join('') : '<p class="mut">Este negocio no tiene cuentas.</p>')
+    + '<p class="datos">ID del negocio: <code>' + esc(c.id) + '</code></p>'
+    + '<p><button id="gCerrar" style="width:100%">Cerrar</button></p>');
+  $('gCerrar').onclick = cerrarVentana;
+  $('ventana').querySelectorAll('.lic[data-mod]').forEach((caja) => {
+    const m = caja.dataset.mod, inp = caja.querySelector('.gVence'), act = caja.querySelector('.gActiva');
+    caja.querySelectorAll('[data-mas]').forEach((b) => {
+      b.onclick = () => { const n = +b.dataset.mas; inp.value = n ? sumarMeses(inp.value || null, n) : ''; act.checked = true; };
+    });
+    caja.querySelector('.gGuardar').onclick = async (ev) => {
+      const b = ev.currentTarget; b.disabled = true;
+      try {
+        await rpc('op_licencia', { p_negocio: c.id, p_modulo: m, p_vence: inp.value || null, p_activa: act.checked });
+        await cargar();
+        toast('✔ ' + NOMBRE_MOD[m] + (act.checked ? (inp.value ? ' activa hasta ' + fecha(inp.value) : ' activa sin vencimiento') : ' apagada'));
+        abrirGestion(id);
+      } catch (e) { b.disabled = false; fallo(e); }
+    };
+  });
+  $('ventana').querySelectorAll('.lic[data-user]').forEach((caja) => {
+    caja.querySelector('.gClave').onclick = () => {
+      if (caja.querySelector('form')) return;
+      const f = document.createElement('form');
+      f.innerHTML = '<label>Contraseña nueva</label><div class="fila"><input class="crece gNueva" required minlength="8" autocomplete="new-password"><button type="button" class="chico gGen">Generar</button><button class="chico pri gOk">Guardar</button></div>';
+      caja.appendChild(f);
+      const inp = f.querySelector('.gNueva'); inp.value = claveAzar();
+      f.querySelector('.gGen').onclick = () => { inp.value = claveAzar(); };
+      f.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const b = f.querySelector('.gOk'); b.disabled = true;
+        const correo = c.cuentas.find((a) => a.id === caja.dataset.user).correo;
+        try {
+          await funcion({ accion: 'clave', user_id: caja.dataset.user, clave: inp.value });
+          ventanaCopiar('✔ Contraseña cambiada', textoAcceso(c.nombre, correo, inp.value));
+        } catch (e) { b.disabled = false; fallo(e); }
+      };
+    };
+  });
+}
+
+// ---------- eventos ----------
+$('fLogin').onsubmit = async (ev) => {
+  ev.preventDefault();
+  $('lOk').disabled = true; $('lAviso').textContent = '';
+  try {
+    await auth('password', { email: $('lCorreo').value.trim(), password: $('lClave').value });
+    $('lClave').value = '';
+    await entrar();
+  } catch (e) { $('lAviso').textContent = e.message; }
+  $('lOk').disabled = false;
+};
+$('hSalir').onclick = () => salir();
+$('noSalir').onclick = () => salir();
+$('bNuevo').onclick = abrirNuevo;
+$('bRecargar').onclick = () => cargar().then(() => toast('✔ Actualizado')).catch(fallo);
+$('q').oninput = pintar;
+$('lista').onclick = (ev) => { const b = ev.target.closest('[data-gestionar]'); if (b) abrirGestion(b.dataset.gestionar); };
+$('fondo').onclick = (ev) => { if (ev.target === $('fondo')) cerrarVentana(); };
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !$('fondo').classList.contains('oculto')) cerrarVentana(); });
+
+if (ses && ses.rt) entrar(); else pantalla('pLogin');
+</script>
+</body>
+</html>

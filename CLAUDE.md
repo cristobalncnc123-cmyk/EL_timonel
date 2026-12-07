@@ -21,10 +21,15 @@ pos/                 app de Caja (una página, sin dependencias). También es la
 apps/pos/            envoltorio Android (Capacitor 7). El workflow copia pos/ a www/.
                      debug.keystore = firma fija de la Caja (no cambiar ni borrar)
 .github/workflows/caja.yml   compila el APK (artefacto "caja-apk")
-supabase/            nucleo.sql, pos.sql (ya aplicados en Supabase) y LEEME.md
+admin/               panel de administración (solo web, no va en el APK): dar de alta clientes,
+                     licencias, contraseñas. https://cristobalncnc123-cmyk.github.io/EL_timonel/admin/
+supabase/            nucleo.sql, pos.sql, admin.sql (ya aplicados en Supabase) y LEEME.md
+supabase/functions/admin-clientes/  Edge Function (publicada) que crea cuentas con la clave secreta
 tests/sql/           pruebas del SQL en PostgreSQL local (python3 tests/sql/probar.py;
                      si PostgreSQL corre en otro puerto: PGUSER/PGHOST/PGPORT)
 tests/pos/           pruebas de la Caja en Chromium con Supabase simulado (node tests/pos/probar.js)
+tests/admin/         pruebas del panel (node tests/admin/probar.js)
+tests/funciones/     pruebas de la Edge Function con Node (node tests/funciones/probar.mjs)
 ```
 La app de **inventario** (Capacitor, `app.eltimonel.inventario`) aún NO está en este repositorio;
 el usuario debe subirla. Cuando llegue: `apps/inventario/` + carpeta común para login/PIN/escáner.
@@ -36,7 +41,10 @@ el usuario debe subirla. Cuando llegue: `apps/inventario/` + carpeta común para
 - El stock lo descuenta la base: `pos_cobrar` (idempotente por id de venta), `pos_anular`, `pos_resumen`.
 - Cierre de caja: `pos_cierres`, `ventas.cierre_id`/`anul_cierre_id`, `pos_caja()`, `pos_cerrar(p)`.
 - Comprobantes **internos** (no SII) con correlativo por negocio. SII queda para más adelante.
-- Administración (solo SQL Editor): `admin_alta_negocio(...)`, `admin_licencia(...)`.
+- Administración: panel `admin/` para cuentas en `plataforma_admins` (funciones `op_*` + Edge Function
+  `admin-clientes`); por SQL Editor siguen `admin_alta_negocio(...)`, `admin_licencia(...)`.
+- Antes de clientes con **Inventario**: `usuarios` (fila fija `__rec`) y `familias` (clave `nombre`) chocan
+  entre negocios; se arregla junto con el código de la app de inventario.
 - Cambios de SQL: agrégalos a los scripts (idempotentes), con pruebas, y aplícalos con cuidado.
 
 ## Caja (pos/index.html)
@@ -63,5 +71,5 @@ El correo de fábrica de Supabase SOLO envía a miembros del equipo de la organi
 
 ## Reglas
 - No borres ni cambies los `debug.keystore`. No guardes secretos (contraseña del negocio, `service_role`).
-- Después de cualquier cambio: corre las dos suites de pruebas y agrega pruebas nuevas.
+- Después de cualquier cambio: corre todas las suites de pruebas y agrega pruebas nuevas.
 - Entrega: commit y push (compila el APK); dile al usuario dónde descargarlo y si debe hacer algo en Supabase.
