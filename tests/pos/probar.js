@@ -74,6 +74,12 @@ async function conectar(page, S) {
     if (ruta === '/auth/v1/logout') { S.salidas = (S.salidas || 0) + 1; return json(null, 204); }
     if (req.headers()['authorization'] !== 'Bearer at-ok') return json({ message: 'JWT expired' }, 401);
     const cuerpo = req.postData() ? JSON.parse(req.postData()) : null;
+    if (ruta === '/rest/v1/negocios' && m === 'PATCH') {
+      if (S.negocioSinPermiso) return json({ code: '42501', message: 'permission denied for table negocios' }, 403);
+      if (S.negocioIgnorado) return json([], 200);           // la base no tocó ninguna fila
+      Object.assign(S.negocio, cuerpo); S.patchesNegocio = (S.patchesNegocio || 0) + 1;
+      return (req.headers()['prefer'] || '').includes('return=representation') ? json([S.negocio]) : json(null, 204);
+    }
     if (ruta === '/rest/v1/rpc/mi_sesion') return json({ negocio: S.negocio, modulos: S.licenciaPos ? ['inventario', 'pos'] : ['inventario'] });
     if (ruta === '/rest/v1/productos' && m === 'POST') {
       const fila = Object.assign({}, cuerpo, { srv: Math.max(...S.productos.map(p => p.srv)) + 1 });
@@ -688,6 +694,38 @@ async function pruebaProductoNuevo(browser) {
   await ctx.close();
 }
 
+async function pruebaDatosComprobante(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1000, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  const abrir = async () => { await page.click('#hMenu'); await page.click('#mNegocio'); await page.waitForSelector('#n_nombre'); };
+  const llenar = async () => { await page.fill('#n_nombre', 'Comercial Prueba'); await page.fill('#n_rut', '77.130.858-9'); await page.fill('#n_giro', 'Supermercado');
+    await page.fill('#n_direccion', 'Los Aromos 1'); await page.fill('#n_comuna', 'Las Cabras'); await page.fill('#n_telefono', '912345678'); await page.fill('#n_pie', '¡Gracias!'); };
+  // La base rechaza el permiso (lo que pasó en la tablet)
+  S.negocioSinPermiso = true; await abrir(); await llenar(); await page.click('#nGuardar');
+  await page.waitForFunction(() => document.getElementById('nAv').textContent);
+  ok((await texto(page, '#nAv')).includes('No se guardaron') && await visible(page, '#n_nombre'), 'datos del comprobante: si la base no da permiso, lo dice claro y no cierra la ventana');
+  // La base responde sin error pero no cambia nada
+  S.negocioSinPermiso = false; S.negocioIgnorado = true; await page.click('#nGuardar');
+  await page.waitForFunction(() => document.getElementById('nAv').textContent.includes('no aceptó'));
+  ok(S.negocio.nombre === 'El Timonel', 'datos del comprobante: si la base no cambió nada, avisa que no se guardó');
+  // Ahora sí
+  S.negocioIgnorado = false; await page.click('#nGuardar');
+  await page.waitForFunction(() => !document.getElementById('nGuardar'));
+  ok(S.negocio.nombre === 'Comercial Prueba' && S.negocio.rut === '77.130.858-9' && S.negocio.pie === '¡Gracias!' && (await texto(page, '#toast')).includes('guardados'),
+     'datos del comprobante: se guardan en la base y lo confirma');
+  // Al recargar la app (o instalar una versión nueva) siguen ahí, porque vienen de la base
+  await page.reload(); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok((await texto(page, '#hNeg')).includes('Comercial Prueba'), 'datos del comprobante: siguen después de recargar la app');
+  await page.evaluate(() => localStorage.removeItem('pos.neg.v1')); await page.reload(); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok((await texto(page, '#hNeg')).includes('Comercial Prueba'), 'datos del comprobante: siguen aunque se borren los datos guardados en el equipo');
+  ok(errores.length === 0, 'datos del comprobante: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaAppAndroid(browser) {
   // Simula la app instalada (Capacitor): debe escribir el archivo en la caché y compartirlo con Share.
   const S = nuevoServidor();
@@ -732,7 +770,7 @@ async function pruebaAppAndroid(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
+        await pruebaProductoNuevo(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

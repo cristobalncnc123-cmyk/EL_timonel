@@ -1198,8 +1198,19 @@ function abrirNegocio() {
     for (const k of ['nombre', 'rut', 'giro', 'direccion', 'comuna', 'telefono', 'pie']) d[k] = $('n_' + k).value.trim() || null;
     if (!d.nombre) return $('nAv').textContent = 'El nombre es obligatorio';
     $('nGuardar').disabled = true;
-    try { await api('negocios?id=eq.' + encodeURIComponent(n.id), { method: 'PATCH', body: d }); await cargarSesion(); pintarTodo(); cerrarVentana(); toast('Datos guardados'); }
-    catch (e) { $('nAv').textContent = e.message; $('nGuardar').disabled = false; }
+    try {
+      // Se pide de vuelta lo guardado para confirmar que la base de verdad lo aceptó
+      const r = await api('negocios?id=eq.' + encodeURIComponent(n.id), { method: 'PATCH', body: d, headers: { Prefer: 'return=representation' } });
+      if (!r || !r.length) throw new Error('La base de datos no aceptó el cambio.');
+      await cargarSesion();
+      const g = (negocio && negocio.negocio) || {};
+      if (['nombre', 'rut', 'giro', 'direccion', 'comuna', 'telefono', 'pie'].some(k => (g[k] || null) !== d[k])) throw new Error('Los datos no quedaron guardados en la base de datos.');
+      pintarTodo(); cerrarVentana(); toast('✔ Datos guardados en la nube');
+    } catch (e) {
+      $('nAv').textContent = 'No se guardaron los datos: ' + (e.estado === 403 || e.codigo === '42501' ? 'la base de datos no dio permiso. Avisa a El Timonel.'
+        : e instanceof ErrorRed ? 'no hay conexión a internet. Inténtalo de nuevo con internet.' : e.message);
+      $('nGuardar').disabled = false;
+    }
   };
 }
 
