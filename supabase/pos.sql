@@ -69,6 +69,7 @@ create index if not exists venta_items_negocio_pid on public.venta_items (negoci
 -- 2. Seguridad: el teléfono solo LEE ventas de su negocio.
 -- ---------------------------------------------------------------------
 
+-- correlativos: sin reglas a propósito; solo lo usan las funciones de cobro.
 alter table public.correlativos enable row level security;
 alter table public.ventas       enable row level security;
 alter table public.venta_items  enable row level security;
@@ -306,7 +307,7 @@ begin
   if v_v.inv then
     for v_it in select * from public.venta_items where venta_id = p_id and pid is not null order by n loop
       update public.productos
-         set stock = coalesce(stock, 0) + v_it.cant,
+         set stock = coalesce(stock, 0) + trim_scale(v_it.cant),
              u     = greatest(coalesce(u, 0) + 1, public.ahora_ms())
        where id = v_it.pid and negocio_id = v_neg;
       if found then

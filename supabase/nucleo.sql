@@ -144,13 +144,13 @@ $$;
 
 -- Hora actual en milisegundos (como la usan las apps en u, t y srv).
 create or replace function public.ahora_ms() returns bigint
-language sql volatile as $$ select (extract(epoch from clock_timestamp()) * 1000)::bigint $$;
+language sql volatile set search_path = public as $$ select (extract(epoch from clock_timestamp()) * 1000)::bigint $$;
 
 -- Hora del servidor (srv, en milisegundos) y regla "gana el cambio más
 -- reciente" (campo u). Hace lo mismo que tm_sello y solo se instala en
 -- tablas que no tengan ya su propio sello.
 create or replace function public.nucleo_sello() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 begin
   if tg_op = 'UPDATE' and new.u is not null and old.u is not null and new.u <= old.u then
     return null;               -- cambio más antiguo que lo guardado: se ignora
@@ -163,7 +163,7 @@ end $$;
 -- leía new.u también en "movimientos", que no tiene esa columna, y por eso
 -- ningún movimiento se podía guardar en Supabase. Hace lo mismo que antes.
 create or replace function public.tm_sello() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 begin
   if tg_op = 'UPDATE' and tg_table_name <> 'movimientos' then
     if new.u <= old.u then
@@ -175,7 +175,7 @@ begin
 end $$;
 
 create or replace function public.nucleo_sello_srv() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = public as $$
 begin
   new.srv := public.ahora_ms();
   return new;

@@ -166,6 +166,7 @@ select prueba.ok(pos_anular('va1', 'u1', 'Cliente devolvió')->>'estado' = 'anul
 select prueba.ok((select stock from productos where id = 'p1') = 9 and (select stock from productos where id = 'p2') = 4,
                  'la anulación devuelve el stock (bebida 7→9, galletas 2→4)');
 select prueba.ok((select count(*) from movimientos where mot = 'anulación venta') = 2, 'deja 2 movimientos de entrada');
+select prueba.ok((select stock::text from productos where id = 'p1') = '9', 'el stock devuelto no queda con decimales de sobra (9, no 9.000)');
 select prueba.falla($$select pos_anular('va1', 'u1', 'otra vez')$$, 'no se puede anular dos veces', 'ya estaba anulada');
 select prueba.ok((select stock from productos where id = 'p1') = 9, 'anular dos veces no devuelve stock de más');
 
