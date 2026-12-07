@@ -43,6 +43,14 @@ select n.nombre, l.modulo, l.vence, l.activa from negocios n join licencias l on
 | `pos_cobrar(venta)` | Cobrar (descuenta stock si el negocio tiene Inventario) |
 | `pos_anular(id, usuario, motivo)` | Anular una venta y devolver el stock |
 | `pos_resumen(desde, hasta)` | Reporte del día o de un rango |
+| `pos_caja()` | Lo que lleva el turno abierto (ventas desde el último cierre) y lo que quedó en caja |
+| `pos_cerrar({id, fondo, contado, deja, us, us_nom, nota})` | Cierre de caja: guarda el cuadre en `pos_cierres` y marca `ventas.cierre_id`. Idempotente por id |
+
+## Cierre de caja (aplicado el 2026-12-07)
+Por turno, no por día: cada cierre toma todas las ventas con `cierre_id` vacío. Una venta que llega
+tarde (sin internet) cae en el turno siguiente. Si se anula una venta de un turno ya cerrado, cuenta
+como devolución (`anul_cierre_id`) en el turno en que se anuló. Esperado = fondo + efectivo − devoluciones
+en efectivo; diferencia = contado − esperado. `pos_caja_datos` es interna (sin permiso para la app).
 
 ## Pruebas
 

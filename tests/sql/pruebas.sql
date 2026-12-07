@@ -231,3 +231,64 @@ select prueba.ok(mi_sesion() is null, 'mi_sesion es vacío para una cuenta sin n
 select prueba.falla($$select pos_cobrar('{"id":"vs","items":[{"nom":"x","pre":1,"cant":1}]}')$$,
                     'una cuenta sin negocio no puede cobrar', 'ningún negocio');
 reset role;
+
+-- ===================== 9. Cierre de caja =====================
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+-- Turno abierto: va1 (efectivo, anulada) y va2 (débito $1.990)
+select pos_caja() as cj \gset
+select prueba.ok((:'cj'::jsonb->'abierta'->>'ventas')::int = 1 and (:'cj'::jsonb->'abierta'->>'total')::numeric = 1990
+                 and (:'cj'::jsonb->'abierta'->>'anuladas')::int = 1 and (:'cj'::jsonb->'abierta'->>'efectivo')::numeric = 0,
+                 'caja: el turno abierto lleva 1 venta de $1.990 y 1 anulada (no suma efectivo)');
+select prueba.ok(:'cj'::jsonb->'ultimo' = 'null'::jsonb, 'caja: aún no hay cierres');
+select pos_cobrar('{"id":"va3","medio":"efectivo","recibido":5000,"items":[{"nom":"Varios","pre":3000,"cant":1}]}');
+select prueba.falla($$select pos_cerrar('{"id":"c1","fondo":10000}')$$, 'cerrar exige el efectivo contado', 'contado');
+select prueba.falla($$select pos_cerrar('{"id":"c1","fondo":10000,"contado":5000,"deja":6000}')$$,
+                    'no se puede dejar en caja más de lo contado', 'más de lo que contaste');
+select prueba.falla($$select pos_cerrar('{"id":"c1","fondo":-1,"contado":5000}')$$, 'no acepta montos negativos', 'negativos');
+select prueba.falla($$insert into pos_cierres (id, negocio_id, numero, contado) values ('cx', mi_negocio(), 99, 0)$$,
+                    'no se pueden escribir cierres directo (solo con pos_cerrar)', 'permission denied');
+select pos_cerrar('{"id":"c1","fondo":10000,"contado":12500,"deja":10000,"us":"u1","us_nom":"Admin","nota":"faltó sencillo"}') as c1 \gset
+select prueba.ok((:'c1'::jsonb->>'numero')::int = 1 and (:'c1'::jsonb->>'ventas')::int = 2 and (:'c1'::jsonb->>'total')::numeric = 4990,
+                 'cierre N° 1: 2 ventas por $4.990');
+select prueba.ok((:'c1'::jsonb->>'efectivo')::numeric = 3000 and (:'c1'::jsonb->>'esperado')::numeric = 13000
+                 and (:'c1'::jsonb->>'diferencia')::numeric = -500,
+                 'cierre: esperado = fondo 10.000 + efectivo 3.000 = 13.000; contó 12.500 → faltan 500');
+select prueba.ok(:'c1'::jsonb->'detalle'->'por_medio' = '{"debito":{"ventas":1,"total":1990},"efectivo":{"ventas":1,"total":3000}}'::jsonb,
+                 'cierre: detalle por medio de pago');
+select prueba.ok((:'c1'::jsonb->>'desde')::timestamptz <= (:'c1'::jsonb->>'hasta')::timestamptz, 'cierre: guarda desde y hasta');
+select prueba.ok((pos_cerrar('{"id":"c1","fondo":1,"contado":1}')->>'repetido')::boolean and (select count(*) from pos_cierres) = 1,
+                 'cierre: reintentar con el mismo id no crea otro cierre');
+select prueba.ok((select count(*) from ventas where cierre_id is null) = 0, 'cierre: todas las ventas del turno quedan cerradas');
+select pos_caja() as cj \gset
+select prueba.ok((:'cj'::jsonb->'abierta'->>'ventas')::int = 0 and (:'cj'::jsonb->'ultimo'->>'numero')::int = 1
+                 and (:'cj'::jsonb->'ultimo'->>'deja')::numeric = 10000,
+                 'caja: después del cierre el turno parte en 0 y recuerda lo que quedó en caja');
+-- Siguiente turno: se anula una venta del turno cerrado (devolución) y se vende otra
+select pos_anular('va3', 'u1', 'Cliente devolvió');
+select pos_cobrar('{"id":"va4","medio":"efectivo","items":[{"nom":"Pan","pre":2000,"cant":1}]}');
+select pos_caja() as cj \gset
+select prueba.ok((:'cj'::jsonb->'abierta'->>'devoluciones')::int = 1 and (:'cj'::jsonb->'abierta'->>'devoluciones_efectivo')::numeric = 3000
+                 and (:'cj'::jsonb->'abierta'->>'anuladas')::int = 0,
+                 'caja: anular una venta de un turno cerrado cuenta como devolución en el turno actual');
+select pos_cerrar('{"id":"c2","fondo":10000,"contado":9000}') as c2 \gset
+select prueba.ok((:'c2'::jsonb->>'numero')::int = 2 and (:'c2'::jsonb->>'esperado')::numeric = 9000 and (:'c2'::jsonb->>'diferencia')::numeric = 0,
+                 'cierre N° 2: 10.000 + 2.000 − devolución 3.000 = 9.000 (cuadra)');
+select prueba.ok((:'c2'::jsonb->>'deja')::numeric = 9000, 'cierre: si no se indica, deja en caja el fondo (sin pasar lo contado)');
+select prueba.ok((select total from pos_cierres where id = 'c1') = 4990, 'cierre: el cierre anterior no cambia');
+select prueba.ok((pos_caja()->'abierta'->>'devoluciones')::int = 0, 'caja: la devolución no se cuenta dos veces');
+select prueba.ok((pos_cerrar('{"id":"c3","contado":0}')->>'ventas')::int = 0, 'cierre: se puede cerrar un turno sin ventas');
+reset role;
+
+set role authenticated;
+select prueba.como('otro@prueba.cl');
+select prueba.ok((select count(*) from pos_cierres) = 0, 'cierre: otro negocio no ve los cierres de El Timonel');
+select prueba.ok((pos_caja()->'abierta'->>'ventas')::int = 1, 'caja: otro negocio solo ve su propio turno');
+select prueba.falla($$select pos_cerrar('{"id":"c1","contado":0}')$$, 'cierre: sin licencia del POS no se puede cerrar', 'no está activo');
+select prueba.falla($$select pos_caja_datos((select id from negocios where nombre = 'El Timonel'), null)$$,
+                    'cierre: la función interna no se puede llamar desde la app', 'permission denied');
+reset role;
+set role anon;
+select prueba.falla($$select * from pos_cierres$$, 'sin sesión no se ven cierres', 'permission denied');
+select prueba.falla($$select pos_caja()$$, 'sin sesión no se ve la caja', 'permission denied');
+reset role;

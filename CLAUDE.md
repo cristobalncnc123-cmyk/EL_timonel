@@ -34,6 +34,7 @@ el usuario debe subirla. Cuando llegue: `apps/inventario/` + carpeta común para
 - Todas las tablas llevan `negocio_id` (por defecto `mi_negocio()`) y RLS por negocio.
 - `srv`, `u`, `t` en **milisegundos** (bigint), salvo `ventas.t` (fecha). Gana el `u` más reciente (`tm_sello`).
 - El stock lo descuenta la base: `pos_cobrar` (idempotente por id de venta), `pos_anular`, `pos_resumen`.
+- Cierre de caja: `pos_cierres`, `ventas.cierre_id`/`anul_cierre_id`, `pos_caja()`, `pos_cerrar(p)`.
 - Comprobantes **internos** (no SII) con correlativo por negocio. SII queda para más adelante.
 - Administración (solo SQL Editor): `admin_alta_negocio(...)`, `admin_licencia(...)`.
 - Cambios de SQL: agrégalos a los scripts (idempotentes), con pruebas, y aplícalos con cuidado.
@@ -43,7 +44,8 @@ Cuenta del negocio (solo se guarda el refresh token) → usuario con PIN (`h = s
 usuarios que el inventario) → venta. Buscador + pistola USB (código + Enter) + cámara (BarcodeDetector o
 ZXing), botones rápidos (`pos_botones`, los configura un admin), cobro con vuelto, comprobante
 (compartir como imagen PNG o PDF de 80 mm dibujados en canvas, mismo diseño que en pantalla; en la app
-Android con los complementos Filesystem + Share; en PC se descarga; imprimir solo en PC), cola de ventas sin internet, ventas del día y anulación (admin).
+Android con los complementos Filesystem + Share; en PC se descarga; imprimir solo en PC), cola de ventas sin internet, ventas del día, anulación (admin) y cierre de caja por turno
+(`pos_caja`/`pos_cerrar`, cuadre de efectivo, comprobante del cierre e historial).
 
 ## Olvidé la contraseña (hecho en la Caja; falta en el inventario)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con

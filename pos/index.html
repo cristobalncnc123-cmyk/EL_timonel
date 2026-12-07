@@ -121,6 +121,7 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 .resumen{display:grid;grid-template-columns:1fr 1fr;gap:.5em;margin:.6em 0}
 .resumen div{background:var(--card2);border-radius:10px;padding:.6em .8em}
 .resumen b{display:block;font-size:1.25em}
+.bien{color:var(--ok)} b.mal,span.mal{color:var(--mal)}
 .lista-ventas button{display:flex;width:100%;justify-content:space-between;gap:.6em;margin-bottom:.4em;text-align:left}
 .lista-ventas .anulada{text-decoration:line-through;opacity:.6}
 /* Escáner */
@@ -904,7 +905,8 @@ function ticketFilas(v) {
   hr(); if (n.pie) c(n.pie); c('Comprobante interno. No válido como boleta.', 0, 0.8);
   return F;
 }
-function ticketCanvas(v, escala) {
+function ticketCanvas(v, escala) { return filasCanvas(ticketFilas(v), escala); }
+function filasCanvas(filas, escala) {
   const W = 360, P = 20, ANCHO = W - 2 * P, BASE = 15, INTER = 1.45;
   const FUENTE = 'ui-monospace,"Roboto Mono","DejaVu Sans Mono",Menlo,Consolas,"Courier New",monospace';
   const cv = document.createElement('canvas'), cx = cv.getContext('2d');
@@ -923,7 +925,7 @@ function ticketCanvas(v, escala) {
     return out;
   };
   const ops = []; let y = P;
-  ticketFilas(v).forEach(f => {
+  filas.forEach(f => {
     const tam = BASE * (f.g || 1), lh = tam * INTER;
     if (f.k === 'hr') { ops.push({ hr: true, y: y + lh * 0.35 }); y += lh * 0.7; return; }
     cx.font = fuente(f);
@@ -953,9 +955,9 @@ function ticketCanvas(v, escala) {
 function canvasBlob(cv, tipo, calidad) {
   return new Promise((ok, mal) => cv.toBlob(b => b ? ok(b) : mal(new Error('No se pudo crear la imagen')), tipo, calidad));
 }
-function ticketPNG(v) { return canvasBlob(ticketCanvas(v, 3), 'image/png'); }
-async function ticketPDF(v) {
-  const cv = ticketCanvas(v, 3);
+function filasPNG(F) { return canvasBlob(filasCanvas(F, 3), 'image/png'); }
+async function filasPDF(F) {
+  const cv = filasCanvas(F, 3);
   const jpg = new Uint8Array(await (await canvasBlob(cv, 'image/jpeg', 0.92)).arrayBuffer());
   const w = 226.77, h = Math.round(cv.height * w / cv.width * 100) / 100; // 80 mm de ancho, como una boleta
   return new Blob([pdfConImagen(jpg, cv.width, cv.height, w, h)], { type: 'application/pdf' });
@@ -988,12 +990,24 @@ function descargar(blob, nombre) {
 }
 const esPC = () => !nativo() && !(window.matchMedia && matchMedia('(pointer:coarse)').matches);
 let compartiendo = false;
-async function compartirComprobante(v, tipo, boton) {
+function compartirComprobante(v, tipo, boton) {
+  return compartirFilas(ticketFilas(v), 'Comprobante-' + (v.numero ? String(v.numero).padStart(6, '0') : 'pendiente'), tipo, boton);
+}
+// Mismas filas en HTML (para ver en pantalla o imprimir)
+function filasHTML(F) {
+  const tam = f => f.g ? ' style="font-size:' + f.g + 'em"' : '', b = (f, t) => f.neg ? '<b>' + t + '</b>' : t;
+  return '<div class="ticket">' + F.map(f =>
+    f.k === 'hr' ? '<hr>' :
+    f.k === 'c' ? '<div class="c"' + tam(f) + '>' + b(f, esc(f.s)) + '</div>' :
+    f.k === 't' ? '<div' + tam(f) + '>' + b(f, esc(f.s)) + '</div>' :
+    '<div class="l"' + tam(f) + '><span>' + b(f, esc(f.a).replace(/^ +/, m => '&nbsp;'.repeat(m.length))) + '</span><span>' + b(f, esc(f.b || '')) + '</span></div>').join('') + '</div>';
+}
+async function compartirFilas(F, base, tipo, boton) {
   if (compartiendo) return; compartiendo = true;
   const txt = boton && boton.textContent; if (boton) { boton.disabled = true; boton.textContent = 'Preparando…'; }
   try {
-    const blob = tipo === 'pdf' ? await ticketPDF(v) : await ticketPNG(v);
-    const nombre = 'Comprobante-' + (v.numero ? String(v.numero).padStart(6, '0') : 'pendiente') + (tipo === 'pdf' ? '.pdf' : '.png');
+    const blob = tipo === 'pdf' ? await filasPDF(F) : await filasPNG(F);
+    const nombre = base + (tipo === 'pdf' ? '.pdf' : '.png');
     const P = (window.Capacitor && Capacitor.Plugins) || {};
     if (nativo() && P.Filesystem && P.Share) {
       const r = await P.Filesystem.writeFile({ path: nombre, data: aBase64(new Uint8Array(await blob.arrayBuffer())), directory: 'CACHE' });
@@ -1001,7 +1015,7 @@ async function compartirComprobante(v, tipo, boton) {
     } else {
       const f = typeof File === 'function' ? new File([blob], nombre, { type: blob.type }) : null;
       if (!esPC() && f && navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'Comprobante' });
-      else { descargar(blob, nombre); toast('Comprobante guardado en Descargas: ' + nombre); }
+      else { descargar(blob, nombre); toast('Guardado en Descargas: ' + nombre); }
     }
   } catch (e) {
     if (!(e && (e.name === 'AbortError' || /cancel/i.test(e.message || '')))) toast('No se pudo compartir: ' + ((e && e.message) || e));
@@ -1122,10 +1136,114 @@ function abrirNegocio() {
   };
 }
 
+// ---------- cierre de caja (por turno: todo lo vendido desde el cierre anterior) ----------
+function cierreFilas(c) {
+  const n = (negocio && negocio.negocio) || {}, d = c.detalle || {}, F = [], N = Number;
+  const ce = (s, neg, g) => F.push({ k: 'c', s, neg, g }), l = (a, b, neg, g) => F.push({ k: 'l', a, b, neg, g }), hr = () => F.push({ k: 'hr' });
+  ce(n.nombre || 'El Timonel', 1, 1.15); if (n.rut) ce('RUT ' + n.rut);
+  hr(); ce('CIERRE DE CAJA N° ' + String(c.numero).padStart(6, '0'), 1);
+  ce('Desde ' + fechaHora(c.desde)); ce('Hasta ' + fechaHora(c.hasta)); if (c.us_nom) ce('Cerró: ' + c.us_nom);
+  hr();
+  Object.keys(MEDIOS).filter(k => d.por_medio && d.por_medio[k]).forEach(k => l(MEDIOS[k] + ' (' + d.por_medio[k].ventas + ')', plata(d.por_medio[k].total)));
+  l('TOTAL VENDIDO', plata(c.total), 1, 1.15);
+  l('Ventas', String(c.ventas));
+  if (N(d.anuladas)) l('Anuladas (' + d.anuladas + ')', plata(d.anulado_total));
+  if (N(d.devoluciones)) l('Devoluciones (' + d.devoluciones + ')', '-' + plata(d.devoluciones_total));
+  hr(); ce('EFECTIVO', 1);
+  l('Fondo inicial', plata(c.fondo)); l('+ Ventas en efectivo', plata(c.efectivo));
+  if (N(c.devol_efectivo)) l('- Devoluciones', '-' + plata(c.devol_efectivo));
+  l('= Debería haber', plata(c.esperado), 1);
+  l('Contado', plata(c.contado), 1);
+  const dif = N(c.diferencia);
+  l(dif === 0 ? 'Diferencia' : dif > 0 ? 'SOBRANTE' : 'FALTANTE', dif === 0 ? '$0 (cuadra)' : plata(Math.abs(dif)), 1);
+  hr(); l('Queda en caja', plata(c.deja)); l('Retiro', plata(N(c.contado) - N(c.deja)));
+  if (c.nota) { hr(); F.push({ k: 't', s: 'Nota: ' + c.nota }); }
+  hr(); ce('Documento interno de control de caja.', 0, 0.8);
+  return F;
+}
+async function abrirCierre() {
+  const id = uuid(); // uno por pantalla: si se corta internet y se reintenta, no se duplica
+  ventana('<h2>🔒 Cierre de caja</h2><div id="kCuerpo" class="vacio">Cargando…</div>' +
+    '<div class="botones"><button onclick="cerrarVentana()">Volver</button><button id="kHist">Cierres anteriores</button><button class="pri" id="kOk" disabled>Cerrar caja</button></div>');
+  $('kHist').onclick = () => abrirCierres();
+  let cj;
+  try { cj = await rpc('pos_caja'); }
+  catch (e) { if ($('kCuerpo')) { $('kCuerpo').className = ''; $('kCuerpo').innerHTML = '<div class="estado mal">' + esc(e.message) + '</div>'; } return; }
+  if (!$('kCuerpo')) return;
+  const a = cj.abierta, u = cj.ultimo, N = Number, fondo0 = u ? N(u.deja) : 0;
+  const pend = cola.filter(v => v.estado === 'pendiente').length;
+  const caja = (t, v) => '<div><span class="mut">' + t + '</span><b>' + v + '</b></div>';
+  $('kCuerpo').className = '';
+  $('kCuerpo').innerHTML =
+    '<p class="mut">' + (a.desde ? 'Turno abierto desde el ' + fechaHora(a.desde) : 'Sin ventas desde ' + (u ? 'el cierre N° ' + u.numero + ' (' + fechaHora(u.hasta) + ')' : 'que se empezó a usar la caja')) + '</p>' +
+    (pend ? '<div class="estado">⏳ Hay ' + pend + (pend === 1 ? ' venta' : ' ventas') + ' por enviar. Conéctate a internet para que entren en este cierre.</div>' : '') +
+    '<div class="resumen">' + caja('Total vendido', plata(a.total)) + caja('Ventas', a.ventas) +
+    Object.keys(MEDIOS).filter(k => a.por_medio[k]).map(k => caja(MEDIOS[k], plata(a.por_medio[k].total))).join('') +
+    (N(a.anuladas) ? caja('Anuladas', a.anuladas + ' (' + plata(a.anulado_total) + ')') : '') +
+    (N(a.devoluciones) ? caja('Devoluciones', '-' + plata(a.devoluciones_total)) : '') + '</div>' +
+    '<div class="titulo">Efectivo</div>' +
+    '<label for="kFondo">Fondo inicial (dinero con que partió la caja)</label><input id="kFondo" inputmode="decimal" autocomplete="off" value="' + fondo0 + '">' +
+    '<label for="kCont">Efectivo contado ahora en la caja</label><input id="kCont" inputmode="decimal" autocomplete="off" placeholder="Cuenta billetes y monedas">' +
+    '<div class="estado" id="kCuadre"></div>' +
+    '<label for="kDeja">Dejar en la caja para el próximo turno</label><input id="kDeja" inputmode="decimal" autocomplete="off" value="' + fondo0 + '">' +
+    '<label for="kNota">Nota (opcional)</label><input id="kNota" autocomplete="off" maxlength="200">' +
+    '<div class="aviso" id="kAv"></div>';
+  const calc = () => {
+    const f = leerNum($('kFondo').value) || 0, c = leerNum($('kCont').value), d = leerNum($('kDeja').value) || 0;
+    const esp = f + N(a.efectivo) - N(a.devoluciones_efectivo), dif = c == null ? null : c - esp;
+    $('kCuadre').innerHTML = 'Fondo ' + plata(f) + ' + ventas en efectivo ' + plata(a.efectivo) +
+      (N(a.devoluciones_efectivo) ? ' − devoluciones ' + plata(a.devoluciones_efectivo) : '') + ' = <b>debería haber ' + plata(esp) + '</b>' +
+      (dif == null ? '' : '<br><b class="' + (dif === 0 ? 'bien' : dif < 0 ? 'mal' : '') + '">' + (dif === 0 ? '✅ Cuadra' : dif > 0 ? 'Sobran ' + plata(dif) : 'Faltan ' + plata(-dif)) + '</b>' +
+        (c >= d ? ' · Retiro: ' + plata(c - d) : ''));
+    $('kOk').disabled = c == null;
+  };
+  ['kFondo', 'kCont', 'kDeja'].forEach(k => $(k).oninput = calc); calc();
+  $('kCont').focus();
+  $('kOk').onclick = async () => {
+    const f = leerNum($('kFondo').value), c = leerNum($('kCont').value), d = leerNum($('kDeja').value);
+    $('kAv').textContent = '';
+    if (c == null || c < 0) { $('kAv').textContent = 'Escribe el efectivo que contaste en la caja.'; return; }
+    if ((f || 0) < 0 || (d || 0) < 0) { $('kAv').textContent = 'Los montos no pueden ser negativos.'; return; }
+    if ((d || 0) > c) { $('kAv').textContent = 'No puedes dejar en la caja más de lo que contaste.'; return; }
+    $('kOk').disabled = true; $('kOk').textContent = 'Cerrando…';
+    try {
+      const r = await rpc('pos_cerrar', { p: { id, fondo: f || 0, contado: c, deja: d || 0, nota: $('kNota').value.trim(),
+        us: usuario && usuario.id, us_nom: usuario && usuario.nom } });
+      verCierre(r, true);
+    } catch (e) { $('kAv').textContent = e.message; $('kOk').disabled = false; $('kOk').textContent = 'Cerrar caja'; }
+  };
+}
+function verCierre(c, recien) {
+  const F = cierreFilas(c), base = 'Cierre-' + String(c.numero).padStart(6, '0');
+  ventana('<h2>' + (recien ? '✅ Caja cerrada' : 'Cierre N° ' + c.numero) + '</h2>' + filasHTML(F) +
+    '<div class="botones">' + (recien ? '' : '<button id="kVolver">Volver</button>') +
+    '<button id="kImagen">🖼 Imagen</button><button id="kPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="kImprimir">Imprimir</button>') +
+    (recien ? '<button class="pri" onclick="cerrarVentana()">Listo</button>' : '') + '</div>');
+  if ($('kVolver')) $('kVolver').onclick = () => abrirCierres();
+  $('kImagen').onclick = e => compartirFilas(F, base, 'png', e.currentTarget);
+  $('kPDF').onclick = e => compartirFilas(F, base, 'pdf', e.currentTarget);
+  if ($('kImprimir')) $('kImprimir').onclick = () => { $('impresion').innerHTML = filasHTML(F); window.print(); };
+}
+async function abrirCierres() {
+  ventana('<h2>Cierres anteriores</h2><div id="kLista" class="vacio">Cargando…</div><div class="botones"><button id="kNuevo">Volver al cierre</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
+  $('kNuevo').onclick = () => abrirCierre();
+  try {
+    const l = await api('pos_cierres?select=*&order=numero.desc&limit=60');
+    if (!$('kLista')) return;
+    $('kLista').className = l.length ? 'lista-ventas' : 'vacio';
+    $('kLista').innerHTML = l.length ? l.map(c => { const dif = Number(c.diferencia);
+      return '<button data-c="' + esc(c.id) + '"><span>N° ' + c.numero + ' · ' + fechaHora(c.hasta) +
+        (dif ? ' · <span class="' + (dif > 0 ? '' : 'mal') + '">' + (dif > 0 ? 'sobró ' : 'faltó ') + plata(Math.abs(dif)) + '</span>' : '') +
+        '</span><b>' + plata(c.total) + '</b></button>'; }).join('') : 'Todavía no hay cierres.';
+    $('kLista').querySelectorAll('[data-c]').forEach(b => b.onclick = () => verCierre(l.find(c => c.id === b.dataset.c)));
+  } catch (e) { if ($('kLista')) { $('kLista').className = ''; $('kLista').innerHTML = '<div class="estado mal">' + esc(e.message) + '</div>'; } }
+}
+
 // ---------- menú ----------
 $('hMenu').onclick = () => {
   ventana('<h2>Menú</h2><div class="menu">' +
     '<button id="mVentas">🧾 Ventas del día</button>' +
+    '<button id="mCierre">🔒 Cierre de caja</button>' +
     (esAdmin() ? '<button id="mBotones">⚡ Botones rápidos</button><button id="mNegocio">🏪 Datos del comprobante</button>' : '') +
     '<button id="mActualizar">🔄 Actualizar productos</button>' +
     '<button id="mTema">🌓 Tema claro / oscuro</button>' +
@@ -1133,6 +1251,7 @@ $('hMenu').onclick = () => {
     (esAdmin() ? '<button id="mSalir" class="peligro">Cerrar sesión de la cuenta</button>' : '') +
     '</div><p class="mut" style="font-size:.85em">' + esc(ses && ses.email) + ' · versión ' + VERSION + '</p><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
   $('mVentas').onclick = () => abrirVentas();
+  $('mCierre').onclick = () => abrirCierre();
   if ($('mBotones')) $('mBotones').onclick = abrirBotones;
   if ($('mNegocio')) $('mNegocio').onclick = abrirNegocio;
   $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); cargarDatos(true).then(() => toast('Productos al día')).catch(e => toast(e.message)); };

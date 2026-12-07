@@ -35,9 +35,18 @@ function nuevoServidor() {
       { id: '__rec', nom: '', rol: 'rec', h: sha('x'), del: false }
     ],
     botones: [{ id: 'b1', nom: 'Pan', pre: 2400, uni: 'kilo', pid: null, color: '#d97706', orden: 0, del: false }],
-    ventas: [], llamadasCobro: 0, num: 0, negocio: { id: 'n1', nombre: 'El Timonel', rut: '11.111.111-1', pie: 'Gracias por su compra', zona: 'America/Santiago' }
+    ventas: [], cierres: [], llamadasCobro: 0, num: 0, negocio: { id: 'n1', nombre: 'El Timonel', rut: '11.111.111-1', pie: 'Gracias por su compra', zona: 'America/Santiago' }
   };
   return S;
+}
+
+function turnoSimulado(vs) {
+  const ok = vs.filter(v => v.estado === 'ok'), por = {};
+  for (const v of ok) { por[v.p.medio] = por[v.p.medio] || { ventas: 0, total: 0 }; por[v.p.medio].ventas++; por[v.p.medio].total += v.res.total; }
+  return { desde: vs.length ? vs.map(v => v.res.t).sort()[0] : null, ventas: ok.length, total: ok.reduce((a, v) => a + v.res.total, 0),
+           efectivo: ok.filter(v => v.p.medio === 'efectivo').reduce((a, v) => a + v.res.total, 0),
+           anuladas: vs.length - ok.length, anulado_total: vs.filter(v => v.estado !== 'ok').reduce((a, v) => a + v.res.total, 0),
+           por_medio: por, devoluciones: 0, devoluciones_total: 0, devoluciones_efectivo: 0 };
 }
 
 async function conectar(page, S) {
@@ -92,6 +101,24 @@ async function conectar(page, S) {
     }
     if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
       venta_items: v.p.items.map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant) })) })).reverse());
+    if (ruta === '/rest/v1/rpc/pos_caja') {
+      const u = S.cierres[S.cierres.length - 1];
+      return json({ abierta: turnoSimulado(S.ventas.filter(v => !v.cierre)), ultimo: u ? { numero: u.numero, hasta: u.hasta, deja: u.deja } : null });
+    }
+    if (ruta === '/rest/v1/rpc/pos_cerrar') {
+      const p = cuerpo.p; let c = S.cierres.find(x => x.id === p.id), repetido = !!c;
+      if (!c) {
+        const ab = S.ventas.filter(v => !v.cierre), d = turnoSimulado(ab), esp = p.fondo + d.efectivo;
+        ab.forEach(v => { v.cierre = p.id; });
+        c = { id: p.id, numero: S.cierres.length + 1, desde: d.desde, hasta: new Date().toISOString(), ventas: d.ventas, total: d.total,
+              efectivo: d.efectivo, devol_efectivo: 0, fondo: p.fondo, esperado: esp, contado: p.contado, diferencia: p.contado - esp,
+              deja: p.deja, us: p.us, us_nom: p.us_nom, nota: p.nota || null, detalle: d };
+        S.cierres.push(c); S.llamadasCierre = (S.llamadasCierre || 0) + 1;
+        if (S.cortarCierre) { S.cortarCierre = false; return route.abort('connectionreset'); } // se guardó, pero la respuesta no llegó
+      }
+      return json(Object.assign({}, c, { repetido }));
+    }
+    if (ruta === '/rest/v1/pos_cierres') return json(S.cierres.slice().reverse());
     if (ruta === '/rest/v1/rpc/pos_anular') { const v = S.ventas.find(x => x.id === cuerpo.p_id); v.estado = 'anulada'; S.anulada = cuerpo; return json({ estado: 'anulada' }); }
     return json({ message: 'ruta no simulada: ' + m + ' ' + ruta }, 404);
   });
@@ -420,6 +447,61 @@ async function pruebaOlvideClave(browser) {
   await ctx.close();
 }
 
+async function pruebaCierre(browser) {
+  const S = nuevoServidor();
+  const venta = (id, medio, total, estado) => ({ id, p: { medio, items: [] }, res: { total, t: new Date(Date.now() - 3600e3).toISOString() }, estado: estado || 'ok' });
+  S.ventas.push(venta('v1', 'efectivo', 3000), venta('v2', 'debito', 1990), venta('v3', 'efectivo', 500, 'anulada'));
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.click('#hMenu'); await page.click('#mCierre');
+  await page.waitForSelector('#kFondo');
+  ok((await texto(page, '.resumen')).includes('$4.990') && (await texto(page, '.resumen')).includes('Anuladas'), 'cierre: muestra lo vendido en el turno ($4.990) y las anuladas');
+  ok((await page.inputValue('#kFondo')) === '0' && await page.locator('#kOk').isDisabled(), 'cierre: sin contar el efectivo no deja cerrar');
+  await page.fill('#kFondo', '10.000'); await page.fill('#kCont', '14000');
+  ok((await texto(page, '#kCuadre')).includes('debería haber $13.000') && (await texto(page, '#kCuadre')).includes('Sobran $1.000'),
+     'cierre: fondo 10.000 + efectivo 3.000 = 13.000; contó 14.000 → sobran 1.000');
+  await page.fill('#kCont', '12500');
+  ok((await texto(page, '#kCuadre')).includes('Faltan $500'), 'cierre: si falta plata lo muestra');
+  await page.fill('#kCont', '14000'); await page.fill('#kDeja', '20000'); await page.click('#kOk');
+  ok((await texto(page, '#kAv')).includes('más de lo que contaste') && !S.cierres.length, 'cierre: no deja dejar en caja más de lo contado');
+  await page.fill('#kDeja', '10000'); await page.fill('#kNota', 'Todo bien');
+  await foto(page, 'cierre-1-cuadre');
+  S.cortarCierre = true; await page.click('#kOk');
+  await page.waitForFunction(() => document.getElementById('kAv') && document.getElementById('kAv').textContent.includes('conexión'));
+  ok(S.cierres.length === 1, 'cierre: si se corta internet al cerrar, avisa (el cierre sí quedó en la base)');
+  await page.click('#kOk');
+  await page.waitForSelector('.ventana h2:has-text("Caja cerrada")');
+  ok(S.cierres.length === 1 && S.llamadasCierre === 1, 'cierre: al reintentar no se crea un segundo cierre');
+  const tk = await texto(page, '.ticket');
+  ok(tk.includes('CIERRE DE CAJA N° 000001') && tk.includes('SOBRANTE') && tk.includes('$1.000') && tk.includes('Retiro') && tk.includes('$4.000') && tk.includes('Todo bien'),
+     'cierre: comprobante con N°, sobrante $1.000, retiro $4.000 y nota');
+  ok(S.cierres[0].us === 'adm1' && S.cierres[0].us_nom === 'Cristobal' && S.cierres[0].fondo === 10000, 'cierre: guarda quién cerró y el fondo');
+  await foto(page, 'cierre-2-comprobante');
+  let [baja] = await Promise.all([page.waitForEvent('download'), page.click('#kPDF')]);
+  ok(baja.suggestedFilename() === 'Cierre-000001.pdf' && pdfValido(fs.readFileSync(await baja.path())), 'cierre: se descarga en PDF');
+  [baja] = await Promise.all([page.waitForEvent('download'), page.click('#kImagen')]);
+  const png = fs.readFileSync(await baja.path());
+  ok(baja.suggestedFilename() === 'Cierre-000001.png' && infoPNG(png), 'cierre: se descarga como imagen');
+  if (FOTOS) fs.writeFileSync(path.join(__dirname, 'capturas', 'cierre.png'), png);
+  await page.click('.ventana .botones .pri');
+
+  // Turno siguiente: parte con lo que quedó en caja; avisa ventas por enviar
+  await page.evaluate(() => { cola.push({ venta: { id: 'pend', items: [] }, estado: 'pendiente', t: Date.now(), total: 100 }); });
+  await page.click('#hMenu'); await page.click('#mCierre'); await page.waitForSelector('#kFondo');
+  ok((await page.inputValue('#kFondo')) === '10000' && (await texto(page, '#kCuerpo')).includes('cierre N° 1'), 'cierre: el turno nuevo parte con el fondo que se dejó (10.000)');
+  ok((await texto(page, '#kCuerpo')).includes('1 venta por enviar'), 'cierre: avisa si hay ventas sin enviar');
+  await page.evaluate(() => { cola = cola.filter(v => v.venta.id !== 'pend'); });
+  await page.click('#kHist'); await page.waitForSelector('[data-c]');
+  ok((await texto(page, '#kLista')).includes('sobró $1.000'), 'cierres anteriores: lista con sobrante/faltante');
+  await page.click('[data-c]'); await page.waitForSelector('#kVolver');
+  ok((await texto(page, '.ventana h2')) === 'Cierre N° 1' && await visible(page, '#kImprimir'), 'cierres anteriores: se puede ver, compartir e imprimir');
+  ok(errores.length === 0, 'cierre: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaAppAndroid(browser) {
   // Simula la app instalada (Capacitor): debe escribir el archivo en la caché y compartirlo con Share.
   const S = nuevoServidor();
@@ -463,7 +545,7 @@ async function pruebaAppAndroid(browser) {
 
 (async () => {
   const browser = await chromium.launch();
-  try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); }
+  try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

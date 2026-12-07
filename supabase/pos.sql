@@ -392,15 +392,178 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
--- 7. Permisos de las funciones
+-- 7. CIERRE DE CAJA (por turno: todo lo vendido desde el cierre anterior).
+--    select pos_caja();      -- lo que lleva el turno abierto (sin cerrar nada)
+--    select pos_cerrar('{"id":"<uuid>","fondo":10000,"contado":25000,"deja":10000,
+--                        "us":"u1","us_nom":"Ana","nota":""}');
+--    · Una venta que llega tarde (estaba sin internet) cae en el turno abierto.
+--    · Si se anula una venta de un turno ya cerrado, cuenta como devolución
+--      en el turno siguiente (sale plata de la caja).
+-- ---------------------------------------------------------------------
+
+create table if not exists public.pos_cierres (
+  id             text primary key,             -- UUID creado en el teléfono: reintentar no duplica
+  negocio_id     text not null references public.negocios(id),
+  numero         bigint not null,              -- N° de cierre, correlativo por negocio
+  desde          timestamptz,                  -- primera venta (o devolución) del turno
+  hasta          timestamptz not null default now(),
+  ventas         int not null default 0,
+  total          numeric(14, 2) not null default 0,  -- vendido (sin anuladas)
+  efectivo       numeric(14, 2) not null default 0,  -- vendido en efectivo
+  devol_efectivo numeric(14, 2) not null default 0,  -- devoluciones en efectivo de turnos anteriores
+  fondo          numeric(14, 2) not null default 0,  -- dinero con que partió la caja
+  esperado       numeric(14, 2) not null default 0,  -- fondo + efectivo − devoluciones
+  contado        numeric(14, 2) not null,            -- lo que se contó al cerrar
+  diferencia     numeric(14, 2) not null default 0,  -- contado − esperado (+ sobra, − falta)
+  deja           numeric(14, 2) not null default 0,  -- queda en la caja para el próximo turno
+  us             text,
+  us_nom         text,
+  nota           text,
+  detalle        jsonb not null default '{}'::jsonb, -- por medio de pago, anuladas, devoluciones
+  srv            bigint not null default 0,
+  unique (negocio_id, numero)
+);
+alter table public.ventas add column if not exists cierre_id      text references public.pos_cierres(id);
+alter table public.ventas add column if not exists anul_cierre_id text references public.pos_cierres(id);
+create index if not exists ventas_turno_abierto on public.ventas (negocio_id) where cierre_id is null;
+create index if not exists ventas_cierre        on public.ventas (cierre_id);
+create index if not exists ventas_anul_cierre   on public.ventas (anul_cierre_id);
+
+alter table public.pos_cierres enable row level security;
+drop policy if exists cierre_ver on public.pos_cierres;
+create policy cierre_ver on public.pos_cierres for select to authenticated using (negocio_id = public.mi_negocio());
+revoke all on public.pos_cierres from anon, authenticated;
+grant select on public.pos_cierres to authenticated;   -- se escriben solo con pos_cerrar
+
+-- Números de un turno: abierto (p_cierre null) o de un cierre ya hecho. Uso interno.
+create or replace function public.pos_caja_datos(p_neg text, p_cierre text) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with v as (
+    select * from public.ventas where negocio_id = p_neg and cierre_id is not distinct from p_cierre
+  ), ok as (select * from v where estado = 'ok'),
+  dev as (  -- anuladas ahora, pero vendidas en un turno anterior
+    select * from public.ventas
+     where negocio_id = p_neg and estado = 'anulada' and cierre_id is not null
+       and cierre_id is distinct from p_cierre and anul_cierre_id is not distinct from p_cierre
+  )
+  select jsonb_build_object(
+    'desde',         least((select min(t) from v), (select min(anul_t) from dev)),
+    'ventas',        (select count(*) from ok),
+    'total',         (select coalesce(sum(total), 0) from ok),
+    'efectivo',      (select coalesce(sum(total), 0) from ok where medio = 'efectivo'),
+    'anuladas',      (select count(*) from v where estado = 'anulada'),
+    'anulado_total', (select coalesce(sum(total), 0) from v where estado = 'anulada'),
+    'por_medio',     coalesce((select jsonb_object_agg(medio, jsonb_build_object('ventas', c, 'total', s))
+                                 from (select medio, count(*) c, sum(total) s from ok group by medio) x), '{}'::jsonb),
+    'devoluciones',          (select count(*) from dev),
+    'devoluciones_total',    (select coalesce(sum(total), 0) from dev),
+    'devoluciones_efectivo', (select coalesce(sum(total), 0) from dev where medio = 'efectivo')
+  )
+$$;
+
+create or replace function public.pos_caja() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_neg text := public.mi_negocio();
+  v_u   public.pos_cierres;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  select * into v_u from public.pos_cierres where negocio_id = v_neg order by numero desc limit 1;
+  return jsonb_build_object(
+    'abierta', public.pos_caja_datos(v_neg, null),
+    'ultimo',  case when v_u.id is null then null
+                    else jsonb_build_object('numero', v_u.numero, 'hasta', v_u.hasta, 'deja', v_u.deja) end);
+end $$;
+
+create or replace function public.pos_cerrar(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg     text := public.mi_negocio();
+  v_id      text := nullif(trim(p->>'id'), '');
+  v_c       public.pos_cierres;
+  v_ant     timestamptz;
+  v_fondo   numeric := round(coalesce(nullif(p->>'fondo', '')::numeric, 0));
+  v_contado numeric := round(nullif(p->>'contado', '')::numeric);
+  v_deja    numeric;
+  v_d       jsonb;
+  v_esp     numeric;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  if not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  if v_id is null then
+    raise exception 'Falta el id del cierre.' using errcode = '22023';
+  end if;
+
+  -- Reintento (se cortó internet): devuelve el mismo cierre
+  select * into v_c from public.pos_cierres where id = v_id;
+  if found then
+    if v_c.negocio_id <> v_neg then
+      raise exception 'Ese id de cierre ya existe.' using errcode = '22023';
+    end if;
+    return to_jsonb(v_c) || '{"repetido": true}'::jsonb;
+  end if;
+
+  if v_contado is null then
+    raise exception 'Indica el efectivo contado en la caja.' using errcode = '22023';
+  end if;
+  v_deja := round(coalesce(nullif(p->>'deja', '')::numeric, least(v_fondo, v_contado)));
+  if v_fondo < 0 or v_contado < 0 or v_deja < 0 then
+    raise exception 'Los montos no pueden ser negativos.' using errcode = '22023';
+  end if;
+  if v_deja > v_contado then
+    raise exception 'No puedes dejar en la caja más de lo que contaste.' using errcode = '22023';
+  end if;
+
+  -- Un cierre a la vez por negocio
+  perform pg_advisory_xact_lock(hashtext('pos_cierre:' || v_neg));
+  select hasta into v_ant from public.pos_cierres where negocio_id = v_neg order by numero desc limit 1;
+
+  insert into public.pos_cierres (id, negocio_id, numero, contado, fondo, deja, us, us_nom, nota)
+  values (v_id, v_neg, public.siguiente_numero(v_neg, 'cierre'), v_contado, v_fondo, v_deja,
+          nullif(p->>'us', ''), nullif(p->>'us_nom', ''), nullif(trim(p->>'nota'), ''));
+
+  -- Las ventas del turno quedan en este cierre (las que lleguen después irán al siguiente)
+  update public.ventas set cierre_id = v_id where negocio_id = v_neg and cierre_id is null;
+  update public.ventas set anul_cierre_id = v_id
+   where negocio_id = v_neg and estado = 'anulada' and anul_cierre_id is null;
+
+  v_d   := public.pos_caja_datos(v_neg, v_id);
+  v_esp := v_fondo + (v_d->>'efectivo')::numeric - (v_d->>'devoluciones_efectivo')::numeric;
+
+  update public.pos_cierres
+     set desde          = coalesce((v_d->>'desde')::timestamptz, v_ant, now()),
+         hasta          = now(),
+         ventas         = (v_d->>'ventas')::int,
+         total          = (v_d->>'total')::numeric,
+         efectivo       = (v_d->>'efectivo')::numeric,
+         devol_efectivo = (v_d->>'devoluciones_efectivo')::numeric,
+         esperado       = v_esp,
+         diferencia     = v_contado - v_esp,
+         detalle        = v_d,
+         srv            = public.ahora_ms()
+   where id = v_id
+  returning * into v_c;
+
+  return to_jsonb(v_c) || '{"repetido": false}'::jsonb;
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 8. Permisos de las funciones
 -- ---------------------------------------------------------------------
 
 revoke all on function public.siguiente_numero(text, text),
-                       public.inv_movimiento(text, text, text, text, numeric, text, numeric, text, text, text)
+                       public.inv_movimiento(text, text, text, text, numeric, text, numeric, text, text, text),
+                       public.pos_caja_datos(text, text)
   from public, anon, authenticated;
 revoke all on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text),
-                       public.pos_resumen(date, date) from public, anon;
+                       public.pos_resumen(date, date), public.pos_caja(), public.pos_cerrar(jsonb) from public, anon;
 grant execute on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text),
-                          public.pos_resumen(date, date) to authenticated;
+                          public.pos_resumen(date, date), public.pos_caja(), public.pos_cerrar(jsonb) to authenticated;
 
 commit;
