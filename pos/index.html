@@ -121,6 +121,12 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 .resumen{display:grid;grid-template-columns:1fr 1fr;gap:.5em;margin:.6em 0}
 .resumen div{background:var(--card2);border-radius:10px;padding:.6em .8em}
 .resumen b{display:block;font-size:1.25em}
+label.check{display:flex;gap:.6em;align-items:center;margin-top:1em;font-weight:600;color:var(--tx)}
+label.check input{width:1.3em;height:1.3em;min-height:0;margin:0}
+#hStock{min-height:0;padding:.35em .7em;font-size:.85em;border-color:#d97706;color:#b45309;background:#fff7e6}
+[data-tema=oscuro] #hStock{background:#2a1f0a;color:#fbbf24}
+.estado.stock{background:#fff7e6;color:#7a4a00}
+[data-tema=oscuro] .estado.stock{background:#2a1f0a;color:#fbbf24}
 .bien{color:var(--ok)} b.mal,span.mal{color:var(--mal)}
 .lista-ventas button{display:flex;width:100%;justify-content:space-between;gap:.6em;margin-bottom:.4em;text-align:left}
 .lista-ventas .anulada{text-decoration:line-through;opacity:.6}
@@ -205,6 +211,7 @@ html.cam-nativo #vid{visibility:hidden}
     <svg class="timon"><use href="#wheel"/></svg>
     <h1 id="hNeg">El Timonel · Caja</h1>
     <span id="hNube" class="mut" title="Estado de la conexión"></span>
+    <button id="hStock" class="oculto" title="Productos que necesitan stock en el inventario"></button>
     <button id="hUsuario"></button>
     <button id="hMenu" aria-label="Menú">☰</button>
   </header>
@@ -508,7 +515,7 @@ async function cargarDatos(todo) {
     let desde = todo ? 0 : Math.max(0, productos.cur - 5000), seguir = true;
     if (todo) productos = { cur: 0, p: {} };
     while (seguir) {
-      const filas = await api('productos?select=id,cod,nom,fam,marca,uni,pre,stock,min,del,srv&srv=gt.' + desde + '&order=srv.asc&limit=1000');
+      const filas = await api('productos?select=id,cod,nom,fam,marca,uni,pre,stock,min,del,srv,origen&srv=gt.' + desde + '&order=srv.asc&limit=1000');
       for (const f of filas) { if (f.del) delete productos.p[f.id]; else productos.p[f.id] = f; productos.cur = Math.max(productos.cur, f.srv || 0); desde = f.srv; }
       seguir = filas.length === 1000;
     }
@@ -519,7 +526,7 @@ async function cargarDatos(todo) {
     guardar(K.bot, botones);
     if (usuario && !usuarios.some(u => u.id === usuario.id && !u.del)) { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); }
     estadoNube(true);
-    if (!$('pVenta').classList.contains('oculto')) { pintarRapidos(); pintarProductos(); }
+    if (!$('pVenta').classList.contains('oculto')) { pintarRapidos(); pintarProductos(); pintarAvisoStock(); }
   } catch (e) {
     estadoNube(false, e);
     if (e instanceof ErrorSesion) salirCuenta(e.message);
@@ -605,7 +612,7 @@ function pintarTodo() {
   const n = negocio && negocio.negocio;
   $('hNeg').textContent = ((n && n.nombre) || 'El Timonel') + ' · Caja';
   $('hUsuario').textContent = usuario ? usuario.nom : '';
-  pintarRapidos(); pintarProductos(); pintarCarro(); estadoNube(true);
+  pintarRapidos(); pintarProductos(); pintarCarro(); estadoNube(true); pintarAvisoStock();
 }
 
 function pintarRapidos() {
@@ -720,18 +727,31 @@ function pedirCantidad(base) {
 
 // Venta rápida de algo que no está en el inventario
 function ventaLibre(nom, cod) {
+  const crear = !!cod && esAdmin(); // solo un administrador puede crear productos
   ventana('<h2>Venta rápida</h2>' + (cod ? '<p class="mut">Código ' + esc(cod) + ' (no está en el inventario)</p>' : '') +
     '<label>Nombre</label><input id="vNom" autocomplete="off" value="' + esc(nom || '') + '">' +
     '<label>Precio</label><input id="vPre" inputmode="numeric" autocomplete="off">' +
-    '<label>Cantidad</label><input id="vCant" inputmode="decimal" value="1" autocomplete="off"><div class="aviso" id="vAviso"></div>' +
+    '<label>Cantidad</label><input id="vCant" inputmode="decimal" value="1" autocomplete="off">' +
+    (crear ? '<label class="check"><input type="checkbox" id="vGuardar" checked> Guardar también como producto del inventario</label>' +
+      '<p class="mut" style="font-size:.9em;margin:.3em 0 0">Queda con este código, nombre y precio' + (tieneInventario() ? '. Después ingresa su stock en la app de inventario.' : '.') + '</p>' : '') +
+    '<div class="aviso" id="vAviso"></div>' +
     '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="vOk">Agregar</button></div>');
   $(nom ? 'vPre' : 'vNom').focus();
   ['vNom', 'vPre', 'vCant'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') $('vOk').click(); });
-  $('vOk').onclick = () => {
-    const n = $('vNom').value.trim() || 'Venta rápida', p = leerNum($('vPre').value), c = leerNum($('vCant').value);
+  $('vOk').onclick = async () => {
+    const guardarlo = $('vGuardar') && $('vGuardar').checked;
+    const n = $('vNom').value.trim() || (guardarlo ? '' : 'Venta rápida'), p = leerNum($('vPre').value), c = leerNum($('vCant').value);
+    if (!n) return $('vAviso').textContent = 'Escribe el nombre del producto';
     if (p == null || p < 0) return $('vAviso').textContent = 'Escribe el precio';
     if (!(c > 0)) return $('vAviso').textContent = 'Cantidad no válida';
-    cerrarVentana(); agregarItem({ pid: null, cod: cod || null, nom: n, pre: p, cant: c, uni: 'unidad' }); enfocar();
+    let pid = null, aviso = '';
+    if (guardarlo) {
+      $('vOk').disabled = true; $('vOk').textContent = 'Guardando…';
+      try { pid = (await crearProducto({ cod, nom: n, pre: p })).id; aviso = '✔ Guardado en el inventario: ' + n; }
+      catch (e) { aviso = 'No se pudo guardar el producto (' + e.message + '). Se vende como venta rápida.'; }
+    }
+    cerrarVentana(); agregarItem({ pid, cod: cod || null, nom: n, pre: p, cant: c, uni: 'unidad' }); enfocar();
+    if (aviso) toast(aviso, pid ? 2500 : 5000);
   };
 }
 
@@ -846,10 +866,50 @@ async function enviarCola() {
     const ok = cola.filter(v => v.estado === 'ok');
     cola = cola.filter(v => v.estado !== 'ok').concat(ok.slice(-50));
     guardar(K.cola, cola); enviando = false;
-    estadoNube(!cola.some(v => v.estado === 'pendiente' && v.err));
+    estadoNube(!cola.some(v => v.estado === 'pendiente' && v.err)); pintarAvisoStock();
+    if (!$('pVenta').classList.contains('oculto')) pintarProductos();
     if (comprobanteAbierto) verComprobante(comprobanteAbierto);
   }
 }
+
+// ---------- productos creados desde la Caja y stock por completar ----------
+const tieneInventario = () => !!(negocio && (negocio.modulos || []).includes('inventario'));
+async function crearProducto(d) {
+  const fila = { id: uuid(), cod: d.cod, nom: d.nom, pre: d.pre, stock: 0, min: 0, uni: 'unidad', fam: '', marca: '', u: Date.now(), del: false, origen: 'caja' };
+  const r = await api('productos', { method: 'POST', body: fila, headers: { Prefer: 'return=representation' } });
+  const p = Object.assign(fila, (r && r[0]) || {});
+  productos.p[p.id] = p; if (p.srv) productos.cur = Math.max(productos.cur, p.srv);
+  guardar(K.prod, productos); pintarProductos(); pintarAvisoStock();
+  return p;
+}
+// Productos a los que hay que ingresarles stock en el inventario: los creados en la Caja que aún no
+// tienen stock y los que quedaron en negativo (se vendió más de lo registrado).
+function stockPendiente() {
+  if (!tieneInventario()) return [];
+  return Object.values(productos.p).filter(p => !p.del && (Number(p.stock) < 0 || (p.origen === 'caja' && !(Number(p.stock) > 0))))
+    .sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'es'));
+}
+const motivoStock = p => Number(p.stock) < 0 ? 'quedó en ' + num(p.stock) : 'producto nuevo, sin stock';
+function pintarAvisoStock() {
+  const n = stockPendiente().length;
+  $('hStock').classList.toggle('oculto', !n);
+  $('hStock').textContent = '📦 ' + n + (n === 1 ? ' sin stock' : ' sin stock');
+}
+function avisoStockHTML(lista, titulo) {
+  if (!lista.length) return '';
+  return '<div class="estado stock">📦 <b>' + titulo + '</b><br>' + lista.map(p => esc(p.nom) + ' <span class="mut">(' + motivoStock(p) + ')</span>').join('<br>') + '</div>';
+}
+function abrirStockPendiente() {
+  const l = stockPendiente();
+  ventana('<h2>📦 Stock por completar</h2><p>Ingresa una <b>entrada</b> de estos productos en la app de inventario para mantener el orden. ' +
+    'Salen solos de esta lista cuando tienen stock.</p>' +
+    (l.length ? '<div class="lista-ventas">' + l.map(p => '<button data-sp="' + esc(p.id) + '"><span>' + esc(p.nom) + '<br><small class="mut">' +
+      (p.cod ? 'Código ' + esc(p.cod) + ' · ' : '') + motivoStock(p) + '</small></span><b>' + num(p.stock) + '</b></button>').join('') + '</div>'
+      : '<div class="vacio">Todo en orden 👍</div>') +
+    '<div class="botones"><button id="spAct">🔄 Actualizar</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
+  $('spAct').onclick = () => { toast('Actualizando…'); cargarDatos().then(abrirStockPendiente).catch(e => toast(e.message)); };
+}
+$('hStock').onclick = abrirStockPendiente;
 
 // ---------- comprobante ----------
 let comprobanteAbierto = null;
@@ -881,6 +941,7 @@ function verComprobante(reg) {
     : '<div class="estado">' + (reg.err ? '⏳ Sin conexión. La venta quedó guardada y se enviará sola al volver internet.' : '⏳ Registrando venta…') + '</div>';
   ventana('<h2>' + (reg.estado === 'ok' ? '✅ Venta registrada' : reg.estado === 'rechazada' ? '⚠ Venta no registrada' : 'Venta') + '</h2>' + est +
     (v.vuelto != null && v.vuelto > 0 && reg.estado !== 'rechazada' ? '<div class="grande">Vuelto ' + plata(v.vuelto) + '</div>' : '') + ticketHTML(v) +
+    (reg.estado === 'ok' ? avisoStockHTML(stockPendiente().filter(p => v.items.some(i => i.pid === p.id)), 'Recuerda ingresar el stock en la app de inventario:') : '') +
     '<div class="botones">' + (reg.estado === 'rechazada' ? '<button id="tRecuperar">Volver al carro</button>' : '<button id="tImagen">🖼 Imagen</button><button id="tPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="tImprimir">Imprimir</button>')) +
     '<button class="pri" id="tNueva">Nueva venta</button></div>');
   $('tNueva').onclick = () => { comprobanteAbierto = null; cerrarVentana(); enfocar(); };
@@ -1182,6 +1243,7 @@ async function abrirCierre() {
   $('kCuerpo').className = '';
   $('kCuerpo').innerHTML =
     '<p class="mut">' + (a.desde ? 'Turno abierto desde el ' + fechaHora(a.desde) : 'Sin ventas desde ' + (u ? 'el cierre N° ' + u.numero + ' (' + fechaHora(u.hasta) + ')' : 'que se empezó a usar la caja')) + '</p>' +
+    avisoStockHTML(stockPendiente(), 'Antes de terminar, ingresa el stock de estos productos en la app de inventario:') +
     (pend ? '<div class="estado">⏳ Hay ' + pend + (pend === 1 ? ' venta' : ' ventas') + ' por enviar. Conéctate a internet para que entren en este cierre.</div>' : '') +
     '<div class="resumen">' + caja('Total vendido', plata(a.total)) + caja('Ventas', a.ventas) +
     Object.keys(MEDIOS).filter(k => a.por_medio[k]).map(k => caja(MEDIOS[k], plata(a.por_medio[k].total))).join('') +

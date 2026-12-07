@@ -292,3 +292,19 @@ set role anon;
 select prueba.falla($$select * from pos_cierres$$, 'sin sesión no se ven cierres', 'permission denied');
 select prueba.falla($$select pos_caja()$$, 'sin sesión no se ve la caja', 'permission denied');
 reset role;
+
+-- ===================== 10. Producto creado desde la Caja =====================
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+insert into productos (id, cod, nom, pre, stock, min, uni, u, del, origen)
+values ('pc1', '7802420008627', 'Te Club 40 bolsitas', 1390, 0, 0, 'unidad', 5000, false, 'caja');
+select prueba.ok((select negocio_id from productos where id = 'pc1') = mi_negocio() and (select srv from productos where id = 'pc1') > 0,
+                 'caja: puede crear un producto (queda en su negocio y con srv para que el inventario lo baje)');
+select pos_cobrar('{"id":"vpc1","medio":"efectivo","items":[{"pid":"pc1","cod":"7802420008627","nom":"Te Club 40 bolsitas","pre":1390,"cant":1}]}');
+select prueba.ok((select stock from productos where id = 'pc1') = -1 and (select count(*) from movimientos where pid = 'pc1' and mot = 'venta') = 1,
+                 'caja: al venderlo descuenta stock (queda en -1) y deja el movimiento');
+-- La app de inventario sube el producto sin la columna origen: no se pierde la marca
+update productos set stock = 9, u = 6000 where id = 'pc1';
+select prueba.ok((select origen from productos where id = 'pc1') = 'caja', 'caja: la marca de origen se conserva cuando el inventario actualiza el producto');
+select prueba.ok((select origen from productos where id = 'p1') = '', 'los productos del inventario quedan con origen vacío');
+reset role;

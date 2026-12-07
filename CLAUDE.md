@@ -49,6 +49,9 @@ EAN/UPC, 2 lecturas iguales (3 en Code128/39/ITF-14) y no repite si el código s
 (compartir como imagen PNG o PDF de 80 mm dibujados en canvas, mismo diseño que en pantalla; en la app
 Android con los complementos Filesystem + Share; en PC se descarga; imprimir solo en PC), cola de ventas sin internet, ventas del día, anulación (admin) y cierre de caja por turno
 (`pos_caja`/`pos_cerrar`, cuadre de efectivo, comprobante del cierre e historial).
+Venta rápida de un código desconocido: un admin puede guardarlo como producto (`productos.origen = 'caja'`,
+stock 0). Aviso "📦 N sin stock" (encabezado, comprobante y cierre): productos `origen='caja'` sin stock
+o con stock negativo; salen solos al ingresarles stock en el inventario (solo con licencia de inventario).
 
 ## Olvidé la contraseña (hecho en la Caja; falta en el inventario)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con

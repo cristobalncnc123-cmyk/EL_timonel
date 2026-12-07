@@ -75,6 +75,10 @@ async function conectar(page, S) {
     if (req.headers()['authorization'] !== 'Bearer at-ok') return json({ message: 'JWT expired' }, 401);
     const cuerpo = req.postData() ? JSON.parse(req.postData()) : null;
     if (ruta === '/rest/v1/rpc/mi_sesion') return json({ negocio: S.negocio, modulos: S.licenciaPos ? ['inventario', 'pos'] : ['inventario'] });
+    if (ruta === '/rest/v1/productos' && m === 'POST') {
+      const fila = Object.assign({}, cuerpo, { srv: Math.max(...S.productos.map(p => p.srv)) + 1 });
+      S.productos.push(fila); S.creado = fila; return json([fila], 201);
+    }
     if (ruta === '/rest/v1/productos') { const desde = Number((url.searchParams.get('srv') || 'gt.0').slice(3)); return json(S.productos.filter(p => p.srv > desde)); }
     if (ruta === '/rest/v1/usuarios' && m === 'GET') return json(S.usuarios);
     if (ruta === '/rest/v1/pos_botones' && m === 'GET') return json(S.botones.filter(b => !b.del));
@@ -202,6 +206,7 @@ async function pruebaPC(browser) {
   await page.fill('#q', '7800000000000'); await page.press('#q', 'Enter');
   ok(await visible(page, '#vPre'), 'código desconocido: ofrece venta rápida');
   await page.fill('#vNom', 'Chicle'); await page.fill('#vPre', '300'); await page.click('#vOk');
+  await page.waitForFunction(() => !document.getElementById('vOk'));
   const total = 2 * 990 + 2 * 1990 + 1200 + 2250 + 300;
   ok((await texto(page, '#cTotal')) === '$' + total.toLocaleString('es-CL'), 'total del carro = ' + total);
   ok(JSON.parse(await page.evaluate(() => localStorage.getItem('pos.carro.v1'))).length === 5, 'el carro se guarda (no se pierde si se cierra la app)');
@@ -622,6 +627,67 @@ async function pruebaLectorWeb() {
   await b.close();
 }
 
+async function pruebaProductoNuevo(browser) {
+  const S = conCodigosReales(nuevoServidor());
+  S.productos.push({ id: 'pz', cod: '7802800002016', nom: 'Zuko Manzana Caja', uni: 'unidad', pre: 2490, stock: -2, min: 0, del: false, srv: 1006, origen: '' });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(await visible(page, '#hStock') && (await texto(page, '#hStock')).includes('1 sin stock'), 'stock: el encabezado avisa los productos en negativo (Zuko -2)');
+  // Código que no está en el inventario
+  await page.fill('#q', '7802420008627'); await page.press('#q', 'Enter');
+  ok(await visible(page, '#vGuardar') && await page.isChecked('#vGuardar'), 'producto nuevo: el administrador ve "Guardar también como producto del inventario" (marcado)');
+  await page.fill('#vPre', '1390'); await page.click('#vOk');
+  ok((await texto(page, '#vAviso')).includes('nombre') && !S.creado, 'producto nuevo: pide el nombre antes de guardarlo');
+  await page.fill('#vNom', 'Te Club 40 bolsitas'); await foto(page, 'nuevo-1-venta-rapida'); await page.click('#vOk');
+  await page.waitForFunction(() => !document.getElementById('vOk'));
+  const c = S.creado;
+  ok(c && c.cod === '7802420008627' && c.nom === 'Te Club 40 bolsitas' && c.pre === 1390 && c.stock === 0 && c.origen === 'caja' && c.u > 0 && c.del === false,
+     'producto nuevo: se guarda en el inventario con código, nombre, precio, stock 0 y marca "caja"');
+  ok(await page.evaluate(id => carro.some(i => i.pid === id), c.id), 'producto nuevo: entra al carro como producto (descontará stock)');
+  ok((await texto(page, '#hStock')).includes('2 sin stock'), 'stock: el aviso suma el producto nuevo');
+  await page.fill('#q', 'te club');
+  ok((await page.locator('#zProductos .prod').count()) === 1, 'producto nuevo: ya aparece en la lista de productos de la Caja');
+  await page.fill('#q', '');
+  await page.click('#bCobrar'); await page.click('[data-b]'); await page.click('#cOk');
+  await page.waitForSelector('.estado.stock');
+  ok((await texto(page, '.estado.stock')).includes('Te Club') && !(await texto(page, '.estado.stock')).includes('Zuko'),
+     'al terminar la venta: recuerda ingresar el stock del producto vendido (solo los de esta venta)');
+  ok(S.productos.find(p => p.id === c.id).stock === -1, 'la venta descuenta el producto nuevo (queda en -1)');
+  await foto(page, 'nuevo-2-comprobante');
+  await page.click('#tNueva');
+  // Lista de stock por completar
+  await page.click('#hStock');
+  let lista = await texto(page, '.ventana .lista-ventas');
+  ok(lista.includes('Te Club') && lista.includes('Zuko') && lista.includes('quedó en -2'), 'stock por completar: lista los productos y el motivo');
+  await foto(page, 'nuevo-3-lista');
+  // En el inventario le ingresan stock al Té Club
+  const tc = S.productos.find(p => p.id === c.id); tc.stock = 11; tc.srv = 9999;
+  await page.click('#spAct'); await page.waitForFunction(() => !document.querySelector('.ventana').textContent.includes('Te Club'));
+  ok((await texto(page, '#hStock')).includes('1 sin stock'), 'stock por completar: al ingresarle stock en el inventario sale de la lista');
+  await page.keyboard.press('Escape');
+  // Cierre de caja: aviso al terminar el turno
+  await page.click('#hMenu'); await page.click('#mCierre'); await page.waitForSelector('#kFondo');
+  ok((await texto(page, '#kCuerpo')).includes('Antes de terminar') && (await texto(page, '#kCuerpo')).includes('Zuko'), 'cierre de caja: recuerda los productos sin stock');
+  await page.keyboard.press('Escape');
+  // Sin internet: se vende igual como venta rápida
+  S.caido = true;
+  await page.fill('#q', '4006381333931'); await page.press('#q', 'Enter');
+  await page.fill('#vNom', 'Lápiz'); await page.fill('#vPre', '500'); await page.click('#vOk');
+  await page.waitForFunction(() => !document.getElementById('vOk'));
+  ok(await page.evaluate(() => carro.some(i => i.nom === 'Lápiz' && i.pid === null)) && (await texto(page, '#toast')).includes('No se pudo guardar'),
+     'sin internet: avisa que no se guardó el producto y lo vende como venta rápida');
+  S.caido = false;
+  // Un empleado no puede crear productos
+  await page.click('#hMenu'); await page.click('#mUsuario'); await pin(page, 'Ana', '5555'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.fill('#q', '4006381333931'); await page.press('#q', 'Enter');
+  ok(await visible(page, '#vPre') && !(await page.locator('#vGuardar').count()), 'un empleado hace venta rápida pero no crea productos');
+  ok(errores.length === 0, 'producto nuevo: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaAppAndroid(browser) {
   // Simula la app instalada (Capacitor): debe escribir el archivo en la caché y compartirlo con Share.
   const S = nuevoServidor();
@@ -666,7 +732,7 @@ async function pruebaAppAndroid(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
+        await pruebaProductoNuevo(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

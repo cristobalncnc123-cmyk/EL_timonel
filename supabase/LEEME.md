@@ -52,6 +52,10 @@ tarde (sin internet) cae en el turno siguiente. Si se anula una venta de un turn
 como devolución (`anul_cierre_id`) en el turno en que se anuló. Esperado = fondo + efectivo − devoluciones
 en efectivo; diferencia = contado − esperado. `pos_caja_datos` es interna (sin permiso para la app).
 
+## productos.origen (aplicado el 2026-12-07)
+`'caja'` = creado desde la venta rápida de la Caja. La app de inventario no lo envía, así que la marca se
+conserva. La Caja avisa estos productos mientras no tengan stock.
+
 ## Pruebas
 
 `python3 tests/sql/probar.py`: necesita un PostgreSQL local (variables `PGHOST`, `PGPORT`, `PGUSER`).

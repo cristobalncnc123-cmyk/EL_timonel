@@ -101,6 +101,8 @@ begin
   end loop;
   alter table public.productos add column if not exists stock numeric;
   alter table public.productos add column if not exists min numeric;
+  -- 'caja' = creado desde la Caja (venta rápida): se avisa hasta que le ingresen stock
+  alter table public.productos add column if not exists origen text not null default '';
 end $$;
 
 -- ---------------------------------------------------------------------
