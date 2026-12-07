@@ -776,12 +776,6 @@ function ticketHTML(v) {
     (v.estado === 'anulada' ? '<hr><div class="c"><b>*** VENTA ANULADA ***</b>' + (v.anul_mot ? '<br>' + esc(v.anul_mot) : '') + '</div>' : '') +
     '<hr><div class="c">' + (n.pie ? esc(n.pie) + '<br>' : '') + '<small>Comprobante interno. No válido como boleta.</small></div></div>';
 }
-function textoTicket(v) {
-  const n = (negocio && negocio.negocio) || {};
-  return [n.nombre || 'El Timonel', 'Comprobante N° ' + (v.numero || 'pendiente') + ' · ' + fechaHora(v.t), '']
-    .concat(v.items.map(i => num(i.cant) + ' x ' + i.nom + '  ' + plata(Math.round(i.pre * i.cant))))
-    .concat(['', 'TOTAL ' + plata(v.total) + ' (' + (MEDIOS[v.medio] || v.medio) + ')', n.pie || '', 'Comprobante interno, no válido como boleta.']).filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
-}
 function datosDeReg(reg) {
   const r = reg.res || {};
   return { numero: r.numero, t: reg.t, items: reg.venta.items, total: r.total != null ? r.total : reg.total, medio: reg.venta.medio,
@@ -795,25 +789,141 @@ function verComprobante(reg) {
     : '<div class="estado">' + (reg.err ? '⏳ Sin conexión. La venta quedó guardada y se enviará sola al volver internet.' : '⏳ Registrando venta…') + '</div>';
   ventana('<h2>' + (reg.estado === 'ok' ? '✅ Venta registrada' : reg.estado === 'rechazada' ? '⚠ Venta no registrada' : 'Venta') + '</h2>' + est +
     (v.vuelto != null && v.vuelto > 0 && reg.estado !== 'rechazada' ? '<div class="grande">Vuelto ' + plata(v.vuelto) + '</div>' : '') + ticketHTML(v) +
-    '<div class="botones">' + (reg.estado === 'rechazada' ? '<button id="tRecuperar">Volver al carro</button>' : '<button id="tCompartir">Compartir</button>' + (nativo() ? '' : '<button id="tImprimir">Imprimir</button>')) +
+    '<div class="botones">' + (reg.estado === 'rechazada' ? '<button id="tRecuperar">Volver al carro</button>' : '<button id="tImagen">🖼 Imagen</button><button id="tPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="tImprimir">Imprimir</button>')) +
     '<button class="pri" id="tNueva">Nueva venta</button></div>');
   $('tNueva').onclick = () => { comprobanteAbierto = null; cerrarVentana(); enfocar(); };
-  if ($('tCompartir')) $('tCompartir').onclick = () => compartir(textoTicket(v));
+  if ($('tImagen')) $('tImagen').onclick = e => compartirComprobante(v, 'png', e.currentTarget);
+  if ($('tPDF')) $('tPDF').onclick = e => compartirComprobante(v, 'pdf', e.currentTarget);
   if ($('tImprimir')) $('tImprimir').onclick = () => imprimir(v);
   if ($('tRecuperar')) $('tRecuperar').onclick = () => {
     carro = reg.venta.items.map((i, n) => Object.assign({ k: uuid(), uni: (reg.uni && reg.uni[n]) || 'unidad' }, i));
     cola = cola.filter(x => x !== reg); guardar(K.cola, cola); guardarCarro(); comprobanteAbierto = null; cerrarVentana();
   };
 }
-async function compartir(txt) {
-  const S = window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Share;
-  try {
-    if (S) return await S.share({ title: 'Comprobante', text: txt, dialogTitle: 'Enviar comprobante' });
-    if (navigator.share) return await navigator.share({ title: 'Comprobante', text: txt });
-    await navigator.clipboard.writeText(txt); toast('Comprobante copiado: pégalo en WhatsApp o donde quieras');
-  } catch (e) { if (e && e.name !== 'AbortError') toast('No se pudo compartir'); }
-}
 function imprimir(v) { $('impresion').innerHTML = ticketHTML(v); window.print(); }
+// ---------- comprobante como imagen (PNG) o PDF, con el mismo diseño ----------
+function ticketFilas(v) {
+  const n = (negocio && negocio.negocio) || {}, F = [];
+  const c = (s, neg, g) => F.push({ k: 'c', s, neg, g }), l = (a, b, neg, g) => F.push({ k: 'l', a, b, neg, g }), hr = () => F.push({ k: 'hr' });
+  c(n.nombre || 'El Timonel', 1, 1.15);
+  if (n.rut) c('RUT ' + n.rut); if (n.giro) c(n.giro);
+  if (n.direccion) c(n.direccion + (n.comuna ? ', ' + n.comuna : '')); if (n.telefono) c('Tel. ' + n.telefono);
+  hr(); c('COMPROBANTE DE VENTA ' + (v.numero ? 'N° ' + String(v.numero).padStart(6, '0') : '(pendiente)'), 1);
+  c(fechaHora(v.t)); if (v.us_nom) c('Atendió: ' + v.us_nom);
+  hr();
+  v.items.forEach(i => { F.push({ k: 't', s: i.nom }); l('  ' + num(i.cant) + ' x ' + plata(i.pre), plata(i.subtotal != null ? i.subtotal : Math.round(i.pre * i.cant))); });
+  hr(); l('TOTAL', plata(v.total), 1, 1.25);
+  l(MEDIOS[v.medio] || v.medio || '', v.recibido != null ? plata(v.recibido) : '');
+  if (v.vuelto != null) l('Vuelto', plata(v.vuelto));
+  if (v.estado === 'anulada') { hr(); c('*** VENTA ANULADA ***', 1); if (v.anul_mot) c(v.anul_mot); }
+  hr(); if (n.pie) c(n.pie); c('Comprobante interno. No válido como boleta.', 0, 0.8);
+  return F;
+}
+function ticketCanvas(v, escala) {
+  const W = 360, P = 20, ANCHO = W - 2 * P, BASE = 15, INTER = 1.45;
+  const FUENTE = 'ui-monospace,"Roboto Mono","DejaVu Sans Mono",Menlo,Consolas,"Courier New",monospace';
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d');
+  const fuente = f => (f.neg ? 'bold ' : '') + Math.round(BASE * (f.g || 1)) + 'px ' + FUENTE;
+  const partir = s => { // corta en líneas que quepan en el ancho
+    const out = []; let lin = '';
+    String(s).split(/\s+/).filter(Boolean).forEach(p => {
+      while (cx.measureText(p).width > ANCHO) { // palabra más larga que el ancho
+        let k = p.length; while (k > 1 && cx.measureText(p.slice(0, k)).width > ANCHO) k--;
+        if (lin) { out.push(lin); lin = ''; } out.push(p.slice(0, k)); p = p.slice(k);
+      }
+      const prueba = lin ? lin + ' ' + p : p;
+      if (cx.measureText(prueba).width <= ANCHO) lin = prueba; else { out.push(lin); lin = p; }
+    });
+    if (lin || !out.length) out.push(lin);
+    return out;
+  };
+  const ops = []; let y = P;
+  ticketFilas(v).forEach(f => {
+    const tam = BASE * (f.g || 1), lh = tam * INTER;
+    if (f.k === 'hr') { ops.push({ hr: true, y: y + lh * 0.35 }); y += lh * 0.7; return; }
+    cx.font = fuente(f);
+    const sangria = f.k === 'l' && /^\s+/.test(f.a) ? cx.measureText(f.a.match(/^\s+/)[0]).width : 0;
+    const lineas = partir(f.k === 'l' ? f.a : f.s);
+    lineas.forEach((t, i) => {
+      ops.push({ t, f, y: y + (lh - tam) / 2, x: f.k === 'c' ? W / 2 : P + (i ? 0 : sangria), al: f.k === 'c' ? 'center' : 'left' });
+      if (f.k === 'l' && i === lineas.length - 1 && f.b) {
+        if (sangria + cx.measureText(t).width + cx.measureText(f.b).width + 10 > ANCHO) y += lh;
+        ops.push({ t: f.b, f, y: y + (lh - tam) / 2, x: W - P, al: 'right' });
+      }
+      y += lh;
+    });
+  });
+  const H = Math.ceil(y + P);
+  escala = Math.max(1, Math.min(escala || 3, 14000 / H)); // los celulares no aceptan imágenes gigantes
+  cv.width = Math.round(W * escala); cv.height = Math.round(H * escala);
+  cx.scale(escala, escala);
+  cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H);
+  cx.fillStyle = '#111'; cx.strokeStyle = '#999'; cx.lineWidth = 1; cx.setLineDash([4, 3]); cx.textBaseline = 'top';
+  ops.forEach(o => {
+    if (o.hr) { cx.beginPath(); cx.moveTo(P, o.y); cx.lineTo(W - P, o.y); cx.stroke(); return; }
+    cx.font = fuente(o.f); cx.textAlign = o.al; cx.fillText(o.t, o.x, o.y);
+  });
+  return cv;
+}
+function canvasBlob(cv, tipo, calidad) {
+  return new Promise((ok, mal) => cv.toBlob(b => b ? ok(b) : mal(new Error('No se pudo crear la imagen')), tipo, calidad));
+}
+function ticketPNG(v) { return canvasBlob(ticketCanvas(v, 3), 'image/png'); }
+async function ticketPDF(v) {
+  const cv = ticketCanvas(v, 3);
+  const jpg = new Uint8Array(await (await canvasBlob(cv, 'image/jpeg', 0.92)).arrayBuffer());
+  const w = 226.77, h = Math.round(cv.height * w / cv.width * 100) / 100; // 80 mm de ancho, como una boleta
+  return new Blob([pdfConImagen(jpg, cv.width, cv.height, w, h)], { type: 'application/pdf' });
+}
+// PDF mínimo de una página con una imagen JPEG que la cubre entera.
+function pdfConImagen(jpg, px, py, w, h) {
+  const partes = [], pos = []; let largo = 0;
+  const add = p => { if (typeof p === 'string') p = new TextEncoder().encode(p); partes.push(p); largo += p.length; };
+  const obj = (n, cuerpo) => { pos[n] = largo; add(n + ' 0 obj\n'); cuerpo(); add('\nendobj\n'); };
+  const dibujo = 'q ' + w + ' 0 0 ' + h + ' 0 0 cm /Im0 Do Q';
+  add('%PDF-1.4\n'); add(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  obj(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => add('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'));
+  obj(3, () => add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>'));
+  obj(4, () => { add('<< /Type /XObject /Subtype /Image /Width ' + px + ' /Height ' + py + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpg.length + ' >>\nstream\n'); add(jpg); add('\nendstream'); });
+  obj(5, () => add('<< /Length ' + dibujo.length + ' >>\nstream\n' + dibujo + '\nendstream'));
+  const xref = largo;
+  add('xref\n0 6\n0000000000 65535 f \n' + [1, 2, 3, 4, 5].map(n => String(pos[n]).padStart(10, '0') + ' 00000 n \n').join('') +
+      'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  const out = new Uint8Array(largo); let i = 0; partes.forEach(p => { out.set(p, i); i += p.length; });
+  return out;
+}
+function aBase64(bytes) {
+  let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function descargar(blob, nombre) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const esPC = () => !nativo() && !(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+let compartiendo = false;
+async function compartirComprobante(v, tipo, boton) {
+  if (compartiendo) return; compartiendo = true;
+  const txt = boton && boton.textContent; if (boton) { boton.disabled = true; boton.textContent = 'Preparando…'; }
+  try {
+    const blob = tipo === 'pdf' ? await ticketPDF(v) : await ticketPNG(v);
+    const nombre = 'Comprobante-' + (v.numero ? String(v.numero).padStart(6, '0') : 'pendiente') + (tipo === 'pdf' ? '.pdf' : '.png');
+    const P = (window.Capacitor && Capacitor.Plugins) || {};
+    if (nativo() && P.Filesystem && P.Share) {
+      const r = await P.Filesystem.writeFile({ path: nombre, data: aBase64(new Uint8Array(await blob.arrayBuffer())), directory: 'CACHE' });
+      await P.Share.share({ title: 'Comprobante', files: [r.uri], dialogTitle: 'Enviar comprobante' });
+    } else {
+      const f = typeof File === 'function' ? new File([blob], nombre, { type: blob.type }) : null;
+      if (!esPC() && f && navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: 'Comprobante' });
+      else { descargar(blob, nombre); toast('Comprobante guardado en Descargas: ' + nombre); }
+    }
+  } catch (e) {
+    if (!(e && (e.name === 'AbortError' || /cancel/i.test(e.message || '')))) toast('No se pudo compartir: ' + ((e && e.message) || e));
+  } finally {
+    compartiendo = false; if (boton) { boton.disabled = false; boton.textContent = txt; }
+  }
+}
 
 // ---------- ventas del día ----------
 function hoyISO(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -847,10 +957,11 @@ async function abrirVentas(dia) {
 function verVenta(v, dia) {
   const datos = Object.assign({}, v, { t: new Date(v.t).getTime(), items: (v.venta_items || []).sort((a, b) => a.n - b.n) });
   ventana('<h2>Comprobante N° ' + v.numero + '</h2>' + ticketHTML(datos) +
-    '<div class="botones"><button id="vVolver">Volver</button><button id="vCompartir">Compartir</button>' + (nativo() ? '' : '<button id="vImprimir">Imprimir</button>') +
+    '<div class="botones"><button id="vVolver">Volver</button><button id="vImagen">🖼 Imagen</button><button id="vPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="vImprimir">Imprimir</button>') +
     (v.estado !== 'anulada' && esAdmin() ? '<button class="peligro" id="vAnular">Anular</button>' : '') + '</div>');
   $('vVolver').onclick = () => abrirVentas(dia);
-  $('vCompartir').onclick = () => compartir(textoTicket(datos));
+  $('vImagen').onclick = e => compartirComprobante(datos, 'png', e.currentTarget);
+  $('vPDF').onclick = e => compartirComprobante(datos, 'pdf', e.currentTarget);
   if ($('vImprimir')) $('vImprimir').onclick = () => imprimir(datos);
   if ($('vAnular')) $('vAnular').onclick = () => {
     ventana('<h2>Anular venta N° ' + v.numero + '</h2><p>Se devolverá el stock de los productos. Esta acción no se puede deshacer.</p><label>Motivo</label><input id="aMot" autocomplete="off"><div class="aviso" id="aAv"></div>' +

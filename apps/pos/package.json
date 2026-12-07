@@ -10,6 +10,7 @@
   "dependencies": {
     "@capacitor/android": "7.6.11",
     "@capacitor/core": "7.6.11",
+    "@capacitor/filesystem": "7.1.9",
     "@capacitor/share": "7.0.4"
   },
   "devDependencies": {

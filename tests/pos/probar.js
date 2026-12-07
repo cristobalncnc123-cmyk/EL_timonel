@@ -99,6 +99,15 @@ async function pin(page, nombre, clave) {
   await page.click('#pinOk');
 }
 
+// Revisa que unos bytes sean un PNG / PDF bien formados.
+function infoPNG(b) { return b.slice(1, 4).toString() === 'PNG' ? { ancho: b.readUInt32BE(16), alto: b.readUInt32BE(20) } : null; }
+function pdfValido(b) {
+  const s = b.toString('latin1'), m = s.match(/startxref\n(\d+)\n%%EOF\n$/);
+  if (!s.startsWith('%PDF-1.4') || !m || !s.slice(+m[1]).startsWith('xref\n0 6')) return false;
+  const offs = s.slice(+m[1]).split('\n').slice(3, 8).map(l => +l.slice(0, 10));
+  return offs.every((o, i) => s.slice(o).startsWith((i + 1) + ' 0 obj')) && /\/MediaBox \[0 0 226\.77 [\d.]+\]/.test(s) && s.includes('/DCTDecode');
+}
+
 async function pruebaPC(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -176,6 +185,16 @@ async function pruebaPC(browser) {
   ok(v1.items.find(i => i.nom === 'Pan').pid === null && v1.items.find(i => i.nom === 'Queso Gauda').cant === 0.25, 'los productos van con id y cantidades correctas');
   ok(S.productos.find(p => p.id === 'p2').stock === 2, 'el stock se descuenta en la base (galletas 4 → 2)');
   ok((await texto(page, '#toast')).includes('Poco stock'), 'avisa poco stock');
+  // Comprobante como PDF e imagen: en el PC se descargan
+  ok(await visible(page, '#tImagen') && await visible(page, '#tPDF') && await visible(page, '#tImprimir'), 'PC: botones Imagen, PDF e Imprimir');
+  let [baja] = await Promise.all([page.waitForEvent('download'), page.click('#tPDF')]);
+  const pdf = fs.readFileSync(await baja.path());
+  ok(baja.suggestedFilename() === 'Comprobante-000001.pdf' && pdfValido(pdf), 'PC: "PDF" descarga Comprobante-000001.pdf (PDF válido, 80 mm de ancho)');
+  [baja] = await Promise.all([page.waitForEvent('download'), page.click('#tImagen')]);
+  const png = fs.readFileSync(await baja.path()), ip = infoPNG(png);
+  ok(baja.suggestedFilename() === 'Comprobante-000001.png' && ip && ip.ancho === 1080 && ip.alto > 1000, 'PC: "Imagen" descarga un PNG nítido (' + (ip && ip.ancho + '×' + ip.alto) + ')');
+  if (FOTOS) fs.writeFileSync(path.join(__dirname, 'capturas', 'comprobante.png'), png);
+  ok((await texto(page, '#toast')).includes('Descargas'), 'PC: avisa dónde quedó el archivo');
   await page.click('#tNueva');
   ok((await page.locator('#items .item').count()) === 0, 'después de cobrar, el carro queda vacío');
 
@@ -216,6 +235,12 @@ async function pruebaPC(browser) {
   await page.waitForFunction(() => document.querySelector('.ventana h2') && document.querySelector('.ventana h2').textContent.includes('Ventas del día'));
   ok(S.anulada && S.anulada.p_mot.includes('Cliente devolvió') && S.anulada.p_us === 'adm1', 'el administrador puede anular con motivo');
   await foto(page, 'pc-4-ventas');
+  ok(await page.evaluate(() => ticketFilas({ numero: 1, t: Date.now(), items: [], total: 0, medio: 'efectivo', estado: 'anulada', anul_mot: 'x' })
+     .some(f => f.s === '*** VENTA ANULADA ***')), 'la imagen de una venta anulada lleva "*** VENTA ANULADA ***"');
+  await page.locator('.lista-ventas [data-id]').first().click();
+  [baja] = await Promise.all([page.waitForEvent('download'), page.click('#vPDF')]);
+  ok(pdfValido(fs.readFileSync(await baja.path())), 'ventas del día: el comprobante guardado también sale en PDF');
+  await page.click('#vVolver'); await page.waitForSelector('.resumen');
   await page.keyboard.press('Escape');
 
   // Botones rápidos (administrador)
@@ -247,6 +272,15 @@ async function pruebaCelular(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage(); const errores = [];
+  await page.addInitScript(() => {
+    navigator.canShare = d => !!(d && d.files && d.files.length);
+    navigator.share = async d => {
+      if (window.__cancelar) { window.__cancelar = false; throw new DOMException('cancelado', 'AbortError'); }
+      const f = d.files[0], b = new Uint8Array(await f.arrayBuffer());
+      window.__compartido = { nombre: f.name, tipo: f.type, png: b[1] === 80 && b[2] === 78 && b[3] === 71,
+                              pdf: String.fromCharCode.apply(null, b.slice(0, 5)) === '%PDF-' };
+    };
+  });
   page.on('pageerror', e => errores.push(e.message));
   await conectar(page, S); await page.goto(URL_APP);
   await ingresar(page); await foto(page, 'cel-1-pin');
@@ -263,6 +297,20 @@ async function pruebaCelular(browser) {
   await page.waitForFunction(() => document.querySelector('.ticket') && document.querySelector('.ticket').textContent.includes('000001'));
   ok(true, 'celular: cobro con "Exacto" registra la venta');
   await foto(page, 'cel-4-comprobante');
+  // Celular (navegador): abre el menú de compartir con el archivo
+  await page.tap('#tImagen');
+  await page.waitForFunction(() => window.__compartido);
+  let c = await page.evaluate(() => window.__compartido);
+  ok(c.nombre === 'Comprobante-000001.png' && c.tipo === 'image/png' && c.png, 'celular: "Imagen" abre compartir con el PNG del comprobante');
+  await page.evaluate(() => { window.__compartido = null; });
+  await page.tap('#tPDF'); await page.waitForFunction(() => window.__compartido);
+  c = await page.evaluate(() => window.__compartido);
+  ok(c.nombre === 'Comprobante-000001.pdf' && c.tipo === 'application/pdf' && c.pdf, 'celular: "PDF" abre compartir con el PDF');
+  // Si la persona cierra el menú sin elegir, no se muestra error
+  await page.evaluate(() => { window.__cancelar = true; window.__compartido = null; document.getElementById('toast').textContent = ''; });
+  await page.tap('#tImagen'); await esperar(400);
+  ok(!(await texto(page, '#toast')).includes('No se pudo'), 'celular: cancelar el menú de compartir no muestra error');
+  ok(!(await page.locator('#tImagen').isDisabled()), 'celular: el botón vuelve a quedar activo');
   ok(errores.length === 0, 'celular: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();
 }
@@ -297,9 +345,50 @@ async function pruebaPrimerUso(browser) {
   await ctx2.close();
 }
 
+async function pruebaAppAndroid(browser) {
+  // Simula la app instalada (Capacitor): debe escribir el archivo en la caché y compartirlo con Share.
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 1280 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => {
+    window.__nat = { escritos: [], compartidos: [] };
+    window.Capacitor = { isNativePlatform: () => true, Plugins: {
+      Filesystem: { writeFile: async o => { window.__nat.escritos.push(o); return { uri: 'file:///data/cache/' + o.path }; } },
+      Share: { share: async o => { if (window.__nat.cancelar) { window.__nat.cancelar = false; throw new Error('Share canceled'); } window.__nat.compartidos.push(o); return {}; } }
+    } };
+  });
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.tap('#zProductos .prod >> nth=0');
+  if (await visible(page, '#mVer')) { await page.tap('#mVer'); await esperar(300); }
+  await page.tap('#bCobrar'); await page.tap('[data-b]'); await page.tap('#cOk');
+  await page.waitForFunction(() => document.querySelector('.ticket') && document.querySelector('.ticket').textContent.includes('000001'));
+  ok(!(await page.locator('#tImprimir').count()), 'app Android: no muestra "Imprimir"');
+  await page.tap('#tImagen'); await page.waitForFunction(() => window.__nat.compartidos.length === 1);
+  let n = await page.evaluate(() => window.__nat);
+  const png = Buffer.from(n.escritos[0].data, 'base64');
+  ok(n.escritos[0].directory === 'CACHE' && n.escritos[0].path === 'Comprobante-000001.png' && infoPNG(png),
+     'app Android: guarda el PNG en la caché de la app');
+  ok(JSON.stringify(n.compartidos[0].files) === '["file:///data/cache/Comprobante-000001.png"]', 'app Android: abre el menú de compartir de Android con el archivo');
+  await page.tap('#tPDF'); await page.waitForFunction(() => window.__nat.compartidos.length === 2);
+  n = await page.evaluate(() => window.__nat);
+  ok(pdfValido(Buffer.from(n.escritos[1].data, 'base64')) && n.compartidos[1].files[0].endsWith('.pdf'), 'app Android: comparte el PDF');
+  await page.evaluate(() => { window.__nat.cancelar = true; document.getElementById('toast').textContent = ''; });
+  await page.tap('#tImagen'); await esperar(400);
+  ok(!(await texto(page, '#toast')).includes('No se pudo'), 'app Android: cerrar el menú sin compartir no muestra error');
+  // Comprobante largo (100 productos con nombres largos): la imagen no se pasa del límite de los celulares
+  const dim = await page.evaluate(() => { const cv = ticketCanvas({ numero: 5, t: Date.now(), total: 1, medio: 'efectivo', recibido: 1, vuelto: 0,
+    items: Array.from({ length: 100 }, (_, i) => ({ nom: 'Producto con un nombre bastante largo que no cabe en una sola línea ' + i, cant: 1, pre: 1990, subtotal: 1990 })) }, 3);
+    return [cv.width, cv.height]; });
+  ok(dim[1] <= 14000 && dim[0] >= 360, 'comprobante muy largo: la imagen se ajusta (' + dim.join('×') + ')');
+  ok(errores.length === 0, 'app Android: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
-  try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); }
+  try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

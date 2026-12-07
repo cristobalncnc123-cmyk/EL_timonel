@@ -22,7 +22,8 @@ apps/pos/            envoltorio Android (Capacitor 7). El workflow copia pos/ a 
                      debug.keystore = firma fija de la Caja (no cambiar ni borrar)
 .github/workflows/caja.yml   compila el APK (artefacto "caja-apk")
 supabase/            nucleo.sql, pos.sql (ya aplicados en Supabase) y LEEME.md
-tests/sql/           pruebas del SQL en PostgreSQL local (python3 tests/sql/probar.py)
+tests/sql/           pruebas del SQL en PostgreSQL local (python3 tests/sql/probar.py;
+                     si PostgreSQL corre en otro puerto: PGUSER/PGHOST/PGPORT)
 tests/pos/           pruebas de la Caja en Chromium con Supabase simulado (node tests/pos/probar.js)
 ```
 La app de **inventario** (Capacitor, `app.eltimonel.inventario`) aún NO está en este repositorio;
@@ -41,7 +42,8 @@ el usuario debe subirla. Cuando llegue: `apps/inventario/` + carpeta común para
 Cuenta del negocio (solo se guarda el refresh token) → usuario con PIN (`h = sha256("id:pin")`, mismos
 usuarios que el inventario) → venta. Buscador + pistola USB (código + Enter) + cámara (BarcodeDetector o
 ZXing), botones rápidos (`pos_botones`, los configura un admin), cobro con vuelto, comprobante
-(compartir; imprimir solo en PC), cola de ventas sin internet, ventas del día y anulación (admin).
+(compartir como imagen PNG o PDF de 80 mm dibujados en canvas, mismo diseño que en pantalla; en la app
+Android con los complementos Filesystem + Share; en PC se descarga; imprimir solo en PC), cola de ventas sin internet, ventas del día y anulación (admin).
 
 ## Pendiente (pedido por el usuario)
 - **"Olvidé la contraseña"** en la pantalla de ingreso de la Caja (y luego del inventario):
