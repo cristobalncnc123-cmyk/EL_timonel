@@ -60,6 +60,10 @@ Android con los complementos Filesystem + Share; en PC se descarga; imprimir sol
 Venta rápida de un código desconocido: un admin puede guardarlo como producto (`productos.origen = 'caja'`,
 stock 0). Aviso "📦 N sin stock" (encabezado, comprobante y cierre): productos `origen='caja'` sin stock
 o con stock negativo; salen solos al ingresarles stock en el inventario (solo con licencia de inventario).
+Menú → 📦 Productos (solo admin, con o sin licencia de inventario): agregar (código con pistola o cámara
+`escDestino`, nombre, precio, unidad, familia, marca), editar y borrar (`del = true`). `guardarProducto` hace PATCH
+solo de esos campos (nunca `stock`) con `u > u guardado` (si no, `tm_sello` lo ignora). Sin inventario las tarjetas
+no muestran stock: las ventas solo descuentan stock si el negocio tiene la licencia de inventario.
 
 ## Olvidé la contraseña (hecho en la Caja; falta en el inventario)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con

@@ -261,7 +261,7 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.0';
+const VERSION = '1.1';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
@@ -515,7 +515,7 @@ async function cargarDatos(todo) {
     let desde = todo ? 0 : Math.max(0, productos.cur - 5000), seguir = true;
     if (todo) productos = { cur: 0, p: {} };
     while (seguir) {
-      const filas = await api('productos?select=id,cod,nom,fam,marca,uni,pre,stock,min,del,srv,origen&srv=gt.' + desde + '&order=srv.asc&limit=1000');
+      const filas = await api('productos?select=id,cod,nom,fam,marca,uni,pre,stock,min,del,srv,origen,u&srv=gt.' + desde + '&order=srv.asc&limit=1000');
       for (const f of filas) { if (f.del) delete productos.p[f.id]; else productos.p[f.id] = f; productos.cur = Math.max(productos.cur, f.srv || 0); desde = f.srv; }
       seguir = filas.length === 1000;
     }
@@ -637,14 +637,16 @@ function pintarProductos() {
   const q = $('q').value, lista = buscarProductos(q);
   $('tProductos').textContent = q.trim() ? 'Resultados (' + lista.length + ')' : 'Productos';
   if (!lista.length) {
-    $('zProductos').innerHTML = '<div class="vacio">' + (q.trim() ? 'No se encontró "' + esc(q) + '".<br><button id="pRapida" style="margin-top:.8em">Venta rápida sin producto</button>' : 'Aún no hay productos. Agrégalos en la app de inventario.') + '</div>';
+    $('zProductos').innerHTML = '<div class="vacio">' + (q.trim() ? 'No se encontró "' + esc(q) + '".<br><button id="pRapida" style="margin-top:.8em">Venta rápida sin producto</button>' : 'Aún no hay productos.' + (esAdmin() ? '<br><button id="pAgregar" class="pri" style="margin-top:.8em">＋ Agregar productos</button>' : ' Pide a un administrador que los agregue.')) + '</div>';
     if ($('pRapida')) $('pRapida').onclick = () => ventaLibre(q.trim());
+    if ($('pAgregar')) $('pAgregar').onclick = () => editarProducto(null);
     return;
   }
+  const inv = tieneInventario();
   $('zProductos').innerHTML = lista.map(p => {
     const bajo = Number(p.stock) <= Number(p.min || 0);
     return '<button class="prod" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b><span class="pre">' + plata(p.pre) + (decimal(p.uni) ? ' / ' + (p.uni === 'kilo' ? 'kg' : 'L') : '') + '</span>' +
-      '<span class="st' + (bajo ? ' bajo' : '') + '">Stock ' + num(p.stock) + (p.marca ? ' · ' + esc(p.marca) : '') + '</span></button>';
+      '<span class="st' + (bajo && inv ? ' bajo' : '') + '">' + [inv ? 'Stock ' + num(p.stock) : '', p.marca ? esc(p.marca) : ''].filter(Boolean).join(' · ') + '</span></button>';
   }).join('');
   $('zProductos').querySelectorAll('.prod').forEach(el => el.onclick = () => agregarProducto(productos.p[el.dataset.id]));
 }
@@ -732,7 +734,7 @@ function ventaLibre(nom, cod) {
     '<label>Nombre</label><input id="vNom" autocomplete="off" value="' + esc(nom || '') + '">' +
     '<label>Precio</label><input id="vPre" inputmode="numeric" autocomplete="off">' +
     '<label>Cantidad</label><input id="vCant" inputmode="decimal" value="1" autocomplete="off">' +
-    (crear ? '<label class="check"><input type="checkbox" id="vGuardar" checked> Guardar también como producto del inventario</label>' +
+    (crear ? '<label class="check"><input type="checkbox" id="vGuardar" checked> Guardar también como producto</label>' +
       '<p class="mut" style="font-size:.9em;margin:.3em 0 0">Queda con este código, nombre y precio' + (tieneInventario() ? '. Después ingresa su stock en la app de inventario.' : '.') + '</p>' : '') +
     '<div class="aviso" id="vAviso"></div>' +
     '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="vOk">Agregar</button></div>');
@@ -875,7 +877,7 @@ async function enviarCola() {
 // ---------- productos creados desde la Caja y stock por completar ----------
 const tieneInventario = () => !!(negocio && (negocio.modulos || []).includes('inventario'));
 async function crearProducto(d) {
-  const fila = { id: uuid(), cod: d.cod, nom: d.nom, pre: d.pre, stock: 0, min: 0, uni: 'unidad', fam: '', marca: '', u: Date.now(), del: false, origen: 'caja' };
+  const fila = { id: uuid(), cod: d.cod || '', nom: d.nom, pre: d.pre, stock: 0, min: 0, uni: d.uni || 'unidad', fam: d.fam || '', marca: d.marca || '', u: Date.now(), del: false, origen: 'caja' };
   const r = await api('productos', { method: 'POST', body: fila, headers: { Prefer: 'return=representation' } });
   const p = Object.assign(fila, (r && r[0]) || {});
   productos.p[p.id] = p; if (p.srv) productos.cur = Math.max(productos.cur, p.srv);
@@ -908,6 +910,7 @@ function abrirStockPendiente() {
       : '<div class="vacio">Todo en orden 👍</div>') +
     '<div class="botones"><button id="spAct">🔄 Actualizar</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
   $('spAct').onclick = () => { toast('Actualizando…'); cargarDatos().then(abrirStockPendiente).catch(e => toast(e.message)); };
+  document.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { if (esAdmin() && productos.p[b.dataset.sp]) editarProducto(productos.p[b.dataset.sp], abrirStockPendiente); });
 }
 $('hStock').onclick = abrirStockPendiente;
 
@@ -1185,6 +1188,106 @@ function editarBoton(b) {
   };
 }
 
+// ---------- productos (administrador): agregar, editar y borrar sin la app de inventario ----------
+function abrirProductos(q) {
+  if (!esAdmin()) return toast('Solo un administrador puede cambiar los productos');
+  ventana('<h2>📦 Productos</h2>' +
+    '<input id="gpQ" type="search" placeholder="Buscar por nombre, marca o código" autocomplete="off" value="' + esc(q || '') + '">' +
+    '<div class="lista-ventas" id="gpLista" style="margin-top:.6em"></div>' +
+    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="gpNuevo">＋ Nuevo producto</button></div>');
+  const pintar = () => {
+    const l = buscarProductos($('gpQ').value), total = Object.keys(productos.p).length;
+    $('gpLista').innerHTML = l.length ? l.map(p => '<button data-gp="' + esc(p.id) + '"><span>' + esc(p.nom) + '<br><small class="mut">' +
+      [p.cod ? 'Código ' + esc(p.cod) : 'sin código', p.marca ? esc(p.marca) : '', p.fam ? esc(p.fam) : ''].filter(Boolean).join(' · ') + '</small></span><b>' +
+      plata(p.pre) + (decimal(p.uni) ? ' / ' + (p.uni === 'kilo' ? 'kg' : 'L') : '') + '</b></button>').join('') +
+      (l.length === 80 ? '<p class="mut" style="font-size:.85em">Se muestran 80 de ' + total + '. Busca para encontrar el resto.</p>' : '')
+      : '<div class="vacio">' + (total ? 'Ninguno coincide.' : 'Aún no hay productos.') + '</div>';
+    $('gpLista').querySelectorAll('[data-gp]').forEach(b => b.onclick = () => editarProducto(productos.p[b.dataset.gp], () => abrirProductos($('gpQ') ? $('gpQ').value : q)));
+  };
+  $('gpQ').oninput = pintar; pintar();
+  $('gpQ').onkeydown = e => { if (e.key === 'Enter') { const c = $('gpQ').value.trim(), p = buscarCodigo(c); if (p) editarProducto(p, () => abrirProductos()); else if (/^\d{6,14}$/.test(c)) editarProducto({ cod: c }, () => abrirProductos()); } };
+  $('gpNuevo').onclick = () => editarProducto(null, () => abrirProductos($('gpQ') ? $('gpQ').value : q));
+  if (matchMedia('(pointer:fine)').matches) $('gpQ').focus();
+}
+function editarProducto(p, volver) {
+  if (!esAdmin()) return toast('Solo un administrador puede cambiar los productos');
+  volver = volver || cerrarVentana;
+  const nuevo = !(p && p.id); p = p || {};
+  const fams = [...new Set(Object.values(productos.p).map(x => x.fam).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const inv = tieneInventario();
+  ventana('<h2>' + (nuevo ? 'Nuevo producto' : 'Editar producto') + '</h2>' +
+    '<label>Código de barras (opcional)</label><div class="fila"><input id="gCod" inputmode="numeric" autocomplete="off" value="' + esc(p.cod || '') + '" placeholder="Escanea o escribe">' +
+    '<button id="gCam" title="Escanear con la cámara" style="flex:none">📷</button></div>' +
+    '<label>Nombre</label><input id="gNom" autocomplete="off" value="' + esc(p.nom || '') + '" placeholder="Ej.: Bebida Cola 1,5 L">' +
+    '<label>Precio de venta</label><input id="gPre" inputmode="numeric" autocomplete="off" value="' + (p.pre == null ? '' : esc(p.pre)) + '">' +
+    '<label>Se vende por</label><select id="gUni"><option value="unidad">Unidad</option><option value="kilo">Kilo (pide los kilos)</option><option value="litro">Litro (pide los litros)</option></select>' +
+    '<label>Familia (opcional)</label><input id="gFam" list="gFams" autocomplete="off" value="' + esc(p.fam || '') + '" placeholder="Ej.: Bebidas"><datalist id="gFams">' + fams.map(f => '<option value="' + esc(f) + '">').join('') + '</datalist>' +
+    '<label>Marca (opcional)</label><input id="gMarca" autocomplete="off" value="' + esc(p.marca || '') + '">' +
+    (!nuevo && inv ? '<p class="mut" style="font-size:.9em">Stock actual: <b>' + num(p.stock) + '</b>. El stock se ingresa en la app de inventario.</p>' : '') +
+    '<div class="aviso" id="gAviso"></div><div class="botones">' + (nuevo ? '' : '<button class="peligro" id="gBorrar">Borrar</button>') +
+    '<button id="gVolver">Volver</button><button class="pri" id="gGuardar">Guardar</button></div>');
+  $('gUni').value = p.uni || 'unidad';
+  $('gVolver').onclick = () => volver();
+  $(nuevo && !p.cod ? 'gCod' : 'gNom').focus();
+  // La pistola USB escribe el código + Enter: pasa al nombre
+  $('gCod').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('gNom').focus(); } };
+  ['gNom', 'gPre', 'gFam', 'gMarca'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') $('gGuardar').click(); });
+  ['gNom', 'gPre'].forEach(id => $(id).oninput = () => { if (!/^Ojo/.test($('gAviso').textContent)) $('gAviso').textContent = ''; });
+  $('gCam').onclick = () => {
+    escDestino = cod => { $('gCod').value = cod; $('gNom').focus(); revisarCodigo(); };
+    abrirEscaner();
+  };
+  const revisarCodigo = () => {
+    const c = $('gCod').value.trim(), otro = c && buscarCodigo(c);
+    $('gAviso').textContent = otro && otro.id !== p.id ? 'Ojo: el código ' + c + ' ya es de "' + otro.nom + '".' : '';
+    return otro && otro.id !== p.id ? otro : null;
+  };
+  $('gCod').onchange = revisarCodigo;
+  if (!nuevo) $('gBorrar').onclick = () => {
+    ventana('<h2>¿Borrar producto?</h2><p>"' + esc(p.nom) + '" deja de aparecer en la Caja' + (inv ? ' y en el inventario' : '') + '. Las ventas ya hechas no cambian.</p>' +
+      '<div class="aviso" id="gbAviso"></div><div class="botones"><button id="gbNo">Cancelar</button><button class="pri peligro" id="gbSi">Borrar</button></div>');
+    $('gbNo').onclick = () => editarProducto(p, volver);
+    $('gbSi').onclick = async () => {
+      $('gbSi').disabled = true;
+      try {
+        await guardarProducto(p.id, { del: true });
+        delete productos.p[p.id]; guardar(K.prod, productos); pintarProductos(); pintarAvisoStock();
+        toast('🗑 Borrado: ' + p.nom); volver();
+      } catch (e) { $('gbAviso').textContent = errorProducto(e); $('gbSi').disabled = false; }
+    };
+  };
+  $('gGuardar').onclick = async () => {
+    const d = { cod: $('gCod').value.trim(), nom: $('gNom').value.trim(), pre: leerNum($('gPre').value), uni: $('gUni').value,
+                fam: $('gFam').value.trim(), marca: $('gMarca').value.trim() };
+    if (!d.nom) return $('gAviso').textContent = 'Escribe el nombre';
+    if (d.pre == null || d.pre < 0) return $('gAviso').textContent = 'Escribe el precio';
+    const otro = revisarCodigo();
+    if (otro) return $('gAviso').textContent = 'El código ' + d.cod + ' ya es de "' + otro.nom + '". Cámbialo o borra el otro producto.';
+    $('gGuardar').disabled = true; $('gGuardar').textContent = 'Guardando…';
+    try {
+      if (nuevo) await crearProducto(d);
+      else {
+        const r = await guardarProducto(p.id, d);
+        productos.p[p.id] = Object.assign({}, p, d, r || {});
+        guardar(K.prod, productos); pintarProductos(); pintarAvisoStock();
+      }
+      toast('✔ Guardado: ' + d.nom); volver();
+    } catch (e) { $('gAviso').textContent = errorProducto(e); $('gGuardar').disabled = false; $('gGuardar').textContent = 'Guardar'; }
+  };
+}
+// Cambia solo los campos dados (nunca el stock: ese lo mueven las ventas y el inventario)
+async function guardarProducto(id, cambios) {
+  // u siempre mayor que el guardado (si el reloj del equipo va atrasado, la base rechazaría el cambio)
+  const u = Math.max(Date.now(), Number((productos.p[id] || {}).u || 0) + 1);
+  const r = await api('productos?id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: Object.assign({}, cambios, { u }), headers: { Prefer: 'return=representation' } });
+  if (!r || !r.length) throw new Error('La base de datos no aceptó el cambio.');
+  if (r[0].srv) productos.cur = Math.max(productos.cur, r[0].srv);
+  return r[0];
+}
+function errorProducto(e) {
+  return 'No se guardó: ' + (e instanceof ErrorRed ? 'no hay conexión a internet.' : e.estado === 403 || e.codigo === '42501' ? 'la base de datos no dio permiso.' : e.message);
+}
+
 // ---------- datos del comprobante (administrador) ----------
 function abrirNegocio() {
   if (!esAdmin()) return toast('Solo un administrador puede cambiar estos datos');
@@ -1323,7 +1426,7 @@ $('hMenu').onclick = () => {
   ventana('<h2>Menú</h2><div class="menu">' +
     '<button id="mVentas">🧾 Ventas del día</button>' +
     '<button id="mCierre">🔒 Cierre de caja</button>' +
-    (esAdmin() ? '<button id="mBotones">⚡ Botones rápidos</button><button id="mNegocio">🏪 Datos del comprobante</button>' : '') +
+    (esAdmin() ? '<button id="mProductos">📦 Productos (agregar, editar, borrar)</button><button id="mBotones">⚡ Botones rápidos</button><button id="mNegocio">🏪 Datos del comprobante</button>' : '') +
     '<button id="mActualizar">🔄 Actualizar productos</button>' +
     '<button id="mTema">🌓 Tema claro / oscuro</button>' +
     '<button id="mUsuario">👤 Cambiar usuario</button>' +
@@ -1332,6 +1435,7 @@ $('hMenu').onclick = () => {
   $('mVentas').onclick = () => abrirVentas();
   $('mCierre').onclick = () => abrirCierre();
   if ($('mBotones')) $('mBotones').onclick = abrirBotones;
+  if ($('mProductos')) $('mProductos').onclick = () => abrirProductos();
   if ($('mNegocio')) $('mNegocio').onclick = abrirNegocio;
   $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); cargarDatos(true).then(() => toast('Productos al día')).catch(e => toast(e.message)); };
   $('mTema').onclick = () => { guardar(K.tema, document.documentElement.dataset.tema === 'oscuro' ? 'claro' : 'oscuro'); aplicarTema(); };
@@ -1419,7 +1523,9 @@ function cargarZXing() {
   if (window.ZXing) return Promise.resolve();
   return new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'zxing.min.js'; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar el lector')); document.head.appendChild(s); });
 }
+let escDestino = null; // si está, el código leído va a un campo (ficha de producto) y no al carro
 function lecturaAceptada(cod, fmt) {
+  if (escDestino) { const f = escDestino; escDestino = null; cerrarEscaner(); pitido(); f(String(cod).trim()); return; }
   const p = buscarCodigo(cod, fmt);
   if (p) {
     agregarProducto(p); limpiarBusqueda(); pitido();
@@ -1508,7 +1614,7 @@ async function abrirEscanerWeb() {
   } catch (e) { cerrarEscaner(); toast(e.name === 'NotAllowedError' ? 'Permite el uso de la cámara para escanear' : 'No se pudo abrir la cámara'); }
 }
 function cerrarEscaner() {
-  const e = cam; cam = null;
+  const e = cam; cam = null; escDestino = null;
   if (e && e.modo === 'nativo') {
     try { e.oyente && e.oyente.remove(); } catch (x) {}
     try { e.B.stopScan(); } catch (x) {}
@@ -1519,8 +1625,8 @@ function cerrarEscaner() {
   document.documentElement.classList.remove('cam-nativo');
   luz = false; $('escaner').classList.add('oculto');
 }
-$('bEscanear').onclick = abrirEscaner;
-$('escListo').onclick = () => { cerrarEscaner(); enfocar(); };
+$('bEscanear').onclick = () => { escDestino = null; abrirEscaner(); };
+$('escListo').onclick = () => { escDestino = null; cerrarEscaner(); enfocar(); };
 $('escLuz').onclick = async () => {
   if (!cam) return;
   try {

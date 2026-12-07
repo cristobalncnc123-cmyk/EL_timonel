@@ -80,10 +80,18 @@ async function conectar(page, S) {
       Object.assign(S.negocio, cuerpo); S.patchesNegocio = (S.patchesNegocio || 0) + 1;
       return (req.headers()['prefer'] || '').includes('return=representation') ? json([S.negocio]) : json(null, 204);
     }
-    if (ruta === '/rest/v1/rpc/mi_sesion') return json({ negocio: S.negocio, modulos: S.licenciaPos ? ['inventario', 'pos'] : ['inventario'] });
+    if (ruta === '/rest/v1/rpc/mi_sesion') return json({ negocio: S.negocio, modulos: S.sinInventario ? ['pos'] : S.licenciaPos ? ['inventario', 'pos'] : ['inventario'] });
     if (ruta === '/rest/v1/productos' && m === 'POST') {
       const fila = Object.assign({}, cuerpo, { srv: Math.max(...S.productos.map(p => p.srv)) + 1 });
       S.productos.push(fila); S.creado = fila; return json([fila], 201);
+    }
+    if (ruta === '/rest/v1/productos' && m === 'PATCH') {
+      const id = (url.searchParams.get('id') || '').replace('eq.', ''), pr = S.productos.find(p => p.id === id);
+      S.patchesProducto = (S.patchesProducto || []).concat([{ id, cuerpo }]);
+      if (S.productoSinPermiso) return json({ code: '42501', message: 'permission denied for table productos' }, 403);
+      if (!pr || !(cuerpo.u > (pr.u || 0))) return json([]);   // como tm_sello: gana el u más nuevo
+      Object.assign(pr, cuerpo, { srv: Math.max(...S.productos.map(p => p.srv)) + 1 });
+      return json([pr]);
     }
     if (ruta === '/rest/v1/productos') { const desde = Number((url.searchParams.get('srv') || 'gt.0').slice(3)); return json(S.productos.filter(p => p.srv > desde)); }
     if (ruta === '/rest/v1/usuarios' && m === 'GET') return json(S.usuarios);
@@ -602,6 +610,20 @@ async function pruebaLectorNativo(browser) {
   ok(await page.evaluate(() => !document.documentElement.classList.contains('cam-nativo') && window.__ml.llamadas.some(l => l[0] === 'detener') && window.__ml.oyente === null),
      'app Android: un código que no está en el inventario cierra la cámara');
   ok(await visible(page, '#vPre') && (await texto(page, '.ventana')).includes('4006381333931'), 'app Android: y ofrece la venta rápida con ese código');
+  // Ficha de producto: la cámara llena el campo del código (no vende)
+  await page.keyboard.press('Escape');
+  const enCarro = await cuantos();
+  await page.tap('#hMenu'); await page.tap('#mProductos'); await page.tap('#gpNuevo'); await page.tap('#gCam');
+  await page.waitForFunction(() => document.documentElement.classList.contains('cam-nativo'));
+  await ver('7802215505263', 'EAN_13', 2); await esperar(200);
+  ok(await page.inputValue('#gCod') === '7802215505263' && (await cuantos()) === enCarro && !(await page.evaluate(() => document.documentElement.classList.contains('cam-nativo'))),
+     'ficha de producto: la cámara pone el código en el campo, se cierra y no agrega nada al carro');
+  ok((await texto(page, '#gAviso')).includes('Leche Entera'), 'ficha de producto: avisa si el código escaneado ya es de otro producto');
+  await page.keyboard.press('Escape');
+  await page.tap('#bEscanear'); await page.waitForFunction(() => document.documentElement.classList.contains('cam-nativo'));
+  await ver('7802215505263', 'EAN_13', 2);
+  ok((await cuantos()) === enCarro + 1, 'después, el botón de escanear vuelve a vender normalmente');
+  await page.tap('#escListo');
   await page.keyboard.press('Escape');
   await page.tap('#bEscanear'); await page.waitForFunction(() => window.__ml.oyente);
   await page.tap('#escListo');
@@ -631,6 +653,81 @@ async function pruebaLectorWeb() {
   ok(await page.evaluate(() => !$('vid').srcObject && $('escaner').classList.contains('oculto')), 'navegador: "Listo" apaga la cámara');
   ok(errores.length === 0, 'lector del navegador: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await b.close();
+}
+
+// Productos desde la Caja (sin la app de inventario): agregar, editar y borrar
+async function pruebaGestionProductos(browser) {
+  const S = nuevoServidor(); S.sinInventario = true;
+  S.productos.find(p => p.id === 'p1').u = Date.now() + 60000;   // el reloj del equipo va atrasado respecto de la última venta
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(!(await texto(page, '#zProductos')).includes('Stock'), 'solo Caja: las tarjetas no muestran stock (no se lleva sin inventario)');
+  await page.click('#hMenu');
+  ok(await visible(page, '#mProductos'), 'productos: el administrador ve "Productos" en el menú');
+  await page.click('#mProductos');
+  ok((await page.locator('[data-gp]').count()) === 3, 'productos: lista los productos del negocio');
+  // Nuevo con la pistola (código + Enter pasa al nombre)
+  await page.click('#gpNuevo');
+  await page.fill('#gCod', '7802215505263'); await page.press('#gCod', 'Enter');
+  ok(await page.evaluate(() => document.activeElement.id === 'gNom'), 'nuevo: después del código (pistola + Enter) pasa al nombre');
+  await page.click('#gGuardar');
+  ok((await texto(page, '#gAviso')).includes('nombre') && !S.creado, 'nuevo: pide el nombre');
+  await page.fill('#gNom', 'Leche Entera 1 L'); await page.fill('#gPre', '1.100'); await page.fill('#gFam', 'Lácteos'); await page.fill('#gMarca', 'Colún');
+  await foto(page, 'productos-1-nuevo');
+  await page.click('#gGuardar');
+  await page.waitForSelector('#gpNuevo');
+  const c = S.creado;
+  ok(c && c.cod === '7802215505263' && c.nom === 'Leche Entera 1 L' && c.pre === 1100 && c.fam === 'Lácteos' && c.marca === 'Colún' && c.uni === 'unidad' && c.del === false,
+     'nuevo: se guarda en la nube con código, nombre, precio, familia y marca');
+  ok((await page.locator('[data-gp]').count()) === 4, 'nuevo: aparece en la lista');
+  await page.keyboard.press('Escape');
+  await page.fill('#q', '7802215505263'); await page.press('#q', 'Enter');
+  ok(await page.evaluate(() => carro.some(i => i.nom === 'Leche Entera 1 L' && i.pre === 1100)), 'nuevo: ya se puede vender escaneando su código');
+  // Código repetido
+  await page.click('#hMenu'); await page.click('#mProductos'); await page.click('#gpNuevo');
+  await page.fill('#gCod', '7801234567890'); await page.fill('#gNom', 'Otra bebida'); await page.fill('#gPre', '500'); await page.click('#gGuardar');
+  ok((await texto(page, '#gAviso')).includes('Bebida Cola') && S.productos.length === 5, 'nuevo: no deja repetir un código que ya es de otro producto');
+  await page.click('#gVolver');
+  // Editar precio (aunque el reloj del equipo vaya atrasado)
+  await page.fill('#gpQ', 'cola'); await page.click('[data-gp="p1"]');
+  ok(await page.inputValue('#gNom') === 'Bebida Cola 1,5 L' && await page.inputValue('#gPre') === '1990', 'editar: muestra los datos del producto');
+  await page.fill('#gPre', '2190'); await page.click('#gGuardar');
+  await page.waitForSelector('#gpNuevo');
+  const pt = S.patchesProducto[S.patchesProducto.length - 1];
+  ok(S.productos.find(p => p.id === 'p1').pre === 2190 && !('stock' in pt.cuerpo), 'editar: cambia el precio en la nube y nunca envía el stock');
+  ok((await texto(page, '#zProductos')).includes('2.190'), 'editar: la Caja ya muestra el precio nuevo');
+  // Borrar
+  await page.fill('#gpQ', 'galletas'); await page.click('[data-gp="p2"]'); await page.click('#gBorrar');
+  await foto(page, 'productos-2-borrar');
+  await page.click('#gbSi'); await page.waitForSelector('#gpNuevo');
+  ok(S.productos.find(p => p.id === 'p2').del === true, 'borrar: queda borrado en la nube (del = true)');
+  ok(!(await page.evaluate(() => !!productos.p.p2)) && !(await texto(page, '#zProductos')).includes('Galletas'), 'borrar: desaparece de la Caja');
+  // Sin permiso en la base
+  S.productoSinPermiso = true;
+  await page.fill('#gpQ', 'queso'); await page.click('[data-gp="p3"]'); await page.fill('#gPre', '9500'); await page.click('#gGuardar');
+  await page.waitForFunction(() => document.getElementById('gAviso').textContent);
+  ok((await texto(page, '#gAviso')).includes('permiso') && S.productos.find(p => p.id === 'p3').pre === 9000, 'editar: si la base no deja, lo dice y no cambia nada');
+  S.productoSinPermiso = false;
+  await page.keyboard.press('Escape');
+  // Un empleado no puede
+  await page.click('#hMenu'); await page.click('#mUsuario'); await pin(page, 'Ana', '5555'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.click('#hMenu');
+  ok(!(await page.locator('#mProductos').count()), 'un empleado no ve "Productos"');
+  ok(errores.length === 0, 'productos: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+
+  // Negocio nuevo sin productos: el administrador puede agregarlos desde la pantalla de venta
+  const S2 = nuevoServidor(); S2.sinInventario = true; S2.productos = [{ id: 'px', nom: 'x', del: true, srv: 1 }];
+  const c2 = await browser.newContext({ viewport: { width: 1280, height: 900 } }); const p2 = await c2.newPage();
+  await conectar(p2, S2); await p2.goto(URL_APP);
+  await ingresar(p2); await pin(p2, 'Cristobal', '1234'); await p2.waitForSelector('#pVenta:not(.oculto)');
+  ok(await visible(p2, '#pAgregar'), 'negocio vacío: ofrece "＋ Agregar productos"');
+  await p2.click('#pAgregar');
+  ok(await visible(p2, '#gNom'), 'negocio vacío: abre la ficha de producto nuevo');
+  await c2.close();
 }
 
 async function pruebaProductoNuevo(browser) {
@@ -770,7 +867,7 @@ async function pruebaAppAndroid(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));
