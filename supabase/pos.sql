@@ -45,7 +45,7 @@ create table if not exists public.ventas (
   anul_t      timestamptz,
   anul_us     text,
   anul_mot    text,
-  srv         timestamptz not null default now(),
+  srv         bigint not null default 0,    -- hora del servidor en milisegundos (para sincronizar)
   unique (negocio_id, numero)
 );
 create index if not exists ventas_negocio_t   on public.ventas (negocio_id, t);
@@ -84,9 +84,6 @@ grant select on public.ventas, public.venta_items to authenticated;
 -- ---------------------------------------------------------------------
 -- 3. Funciones internas
 -- ---------------------------------------------------------------------
-
-create or replace function public.ahora_ms() returns bigint
-language sql stable as $$ select (extract(epoch from clock_timestamp()) * 1000)::bigint $$;
 
 -- Siguiente número de un correlativo (seguro aunque cobren dos cajas a la vez).
 create or replace function public.siguiente_numero(p_negocio text, p_tipo text) returns bigint
@@ -220,9 +217,9 @@ begin
   v_inv := public.tiene_modulo('inventario');
   v_num := public.siguiente_numero(v_neg, 'venta');
 
-  insert into public.ventas (id, negocio_id, numero, t, total, medio, recibido, vuelto, us, us_nom, nota, inv)
+  insert into public.ventas (id, negocio_id, numero, t, total, medio, recibido, vuelto, us, us_nom, nota, inv, srv)
   values (v_id, v_neg, v_num, v_t, v_total, v_medio, v_rec, v_vuelto,
-          p->>'us', p->>'us_nom', nullif(p->>'nota', ''), v_inv);
+          p->>'us', p->>'us_nom', nullif(p->>'nota', ''), v_inv, public.ahora_ms());
 
   for v_it in select * from jsonb_array_elements(v_items) loop
     v_n    := v_n + 1;
@@ -302,7 +299,7 @@ begin
   end if;
 
   update public.ventas
-     set estado = 'anulada', anul_t = now(), anul_us = p_us, anul_mot = p_mot, srv = now()
+     set estado = 'anulada', anul_t = now(), anul_us = p_us, anul_mot = p_mot, srv = public.ahora_ms()
    where id = p_id;
 
   -- Solo se devuelve el stock que esta venta descontó.

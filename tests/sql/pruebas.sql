@@ -17,12 +17,15 @@ select prueba.ok((select u from productos where id = 'p1') = 1000 and (select st
                  'la migración no cambia datos ni la marca u');
 select prueba.ok(exists (select 1 from licencias where modulo = 'inventario'),
                  'el negocio inicial conserva la app de inventario');
-select prueba.ok(not exists (select 1 from pg_policies where policyname = 'acceso'),
+select prueba.ok(not exists (select 1 from pg_policies where policyname = 'equipo'),
                  'se quitan las reglas antiguas que dejaban ver todo');
 select prueba.ok((select count(*) from pg_trigger where tgrelid = 'public.productos'::regclass and not tgisinternal) = 1,
                  'productos conserva su sello tm_sello y no se le agrega otro');
-select prueba.ok((select data_type from information_schema.columns where table_name = 'productos' and column_name = 'stock') = 'integer',
-                 'no se cambian los tipos de columnas existentes');
+select prueba.ok((select data_type from information_schema.columns where table_name = 'productos' and column_name = 'srv') = 'bigint'
+             and (select column_default from information_schema.columns where table_name = 'productos' and column_name = 'srv') = '0',
+                 'no se cambian los tipos ni valores por defecto de columnas existentes');
+select prueba.ok((select srv from productos where id = 'p1') = :srv_p1,
+                 'la migración no cambia la hora srv (los teléfonos no vuelven a bajar todo)');
 
 -- ===================== 2. La app actual sigue funcionando =====================
 set role authenticated;
@@ -37,7 +40,12 @@ select prueba.ok((select negocio_id from productos where id = 'p4') = mi_negocio
 update productos set nom = 'Viejo', u = 4000 where id = 'p4';
 select prueba.ok((select nom from productos where id = 'p4') = 'Nuevo', 'sigue valiendo "gana el cambio más reciente"');
 insert into movimientos (id, t, pid, nom, tipo, cant) values ('m2', 5000, 'p4', 'Nuevo', 'entrada', 1);
-select prueba.ok((select srv from movimientos where id = 'm2') is not null, 'movimiento nuevo recibe hora del servidor');
+select prueba.ok((select srv from movimientos where id = 'm2') > 1700000000000,
+                 'ahora SÍ se pueden guardar movimientos (antes tm_sello lo impedía) y reciben hora srv');
+update movimientos set nota = 'editado' where id = 'm2';
+select prueba.ok((select nota from movimientos where id = 'm2') = 'editado', 'los movimientos se pueden actualizar');
+update usuarios set nom = 'Viejo', u = 1 where id = 'u1';
+select prueba.ok((select nom from usuarios where id = 'u1') = 'Admin', 'tm_sello sigue ignorando cambios más antiguos');
 select prueba.falla($$select admin_alta_negocio('X', 'timonel@prueba.cl', array['pos'])$$,
                     'la app no puede dar de alta negocios', 'permission denied');
 select prueba.falla($$insert into licencias (negocio_id, modulo) values (mi_negocio(), 'pos')$$,
@@ -99,7 +107,9 @@ select prueba.ok((select stock from productos where id = 'p1') = 8 and (select s
                  'stock descontado: bebida 10→8, galletas 4→2');
 select prueba.ok(:'r'::jsonb->'alertas' @> '[{"pid":"p2"}]' and not (:'r'::jsonb->'alertas' @> '[{"pid":"p1"}]'),
                  'avisa poco stock solo de las galletas');
-select prueba.ok((select u from productos where id = 'p1') > 1000, 'el producto sube su marca u (los teléfonos lo bajan)');
+select prueba.ok((select u from productos where id = 'p1') > 1000 and (select srv from productos where id = 'p1') > :srv_p1,
+                 'el producto sube su marca u y su hora srv (los teléfonos lo bajan)');
+select prueba.ok((select srv from ventas where id = 'va1') > 1700000000000, 'la venta tiene hora srv en milisegundos');
 select prueba.ok((select count(*) from movimientos where mot = 'venta' and nota = 'Venta N° 1') = 2,
                  'quedan 2 movimientos de salida por venta (la venta rápida no genera)');
 select prueba.ok((select t from movimientos where mot = 'venta' limit 1) > 1700000000000,

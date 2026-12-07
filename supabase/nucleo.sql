@@ -36,7 +36,7 @@ create table if not exists public.negocios (
   u          bigint not null default 0,
   del        boolean not null default false,
   creado     timestamptz not null default now(),
-  srv        timestamptz not null default now()
+  srv        bigint not null default 0                -- hora del servidor en milisegundos
 );
 
 -- Una cuenta de Supabase (Authentication → Users) pertenece a un negocio.
@@ -65,22 +65,25 @@ create table if not exists public.licencias (
 -- ---------------------------------------------------------------------
 
 create table if not exists public.productos (
-  id text primary key, cod text, nom text, fam text, marca text, uni text, prov text,
-  pre numeric, stock numeric, min numeric, venc text, img text,
-  u bigint, del boolean default false, srv timestamptz default now()
+  id text primary key, cod text default '', nom text default '', fam text default '',
+  marca text default '', uni text default 'unidad', prov text default '',
+  pre numeric default 0, stock numeric default 0, min numeric default 0,
+  venc text default '', foto text default '',
+  u bigint default 0, del boolean default false, srv bigint default 0
 );
 create table if not exists public.usuarios (
-  id text primary key, nom text, rol text, h text,
-  u bigint, del boolean default false, srv timestamptz default now()
+  id text primary key, nom text default '', rol text default 'empleado', h text default '',
+  u bigint default 0, del boolean default false, srv bigint default 0
 );
 create table if not exists public.familias (
-  id text primary key, nom text, color text,
-  u bigint, del boolean default false, srv timestamptz default now()
+  nombre text primary key,
+  u bigint default 0, del boolean default false, srv bigint default 0
 );
 create table if not exists public.movimientos (
-  id text primary key, t bigint, pid text, nom text, cod text, pre numeric,
-  tipo text, cant numeric, mot text, nota text, us text,
-  srv timestamptz default now()
+  id text primary key, t bigint default 0, pid text default '', nom text default '',
+  cod text default '', pre numeric default 0, tipo text default '', cant numeric default 0,
+  mot text default '', nota text default '', us text default '',
+  srv bigint default 0
 );
 
 do $$
@@ -89,8 +92,7 @@ declare
 begin
   foreach tb in array array['productos', 'usuarios', 'familias', 'movimientos'] loop
     execute format('alter table public.%I add column if not exists negocio_id text references public.negocios(id)', tb);
-    execute format('alter table public.%I add column if not exists srv timestamptz', tb);
-    execute format('alter table public.%I alter column srv set default now()', tb);
+    execute format('alter table public.%I add column if not exists srv bigint default 0', tb);
     execute format('create index if not exists %I on public.%I (negocio_id, srv)', tb || '_negocio_srv', tb);
     if tb <> 'movimientos' then
       execute format('alter table public.%I add column if not exists u bigint', tb);
@@ -140,22 +142,42 @@ language sql stable security definer set search_path = public as $$
   left join public.negocios n on n.id = public.mi_negocio()
 $$;
 
--- Hora del servidor y regla "gana el cambio más reciente" (campo u).
--- Solo se instala en tablas que no tengan ya su propio sello (tm_sello).
+-- Hora actual en milisegundos (como la usan las apps en u, t y srv).
+create or replace function public.ahora_ms() returns bigint
+language sql volatile as $$ select (extract(epoch from clock_timestamp()) * 1000)::bigint $$;
+
+-- Hora del servidor (srv, en milisegundos) y regla "gana el cambio más
+-- reciente" (campo u). Hace lo mismo que tm_sello y solo se instala en
+-- tablas que no tengan ya su propio sello.
 create or replace function public.nucleo_sello() returns trigger
 language plpgsql as $$
 begin
   if tg_op = 'UPDATE' and new.u is not null and old.u is not null and new.u <= old.u then
     return null;               -- cambio más antiguo que lo guardado: se ignora
   end if;
-  new.srv := now();
+  new.srv := public.ahora_ms();
+  return new;
+end $$;
+
+-- Arreglo de tm_sello (el sello que ya usaba la app): la versión anterior
+-- leía new.u también en "movimientos", que no tiene esa columna, y por eso
+-- ningún movimiento se podía guardar en Supabase. Hace lo mismo que antes.
+create or replace function public.tm_sello() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and tg_table_name <> 'movimientos' then
+    if new.u <= old.u then
+      return null;
+    end if;
+  end if;
+  new.srv := public.ahora_ms();
   return new;
 end $$;
 
 create or replace function public.nucleo_sello_srv() returns trigger
 language plpgsql as $$
 begin
-  new.srv := now();
+  new.srv := public.ahora_ms();
   return new;
 end $$;
 
@@ -226,7 +248,7 @@ begin
     select id into v_negocio from public.negocios where nombre = v_nombre order by creado limit 1;
   end if;
   if v_negocio is null then
-    insert into public.negocios (nombre, u) values (v_nombre, (extract(epoch from now()) * 1000)::bigint)
+    insert into public.negocios (nombre, u) values (v_nombre, public.ahora_ms())
       returning id into v_negocio;
   end if;
   if v_usuario is not null then
@@ -354,7 +376,7 @@ begin
     raise exception 'La cuenta % ya pertenece a un negocio.', p_correo;
   end if;
   insert into public.negocios (nombre, correo, u)
-    values (p_nombre, p_correo, (extract(epoch from now()) * 1000)::bigint)
+    values (p_nombre, p_correo, public.ahora_ms())
     returning id into v_negocio;
   insert into public.miembros (user_id, negocio_id) values (v_usuario, v_negocio);
   foreach m in array coalesce(p_modulos, '{}') loop

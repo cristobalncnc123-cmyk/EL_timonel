@@ -59,10 +59,11 @@ def escenario(nombre, pasos):
 
 def con_app_actual(base):
     archivo(base, os.path.join(AQUI, "app-actual.sql"))
+    srv_p1 = psql(base, "-At", "-c", "select srv from productos where id = 'p1'").stdout.strip()
     for _ in range(2):  # dos veces: los scripts se pueden repetir sin daño
         archivo(base, os.path.join(SQL, "nucleo.sql"))
         archivo(base, os.path.join(SQL, "pos.sql"))
-    return resultados(psql(base, "-f", os.path.join(AQUI, "pruebas.sql")).stderr)
+    return resultados(psql(base, "-v", "srv_p1=" + srv_p1, "-f", os.path.join(AQUI, "pruebas.sql")).stderr)
 
 
 def base_vacia(base):
@@ -89,7 +90,7 @@ def varias_cuentas(base):
     r = psql(base, "-v", "ON_ERROR_STOP=1", "-f", os.path.join(SQL, "nucleo.sql"))
     falla = r.returncode != 0 and "Escribe el correo" in r.stderr
     sigue = psql(base, "-At", "-c",
-                 "select (select count(*) from pg_policies where policyname = 'acceso') = 4"
+                 "select (select count(*) from pg_policies where policyname = 'equipo') = 4"
                  " and to_regclass('public.negocios') is null").stdout.strip() == "t"
     mal = []
     if not falla:

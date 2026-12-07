@@ -1,37 +1,47 @@
--- Aproximación del esquema que hoy usa la app de inventario (supabase.sql),
--- con datos de ejemplo. Sirve para probar que nucleo.sql migra bien lo existente.
--- Tipos "a propósito distintos" (stock integer, t bigint) para probar que el
--- núcleo no depende de ellos.
+-- Copia del esquema que hoy tiene el Supabase de El Timonel (revisado el
+-- 2026-12-07): mismas columnas, misma función tm_sello y misma regla "equipo".
+-- Con datos de ejemplo, para probar que nucleo.sql migra bien lo existente.
 create table public.productos (
-  id text primary key, cod text, nom text, fam text, marca text, uni text, prov text,
-  pre numeric, stock integer, min integer, venc text, img text,
-  u bigint, del boolean default false, srv timestamptz
+  id text primary key, cod text default '', nom text default '', fam text default '',
+  marca text default '', uni text default 'unidad', prov text default '',
+  pre numeric default 0, stock numeric default 0, min numeric default 0,
+  venc text default '', foto text default '',
+  u bigint default 0, del boolean default false, srv bigint default 0
 );
 create table public.movimientos (
-  id text primary key, t bigint, pid text, nom text, cod text, pre numeric,
-  tipo text, cant integer, mot text, nota text, us text, srv timestamptz
+  id text primary key, t bigint default 0, pid text default '', nom text default '',
+  cod text default '', pre numeric default 0, tipo text default '', cant numeric default 0,
+  mot text default '', nota text default '', us text default '', srv bigint default 0
 );
-create table public.usuarios (id text primary key, nom text, rol text, h text, u bigint, del boolean default false, srv timestamptz);
-create table public.familias (id text primary key, nom text, color text, u bigint, del boolean default false, srv timestamptz);
+create table public.usuarios (
+  id text primary key, nom text default '', rol text default 'empleado', h text default '',
+  u bigint default 0, del boolean default false, srv bigint default 0
+);
+create table public.familias (
+  nombre text primary key, u bigint default 0, del boolean default false, srv bigint default 0
+);
 
-create function public.tm_sello() returns trigger language plpgsql as $$
+create or replace function public.tm_sello() returns trigger language plpgsql as $function$
 begin
-  if tg_op = 'UPDATE' and new.u is not null and old.u is not null and new.u <= old.u then return null; end if;
-  new.srv := now();
+  if tg_op = 'UPDATE' and tg_table_name <> 'movimientos' and new.u <= old.u then
+    return null;
+  end if;
+  new.srv := (extract(epoch from clock_timestamp()) * 1000)::bigint;
   return new;
-end $$;
-create trigger tm_sello before insert or update on public.productos for each row execute function public.tm_sello();
-create trigger tm_sello before insert or update on public.usuarios  for each row execute function public.tm_sello();
-create trigger tm_sello before insert or update on public.familias  for each row execute function public.tm_sello();
+end $function$;
+create trigger tm_sello before insert or update on public.productos   for each row execute function public.tm_sello();
+create trigger tm_sello before insert or update on public.movimientos for each row execute function public.tm_sello();
+create trigger tm_sello before insert or update on public.usuarios    for each row execute function public.tm_sello();
+create trigger tm_sello before insert or update on public.familias    for each row execute function public.tm_sello();
 
-alter table public.productos enable row level security;
+alter table public.productos   enable row level security;
 alter table public.movimientos enable row level security;
-alter table public.usuarios enable row level security;
-alter table public.familias enable row level security;
-create policy "acceso" on public.productos   for all to authenticated using (true) with check (true);
-create policy "acceso" on public.movimientos for all to authenticated using (true) with check (true);
-create policy "acceso" on public.usuarios    for all to authenticated using (true) with check (true);
-create policy "acceso" on public.familias    for all to authenticated using (true) with check (true);
+alter table public.usuarios    enable row level security;
+alter table public.familias    enable row level security;
+create policy equipo on public.productos   for all to authenticated using (true) with check (true);
+create policy equipo on public.movimientos for all to authenticated using (true) with check (true);
+create policy equipo on public.usuarios    for all to authenticated using (true) with check (true);
+create policy equipo on public.familias    for all to authenticated using (true) with check (true);
 
 insert into auth.users (email) values ('timonel@prueba.cl');
 insert into public.productos (id, cod, nom, pre, stock, min, u) values
@@ -39,6 +49,6 @@ insert into public.productos (id, cod, nom, pre, stock, min, u) values
   ('p2', '7802', 'Galletas',      990,  4, 3, 1000),
   ('p3', '7803', 'Borrado',       500,  9, 0, 1000);
 update public.productos set del = true, u = 2000 where id = 'p3';
-insert into public.movimientos (id, t, pid, nom, tipo, cant, us) values ('m1', 1000, 'p1', 'Bebida 1,5 L', 'entrada', 10, 'u1');
+-- (sin movimientos: con este tm_sello no se pueden insertar, igual que en el Supabase real)
 insert into public.usuarios (id, nom, rol, h, u) values ('u1', 'Admin', 'admin', 'x', 1000), ('__rec', '', 'rec', 'y', 1000);
-insert into public.familias (id, nom, color, u) values ('Bebidas', 'Bebidas', '#f00', 1000);
+insert into public.familias (nombre, u) values ('Bebidas', 1000);

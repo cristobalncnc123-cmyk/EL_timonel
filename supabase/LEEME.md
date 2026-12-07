@@ -50,10 +50,17 @@ select n.nombre, l.modulo, l.vence, l.activa from negocios n join licencias l on
 Simula Supabase y prueba la migración, el aislamiento entre negocios, el cobro, la anulación, el resumen,
 las licencias vencidas y 20 cobros simultáneos.
 
+## Notas del esquema real (revisado el 2026-12-07)
+
+- `srv`, `u` y `t` son **milisegundos** (bigint). Las tablas nuevas siguen esa regla; solo `ventas.t` es fecha.
+- `familias` tiene como clave `nombre` (no hay columna `id`). Los productos guardan la foto en `foto`.
+- `nucleo.sql` **arregla `tm_sello`**: la versión anterior impedía guardar cualquier movimiento en
+  Supabase (leía `new.u` en `movimientos`, que no tiene esa columna).
+
 ## Pendiente antes del segundo cliente
 
-- `usuarios` y `familias` tienen como clave solo `id`. Hoy la fila `__rec` y las familias podrían
-  repetirse entre negocios. Cuando tenga el código de la app de inventario, se cambia a
+- La clave de `usuarios` es solo `id`, y la de `familias` es solo `nombre`. La fila `__rec` y nombres
+  de familia como "Bebidas" se repetirían entre negocios. Cuando tenga el código de la app de inventario, se cambia a
   (`negocio_id`, `id`) junto con la app.
 - La app de inventario todavía sube el stock completo ("gana el último"). Debe pasar a enviar
   ajustes (+/−) a una función en la base, como hace el POS.
