@@ -244,7 +244,7 @@ function pintar() {
     + '<div><b class="' + (vencidas ? 'mal' : 'mut') + '">' + vencidas + '</b> con apps vencidas</div>';
   $('lista').innerHTML = lista.length ? lista.map((c) =>
     '<div class="caja cliente" data-id="' + esc(c.id) + '">'
-    + '<div class="fila"><h3 class="crece">' + esc(c.nombre) + '</h3><button class="chico" data-gestionar="' + esc(c.id) + '">Gestionar</button></div>'
+    + '<div class="fila"><h3 class="crece">' + (c.protegido ? '🔒 ' : '') + esc(c.nombre) + '</h3><button class="chico" data-gestionar="' + esc(c.id) + '">Gestionar</button></div>'
     + '<div class="datos">' + [c.rut, c.comuna, c.telefono].filter(Boolean).map(esc).join(' · ') + '</div>'
     + '<div class="chips">' + chipsLic(c) + '</div>'
     + '<div class="datos">' + (c.cuentas.length ? c.cuentas.map((a) => '👤 ' + esc(a.correo) + ' · último ingreso ' + haceCuanto(a.ultimo_ingreso)).join('<br>') : '⚠ sin cuenta') + '</div>'
@@ -340,8 +340,20 @@ function abrirGestion(id) {
     + (c.cuentas.length ? c.cuentas.map((a) => '<div class="lic" data-user="' + esc(a.id) + '"><div class="fila"><span class="crece">👤 ' + esc(a.correo) + '<br><span class="datos">último ingreso ' + haceCuanto(a.ultimo_ingreso) + '</span></span>'
       + '<button type="button" class="chico gClave">Cambiar contraseña</button></div></div>').join('') : '<p class="mut">Este negocio no tiene cuentas.</p>')
     + '<p class="datos">ID del negocio: <code>' + esc(c.id) + '</code></p>'
+    + '<h3 style="margin:1em 0 .2em;font-size:1em">Borrar</h3>'
+    + (c.protegido
+      ? '<div class="lic"><p style="margin:.2em 0">🔒 <b>Protegido</b>: no se puede borrar (cliente real).</p><button type="button" class="chico" id="gDesproteger">Quitar protección</button></div>'
+      : '<div class="lic"><p class="datos" style="margin:.2em 0">Si es un cliente real, protégelo para no borrarlo por error.</p>'
+        + '<div class="fila"><button type="button" class="chico" id="gProteger">🔒 Proteger</button><button type="button" class="chico mal" id="gBorrar">🗑 Borrar cliente</button></div></div>')
     + '<p><button id="gCerrar" style="width:100%">Cerrar</button></p>');
   $('gCerrar').onclick = cerrarVentana;
+  const proteger = async (si) => {
+    try { await rpc('op_proteger', { p_negocio: c.id, p_protegido: si }); await cargar(); toast(si ? '🔒 ' + c.nombre + ' quedó protegido' : 'Se quitó la protección'); abrirGestion(id); }
+    catch (e) { fallo(e); }
+  };
+  if ($('gProteger')) $('gProteger').onclick = () => proteger(true);
+  if ($('gDesproteger')) $('gDesproteger').onclick = () => proteger(false);
+  if ($('gBorrar')) $('gBorrar').onclick = () => abrirBorrar(c);
   $('ventana').querySelectorAll('.lic[data-mod]').forEach((caja) => {
     const m = caja.dataset.mod, inp = caja.querySelector('.gVence'), act = caja.querySelector('.gActiva');
     caja.querySelectorAll('[data-mas]').forEach((b) => {
@@ -376,6 +388,32 @@ function abrirGestion(id) {
       };
     };
   });
+}
+
+function abrirBorrar(c) {
+  abrirVentana('<h2>🗑 Borrar "' + esc(c.nombre) + '"</h2>'
+    + '<p>Se borra <b>todo</b> lo de este negocio y <b>no se puede deshacer</b>:</p><ul>'
+    + '<li>' + c.productos + ' productos y ' + c.ventas + ' ventas (con sus comprobantes y cierres de caja)</li>'
+    + '<li>Sus usuarios con PIN, botones rápidos y licencias</li>'
+    + '<li>' + (c.cuentas.length ? 'La cuenta ' + c.cuentas.map((a) => '<b>' + esc(a.correo) + '</b>').join(', ') + ' (el correo queda libre para usarlo de nuevo)' : 'No tiene cuentas') + '</li></ul>'
+    + '<label for="bNombre">Para confirmar, escribe el nombre del negocio: <b>' + esc(c.nombre) + '</b></label>'
+    + '<input id="bNombre" autocomplete="off"><div id="bAviso" class="aviso"></div>'
+    + '<p class="fila"><button type="button" id="bVolver">Volver</button><button id="bSi" class="pri crece" style="background:var(--mal);border-color:var(--mal)" disabled>Borrar para siempre</button></p>');
+  const igual = () => $('bNombre').value.trim() === c.nombre.trim();
+  $('bNombre').oninput = () => { $('bSi').disabled = !igual(); };
+  $('bNombre').focus();
+  $('bVolver').onclick = () => abrirGestion(c.id);
+  $('bSi').onclick = async () => {
+    if (!igual()) return;
+    $('bSi').disabled = true; $('bSi').textContent = 'Borrando…'; $('bAviso').textContent = '';
+    try {
+      await rpc('op_borrar_negocio', { p_negocio: c.id, p_confirmar: $('bNombre').value });
+      cerrarVentana(); await cargar(); toast('🗑 Se borró ' + c.nombre);
+    } catch (e) {
+      if (e instanceof ErrorSesion) return salir(e.message);
+      $('bAviso').textContent = e.message; $('bSi').disabled = false; $('bSi').textContent = 'Borrar para siempre';
+    }
+  };
 }
 
 // ---------- eventos ----------

@@ -19,7 +19,7 @@ function servidor() {
   return {
     cuentas: { 'jefe@timonel.cl': { clave: 'jefe12345', op: true }, 'negocio@prueba.cl': { clave: 'neg12345', op: false } },
     clientes: [
-      { id: 'n1', nombre: 'El Timonel', rut: '11.111.111-1', comuna: 'Las Cabras', telefono: null, correo: 'negocio@prueba.cl', creado: '2026-11-01T10:00:00Z',
+      { id: 'n1', nombre: 'El Timonel', protegido: true, rut: '11.111.111-1', comuna: 'Las Cabras', telefono: null, correo: 'negocio@prueba.cl', creado: '2026-11-01T10:00:00Z',
         cuentas: [{ id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', correo: 'negocio@prueba.cl', ultimo_ingreso: new Date(Date.now() - 3600e3).toISOString() }],
         licencias: [{ modulo: 'inventario', vence: null, activa: true, vigente: true }, { modulo: 'pos', vence: hoyMas(10), activa: true, vigente: true }],
         productos: 120, ventas: 4, ultima_venta: new Date().toISOString() },
@@ -55,6 +55,15 @@ async function conectar(page, S) {
       if (fn === 'es_operador') return json(esOp);
       if (!esOp) return json({ message: 'Esta cuenta no es administradora de El Timonel.' }, 403);
       if (fn === 'op_clientes') return json(S.clientes);
+      if (fn === 'op_proteger') { S.clientes.find((x) => x.id === b.p_negocio).protegido = b.p_protegido; return json(b.p_protegido); }
+      if (fn === 'op_borrar_negocio') {
+        S.borrar = b;
+        const c = S.clientes.find((x) => x.id === b.p_negocio);
+        if (c.protegido) return json({ message: 'El negocio "' + c.nombre + '" está protegido.' }, 400);
+        if (b.p_confirmar.trim() !== c.nombre) return json({ message: 'Para confirmar escribe el nombre exacto del negocio' }, 400);
+        S.clientes = S.clientes.filter((x) => x !== c);
+        return json({ nombre: c.nombre, cuentas: c.cuentas.length, productos: c.productos, ventas: c.ventas });
+      }
       if (fn === 'op_licencia') {
         S.ultLic = b;
         const c = S.clientes.find((x) => x.id === b.p_negocio);
@@ -193,6 +202,29 @@ async function entrar(page, correo, clave) {
   ok(ult.accion === 'clave' && ult.user_id === 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' && ult.clave === nueva
      && (await page.textContent('#cTexto')).includes(nueva), 'cambia la contraseña de la cuenta del cliente y la muestra para enviarla');
   await page.click('#cListo');
+
+  // Borrar un cliente de prueba
+  ok((await page.textContent('.cliente[data-id="n1"] h3')).includes('🔒'), 'borrar: el negocio protegido muestra un candado');
+  await page.click('[data-gestionar="n1"]');
+  ok(!(await page.locator('#gBorrar').count()) && await page.isVisible('#gDesproteger'), 'borrar: un negocio protegido no ofrece borrar');
+  await page.keyboard.press('Escape');
+  await page.click('[data-gestionar="n2"]'); await page.click('#gBorrar');
+  ok((await page.textContent('.ventana')).includes('x@x.cl') && await page.isDisabled('#bSi'), 'borrar: explica qué se borra y el botón parte desactivado');
+  await page.fill('#bNombre', 'Minimarket');
+  ok(await page.isDisabled('#bSi'), 'borrar: con un nombre incompleto no deja');
+  await page.fill('#bNombre', 'Minimarket Vencido');
+  await foto(page, '6-borrar');
+  await page.click('#bSi');
+  await page.waitForFunction(() => document.getElementById('toast').textContent.includes('Se borró'));
+  ok(S.borrar && S.borrar.p_negocio === 'n2' && !(await page.locator('.cliente[data-id="n2"]').count()), 'borrar: se borra y desaparece de la lista');
+  // Proteger y quitar protección
+  const nuevoId = S.clientes.find((x) => x.nombre === 'Almacén Rosita').id;
+  await page.click('[data-gestionar="' + nuevoId + '"]'); await page.click('#gProteger');
+  await page.waitForSelector('#gDesproteger');
+  ok(S.clientes.find((x) => x.id === nuevoId).protegido === true, 'proteger: marca el cliente como protegido');
+  await page.click('#gDesproteger'); await page.waitForSelector('#gBorrar');
+  ok(S.clientes.find((x) => x.id === nuevoId).protegido === false, 'proteger: se puede quitar la protección');
+  await page.keyboard.press('Escape');
 
   // Recargar la página mantiene la sesión (misma pestaña)
   await page.reload();

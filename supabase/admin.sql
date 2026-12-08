@@ -22,6 +22,8 @@ create table if not exists public.plataforma_admins (
   creado  timestamptz not null default now()
 );
 alter table public.plataforma_admins enable row level security;
+-- Negocio protegido: el panel no lo deja borrar (clientes reales). Las apps no pueden cambiarlo.
+alter table public.negocios add column if not exists protegido boolean not null default false;
 revoke all on public.plataforma_admins from anon, authenticated;  -- solo por las funciones
 
 create or replace function public.es_operador() returns boolean
@@ -47,7 +49,7 @@ begin
   select coalesce(jsonb_agg(x order by x->>'nombre'), '[]'::jsonb) into r from (
     select jsonb_build_object(
       'id', n.id, 'nombre', n.nombre, 'rut', n.rut, 'correo', n.correo, 'telefono', n.telefono,
-      'comuna', n.comuna, 'creado', n.creado, 'zona', n.zona,
+      'comuna', n.comuna, 'creado', n.creado, 'zona', n.zona, 'protegido', n.protegido,
       'cuentas', coalesce((select jsonb_agg(jsonb_build_object('id', u.id, 'correo', u.email,
                                    'ultimo_ingreso', u.last_sign_in_at) order by u.email)
                              from public.miembros m join auth.users u on u.id = m.user_id
@@ -114,14 +116,77 @@ begin
      and not exists (select 1 from public.plataforma_admins where user_id = p_user);
 end $$;
 
+-- Proteger o desproteger un negocio (un negocio protegido no se puede borrar).
+create or replace function public.op_proteger(p_negocio text, p_protegido boolean) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  perform public.op_revisar();
+  -- u + 1: el sello de negocios ignora cambios que no avanzan u
+  update public.negocios set protegido = coalesce(p_protegido, true), u = coalesce(u, 0) + 1 where id = p_negocio;
+  if not found then
+    raise exception 'No existe ese negocio.' using errcode = '22023';
+  end if;
+  return coalesce(p_protegido, true);
+end $$;
+
+-- Borrar un negocio COMPLETO (productos, ventas, cierres, usuarios con PIN, licencias)
+-- y sus cuentas de acceso. Pensado para clientes de prueba. Para confirmar hay que
+-- escribir el nombre exacto del negocio. No se puede deshacer.
+create or replace function public.op_borrar_negocio(p_negocio text, p_confirmar text) returns jsonb
+language plpgsql security definer set search_path = public, auth as $$
+declare
+  v_n     public.negocios;
+  v_users uuid[];
+  r       jsonb;
+begin
+  perform public.op_revisar();
+  select * into v_n from public.negocios where id = p_negocio for update;
+  if not found then
+    raise exception 'No existe ese negocio.' using errcode = '22023';
+  end if;
+  if v_n.protegido then
+    raise exception 'El negocio "%" está protegido. Quítale la protección para poder borrarlo.', v_n.nombre using errcode = '42501';
+  end if;
+  if trim(coalesce(p_confirmar, '')) <> trim(v_n.nombre) then
+    raise exception 'Para confirmar escribe el nombre exacto del negocio: %', v_n.nombre using errcode = '22023';
+  end if;
+  if exists (select 1 from public.miembros m join public.plataforma_admins a on a.user_id = m.user_id
+              where m.negocio_id = p_negocio) then
+    raise exception 'Una cuenta administradora pertenece a este negocio; no se borra desde el panel.' using errcode = '42501';
+  end if;
+
+  select array_agg(user_id) into v_users from public.miembros where negocio_id = p_negocio;
+  r := jsonb_build_object(
+    'nombre',    v_n.nombre,
+    'cuentas',   coalesce(array_length(v_users, 1), 0),
+    'productos', (select count(*) from public.productos where negocio_id = p_negocio),
+    'ventas',    (select count(*) from public.ventas where negocio_id = p_negocio));
+
+  delete from public.venta_items where negocio_id = p_negocio;
+  delete from public.ventas      where negocio_id = p_negocio;
+  delete from public.pos_cierres where negocio_id = p_negocio;
+  delete from public.pos_botones where negocio_id = p_negocio;
+  delete from public.movimientos where negocio_id = p_negocio;
+  delete from public.productos   where negocio_id = p_negocio;
+  delete from public.usuarios    where negocio_id = p_negocio;
+  delete from public.familias    where negocio_id = p_negocio;
+  delete from public.correlativos where negocio_id = p_negocio;
+  delete from public.licencias   where negocio_id = p_negocio;
+  delete from public.miembros    where negocio_id = p_negocio;
+  delete from public.negocios    where id = p_negocio;
+  -- Las cuentas de acceso del negocio (el correo queda libre para usarlo de nuevo)
+  delete from auth.users where id = any(coalesce(v_users, '{}'));
+  return r;
+end $$;
+
 revoke all on function public.es_operador(), public.op_revisar(), public.op_clientes(),
                        public.op_alta(text, text, text[], date), public.op_licencia(text, text, date, boolean),
-                       public.op_cuenta_cliente(uuid)
+                       public.op_cuenta_cliente(uuid), public.op_proteger(text, boolean), public.op_borrar_negocio(text, text)
   from public, anon;
 revoke all on function public.op_revisar() from authenticated;
 grant execute on function public.es_operador(), public.op_clientes(),
                           public.op_alta(text, text, text[], date), public.op_licencia(text, text, date, boolean),
-                          public.op_cuenta_cliente(uuid)
+                          public.op_cuenta_cliente(uuid), public.op_proteger(text, boolean), public.op_borrar_negocio(text, text)
   to authenticated;
 
 commit;

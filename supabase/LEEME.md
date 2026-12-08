@@ -68,7 +68,10 @@ Página: `admin/index.html` → https://cristobalncnc123-cmyk.github.io/EL_timon
   alta falla borra la cuenta recién creada. Si la cuenta ya existía, la usa sin cambiarle la contraseña.
   `clave` → cambia la contraseña de una cuenta de cliente. La clave secreta la pone Supabase en la función
   (`SUPABASE_SECRET_KEYS`, o la antigua `SUPABASE_SERVICE_ROLE_KEY`); nunca va en el repositorio ni en el navegador.
-- Pruebas: sección 11 de `tests/sql/pruebas.sql`, `node tests/funciones/probar.mjs`, `node tests/admin/probar.js`.
+- Borrar clientes de prueba: `op_borrar_negocio(negocio, nombre_exacto)` borra todo el negocio (ventas, cierres,
+  productos, usuarios con PIN, licencias…) y sus cuentas de `auth.users`. No borra negocios con `protegido = true`
+  (`op_proteger(negocio, true|false)`; las apps no pueden cambiarlo). "Teobaldo Gallardo" quedó protegido.
+- Pruebas: secciones 11 y 13 de `tests/sql/pruebas.sql`, `node tests/funciones/probar.mjs`, `node tests/admin/probar.js`.
 
 ## Ticket: logo, descuento y nota (aplicado el 2026-12-07)
 - `negocios.logo`: imagen en data URL (máx. 300 KB, restricción `negocios_logo_largo`); la app la puede editar y llega en `mi_sesion`.

@@ -396,3 +396,41 @@ select prueba.falla($$update negocios set logo = 'data:image/png;base64,' || rep
 update negocios set logo = null, u = 199999999999993 where id = mi_negocio();
 select prueba.ok(mi_sesion()->'negocio'->>'logo' is null, 'logo: se puede quitar');
 reset role;
+
+-- ===================== 13. Borrar un cliente de prueba desde el panel =====================
+select id as id_almacen from negocios where nombre = 'Almacén Nuevo' \gset
+select count(*) as prod_timonel from productos where negocio_id = (select id from negocios where nombre = 'El Timonel') \gset
+select count(*) as ventas_timonel from ventas where negocio_id = (select id from negocios where nombre = 'El Timonel') \gset
+set role authenticated;
+select prueba.como('cliente.nuevo@prueba.cl');
+insert into productos (id, nom, pre, stock, u) values ('alm1', 'Pan amasado', 200, 10, 1);
+insert into usuarios (id, nom, rol, h, u) values ('alm-us1', 'Dueño', 'admin', 'x', 1);
+select prueba.falla($$select op_borrar_negocio(mi_negocio(), 'Almacén Nuevo')$$, 'borrar: un cliente no puede borrar negocios', 'no es administradora');
+select prueba.falla($$update negocios set protegido = true, u = 299999999999999 where id = mi_negocio()$$, 'borrar: la app no puede cambiar "protegido"', 'permission denied');
+reset role;
+insert into ventas (id, negocio_id, numero, total, medio) values ('alm-v1', :'id_almacen', 1, 200, 'efectivo');
+insert into venta_items (venta_id, n, negocio_id, nom, pre, cant, subtotal) values ('alm-v1', 1, :'id_almacen', 'Pan amasado', 200, 1, 200);
+insert into correlativos (negocio_id, tipo, ultimo) values (:'id_almacen', 'venta', 1);
+
+set role authenticated;
+select prueba.como('jefe@timonel.cl');
+select prueba.ok((select (x->>'protegido')::boolean from jsonb_array_elements(op_clientes()) x where x->>'id' = :'id_almacen') = false,
+                 'borrar: op_clientes informa si el negocio está protegido');
+select prueba.falla($$select op_borrar_negocio('$$ || :'id_almacen' || $$', 'Almacen nuevo')$$, 'borrar: hay que escribir el nombre exacto', 'nombre exacto');
+select op_proteger(:'id_almacen', true);
+select prueba.falla($$select op_borrar_negocio('$$ || :'id_almacen' || $$', 'Almacén Nuevo')$$, 'borrar: un negocio protegido no se puede borrar', 'protegido');
+select op_proteger(:'id_almacen', false);
+select prueba.ok((op_borrar_negocio(:'id_almacen', ' Almacén Nuevo ')->>'ventas')::int = 1, 'borrar: se borra el negocio (informa lo que tenía)');
+select prueba.ok(not exists (select 1 from jsonb_array_elements(op_clientes()) x where x->>'id' = :'id_almacen'), 'borrar: ya no aparece en la lista');
+select prueba.falla($$select op_borrar_negocio('no-existe', 'x')$$, 'borrar: negocio inexistente', 'No existe');
+reset role;
+select prueba.ok(not exists (select 1 from productos where negocio_id = :'id_almacen') and not exists (select 1 from ventas where negocio_id = :'id_almacen')
+             and not exists (select 1 from venta_items where negocio_id = :'id_almacen') and not exists (select 1 from usuarios where negocio_id = :'id_almacen')
+             and not exists (select 1 from licencias where negocio_id = :'id_almacen') and not exists (select 1 from correlativos where negocio_id = :'id_almacen'),
+                 'borrar: no quedan productos, ventas, usuarios, licencias ni correlativos del negocio');
+select prueba.ok(not exists (select 1 from auth.users where email = 'cliente.nuevo@prueba.cl'), 'borrar: la cuenta del cliente se borra (el correo queda libre)');
+select prueba.ok(exists (select 1 from auth.users where email = 'jefe@timonel.cl') and exists (select 1 from auth.users where email = 'timonel@prueba.cl'),
+                 'borrar: las demás cuentas no se tocan');
+select prueba.ok((select count(*) from productos where negocio_id = (select id from negocios where nombre = 'El Timonel')) = :prod_timonel
+             and (select count(*) from ventas where negocio_id = (select id from negocios where nombre = 'El Timonel')) = :ventas_timonel,
+                 'borrar: los otros negocios quedan intactos');

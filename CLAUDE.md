@@ -22,7 +22,8 @@ apps/pos/            envoltorio Android (Capacitor 7). El workflow copia pos/ a 
                      debug.keystore = firma fija de la Caja (no cambiar ni borrar)
 .github/workflows/caja.yml   compila el APK (artefacto "caja-apk")
 admin/               panel de administración (solo web, no va en el APK): dar de alta clientes,
-                     licencias, contraseñas. https://cristobalncnc123-cmyk.github.io/EL_timonel/admin/
+                     licencias, contraseñas, borrar clientes de prueba (no los 🔒 protegidos).
+                     https://cristobalncnc123-cmyk.github.io/EL_timonel/admin/
 supabase/            nucleo.sql, pos.sql, admin.sql (ya aplicados en Supabase) y LEEME.md
 supabase/functions/admin-clientes/  Edge Function (publicada) que crea cuentas con la clave secreta
 tests/sql/           pruebas del SQL en PostgreSQL local (python3 tests/sql/probar.py;
