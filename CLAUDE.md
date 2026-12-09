@@ -74,6 +74,10 @@ Ticket: `ticketFilas(v)` arma filas `{k:'c'|'l'|'t'|'hr'|'img'|'i'|'box'}` que d
 e impresión) y `filasCanvas` (PNG/PDF): logo (`negocios.logo`, data URL ≤300 KB, lo achica `achicarLogo` a 600×240),
 tabla Cant. | Descripción | Total, artículos, subtotal/descuento, total en recuadro, nota. Cobro: "＋ Descuento o nota"
 (descuento en $ o %, se envía en pesos como `descuento`; `pos_cobrar` lo valida y guarda `ventas.descuento`; `nota`).
+Descuento de un vendedor (no admin): antes de cobrar pide elegir un administrador y su PIN (recuadro `zAut`,
+3 intentos y 30 s de espera); si cambia el monto se pide de nuevo. Se envía `desc_aut`/`desc_aut_nom`; `pos_cobrar`
+guarda `ventas.desc_aut`/`desc_aut_nom` solo si es un admin del negocio (si vende un admin, él mismo). Ventas del día
+muestra "Descuento autorizado por …" o "⚠ sin autorización" (no sale en el comprobante del cliente).
 
 ## Olvidé la contraseña (Caja e Inventario; la página de cambio es la web de la Caja)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con

@@ -127,6 +127,11 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 .tipo-desc button{min-width:3em}
 .tipo-desc button.sel{background:var(--acc);color:var(--acc-tx);border-color:var(--acc)}
 .subtot{text-align:center;color:var(--mut);margin-top:-.3em}
+.aut{margin-top:.8em;padding:.8em;border:2px solid var(--acc);border-radius:12px}
+.aut .titulo{margin-top:0}
+.aut-quien{display:flex;flex-wrap:wrap;gap:.4em;margin:.5em 0}
+.aut-quien button.sel{background:var(--acc);color:var(--acc-tx);border-color:var(--acc)}
+.aut-ok{color:var(--ok);font-weight:600;text-align:center;margin-top:.3em}
 .estado{margin:.6em 0;padding:.6em .8em;border-radius:10px;background:var(--card2)}
 .estado.mal{color:var(--mal)}
 /* Ventas del día */
@@ -273,7 +278,7 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.2';
+const VERSION = '1.3';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
@@ -816,6 +821,10 @@ function abrirCobro() {
   if (!carro.length) return;
   const sub = totalCarro();
   let medio = 'efectivo', tipoDesc = '$', desc = 0, tot = sub, descMal = '';
+  // Descuento de un vendedor: lo autoriza un administrador con su PIN (aut = { id, nom, desc })
+  const admins = usuarios.filter(u => !u.del && u.rol === 'admin');
+  let aut = null, autSel = admins.length === 1 ? admins[0].id : null, autFallas = 0, autEspera = 0;
+  const necesitaAut = () => desc > 0 && !esAdmin() && !(aut && aut.desc === desc);
   ventana('<h2>Cobrar</h2><div class="grande" id="cTot">' + plata(sub) + '</div><div class="subtot oculto" id="cSub"></div>' +
     '<div class="medios">' + Object.keys(MEDIOS).filter(m => m !== 'otro').map(m => '<button data-m="' + m + '">' + MEDIOS[m] + '</button>').join('') + '</div>' +
     '<div id="zEfectivo"><label>Recibido</label><input id="cRec" inputmode="numeric" autocomplete="off" placeholder="Monto que entrega el cliente">' +
@@ -824,6 +833,10 @@ function abrirCobro() {
     '<div id="zExtra" class="oculto"><label>Descuento</label><div class="fila"><input id="cDesc" inputmode="decimal" autocomplete="off" placeholder="0">' +
     '<div class="tipo-desc"><button type="button" data-td="$" class="sel">$</button><button type="button" data-td="%">%</button></div></div>' +
     '<label>Nota en el comprobante (opcional)</label><input id="cNota" maxlength="200" autocomplete="off" placeholder="Ej.: Cliente Juan Pérez"></div>' +
+    '<div id="cAutListo" class="aut-ok oculto"></div>' +
+    '<div id="zAut" class="aut oculto"><div class="titulo">Autorización del descuento</div><div class="mut">Un administrador debe autorizar este descuento con su PIN.</div>' +
+    '<div class="aut-quien" id="cAutQuien"></div><div class="fila"><input id="cAutPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN del administrador">' +
+    '<button type="button" class="pri" id="cAutOk" style="flex:none">Autorizar</button></div></div>' +
     '<div class="aviso" id="cAviso"></div>' +
     '<div class="botones"><button onclick="cerrarVentana()">Volver</button><button class="pri" id="cOk">Confirmar ' + plata(sub) + '</button></div>');
   const billetes = () => {
@@ -843,8 +856,34 @@ function abrirCobro() {
     $('cSub').textContent = 'Subtotal ' + plata(sub) + ' − descuento ' + plata(desc) + (tipoDesc === '%' && desc ? ' (' + num(x) + '%)' : '');
     $('cOk').textContent = 'Confirmar ' + plata(tot);
     $('cAviso').textContent = descMal;
+    if (aut && aut.desc !== desc) aut = null;
+    $('cAutListo').classList.toggle('oculto', !(aut && desc));
+    $('cAutListo').textContent = aut ? '✓ Descuento autorizado por ' + aut.nom : '';
+    if (!necesitaAut()) $('zAut').classList.add('oculto');
     billetes(); calc();
   };
+  const pedirAut = () => {
+    $('zAut').classList.remove('oculto');
+    $('cAutQuien').innerHTML = admins.map(u => '<button type="button" data-aut="' + esc(u.id) + '" class="' + (u.id === autSel ? 'sel' : '') + '">' + esc(u.nom) + '</button>').join('');
+    $('cAutQuien').querySelectorAll('[data-aut]').forEach(b => b.onclick = () => { autSel = b.dataset.aut; pedirAut(); $('cAutPin').focus(); });
+    $('cAutPin').focus();
+  };
+  $('cAutOk').onclick = async () => {
+    if (Date.now() < autEspera) return $('cAviso').textContent = 'Demasiados intentos. Espera unos segundos.';
+    const a = admins.find(u => u.id === autSel);
+    if (!a) return $('cAviso').textContent = 'Elige el administrador que autoriza';
+    const pin = $('cAutPin').value; $('cAutPin').value = '';
+    if (pin && await sha256(a.id + ':' + pin) === a.h) {
+      autFallas = 0; aut = { id: a.id, nom: a.nom, desc }; totales();
+      $('cOk').click();
+    } else {
+      autFallas++; if (navigator.vibrate) navigator.vibrate(150);
+      if (autFallas >= 3) { autFallas = 0; autEspera = Date.now() + 30000; $('cAviso').textContent = 'PIN incorrecto. Espera 30 segundos.'; }
+      else $('cAviso').textContent = 'PIN incorrecto';
+      $('cAutPin').focus();
+    }
+  };
+  $('cAutPin').onkeydown = e => { if (e.key === 'Enter') $('cAutOk').click(); };
   const marcar = () => {
     document.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('sel', b.dataset.m === medio));
     $('zEfectivo').classList.toggle('oculto', medio !== 'efectivo'); calc();
@@ -867,11 +906,16 @@ function abrirCobro() {
     if (descMal) return $('cAviso').textContent = descMal;
     const rec = medio === 'efectivo' ? leerNum($('cRec').value) : null;
     if (rec != null && rec < tot) return $('cAviso').textContent = 'El monto recibido es menor que el total';
-    cobrar(medio, rec, desc, $('cNota').value.trim());
+    if (necesitaAut()) {
+      if (!admins.length) return $('cAviso').textContent = 'No hay administradores que puedan autorizar el descuento';
+      $('cAviso').textContent = 'El descuento necesita la autorización de un administrador';
+      return pedirAut();
+    }
+    cobrar(medio, rec, desc, $('cNota').value.trim(), desc ? (aut || (esAdmin() ? { id: usuario.id, nom: usuario.nom } : null)) : null);
   };
 }
 
-function cobrar(medio, recibido, descuento, nota) {
+function cobrar(medio, recibido, descuento, nota, aut) {
   descuento = Math.round(descuento || 0);
   const venta = {
     id: uuid(), medio, recibido,
@@ -879,6 +923,7 @@ function cobrar(medio, recibido, descuento, nota) {
     items: carro.map(i => ({ pid: i.pid, cod: i.cod, nom: i.nom, pre: i.pre, cant: i.cant }))
   };
   if (descuento) venta.descuento = descuento;
+  if (descuento && aut) { venta.desc_aut = aut.id; venta.desc_aut_nom = aut.nom; }
   if (nota) venta.nota = nota;
   const reg = { venta, estado: 'pendiente', res: null, err: null, t: Date.now(), total: totalCarro() - descuento, uni: carro.map(i => i.uni) };
   cola.push(reg); guardar(K.cola, cola);
@@ -1202,7 +1247,7 @@ async function abrirVentas(dia) {
     const [a, m, d] = dia.split('-').map(Number), ini = new Date(a, m - 1, d), fin = new Date(a, m - 1, d + 1);
     const [res, ventas] = await Promise.all([
       rpc('pos_resumen', { p_desde: dia }),
-      api('ventas?select=id,numero,t,total,descuento,nota,medio,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
+      api('ventas?select=id,numero,t,total,descuento,desc_aut_nom,nota,medio,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
     ]);
     if ($('dDia').value !== dia) return;
     html += '<div class="resumen"><div><span class="mut">Total vendido</span><b>' + plata(res.total) + '</b></div><div><span class="mut">Ventas</span><b>' + res.ventas + '</b></div>' +
@@ -1220,7 +1265,8 @@ async function abrirVentas(dia) {
 }
 function verVenta(v, dia) {
   const datos = Object.assign({}, v, { t: new Date(v.t).getTime(), items: (v.venta_items || []).sort((a, b) => a.n - b.n) });
-  ventana('<h2>Comprobante N° ' + v.numero + '</h2>' + ticketHTML(datos) +
+  const autTxt = Number(v.descuento) > 0 ? '<div class="' + (v.desc_aut_nom ? 'aut-ok' : 'aviso') + '">' + (v.desc_aut_nom ? 'Descuento autorizado por ' + esc(v.desc_aut_nom) : '⚠ Descuento sin autorización de un administrador') + '</div>' : '';
+  ventana('<h2>Comprobante N° ' + v.numero + '</h2>' + ticketHTML(datos) + autTxt +
     '<div class="botones"><button id="vVolver">Volver</button><button id="vImagen">🖼 Imagen</button><button id="vPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="vImprimir">Imprimir</button>') +
     (v.estado !== 'anulada' && esAdmin() ? '<button class="peligro" id="vAnular">Anular</button>' : '') + '</div>');
   $('vVolver').onclick = () => abrirVentas(dia);

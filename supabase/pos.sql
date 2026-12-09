@@ -52,6 +52,9 @@ create index if not exists ventas_negocio_t   on public.ventas (negocio_id, t);
 create index if not exists ventas_negocio_srv on public.ventas (negocio_id, srv);
 -- Descuento a toda la venta, en pesos (total = suma de productos − descuento)
 alter table public.ventas add column if not exists descuento numeric(14, 2) not null default 0;
+-- Administrador que autorizó el descuento (id y nombre). Vacío con descuento = no autorizado.
+alter table public.ventas add column if not exists desc_aut text;
+alter table public.ventas add column if not exists desc_aut_nom text;
 
 create table if not exists public.venta_items (
   venta_id    text not null references public.ventas(id) on delete cascade,
@@ -189,6 +192,8 @@ declare
   v_total   numeric := 0;
   v_desc    numeric := round(coalesce(nullif(p->>'descuento', '')::numeric, 0));  -- descuento a toda la venta ($)
   v_nota    text := left(nullif(trim(p->>'nota'), ''), 200);
+  v_aut     text;
+  v_aut_nom text;
   v_rec     numeric := nullif(p->>'recibido', '')::numeric;
   v_vuelto  numeric;
   v_num     bigint;
@@ -251,6 +256,14 @@ begin
   end if;
   v_total := v_total - v_desc;
 
+  -- Quién autorizó el descuento: un administrador del negocio (el que lo indica la app,
+  -- o el mismo vendedor si es administrador). Si no, queda vacío (sin autorizar).
+  if v_desc > 0 then
+    select id, nom into v_aut, v_aut_nom from public.usuarios
+     where negocio_id = v_neg and rol = 'admin' and not coalesce(del, false)
+       and id = coalesce(nullif(p->>'desc_aut', ''), p->>'us');
+  end if;
+
   if v_medio = 'efectivo' and v_rec is not null then
     if v_rec < v_total then
       raise exception 'El monto recibido (%) es menor que el total (%).', v_rec, v_total using errcode = '22023';
@@ -261,8 +274,8 @@ begin
   v_inv := public.tiene_modulo('inventario');
   v_num := public.siguiente_numero(v_neg, 'venta');
 
-  insert into public.ventas (id, negocio_id, numero, t, total, descuento, medio, recibido, vuelto, us, us_nom, nota, inv, srv)
-  values (v_id, v_neg, v_num, v_t, v_total, v_desc, v_medio, v_rec, v_vuelto,
+  insert into public.ventas (id, negocio_id, numero, t, total, descuento, desc_aut, desc_aut_nom, medio, recibido, vuelto, us, us_nom, nota, inv, srv)
+  values (v_id, v_neg, v_num, v_t, v_total, v_desc, v_aut, v_aut_nom, v_medio, v_rec, v_vuelto,
           p->>'us', p->>'us_nom', v_nota, v_inv, public.ahora_ms());
 
   for v_it in select * from jsonb_array_elements(v_items) loop
@@ -308,7 +321,7 @@ begin
     end if;
   end loop;
 
-  return jsonb_build_object('id', v_id, 'numero', v_num, 'total', v_total, 'descuento', v_desc, 'vuelto', v_vuelto,
+  return jsonb_build_object('id', v_id, 'numero', v_num, 'total', v_total, 'descuento', v_desc, 'desc_aut_nom', v_aut_nom, 'vuelto', v_vuelto,
                             't', v_t, 'inv', v_inv, 'repetida', false, 'alertas', v_alertas);
 end $$;
 

@@ -109,7 +109,8 @@ async function conectar(page, S) {
       if (desc < 0 || total < 0) return json({ code: '22023', message: 'El descuento es mayor que el total.' }, 400);
       const alertas = [];
       for (const i of p.items) { const pr = S.productos.find(x => x.id === i.pid); if (pr) { pr.stock -= i.cant; if (pr.stock <= pr.min) alertas.push({ pid: pr.id, nom: pr.nom, stock: pr.stock, min: pr.min }); } }
-      const res = { id: p.id, numero: ++S.num, total, descuento: desc, vuelto: p.recibido != null ? p.recibido - total : null, t: new Date().toISOString(), inv: true, repetida: false, alertas };
+      const ad = desc ? S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.desc_aut || p.us)) : null;
+      const res = { id: p.id, numero: ++S.num, total, descuento: desc, desc_aut_nom: ad ? ad.nom : null, vuelto: p.recibido != null ? p.recibido - total : null, t: new Date().toISOString(), inv: true, repetida: false, alertas };
       S.ventas.push({ id: p.id, p, res, estado: 'ok' });
       return json(res);
     }
@@ -118,7 +119,7 @@ async function conectar(page, S) {
       for (const v of ok) { por[v.p.medio] = por[v.p.medio] || { ventas: 0, total: 0 }; por[v.p.medio].ventas++; por[v.p.medio].total += v.res.total; }
       return json({ ventas: ok.length, total: ok.reduce((s, v) => s + v.res.total, 0), anuladas: 0, anulado_total: 0, por_medio: por, productos: [] });
     }
-    if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: v.res.descuento || 0, nota: v.p.nota || null, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
+    if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: v.res.descuento || 0, desc_aut_nom: v.res.desc_aut_nom || null, nota: v.p.nota || null, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
       venta_items: v.p.items.map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant) })) })).reverse());
     if (ruta === '/rest/v1/rpc/pos_caja') {
       const u = S.cierres[S.cierres.length - 1];
@@ -735,6 +736,72 @@ async function pruebaTicket(browser) {
   await ctx.close();
 }
 
+// Descuento de una vendedora: lo autoriza un administrador con su PIN
+async function pruebaDescuentoAutorizado(browser) {
+  const S = nuevoServidor();
+  S.usuarios.push({ id: 'adm2', nom: 'Rosa', rol: 'admin', h: sha('adm2:9999'), del: false });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Ana', '5555'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cExtra'); await page.fill('#cDesc', '190');
+  await page.click('[data-m="debito"]'); await page.click('#cOk');
+  ok(S.llamadasCobro === 0 && !(await page.locator('#zAut').evaluate(e => e.classList.contains('oculto'))) && (await texto(page, '#cAviso')).includes('autorización'),
+     'descuento vendedora: no cobra y pide la autorización de un administrador');
+  ok((await texto(page, '#cAutQuien')).includes('Cristobal') && (await texto(page, '#cAutQuien')).includes('Rosa') && !(await texto(page, '#cAutQuien')).includes('Ana'),
+     'descuento vendedora: ofrece solo a los administradores');
+  await page.fill('#cAutPin', '9999'); await page.click('#cAutOk');
+  ok((await texto(page, '#cAviso')).includes('Elige'), 'descuento vendedora: con dos administradores hay que elegir quién autoriza');
+  await page.click('[data-aut="adm1"]'); await page.fill('#cAutPin', '0000'); await page.click('#cAutOk');
+  ok((await texto(page, '#cAviso')) === 'PIN incorrecto' && S.llamadasCobro === 0, 'descuento vendedora: PIN incorrecto no autoriza');
+  await page.fill('#cAutPin', '1111'); await page.click('#cAutOk'); await page.fill('#cAutPin', '2222'); await page.click('#cAutOk');
+  ok((await texto(page, '#cAviso')).includes('Espera 30'), 'descuento vendedora: después de 3 intentos hay que esperar');
+  await page.evaluate(() => { Date._n = Date.now; Date.now = () => Date._n() + 31000; });
+  await foto(page, 'descuento-autorizar');
+  await page.fill('#cAutPin', '1234'); await page.click('#cAutOk');
+  await page.waitForSelector('#tNueva');
+  await page.evaluate(() => { Date.now = Date._n; });
+  const vp = S.ventas[0].p;
+  ok(vp.descuento === 190 && vp.desc_aut === 'adm1' && vp.desc_aut_nom === 'Cristobal' && vp.us === 'emp1', 'descuento vendedora: con el PIN correcto cobra y envía quién autorizó');
+  ok(!(await texto(page, '.ticket')).includes('autoriz'), 'descuento vendedora: el comprobante del cliente no muestra la autorización');
+  await page.click('#tNueva');
+  // Cambiar el monto después de autorizar pide autorizar de nuevo
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cExtra'); await page.fill('#cDesc', '100'); await page.click('[data-m="debito"]'); await page.click('#cOk');
+  await page.click('[data-aut="adm2"]'); await page.fill('#cAutPin', '9999'); await page.click('#cAutOk');
+  await page.waitForSelector('#tNueva');
+  ok(S.ventas[1].p.desc_aut === 'adm2', 'descuento vendedora: autoriza la otra administradora (Rosa)');
+  await page.click('#tNueva');
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cExtra'); await page.fill('#cDesc', '100'); await page.click('[data-m="debito"]'); await page.click('#cOk');
+  await page.click('[data-aut="adm2"]'); await page.fill('#cAutPin', '9999');
+  await page.fill('#cDesc', '50'); await page.click('#cOk');
+  ok(S.llamadasCobro === 2 && (await texto(page, '#cAviso')).includes('autorización'), 'descuento vendedora: si cambia el monto antes de autorizar vuelve a pedir el PIN');
+  await page.fill('#cAutPin', '9999'); await page.click('#cAutOk'); await page.waitForSelector('#tNueva');
+  ok(S.ventas[2].p.descuento === 50 && S.ventas[2].p.desc_aut === 'adm2', 'descuento vendedora: autoriza el monto final ($50)');
+  await page.click('#tNueva');
+  // Sin descuento no pide nada
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('[data-m="debito"]'); await page.click('#cOk'); await page.waitForSelector('#tNueva');
+  ok(S.ventas[3].p.desc_aut === undefined, 'sin descuento: la vendedora cobra sin autorización');
+  await page.click('#tNueva');
+  // Ventas del día: muestra quién autorizó
+  await page.click('#hMenu'); await page.click('#mVentas'); await page.waitForSelector('#dCuerpo [data-id]');
+  await page.click('#dCuerpo [data-id="' + S.ventas[0].id + '"]');
+  ok((await texto(page, '.ventana')).includes('Descuento autorizado por Cristobal'), 'ventas del día: muestra quién autorizó el descuento');
+  await page.keyboard.press('Escape');
+  // Un administrador no necesita autorización
+  await page.evaluate(() => { usuario = { id: 'adm1', nom: 'Cristobal', rol: 'admin' }; });
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cExtra'); await page.fill('#cDesc', '100'); await page.click('[data-m="debito"]'); await page.click('#cOk');
+  await page.waitForSelector('#tNueva');
+  ok(S.ventas[4].p.desc_aut === 'adm1', 'administrador: da el descuento sin pedir PIN (queda como autorizado por él)');
+  ok(errores.length === 0, 'descuento autorizado: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 // Productos desde la Caja (sin la app de inventario): agregar, editar y borrar
 async function pruebaGestionProductos(browser) {
   const S = nuevoServidor(); S.sinInventario = true;
@@ -947,7 +1014,7 @@ async function pruebaAppAndroid(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

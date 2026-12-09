@@ -483,3 +483,21 @@ select prueba.ok((select stock from productos where id = 'inv1') = 5, 'stock: un
 insert into movimientos (id, t, pid, nom, tipo, cant, mot) values ('im4', 6, 'no-existe', 'x', 'entrada', 5, 'x');
 select prueba.ok(exists (select 1 from movimientos where id = 'im4'), 'stock: un movimiento de un producto que no existe se guarda igual (sin error)');
 reset role;
+
+-- ===================== 15. Descuento autorizado por un administrador =====================
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+insert into usuarios (id, nom, rol, h, u) values ('emp9', 'Vendedora', 'empleado', 'x', 1);
+select prueba.ok(pos_cobrar('{"id":"da1","us":"emp9","us_nom":"Vendedora","descuento":100,"desc_aut":"u1","items":[{"pre":1000,"cant":1}]}')->>'desc_aut_nom' = 'Admin',
+                 'descuento: pos_cobrar responde quién autorizó');
+select prueba.ok((select desc_aut from ventas where id = 'da1') = 'u1' and (select desc_aut_nom from ventas where id = 'da1') = 'Admin',
+                 'descuento: guarda el administrador que lo autorizó');
+select pos_cobrar('{"id":"da2","us":"emp9","descuento":100,"desc_aut":"emp9","items":[{"pre":1000,"cant":1}]}');
+select prueba.ok((select desc_aut from ventas where id = 'da2') is null and (select descuento from ventas where id = 'da2') = 100,
+                 'descuento: si quien "autoriza" no es administrador queda sin autorizar (la venta se guarda igual)');
+select pos_cobrar('{"id":"da3","us":"u1","descuento":100,"items":[{"pre":1000,"cant":1}]}');
+select prueba.ok((select desc_aut_nom from ventas where id = 'da3') = 'Admin', 'descuento: si vende un administrador, él mismo lo autoriza');
+select pos_cobrar('{"id":"da4","us":"emp9","desc_aut":"u1","items":[{"pre":1000,"cant":1}]}');
+select prueba.ok((select desc_aut from ventas where id = 'da4') is null, 'descuento: sin descuento no se guarda autorización');
+select prueba.como('otro@prueba.cl');
+reset role;

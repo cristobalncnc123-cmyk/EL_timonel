@@ -106,3 +106,8 @@ las licencias vencidas y 20 cobros simultáneos.
   movieron el stock).
 - `inv_proteger_stock`: la app no puede reescribir el stock de un producto que ya existe (se ignora).
   Al crear un producto sí puede enviarlo.
+
+## Descuentos autorizados
+
+- `ventas.desc_aut` / `desc_aut_nom`: administrador que autorizó el descuento. `pos_cobrar` los llena solo si
+  `desc_aut` (o el vendedor `us`) es un usuario administrador del negocio; si no, quedan vacíos (sin autorizar).
