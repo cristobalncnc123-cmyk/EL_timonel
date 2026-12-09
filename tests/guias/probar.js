@@ -226,6 +226,17 @@ async function prueba(browser) {
   ok((await texto(page, '#hNeg')).includes('Distribuidora Prueba · Guías'), 'entra a la app con el nombre del negocio');
   ok(S.pidioProductos, 'con licencia de inventario baja los productos para mostrar el stock');
 
+  // Inicio con botones grandes
+  ok(await visible(page, '.inicio') && (await texto(page, '.hola')).includes('Hola, Cristobal'), 'al entrar muestra el Inicio con saludo');
+  const botonesAdm = await page.locator('.inicio button').count();
+  ok(!(await visible(page, '#tabs')), 'en Inicio no se repite la barra de pestañas');
+  ok(botonesAdm === 9 && await visible(page, '#iAjustes') && await visible(page, '#iAuditoria'), 'admin: 9 botones (con Datos de las guías y Auditoría)');
+  await page.click('#iCatalogo');
+  ok((await texto(page, '#toast')).includes('Datos de las guías'), 'Catálogo sin enlace avisa dónde agregarlo');
+  await page.click('#iClientes'); ok(await visible(page, '#tabs button.sel[data-t="clientes"]'), 'botón Clientes abre Clientes');
+  await page.click('#tabs button[data-t="inicio"]'); ok(await visible(page, '.inicio'), 'la pestaña Inicio vuelve a los botones');
+  await page.click('#iNueva');
+
   // Validaciones antes de guardar
   await page.click('#nGuardar');
   ok((await texto(page, '#toast')).includes('Factura o Boleta'), 'sin Factura/Boleta no deja guardar');
@@ -267,6 +278,9 @@ async function prueba(browser) {
   ok((await texto(page, '#nItems')).includes('-$600') && (await texto(page, '#nItems')).includes('-$300'), 'montos negativos se muestran como -$300');
   ok((await texto(page, '#nTot')).includes('3 productos · 7 unidades'), 'resumen "N productos · N unidades"');
   ok(JSON.parse(await page.evaluate(() => localStorage.getItem('guias.bor.v1'))).items.length === 3, 'la guía en curso se guarda en el equipo');
+  await page.click('#tabs button[data-t="inicio"]');
+  ok((await texto(page, '#iNueva')).includes('3 productos en la guía'), 'Inicio: el botón grande muestra la guía en curso');
+  await page.click('#iNueva');
   await foto(page, '1-nueva');
 
   // Sin internet: no se pierde ni se duplica
@@ -484,7 +498,9 @@ async function prueba(browser) {
   await page.click('#hMenu'); await page.click('#mUsuario');
   await pin(page, 'Herbet', '5555');
   await page.waitForSelector('#pApp:not(.oculto)');
-  await page.click('#tabs button[data-t="nueva"]');
+  ok((await page.locator('.inicio button').count()) === 7 && !(await visible(page, '#iAjustes')) && (await texto(page, '#iHistorial')).includes('Tus guías'),
+     'vendedor: Inicio sin Datos de las guías ni Auditoría');
+  await page.click('#iNueva');
   await page.click('#nDoc button[data-v="Factura"]');
   await page.click('#nElegir'); await page.click('#ecLista button >> nth=1');
   await agregar(page, '102', 1);
@@ -544,6 +560,8 @@ async function pruebaSinInventario(browser) {
   await conectar(page, S); await page.goto(URL_APP);
   await ingresar(page); await pin(page, 'Cristobal', '1234');
   await page.waitForSelector('#pApp:not(.oculto)');
+  await foto(page, '6-inicio-celular');
+  await page.click('#iNueva');
   ok(!S.pidioProductos, 'sin inventario no pide productos');
   await page.fill('#nQ', 'coca');
   ok(!(await texto(page, '#nRes')).includes('Stock'), 'sin inventario no muestra stock');

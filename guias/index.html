@@ -52,6 +52,16 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 .tabs{display:flex;gap:.3em;overflow-x:auto;padding:.5em .6em;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:calc(3.6em + env(safe-area-inset-top));z-index:4}
 .tabs button{flex:0 0 auto;min-height:40px;padding:.35em .9em;border-radius:999px;white-space:nowrap}
 .tabs button.sel{background:var(--acc);color:var(--acc-tx);border-color:var(--acc);font-weight:600}
+/* Inicio: botones grandes */
+.hola{margin:.2em 0 .9em}.hola b{font-size:1.35em;display:block}.hola span{color:var(--mut)}
+#pApp.en-inicio .tabs{display:none}
+.inicio{display:grid;grid-template-columns:repeat(2,1fr);gap:.7em}
+.inicio button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35em;min-height:112px;padding:.8em .5em;border-radius:16px;font-size:1.02em;font-weight:600;text-align:center;line-height:1.2}
+.inicio button .i{font-size:2em;line-height:1}
+.inicio button small{font-weight:400;font-size:.8em;color:var(--mut)}
+.inicio button.grande{grid-column:1/-1;min-height:132px;background:var(--acc);color:var(--acc-tx);border-color:var(--acc);font-size:1.2em}
+.inicio button.grande small{color:var(--acc-tx);opacity:.85}
+@media(min-width:700px){.inicio{grid-template-columns:repeat(3,1fr)}}
 #vista{flex:1;width:100%;max-width:960px;margin:0 auto;padding:.9em .8em 6em}
 .titulo{font-size:.8em;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:1.1em 0 .4em}
 .seg{display:flex;gap:.4em;flex-wrap:wrap}
@@ -199,6 +209,7 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
     <button id="hMenu" aria-label="Menú">☰</button>
   </header>
   <nav class="tabs" id="tabs">
+    <button data-t="inicio">🏠 Inicio</button>
     <button data-t="nueva">📝 Nueva guía</button>
     <button data-t="historial">📚 Historial</button>
     <button data-t="clientes">👥 Clientes</button>
@@ -222,7 +233,7 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.0';
+const VERSION = '1.1';
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
             cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1' };
 const LISTAS = { mayorista: 'Mayorista', oferta: 'Oferta', consignacion: 'Consignación', retorno: 'Retorno' };
@@ -518,6 +529,7 @@ function estadoNube(ok, e) {
 // ---------- quién atiende (PIN) ----------
 let pinUsr = null, pinTxt = '';
 function mostrarPin() {
+  entrada = true;
   pantalla('pPin');
   $('pinNeg').textContent = (negocio && negocio.negocio && negocio.negocio.nombre) || 'El Timonel';
   const vivos = usuarios.filter(u => !u.del && (u.rol === 'admin' || u.rol === 'empleado'));
@@ -583,7 +595,9 @@ function crearPrimerAdmin() {
 }
 
 // ---------- pestañas ----------
+let entrada = true;   // al entrar (abrir la app o cambiar de usuario) se muestra el Inicio
 function pintarApp() {
+  if (entrada) { entrada = false; tab = 'inicio'; }
   const n = (negocio && negocio.negocio) || {};
   $('hNeg').textContent = (n.nombre || 'El Timonel') + ' · Guías';
   $('hUsuario').textContent = usuario ? usuario.nom : '';
@@ -592,9 +606,35 @@ function pintarApp() {
 function irA(t) { tab = t; guardar(K.tab, t); pintarVista(); window.scrollTo(0, 0); }
 $('tabs').onclick = ev => { const b = ev.target.closest('button'); if (b) irA(b.dataset.t); };
 function pintarVista() {
-  if (!['nueva', 'historial', 'clientes', 'precios', 'informe'].includes(tab)) tab = 'nueva';
+  if (!['inicio', 'nueva', 'historial', 'clientes', 'precios', 'informe'].includes(tab)) tab = 'inicio';
   $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.t === tab));
-  ({ nueva: verNueva, historial: verHistorial, clientes: verClientes, precios: verPrecios, informe: verInforme })[tab]();
+  $('pApp').classList.toggle('en-inicio', tab === 'inicio');
+  ({ inicio: verInicio, nueva: verNueva, historial: verHistorial, clientes: verClientes, precios: verPrecios, informe: verInforme })[tab]();
+}
+// ---------- inicio ----------
+function verInicio() {
+  const adm = esAdmin(), n = bor.items.length;
+  const b = (id, i, t, sub, cls) => '<button id="' + id + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="i">' + i + '</span>' + t + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</button>';
+  $('vista').innerHTML = '<div class="hola"><b>Hola, ' + esc(usuario ? usuario.nom : '') + '</b><span>' +
+    esc(new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())) + '</span></div><div class="inicio">' +
+    b('iNueva', '🧾', bor.editar ? 'Seguir editando' : 'Nueva guía',
+      bor.editar ? (TIPOS[bor.tipo] || '') + ' N° ' + (bor.numero || '') : n ? n + (n === 1 ? ' producto en la guía' : ' productos en la guía') : '', 'grande') +
+    b('iHistorial', '📋', 'Historial', adm ? 'Todas las guías' : 'Tus guías') +
+    b('iClientes', '🤝', 'Clientes') +
+    b('iCatalogo', '📖', 'Catálogo') +
+    b('iPrecios', '💲', 'Precios', adm ? 'Ver y cambiar' : 'Consultar') +
+    b('iInforme', '📊', 'Informe de salidas') +
+    (adm ? b('iAjustes', '⚙️', 'Datos de las guías', 'Encabezado y logo') + b('iAuditoria', '🕵️', 'Auditoría') : '') +
+    b('iUsuario', '👤', 'Cambiar de usuario', usuario ? usuario.nom : '') + '</div>';
+  $('iNueva').onclick = () => irA('nueva');
+  $('iHistorial').onclick = () => irA('historial');
+  $('iClientes').onclick = () => irA('clientes');
+  $('iPrecios').onclick = () => irA('precios');
+  $('iInforme').onclick = () => irA('informe');
+  $('iCatalogo').onclick = () => abrirCatalogo();
+  if ($('iAjustes')) $('iAjustes').onclick = () => abrirAjustes();
+  if ($('iAuditoria')) $('iAuditoria').onclick = () => abrirAuditoria();
+  $('iUsuario').onclick = () => { usuario = null; hist = null; localStorage.removeItem(K.usr); mostrarPin(); };
 }
 const etq = l => '<span class="etq ' + esc(l) + '">' + esc(LISTAS[l] || l) + '</span>';
 const fechaTxt = f => { if (!f) return ''; const [a, m, d] = String(f).slice(0, 10).split('-'); return d + '-' + m + '-' + a; };

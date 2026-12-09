@@ -91,7 +91,9 @@ Para que no sobre papel: en la XP-80 (Windows) papel de rollo "80 x 3276 mm", m�
 
 ## Guías (guias/index.html)
 Mismo ingreso que la Caja (cuenta del negocio → usuario con PIN; claves `guias.*` en localStorage) y licencia `guias`.
-Pestañas: Nueva guía (despacho o consignación, Factura/Boleta, cliente guardado o a mano, búsqueda por lista, abono,
+Al entrar (o al cambiar de usuario) abre Inicio (`verInicio`): saludo y botones grandes en cuadrícula (Nueva guía muestra la
+guía en curso; Datos de las guías y Auditoría solo admin); en Inicio se oculta la barra de pestañas.
+Pestañas: Inicio, Nueva guía (despacho o consignación, Factura/Boleta, cliente guardado o a mano, búsqueda por lista, abono,
 borrador `guias.bor`, cola sin internet), Historial (300 últimas; el vendedor ve solo las suyas; filtros por tipo, estado,
 Factura/Boleta y fechas; editar: admin, o el autor dentro de `edit_min` minutos), Clientes, Precios (unitario × pack,
 historial, confirma cambios > 30 %), Informe (Hoy/7/30 días, CSV, copiar lista). Menú: Catálogo (enlace), Datos de las guías
