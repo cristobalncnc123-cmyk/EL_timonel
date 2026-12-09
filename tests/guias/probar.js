@@ -147,7 +147,15 @@ async function conectar(page, S) {
       }
     } catch (e) { if (e && e.d) return json(e.d, e.st); throw e; }
     if (ruta === '/rest/v1/usuarios' && m === 'GET') return json(S.usuarios);
-    if (ruta === '/rest/v1/usuarios' && m === 'POST') { S.usuarios.push(cuerpo); return json(null, 201); }
+    if (ruta === '/rest/v1/usuarios' && m === 'POST') {
+      for (const f of [].concat(cuerpo)) {
+        S.subidasUs = (S.subidasUs || []).concat([f]);
+        const i = S.usuarios.findIndex(x => x.id === f.id);
+        if (i < 0) S.usuarios.push(f);
+        else if ((f.u || 0) > (S.usuarios[i].u || 0)) S.usuarios[i] = Object.assign({}, S.usuarios[i], f); // como tm_sello
+      }
+      return json(null, 201);
+    }
     if (ruta === '/rest/v1/guia_precios') return json(S.precios.filter(x => !x.del).map(({ del, ...x }) => x));
     if (ruta === '/rest/v1/clientes') return json(S.clientes.filter(x => !x.del));
     if (ruta === '/rest/v1/productos') { S.pidioProductos = true; return json(S.productos.filter(x => !x.del)); }
@@ -230,7 +238,7 @@ async function prueba(browser) {
   ok(await visible(page, '.inicio') && (await texto(page, '.hola')).includes('Hola, Cristobal'), 'al entrar muestra el Inicio con saludo');
   const botonesAdm = await page.locator('.inicio button').count();
   ok(!(await visible(page, '#tabs')), 'en Inicio no se repite la barra de pestañas');
-  ok(botonesAdm === 9 && await visible(page, '#iAjustes') && await visible(page, '#iAuditoria'), 'admin: 9 botones (con Datos de las guías y Auditoría)');
+  ok(botonesAdm === 10 && await visible(page, '#iAjustes') && await visible(page, '#iAuditoria') && await visible(page, '#iUsuarios'), 'admin: 10 botones (con Usuarios, Datos de las guías y Auditoría)');
   await page.click('#iCatalogo');
   ok((await texto(page, '#toast')).includes('Datos de las guías'), 'Catálogo sin enlace avisa dónde agregarlo');
   await page.click('#iClientes'); ok(await visible(page, '#tabs button.sel[data-t="clientes"]'), 'botón Clientes abre Clientes');
@@ -498,8 +506,8 @@ async function prueba(browser) {
   await page.click('#hMenu'); await page.click('#mUsuario');
   await pin(page, 'Herbet', '5555');
   await page.waitForSelector('#pApp:not(.oculto)');
-  ok((await page.locator('.inicio button').count()) === 7 && !(await visible(page, '#iAjustes')) && (await texto(page, '#iHistorial')).includes('Tus guías'),
-     'vendedor: Inicio sin Datos de las guías ni Auditoría');
+  ok((await page.locator('.inicio button').count()) === 7 && !(await visible(page, '#iAjustes')) && !(await visible(page, '#iUsuarios')) && (await texto(page, '#iHistorial')).includes('Tus guías'),
+     'vendedor: Inicio sin Usuarios, Datos de las guías ni Auditoría');
   await page.click('#iNueva');
   await page.click('#nDoc button[data-v="Factura"]');
   await page.click('#nElegir'); await page.click('#ecLista button >> nth=1');
@@ -573,12 +581,92 @@ async function pruebaSinInventario(browser) {
   await ctx.close();
 }
 
+async function pruebaUsuarios(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  const errores = []; page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pApp:not(.oculto)');
+  const av = () => texto(page, '#usAv');
+  await page.click('#iUsuarios');
+  await page.waitForSelector('#usL');
+  await foto(page, '7-usuarios');
+  const lista = await texto(page, '#usL');
+  ok(lista.includes('Cristobal') && lista.includes('Herbet') && lista.includes('Vendedor') && lista.includes('Administrador'), 'usuarios: lista con roles');
+  ok((await page.locator('#usL button[data-a="del"]').count()) === 1, 'usuarios: no puedes quitarte a ti mismo');
+  // validaciones
+  await page.fill('#usNom', 'herbet'); await page.fill('#usPin', '1111'); await page.fill('#usPin2', '1111'); await page.click('#usCrear');
+  ok((await av()).includes('Ya existe'), 'usuarios: no repite nombres');
+  await page.fill('#usNom', 'Pedro'); await page.fill('#usPin', '12'); await page.fill('#usPin2', '12'); await page.click('#usCrear');
+  ok((await av()).includes('4 números'), 'usuarios: el PIN debe tener 4 números');
+  await page.fill('#usPin', '2468'); await page.fill('#usPin2', '2469'); await page.click('#usCrear');
+  ok((await av()).includes('no coinciden'), 'usuarios: los PIN deben coincidir');
+  // crear vendedor
+  await page.fill('#usPin2', '2468'); await page.click('#usCrear');
+  await page.waitForFunction(() => document.querySelector('#usL').textContent.includes('Pedro'));
+  const pedro = S.usuarios.find(u => u.nom === 'Pedro');
+  ok(pedro && pedro.rol === 'empleado' && pedro.h === sha(pedro.id + ':2468') && pedro.del === false && pedro.u > 0, 'usuarios: crea un vendedor con PIN cifrado');
+  // crear administrador
+  await page.fill('#usNom', 'Ana'); await page.click('#usRol button[data-v="admin"]');
+  await page.fill('#usPin', '1357'); await page.fill('#usPin2', '1357'); await page.click('#usCrear');
+  await page.waitForFunction(() => document.querySelector('#usL').textContent.includes('Ana'));
+  ok(S.usuarios.find(u => u.nom === 'Ana').rol === 'admin', 'usuarios: crea un administrador');
+  // cambiar rol de Pedro a admin y de vuelta
+  const btn = (a, id) => page.click('#usL button[data-a="' + a + '"][data-id="' + id + '"]');
+  await btn('rol', pedro.id); await page.click('#cfSi');
+  await page.waitForFunction(id => document.querySelector('#usL button[data-a="rol"][data-id="' + id + '"]')?.textContent.includes('vendedor'), pedro.id);
+  ok(S.usuarios.find(u => u.id === pedro.id).rol === 'admin', 'usuarios: cambia el rol a administrador');
+  // cambiar PIN de Pedro
+  await btn('pin', pedro.id); await page.fill('#uePin', '9999'); await page.fill('#uePin2', '9999'); await page.click('#ueOk');
+  await page.waitForSelector('#usL');
+  ok(S.usuarios.find(u => u.id === pedro.id).h === sha(pedro.id + ':9999'), 'usuarios: cambia el PIN');
+  // cambiar nombre
+  await btn('nom', pedro.id); await page.fill('#ueNom', 'ana'); await page.click('#ueOk');
+  ok((await texto(page, '#ueAv')).includes('Ya existe'), 'usuarios: al renombrar no repite nombres');
+  await page.fill('#ueNom', 'Pedro Soto'); await page.click('#ueOk');
+  await page.waitForSelector('#usL');
+  ok(S.usuarios.find(u => u.id === pedro.id).nom === 'Pedro Soto', 'usuarios: cambia el nombre');
+  // quitar a Ana
+  const ana = S.usuarios.find(u => u.nom === 'Ana'), uAntes = ana.u;
+  await btn('del', ana.id); await page.click('#cfSi');
+  await page.waitForFunction(() => document.querySelector('#usL') && !document.querySelector('#usL').textContent.includes('Ana'));
+  const anaS = S.usuarios.find(u => u.id === ana.id);
+  ok(anaS.del === true && anaS.u > uAntes, 'usuarios: quitar envía del=true con u mayor');
+  // el nuevo usuario aparece en la pantalla de PIN y entra
+  await page.evaluate(() => cerrarVentana());
+  await page.click('#hMenu'); await page.click('#mUsuario');
+  const nombres = await texto(page, '#pinUsuarios');
+  ok(nombres.includes('Pedro Soto') && !nombres.includes('Ana') && nombres.includes('Vendedor'), 'PIN: muestra el nuevo usuario, no el quitado, y dice "Vendedor"');
+  await pin(page, 'Pedro Soto', '9999');
+  await page.waitForSelector('#pApp:not(.oculto)');
+  ok(await visible(page, '#iUsuarios'), 'el nuevo administrador entra con su PIN y ve Usuarios');
+  // debe quedar un administrador: con Pedro, bajar a Cristobal funciona; luego Pedro no puede bajarse a sí mismo
+  await page.click('#iUsuarios'); await page.waitForSelector('#usL');
+  await btn('rol', 'adm1'); await page.click('#cfSi');
+  await page.waitForFunction(() => document.querySelector('#usL button[data-a="rol"][data-id="adm1"]')?.textContent.includes('admin'));
+  const subidas = S.subidasUs.length;
+  await btn('rol', pedro.id);
+  ok((await av()).includes('al menos un administrador') && S.subidasUs.length === subidas, 'usuarios: debe quedar al menos un administrador');
+  ok(!(await visible(page, '#cfSi')), 'usuarios: no pide confirmar si no se puede');
+  // con otro admin, Pedro se baja a sí mismo a vendedor
+  await btn('rol', 'adm1'); await page.click('#cfSi');
+  await page.waitForFunction(() => document.querySelector('#usL button[data-a="rol"][data-id="adm1"]')?.textContent.includes('vendedor'));
+  await btn('rol', pedro.id); await page.click('#cfSi');
+  await page.waitForFunction(() => !document.querySelector('#iUsuarios'));
+  ok(JSON.parse(await page.evaluate(() => localStorage.getItem('guias.usr.v1'))).rol === 'empleado' && !(await visible(page, '#usL')),
+     'usuarios: al bajarte a vendedor se actualiza tu sesión y desaparece Usuarios');
+  ok(!errores.length, 'usuarios: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
     await prueba(browser);
     await pruebaSinLicencia(browser);
     await pruebaSinInventario(browser);
+    await pruebaUsuarios(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');
