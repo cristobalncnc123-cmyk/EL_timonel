@@ -78,6 +78,9 @@ Descuento de un vendedor (no admin): antes de cobrar pide elegir un administrado
 3 intentos y 30 s de espera); si cambia el monto se pide de nuevo. Se envía `desc_aut`/`desc_aut_nom`; `pos_cobrar`
 guarda `ventas.desc_aut`/`desc_aut_nom` solo si es un admin del negocio (si vende un admin, él mismo). Ventas del día
 muestra "Descuento autorizado por …" o "⚠ sin autorización" (no sale en el comprobante del cliente).
+Imprimir (solo PC/navegador) para térmica de 80 mm (XP-80, 72 mm imprimibles): `@page{margin:0}` (sin encabezado del
+navegador), `#impresion` de 68 mm todo en negro puro (sin grises ni fondos), logo convertido a blanco y negro (`logoBN`),
+y `imprimir()` mide el comprobante y pone `@page{size:80mm <alto>mm}` (estilo `#pagina`) para no gastar papel.
 
 ## Olvidé la contraseña (Caja e Inventario; la página de cambio es la web de la Caja)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con

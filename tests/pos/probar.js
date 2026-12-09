@@ -736,6 +736,49 @@ async function pruebaTicket(browser) {
   await ctx.close();
 }
 
+// Impresión en impresora térmica de 80 mm (XP-80): sin encabezado del navegador, todo negro, logo en blanco y negro
+async function pruebaImpresion(browser) {
+  const S = nuevoServidor();
+  S.negocio.giro = 'Supermercado'; S.negocio.direccion = 'Los Aromos 123';
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  // Logo con gris y colores (como uno real)
+  await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 120; const x = c.getContext('2d');
+    x.fillStyle = '#fff'; x.fillRect(0, 0, 300, 120); x.fillStyle = '#888'; x.fillRect(0, 0, 150, 120); x.fillStyle = '#c00'; x.fillRect(150, 0, 150, 60);
+    x.fillStyle = '#ddd'; x.fillRect(150, 60, 150, 60); negocio.negocio.logo = c.toDataURL('image/png'); window.print = () => { window._impreso = (window._impreso || 0) + 1; }; });
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('[data-m="debito"]'); await page.click('#cOk'); await page.waitForSelector('#tNueva');
+  await page.click('#tImprimir');
+  await page.waitForFunction(() => window._impreso === 1);
+  const px = await page.evaluate(async () => { const i = document.querySelector('#impresion img.logo'); await i.decode();
+    const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height).data, r = { otros: 0, negro: 0, blanco: 0 };
+    for (let k = 0; k < d.length; k += 4) { const v = d[k] + ',' + d[k + 1] + ',' + d[k + 2]; if (v === '0,0,0') r.negro++; else if (v === '255,255,255') r.blanco++; else r.otros++; }
+    return r; });
+  ok(px.otros === 0 && px.negro > 0 && px.blanco > 0, 'imprimir: el logo va solo en blanco y negro (sin grises que salgan punteados)');
+  await page.emulateMedia({ media: 'print' });
+  const est = await page.evaluate(() => {
+    const t = document.querySelector('#impresion .ticket'), col = sel => [...t.querySelectorAll(sel)].map(e => getComputedStyle(e).color);
+    return { visible: getComputedStyle(document.getElementById('impresion')).display, app: getComputedStyle(document.querySelector('header') || document.body.firstElementChild).display,
+             colores: [...new Set(col('div, span, small, b'))], fondoTotal: getComputedStyle(t.querySelector('.box')).backgroundColor,
+             ancho: document.getElementById('impresion').getBoundingClientRect().width };
+  });
+  ok(est.visible === 'block', 'imprimir: se imprime solo el comprobante');
+  ok(est.colores.length === 1 && est.colores[0] === 'rgb(0, 0, 0)', 'imprimir: todo el texto en negro puro (' + est.colores.join(' / ') + ')');
+  ok(est.fondoTotal === 'rgb(255, 255, 255)', 'imprimir: el recuadro TOTAL sin fondo gris');
+  ok(Math.abs(est.ancho - 68 * 96 / 25.4) < 2, 'imprimir: ancho de 68 mm (cabe en los 72 mm de la XP-80)');
+  const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+  const mb = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/.exec(pdf.toString('latin1'));
+  ok(mb && Math.abs(parseFloat(mb[1]) - 80 / 25.4 * 72) < 2 && parseFloat(mb[2]) / 72 * 25.4 < 200, 'imprimir: hoja de 80 mm de ancho y margen 0 (sin fecha ni dirección del navegador) y largo justo' + (mb ? ' (' + (parseFloat(mb[1]) / 72 * 25.4).toFixed(1) + ' × ' + (parseFloat(mb[2]) / 72 * 25.4).toFixed(1) + ' mm)' : ''));
+  if (FOTOS) { fs.mkdirSync(path.join(__dirname, 'capturas'), { recursive: true }); fs.writeFileSync(path.join(__dirname, 'capturas', 'impresion.pdf'), pdf); }
+  await page.emulateMedia({ media: 'screen' });
+  ok(errores.length === 0, 'imprimir: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 // Descuento de una vendedora: lo autoriza un administrador con su PIN
 async function pruebaDescuentoAutorizado(browser) {
   const S = nuevoServidor();
@@ -1014,7 +1057,7 @@ async function pruebaAppAndroid(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));
