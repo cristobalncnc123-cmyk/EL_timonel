@@ -19,7 +19,7 @@ select prueba.ok(exists (select 1 from licencias where modulo = 'inventario'),
                  'el negocio inicial conserva la app de inventario');
 select prueba.ok(not exists (select 1 from pg_policies where policyname = 'equipo'),
                  'se quitan las reglas antiguas que dejaban ver todo');
-select prueba.ok((select count(*) from pg_trigger where tgrelid = 'public.productos'::regclass and not tgisinternal) = 1,
+select prueba.ok((select count(*) from pg_trigger where tgrelid = 'public.productos'::regclass and not tgisinternal and tgname in ('tm_sello', 'nucleo_sello')) = 1,
                  'productos conserva su sello tm_sello y no se le agrega otro');
 select prueba.ok((select data_type from information_schema.columns where table_name = 'productos' and column_name = 'srv') = 'bigint'
              and (select column_default from information_schema.columns where table_name = 'productos' and column_name = 'srv') = '0',
@@ -205,7 +205,7 @@ select prueba.ok((pos_resumen('2000-01-01')->>'ventas')::int = 0, 'un día sin v
 reset role;
 
 -- ===================== 7. Licencia vencida =====================
-select admin_licencia((select id from negocios where nombre = 'Minimarket Otro'), 'pos', current_date - 1, true);
+select admin_licencia((select id from negocios where nombre = 'Minimarket Otro'), 'pos', (now() at time zone 'America/Santiago')::date - 1, true);
 set role authenticated;
 select prueba.como('otro@prueba.cl');
 select prueba.falla($$select pos_cobrar('{"id":"vb2","items":[{"nom":"x","pre":1,"cant":1}]}')$$,
@@ -434,3 +434,52 @@ select prueba.ok(exists (select 1 from auth.users where email = 'jefe@timonel.cl
 select prueba.ok((select count(*) from productos where negocio_id = (select id from negocios where nombre = 'El Timonel')) = :prod_timonel
              and (select count(*) from ventas where negocio_id = (select id from negocios where nombre = 'El Timonel')) = :ventas_timonel,
                  'borrar: los otros negocios quedan intactos');
+
+-- ===================== 14. Inventario: claves por negocio y stock por movimientos =====================
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+insert into familias (nombre, u, del) values ('Bebidas', 1, false)
+  on conflict (negocio_id, nombre) do update set u = excluded.u, del = excluded.del;
+insert into usuarios (id, nom, rol, h, u) values ('__rec', '(recuperación)', 'rec', 'h-timonel', 399999999999999)
+  on conflict (negocio_id, id) do update set h = excluded.h, u = excluded.u;
+select prueba.como('otro@prueba.cl');
+insert into familias (nombre, u, del) values ('Bebidas', 1, false)
+  on conflict (negocio_id, nombre) do update set u = excluded.u, del = excluded.del;
+insert into usuarios (id, nom, rol, h, u) values ('__rec', '(recuperación)', 'rec', 'h-otro', 1)
+  on conflict (negocio_id, id) do update set h = excluded.h, u = excluded.u;
+select prueba.ok((select count(*) from familias where nombre = 'Bebidas') = 1 and (select h from usuarios where id = '__rec') = 'h-otro',
+                 'inventario: dos negocios pueden tener la familia "Bebidas" y su propio código __rec');
+select prueba.como('timonel@prueba.cl');
+select prueba.ok((select h from usuarios where id = '__rec') = 'h-timonel', 'inventario: el __rec de El Timonel no se pisó');
+
+insert into productos (id, nom, pre, u) values ('inv1', 'Harina 1 kg', 1200, 10);
+select prueba.ok((select stock from productos where id = 'inv1') = 0, 'stock: producto nuevo sin stock parte en 0');
+insert into movimientos (id, t, pid, nom, tipo, cant, mot) values ('im1', 1, 'inv1', 'Harina 1 kg', 'entrada', 10, 'Stock inicial');
+select prueba.ok((select stock from productos where id = 'inv1') = 10, 'stock: una entrada de 10 suma 10');
+select prueba.ok((select u from productos where id = 'inv1') > 10, 'stock: el producto cambia de u (los teléfonos bajan el stock nuevo)');
+insert into movimientos (id, t, pid, nom, tipo, cant, mot) values ('im2', 2, 'inv1', 'Harina 1 kg', 'salida', 1, 'Ajuste rápido');
+-- La app junta los "−1" seguidos: reenvía el mismo movimiento con más cantidad
+insert into movimientos (id, t, pid, nom, tipo, cant, mot) values ('im2', 3, 'inv1', 'Harina 1 kg', 'salida', 3, 'Ajuste rápido')
+  on conflict (id) do update set cant = excluded.cant, t = excluded.t;
+select prueba.ok((select stock from productos where id = 'inv1') = 7, 'stock: salida juntada 1→3 resta solo la diferencia (10→7)');
+insert into movimientos (id, t, pid, nom, tipo, cant, mot) values ('im2', 3, 'inv1', 'Harina 1 kg', 'salida', 3, 'Ajuste rápido')
+  on conflict (id) do update set cant = excluded.cant, t = excluded.t;
+select prueba.ok((select stock from productos where id = 'inv1') = 7, 'stock: reenviar el mismo movimiento no lo cuenta dos veces');
+insert into movimientos (id, t, pid, nom, tipo, cant, mot) values ('im3', 4, 'inv1', 'Harina 1 kg', 'merma', 2, 'Dañado');
+select prueba.ok((select stock from productos where id = 'inv1') = 5, 'stock: una merma resta (7→5)');
+insert into productos (id, nom, pre, stock, u) values ('inv1', 'Harina 1 kg (bolsa)', 1300, 99, 299999999999999)
+  on conflict (id) do update set nom = excluded.nom, pre = excluded.pre, stock = excluded.stock, u = excluded.u;
+select prueba.ok((select stock from productos where id = 'inv1') = 5 and (select nom from productos where id = 'inv1') = 'Harina 1 kg (bolsa)',
+                 'stock: la app no puede pisar el stock (se ignora), pero sí cambia nombre y precio');
+select pos_cobrar('{"id":"vinv1","medio":"efectivo","items":[{"pid":"inv1","nom":"Harina","pre":1300,"cant":2}]}');
+select prueba.ok((select stock from productos where id = 'inv1') = 3 and (select count(*) from movimientos where pid = 'inv1' and mot = 'venta') = 1,
+                 'stock: una venta de la Caja descuenta una sola vez (5→3) aunque deja su movimiento');
+select pos_anular('vinv1', 'u1', 'error');
+select prueba.ok((select stock from productos where id = 'inv1') = 5, 'stock: anular la venta lo devuelve una sola vez (3→5)');
+select prueba.como('otro@prueba.cl');
+insert into movimientos (id, t, pid, nom, tipo, cant, mot) values ('im-ajeno', 5, 'inv1', 'x', 'salida', 5, 'x');
+select prueba.como('timonel@prueba.cl');
+select prueba.ok((select stock from productos where id = 'inv1') = 5, 'stock: un movimiento de otro negocio no toca mis productos');
+insert into movimientos (id, t, pid, nom, tipo, cant, mot) values ('im4', 6, 'no-existe', 'x', 'entrada', 5, 'x');
+select prueba.ok(exists (select 1 from movimientos where id = 'im4'), 'stock: un movimiento de un producto que no existe se guarda igual (sin error)');
+reset role;

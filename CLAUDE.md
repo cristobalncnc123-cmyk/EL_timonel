@@ -24,7 +24,7 @@ apps/pos/            envoltorio Android (Capacitor 7). El workflow copia pos/ a 
 admin/               panel de administración (solo web, no va en el APK): dar de alta clientes,
                      licencias, contraseñas, borrar clientes de prueba (no los 🔒 protegidos).
                      https://cristobalncnc123-cmyk.github.io/EL_timonel/admin/
-supabase/            nucleo.sql, pos.sql, admin.sql (ya aplicados en Supabase) y LEEME.md
+supabase/            nucleo.sql, pos.sql, admin.sql, inventario.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
 supabase/functions/admin-clientes/  Edge Function (publicada) que crea cuentas con la clave secreta
 tests/sql/           pruebas del SQL en PostgreSQL local (python3 tests/sql/probar.py;
                      si PostgreSQL corre en otro puerto: PGUSER/PGHOST/PGPORT)
@@ -32,8 +32,9 @@ tests/pos/           pruebas de la Caja en Chromium con Supabase simulado (node 
 tests/admin/         pruebas del panel (node tests/admin/probar.js)
 tests/funciones/     pruebas de la Edge Function con Node (node tests/funciones/probar.mjs)
 ```
-La app de **inventario** (Capacitor, `app.eltimonel.inventario`) aún NO está en este repositorio;
-el usuario debe subirla. Cuando llegue: `apps/inventario/` + carpeta común para login/PIN/escáner.
+La app de **inventario** (Capacitor, `app.eltimonel.inventario`) está en OTRO repositorio, privado:
+`cristobalncnc123-cmyk/inventario` (`www/index.html`, su propio `debug.keystore` y workflow que compila el APK
+al hacer push a main; pruebas: `node tests/probar.js`). Ver su CLAUDE.md.
 
 ## Base de datos (resumen; detalle en supabase/LEEME.md)
 - `negocios`, `miembros` (cuenta → negocio), `licencias` (inventario | pos | guias).
@@ -44,8 +45,12 @@ el usuario debe subirla. Cuando llegue: `apps/inventario/` + carpeta común para
 - Comprobantes **internos** (no SII) con correlativo por negocio. SII queda para más adelante.
 - Administración: panel `admin/` para cuentas en `plataforma_admins` (funciones `op_*` + Edge Function
   `admin-clientes`); por SQL Editor siguen `admin_alta_negocio(...)`, `admin_licencia(...)`.
-- Antes de clientes con **Inventario**: `usuarios` (fila fija `__rec`) y `familias` (clave `nombre`) chocan
-  entre negocios; se arregla junto con el código de la app de inventario.
+- `usuarios` y `familias` tienen clave por negocio: (negocio_id, id) y (negocio_id, nombre). Las apps suben con
+  `on_conflict=negocio_id,id` / `negocio_id,nombre`.
+- **Stock por movimientos** (inventario.sql): un movimiento que sube una app (rol authenticated) suma/resta al stock
+  (trigger `inv_mov_stock`; si se reenvía con otra cantidad aplica solo la diferencia; sube `u`). Los movimientos de
+  `pos_cobrar`/`pos_anular` NO se aplican ahí (esas funciones ya movieron el stock). La app no puede cambiar el stock
+  de un producto existente (`inv_proteger_stock` lo ignora); al crear un producto sí lo envía.
 - Cambios de SQL: agrégalos a los scripts (idempotentes), con pruebas, y aplícalos con cuidado.
 
 ## Caja (pos/index.html)
@@ -70,7 +75,7 @@ e impresión) y `filasCanvas` (PNG/PDF): logo (`negocios.logo`, data URL ≤300 
 tabla Cant. | Descripción | Total, artículos, subtotal/descuento, total en recuadro, nota. Cobro: "＋ Descuento o nota"
 (descuento en $ o %, se envía en pesos como `descuento`; `pos_cobrar` lo valida y guarda `ventas.descuento`; `nota`).
 
-## Olvidé la contraseña (hecho en la Caja; falta en el inventario)
+## Olvidé la contraseña (Caja e Inventario; la página de cambio es la web de la Caja)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con
 `#access_token=…&type=recovery` → pantalla `pNueva` → `PUT /auth/v1/user {password}` → vuelve al ingreso.
 En la app Android el enlace se abre en el navegador; después se entra en la app con la clave nueva.

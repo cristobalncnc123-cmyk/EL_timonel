@@ -64,12 +64,14 @@ def con_app_actual(base):
         archivo(base, os.path.join(SQL, "nucleo.sql"))
         archivo(base, os.path.join(SQL, "pos.sql"))
         archivo(base, os.path.join(SQL, "admin.sql"))
+        archivo(base, os.path.join(SQL, "inventario.sql"))
     return resultados(psql(base, "-v", "srv_p1=" + srv_p1, "-f", os.path.join(AQUI, "pruebas.sql")).stderr)
 
 
 def base_vacia(base):
     archivo(base, os.path.join(SQL, "nucleo.sql"))
     archivo(base, os.path.join(SQL, "pos.sql"))
+    archivo(base, os.path.join(SQL, "inventario.sql"))
     r = psql(base, entrada="""
       select prueba.ok((select count(*) from negocios) = 0, 'base vacía: no inventa negocios');
       insert into auth.users (email) values ('nuevo@prueba.cl');
@@ -106,6 +108,7 @@ def dos_cajas(base):
     from concurrent.futures import ThreadPoolExecutor
     archivo(base, os.path.join(SQL, "nucleo.sql"))
     archivo(base, os.path.join(SQL, "pos.sql"))
+    archivo(base, os.path.join(SQL, "inventario.sql"))
     psql(base, entrada="""
       insert into auth.users (email) values ('caja@prueba.cl');
       select admin_alta_negocio('Cajas', 'caja@prueba.cl', array['pos', 'inventario']);

@@ -95,10 +95,14 @@ las licencias vencidas y 20 cobros simultáneos.
 - `nucleo.sql` **arregla `tm_sello`**: la versión anterior impedía guardar cualquier movimiento en
   Supabase (leía `new.u` en `movimientos`, que no tiene esa columna).
 
-## Pendiente antes del segundo cliente
+## Inventario (`inventario.sql`, correr después de `pos.sql`)
 
-- La clave de `usuarios` es solo `id`, y la de `familias` es solo `nombre`. La fila `__rec` y nombres
-  de familia como "Bebidas" se repetirían entre negocios. Cuando tenga el código de la app de inventario, se cambia a
-  (`negocio_id`, `id`) junto con la app.
-- La app de inventario todavía sube el stock completo ("gana el último"). Debe pasar a enviar
-  ajustes (+/−) a una función en la base, como hace el POS.
+- `usuarios` y `familias` tienen clave por negocio: (`negocio_id`, `id`) y (`negocio_id`, `nombre`).
+  Dos negocios pueden tener la familia "Bebidas" y su propio código de recuperación `__rec`.
+- **El stock se mueve con movimientos.** Cuando una app sube un movimiento (entrada suma; salida y merma restan),
+  el trigger `inv_mov_stock` cambia el stock del producto y le sube `u` para que los teléfonos lo bajen.
+  Si la app reenvía el mismo movimiento con otra cantidad (junta varios "+1"), aplica solo la diferencia.
+  Los movimientos que registran `pos_cobrar` y `pos_anular` no se aplican dos veces (esas funciones ya
+  movieron el stock).
+- `inv_proteger_stock`: la app no puede reescribir el stock de un producto que ya existe (se ignora).
+  Al crear un producto sí puede enviarlo.
