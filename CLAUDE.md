@@ -101,7 +101,8 @@ historial, confirma cambios > 30 %), Informe (Hoy/7/30 días, CSV, copiar lista)
 Usuarios (admin, `abrirUsuarios`): crear, renombrar, cambiar PIN (4 números, como el Inventario), cambiar rol
 (admin ↔ empleado, en Guías se muestra "Vendedor") y quitar (`del = true`). Son los mismos usuarios de la Caja y el
 Inventario (`POST usuarios?on_conflict=negocio_id,id` con `u` mayor). Debe quedar al menos un admin, no se repiten
-nombres y nadie se quita a sí mismo. PDF hoja carta 612×792 pt dibujado en canvas (2,2 px/pt), varias páginas
+nombres y nadie se quita a sí mismo.
+PDF hoja carta 612×792 pt dibujado en canvas (2,2 px/pt), varias páginas
 (16 filas en la 1ª, 24 en las siguientes, pie de 7; el pie nunca queda solo). Imprimir con `@page{size:letter;margin:0}`.
 Los datos del emisor (cliente) viven en la base (`guia_config`), nunca en el código.
 
