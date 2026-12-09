@@ -65,6 +65,7 @@ def con_app_actual(base):
         archivo(base, os.path.join(SQL, "pos.sql"))
         archivo(base, os.path.join(SQL, "admin.sql"))
         archivo(base, os.path.join(SQL, "inventario.sql"))
+        archivo(base, os.path.join(SQL, "guias.sql"))
     return resultados(psql(base, "-v", "srv_p1=" + srv_p1, "-f", os.path.join(AQUI, "pruebas.sql")).stderr)
 
 
@@ -101,6 +102,13 @@ def varias_cuentas(base):
     if not sigue:
         mal.append("FALLA al fallar debía dejar todo como estaba")
     return (2 - len(mal)), mal
+
+
+def guias(base):
+    for _ in range(2):  # dos veces: el script se puede repetir sin daño
+        for f in ("nucleo.sql", "pos.sql", "inventario.sql", "guias.sql"):
+            archivo(base, os.path.join(SQL, f))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "guias.sql")).stderr)
 
 
 def dos_cajas(base):
@@ -140,5 +148,6 @@ if __name__ == "__main__":
     ok &= escenario("base_vacia", base_vacia)
     ok &= escenario("varias_cuentas", varias_cuentas)
     ok &= escenario("dos_cajas", dos_cajas)
+    ok &= escenario("guias", guias)
     print("\nTODO BIEN" if ok else "\nHAY FALLAS")
     sys.exit(0 if ok else 1)

@@ -1,0 +1,568 @@
+#!/usr/bin/env node
+// Pruebas de la app de Guías (guias/index.html) en Chromium sin pantalla.
+// Uso (desde la raíz):  node tests/guias/probar.js        (necesita Playwright)
+// Supabase se reemplaza por uno simulado (rutas de red interceptadas) que imita PostgREST
+// y las funciones guia_guardar, guia_anular, guia_pago, guia_cliente, guia_lista y guia_informe.
+// Con FOTOS=1 guarda capturas en tests/guias/capturas/.
+'use strict';
+const path = require('path'), fs = require('fs'), crypto = require('crypto');
+const hoyLocal = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const { chromium } = require('playwright');
+
+const RAIZ = path.resolve(__dirname, '..', '..');
+const URL_APP = 'file://' + path.join(RAIZ, 'guias', 'index.html');
+const SB = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
+const FOTOS = process.env.FOTOS === '1';
+const sha = t => crypto.createHash('sha256').update(t).digest('hex');
+
+let bien = 0, mal = 0;
+function ok(cond, nombre) { if (cond) { bien++; console.log('OK    ' + nombre); } else { mal++; console.log('FALLA ' + nombre); } }
+
+// ---------- Supabase simulado ----------
+function nuevoServidor() {
+  return {
+    caido: false, modulos: ['inventario', 'guias'], clave: 'clave123',
+    negocio: { id: 'n1', nombre: 'Distribuidora Prueba', rut: '76.000.000-0', zona: 'America/Santiago', direccion: 'Calle 1', telefono: '22223333' },
+    usuarios: [
+      { id: 'adm1', nom: 'Cristobal', rol: 'admin', h: sha('adm1:1234'), del: false },
+      { id: 'ven1', nom: 'Herbet', rol: 'empleado', h: sha('ven1:5555'), del: false },
+      { id: '__rec', nom: '', rol: 'rec', h: sha('x'), del: false }
+    ],
+    productos: [
+      { id: 'pc', cod: '780001', nom: 'Coca Cola 1,5 L', stock: 60, min: 6, uni: 'unidad', del: false },
+      { id: 'pf', cod: '780002', nom: 'Fanta 1,5 L', stock: 12, min: 12, uni: 'unidad', del: false }
+    ],
+    precios: [
+      { lista: 'mayorista', cod: '101', nom: 'Coca Cola 1,5 L x6', pre: 9000, pu: 1500, pack: 6, pid: 'pc', del: false },
+      { lista: 'mayorista', cod: '102', nom: 'Fanta 1,5 L x6', pre: 8400, pu: 1400, pack: 6, pid: 'pf', del: false },
+      { lista: 'oferta', cod: '101', nom: 'Coca Cola 1,5 L x6 oferta', pre: 8000, pu: null, pack: 6, pid: null, del: false },
+      { lista: 'retorno', cod: 'R1', nom: 'Envase retornable', pre: -300, pu: null, pack: 1, pid: null, del: false },
+      { lista: 'consignacion', cod: 'C1', nom: 'Coca Cola consignación x6', pre: 9500, pu: null, pack: 6, pid: null, del: false },
+      { lista: 'mayorista', cod: '999', nom: 'Producto borrado', pre: 1, pu: null, pack: 1, pid: null, del: true }
+    ],
+    clientes: [
+      { id: 'c1', cod: 1, rut: '12.345.678-5', nom: 'Almacén Don Pepe', dir: 'Los Aromos 123', tel: '911112222', pago: 'Crédito', del: false },
+      { id: 'c2', cod: 2, rut: '', nom: 'Minimarket Sol', dir: 'Av. Sol 50', tel: '', pago: 'Efectivo', del: false }
+    ],
+    config: null, guias: [], log: [], auditoria: [], llamadas: {}, num: { despacho: 0, consignacion: 0 }
+  };
+}
+
+function guardarGuia(S, p) {
+  const u = S.usuarios.find(x => x.id === p.us);
+  const ex = S.guias.find(g => g.id === p.id);
+  if (ex && !p.editar) return Object.assign({}, ex.res, { repetida: true });
+  if (p.editar) {
+    if (u.rol !== 'admin' && ex.us !== u.id) throw { st: 403, d: { code: '42501', message: 'No tienes permiso para editar esta guía.' } };
+  }
+  const keep = {};
+  if (ex) ex.guia_items.forEach(i => { keep[i.lista + '|' + i.cod] = i.pre; });
+  const items = [];
+  for (const it of p.items) {
+    const pr = S.precios.find(x => x.lista === it.lista && x.cod === it.cod);
+    if (!pr) throw { st: 400, d: { code: '22023', message: 'Producto no encontrado: ' + it.cod + '.' } };
+    const k = it.lista + '|' + it.cod, pre = keep[k] != null ? keep[k] : pr.pre, ya = items.find(x => x.k === k);
+    if (ya) ya.cant += it.cant; else items.push({ k, lista: it.lista, cod: it.cod, nom: pr.nom, cant: it.cant, pre, pid: pr.pid, pack: pr.pack });
+  }
+  const sub = items.reduce((s, i) => s + Math.round(i.cant * i.pre), 0), abono = p.tipo === 'consignacion' ? p.abono || 0 : 0;
+  if (sub < 0) throw { st: 400, d: { code: '22023', message: 'El total de la guía no puede quedar negativo.' } };
+  const c = p.cliente.id ? S.clientes.find(x => x.id === p.cliente.id) : p.cliente;
+  const alertas = [];
+  const mover = (lista, signo) => lista.filter(i => i.pid && i.lista === 'mayorista').forEach(i => {
+    const pr = S.productos.find(x => x.id === i.pid); pr.stock += signo * i.cant * i.pack;
+    if (signo < 0 && pr.stock <= pr.min) alertas.push({ pid: pr.id, nom: pr.nom, stock: pr.stock, min: pr.min });
+  });
+  const g = ex || { id: p.id, tipo: p.tipo, numero: ++S.num[p.tipo], fecha: '2026-12-09', t: new Date().toISOString(), estado: 'activa',
+                    pago: p.tipo === 'consignacion' ? 'pendiente' : null, us: u.id, us_nom: u.nom, inv: S.modulos.includes('inventario') };
+  if (ex) { mover(ex.guia_items, 1); g.edit_t = new Date().toISOString(); g.edit_us_nom = u.nom; }
+  Object.assign(g, { cli_id: p.cliente.id || null, cli_cod: String(c.cod || ''), cli_nom: c.nom, cli_rut: c.rut || '', cli_dir: c.dir || '', cli_tel: c.tel || '', cli_pago: c.pago || '',
+                     doc: p.doc, subtotal: sub, abono, total: sub - abono,
+                     guia_items: items.map((i, n) => ({ guia_id: p.id, n: n + 1, lista: i.lista, cod: i.cod, nom: i.nom, cant: i.cant, pre: i.pre, total: Math.round(i.cant * i.pre), pid: i.pid, pack: i.pack })) });
+  if (g.inv) mover(g.guia_items, -1);
+  g.res = { id: g.id, numero: g.numero, tipo: g.tipo, subtotal: sub, abono, total: sub - abono, inv: g.inv, repetida: false, alertas };
+  if (!ex) S.guias.push(g);
+  return g.res;
+}
+
+async function conectar(page, S) {
+  await page.route(SB + '/**', async route => {
+    const req = route.request(), url = new URL(req.url()), ruta = url.pathname, m = req.method(), q = k => url.searchParams.get(k);
+    const json = (d, st) => route.fulfill({ status: st || 200, contentType: 'application/json', body: d == null ? '' : JSON.stringify(d) });
+    if (S.caido) return route.abort('internetdisconnected');
+    if (ruta === '/auth/v1/token') {
+      const b = JSON.parse(req.postData() || '{}');
+      if (url.searchParams.get('grant_type') === 'password' && (b.email !== 'negocio@prueba.cl' || b.password !== S.clave))
+        return json({ error: 'invalid_grant', error_description: 'Invalid login credentials' }, 400);
+      return json({ access_token: 'at-ok', refresh_token: 'rt-ok', expires_in: 3600, user: { email: 'negocio@prueba.cl' } });
+    }
+    if (ruta === '/auth/v1/recover') { S.recover = Object.assign({ redirect_to: q('redirect_to') }, JSON.parse(req.postData() || '{}')); return json({}); }
+    if (req.headers()['authorization'] !== 'Bearer at-ok') return json({ message: 'JWT expired' }, 401);
+    const cuerpo = req.postData() ? JSON.parse(req.postData()) : null;
+    const fn = ruta.startsWith('/rest/v1/rpc/') ? ruta.slice(13) : null;
+    if (fn) { S.llamadas[fn] = (S.llamadas[fn] || []).concat([cuerpo]); }
+    const p = cuerpo && cuerpo.p;
+    const quien = () => S.usuarios.find(x => x.id === p.us);
+    try {
+      if (fn === 'mi_sesion') return json({ negocio: S.negocio, modulos: S.modulos });
+      if (fn === 'guia_guardar') return json(guardarGuia(S, p));
+      if (fn === 'guia_anular') {
+        if (quien().rol !== 'admin') return json({ code: '42501', message: 'Solo un administrador puede anular guías.' }, 403);
+        const g = S.guias.find(x => x.id === p.id); g.estado = 'anulada'; g.anul_mot = p.mot || null; g.anul_us_nom = quien().nom; g.anul_t = new Date().toISOString();
+        if (g.inv) g.guia_items.filter(i => i.pid && i.lista === 'mayorista').forEach(i => { S.productos.find(x => x.id === i.pid).stock += i.cant * i.pack; });
+        return json({ id: g.id, numero: g.numero, estado: 'anulada' });
+      }
+      if (fn === 'guia_pago') {
+        const g = S.guias.find(x => x.id === p.id); g.pago = p.pagada ? 'pagada' : 'pendiente'; g.pago_fecha = p.pagada ? '2026-12-09' : null;
+        return json({ id: g.id, pago: g.pago, pago_fecha: g.pago_fecha });
+      }
+      if (fn === 'guia_cliente') {
+        let c = p.id ? S.clientes.find(x => x.id === p.id) : null;
+        if (c && p.del) { c.del = true; return json({ id: c.id, del: true }); }
+        const otro = S.clientes.find(x => !x.del && x.id !== (c && c.id) && x.nom.toLowerCase() === String(p.nom).toLowerCase());
+        if (otro && !(c && quien().rol !== 'admin')) return json({ code: '23505', message: 'Ya existe un cliente con ese nombre (código ' + otro.cod + ').' }, 409);
+        if (!c) { c = { id: 'c' + (S.clientes.length + 1), cod: Math.max(0, ...S.clientes.map(x => x.cod)) + 1, del: false }; S.clientes.push(c); }
+        if (quien().rol === 'admin' || !p.id) Object.assign(c, { nom: p.nom, rut: p.rut, pago: p.pago });
+        Object.assign(c, { dir: p.dir, tel: p.tel });
+        return json(c);
+      }
+      if (fn === 'guia_lista') {
+        if (quien().rol !== 'admin') return json({ code: '42501', message: 'Solo un administrador puede cambiar las listas de precios.' }, 403);
+        let r = S.precios.find(x => x.lista === p.lista && x.cod === p.cod);
+        if (p.del) { r.del = true; return json({ lista: p.lista, cod: p.cod, del: true }); }
+        const pack = p.pack || 1, pre = p.pu != null ? p.pu * pack : p.pre;
+        if (r && !r.del && r.pre !== pre) {
+          const pct = r.pre > 0 ? Math.abs(pre - r.pre) / r.pre * 100 : 100;
+          if (pct > 30 && !p.confirmar) return json({ code: 'P0001', hint: 'confirmar', message: 'El cambio de precio es de ' + Math.round(pct) + '%. Confírmalo para continuar.' }, 400);
+          S.log.push({ t: new Date().toISOString(), us_nom: quien().nom, lista: p.lista, cod: p.cod, antes: r.pre, despues: pre });
+        }
+        if (!r) { r = { lista: p.lista, cod: p.cod }; S.precios.push(r); }
+        Object.assign(r, { nom: p.nom, pre, pu: p.pu != null ? p.pu : null, pack, pid: p.pid || null, del: false });
+        return json(r);
+      }
+      if (fn === 'guia_informe') {
+        S.informe = cuerpo;
+        return json({ desde: cuerpo.p_desde, hasta: cuerpo.p_hasta, guias: 2, unidades: 30, omitidas: 1,
+                      filas: [{ nom: 'Coca Cola 1,5 L x6', unidades: 18, codigos: '101', detalle: [{ pack: 6, cant: 3 }] },
+                              { nom: 'Fanta; "light"', unidades: 12, codigos: '102', detalle: [{ pack: 6, cant: 2 }] }] });
+      }
+    } catch (e) { if (e && e.d) return json(e.d, e.st); throw e; }
+    if (ruta === '/rest/v1/usuarios' && m === 'GET') return json(S.usuarios);
+    if (ruta === '/rest/v1/usuarios' && m === 'POST') { S.usuarios.push(cuerpo); return json(null, 201); }
+    if (ruta === '/rest/v1/guia_precios') return json(S.precios.filter(x => !x.del).map(({ del, ...x }) => x));
+    if (ruta === '/rest/v1/clientes') return json(S.clientes.filter(x => !x.del));
+    if (ruta === '/rest/v1/productos') { S.pidioProductos = true; return json(S.productos.filter(x => !x.del)); }
+    if (ruta === '/rest/v1/guia_config' && m === 'GET') return json(S.config ? [S.config] : []);
+    if (ruta === '/rest/v1/guia_config' && m === 'POST') {
+      S.upsertConfig = { cuerpo, prefer: req.headers()['prefer'], conflicto: q('on_conflict') };
+      S.config = Object.assign({ negocio_id: 'n1' }, S.config || {}, cuerpo); return json([S.config], 201);
+    }
+    if (ruta === '/rest/v1/guias') {
+      S.consultasGuias = (S.consultasGuias || []).concat([url.search]);
+      let r = S.guias.slice().reverse();
+      if (q('id')) r = r.filter(g => g.id === q('id').slice(3));
+      if (q('us')) r = r.filter(g => g.us === q('us').slice(3));
+      if (q('numero')) r = r.filter(g => String(g.numero) === q('numero').slice(3));
+      const conItems = (q('select') || '').includes('guia_items');
+      return json(r.map(({ res, guia_items, ...g }) => conItems ? Object.assign({}, g, { guia_items: guia_items.slice().reverse() }) : g));
+    }
+    if (ruta === '/rest/v1/guia_precios_log') return json(S.log.filter(x => x.cod === q('cod').slice(3)).reverse());
+    if (ruta === '/rest/v1/auditoria') return json([{ t: new Date().toISOString(), us_nom: 'Cristobal', accion: 'GUIA_CREADA', detalle: 'Guía de Despacho N° 1 total 9000', app: 'guias' }]);
+    return json({ message: 'ruta no simulada: ' + m + ' ' + ruta }, 404);
+  });
+}
+
+const visible = async (page, sel) => page.locator(sel).first().isVisible();
+const texto = async (page, sel) => (await page.locator(sel).first().textContent()) || '';
+const foto = async (page, nombre) => { if (FOTOS) { fs.mkdirSync(path.join(__dirname, 'capturas'), { recursive: true }); await page.screenshot({ path: path.join(__dirname, 'capturas', nombre + '.png'), fullPage: true }); } };
+const esperar = ms => new Promise(r => setTimeout(r, ms));
+
+async function ingresar(page) {
+  await page.fill('#lCorreo', 'negocio@prueba.cl'); await page.fill('#lClave', 'clave123'); await page.click('#fLogin button');
+  await page.waitForSelector('#pPin:not(.oculto)');
+}
+async function pin(page, nombre, clave) {
+  await page.click('#pinUsuarios button:has-text("' + nombre + '")');
+  for (const d of clave) await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk');
+}
+async function agregar(page, buscar, cant) {
+  await page.fill('#nQ', buscar); await page.press('#nQ', 'Enter');
+  await page.waitForSelector('#qCant');
+  await page.fill('#qCant', String(cant)); await page.press('#qCant', 'Enter');
+  await page.waitForSelector('#qCant', { state: 'detached' });
+}
+// PDF de varias páginas bien formado: devuelve el número de páginas o 0
+function paginasPDF(b) {
+  const s = b.toString('latin1'), m = s.match(/startxref\n(\d+)\n%%EOF\n$/);
+  if (!s.startsWith('%PDF-1.4') || !m) return 0;
+  const x = s.slice(+m[1]).split('\n'), n = +x[1].split(' ')[1];
+  const offs = x.slice(3, 3 + n - 1).map(l => +l.slice(0, 10));
+  if (!offs.every((o, i) => s.slice(o).startsWith((i + 1) + ' 0 obj'))) return 0;
+  if (!/\/MediaBox \[0 0 612 792\]/.test(s)) return 0;
+  const c = s.match(/\/Count (\d+)/);
+  return c ? +c[1] : 0;
+}
+
+async function prueba(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { window.print = () => { window.__impreso = (window.__impreso || 0) + 1; }; });
+  await conectar(page, S); await page.goto(URL_APP);
+
+  // Ingreso
+  ok(await visible(page, '#pLogin'), 'sin sesión se pide la cuenta del negocio');
+  await page.click('#lOlvide'); await page.fill('#oCorreo', 'negocio@prueba.cl'); await page.click('#oEnviar');
+  await page.waitForFunction(() => document.querySelector('.ventana h2').textContent.includes('Revisa'));
+  ok(S.recover && S.recover.redirect_to === 'https://cristobalncnc123-cmyk.github.io/EL_timonel/guias/', 'olvidé la contraseña: el enlace vuelve a la web de Guías');
+  await page.click('.ventana .botones button');
+  await ingresar(page);
+  ok(!(await page.evaluate(() => localStorage.getItem('guias.ses.v1'))).includes('clave123'), 'la contraseña no se guarda en el equipo');
+  const nombres = await page.locator('#pinUsuarios button').allTextContents();
+  ok(nombres.length === 2, 'muestra los usuarios del negocio (sin la fila de recuperación)');
+  await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pApp:not(.oculto)');
+  ok((await texto(page, '#hNeg')).includes('Distribuidora Prueba · Guías'), 'entra a la app con el nombre del negocio');
+  ok(S.pidioProductos, 'con licencia de inventario baja los productos para mostrar el stock');
+
+  // Validaciones antes de guardar
+  await page.click('#nGuardar');
+  ok((await texto(page, '#toast')).includes('Factura o Boleta'), 'sin Factura/Boleta no deja guardar');
+  await page.click('#nDoc button[data-v="Factura"]');
+  await page.click('#nGuardar');
+  ok((await texto(page, '#toast')).includes('cliente'), 'sin cliente no deja guardar');
+
+  // Cliente
+  await page.click('#nElegir');
+  await page.fill('#ecQ', 'pepe');
+  ok((await page.locator('#ecLista button').count()) === 1, 'buscar cliente por nombre');
+  await page.fill('#ecQ', '12345678');
+  ok((await page.locator('#ecLista button').count()) === 1, 'buscar cliente por RUT sin puntos');
+  await page.click('#ecLista button');
+  ok((await texto(page, '#nCli')).includes('1 - Almacén Don Pepe'), 'el cliente elegido queda en la guía');
+
+  // Productos
+  await page.fill('#nQ', 'coca');
+  const res = await page.locator('#nRes button').allTextContents();
+  ok(res.length === 2 && !res.join().includes('consignación'), 'en Guía de Despacho busca solo en mayorista, oferta y retorno');
+  ok(res.join().includes('Stock: 60 u.') && res.join().includes('10 de 6'), 'muestra el stock del inventario en unidades y en packs');
+  await page.click('#nListas button[data-v="oferta"]');
+  ok((await page.locator('#nRes button').count()) === 1, 'filtro por lista (Oferta)');
+  await page.click('#nListas button[data-v="todas"]');
+  await page.fill('#nQ', '101'); await page.press('#nQ', 'Enter');
+  ok(!(await visible(page, '#qCant')) && (await page.locator('#nRes button').count()) === 2, 'código repetido en dos listas: Enter no adivina (hay que elegir)');
+  await page.click('#nListas button[data-v="mayorista"]');
+  await agregar(page, '101', 3);
+  await page.fill('#nQ', 'fanta'); await page.press('#nQ', 'Enter'); await page.fill('#qCant', '3');
+  ok((await texto(page, '#qSt')).includes('Supera el stock'), 'avisa si la cantidad supera el stock (3 × 6 > 12)');
+  await page.fill('#qCant', '1'); await page.press('#qCant', 'Enter');
+  await page.click('#nListas button[data-v="todas"]');
+  await agregar(page, 'R1', 2);
+  await page.click('#nListas button[data-v="mayorista"]');
+  await agregar(page, '101', 1);   // mayorista de nuevo: se suma
+  ok((await page.locator('#nItems .item').count()) === 3, 'producto repetido se suma en la misma línea');
+  const total1 = 4 * 9000 + 8400 - 600;
+  ok((await texto(page, '#nbTot')) === '$' + total1.toLocaleString('es-CL'), 'total de la guía con línea negativa (retorno) = ' + total1);
+  ok((await texto(page, '#nItems')).includes('-$600') && (await texto(page, '#nItems')).includes('-$300'), 'montos negativos se muestran como -$300');
+  ok((await texto(page, '#nTot')).includes('3 productos · 7 unidades'), 'resumen "N productos · N unidades"');
+  ok(JSON.parse(await page.evaluate(() => localStorage.getItem('guias.bor.v1'))).items.length === 3, 'la guía en curso se guarda en el equipo');
+  await foto(page, '1-nueva');
+
+  // Sin internet: no se pierde ni se duplica
+  S.caido = true;
+  await page.click('#nGuardar');
+  await page.waitForFunction(() => document.querySelector('.ventana h2') && document.querySelector('.ventana h2').textContent.includes('No se guardó'));
+  ok((await texto(page, '.ventana')).includes('no se duplicará'), 'sin internet: avisa y la guía sigue en pantalla');
+  await page.evaluate(() => cerrarVentana()); S.caido = false;
+  const idBor = await page.evaluate(() => bor.id);
+  await page.click('#nGuardar');
+  await page.waitForFunction(() => document.querySelector('#gPdf'));
+  const p1 = S.llamadas.guia_guardar.slice(-1)[0].p;
+  ok(p1.id === idBor && p1.tipo === 'despacho' && p1.doc === 'Factura' && p1.us === 'adm1' && p1.cliente.id === 'c1' && p1.items.length === 3,
+     'la guía llega a la base con id, tipo, documento, usuario, cliente y productos');
+  ok(p1.items.every(i => Object.keys(i).sort().join() === 'cant,cod,lista'), 'la app no envía precios: los pone la base');
+  ok((await texto(page, '.ventana h2')) === 'Guía de Despacho N° 1', 'muestra la Guía de Despacho N° 1');
+  ok(S.productos.find(x => x.id === 'pf').stock === 6 && S.productos.find(x => x.id === 'pc').stock === 36, 'el stock se descuenta en unidades (packs × unidades)');
+  ok((await texto(page, '.ventana')).includes('Stock bajo') && (await texto(page, '.ventana')).includes('Fanta'), 'avisa stock bajo');
+  ok((await page.locator('.hojas img').count()) === 1, 'vista previa de 1 página carta');
+  await foto(page, '2-guia');
+  let [baja] = await Promise.all([page.waitForEvent('download'), page.click('#gPdf')]);
+  const pdf1 = fs.readFileSync(await baja.path());
+  ok(baja.suggestedFilename() === 'Guia-Despacho-1.pdf' && paginasPDF(pdf1) === 1, 'PC: descarga Guia-Despacho-1.pdf (PDF carta válido, 1 página)');
+  if (FOTOS) fs.writeFileSync(path.join(__dirname, 'capturas', 'guia.pdf'), pdf1);
+  ok(await visible(page, '#gImp') && await visible(page, '#gEditar') && await visible(page, '#gAnular'), 'admin: imprimir, editar y anular');
+  ok((await page.evaluate(() => JSON.parse(localStorage.getItem('guias.bor.v1')).items.length)) === 0, 'después de guardar la guía en curso queda vacía');
+  await page.click('#gImp');
+  await page.waitForFunction(() => document.querySelectorAll('#impresion img').length === 1 && window.__impreso === 1);
+  ok(true, 'imprimir arma las páginas carta para la impresora');
+
+  // Paginación (P1=16, P2=24, pie=7)
+  const pags = await page.evaluate(() => [1, 9, 10, 16, 17, 40, 41].map(n => paginar(n).map(p => (p.hasta - p.desde) + (p.pie ? 'p' : '')).join(',')));
+  ok(pags.join(' | ') === '1p | 9p | 9,1p | 15,1p | 16,1p | 16,23,1p | 16,24,1p', 'paginación como la planilla: ' + pags.join(' | '));
+
+  // Editar (admin) conservando precios
+  await page.click('#gEditar');
+  await page.waitForSelector('.editando');
+  ok((await texto(page, '.editando')).includes('Editando Guía de Despacho N° 1'), 'editar carga la guía en la pestaña Nueva');
+  ok(await page.locator('#nTipo button[disabled]').count() === 2, 'al editar no se puede cambiar el tipo');
+  S.precios.find(x => x.lista === 'mayorista' && x.cod === '101').pre = 9900;   // subió el precio
+  await page.click('#nItems .item .nom >> nth=0');
+  await page.fill('#qCant', '2'); await page.press('#qCant', 'Enter');
+  await page.click('#nGuardar');
+  await page.waitForFunction(() => document.querySelector('#gPdf'));
+  const p2 = S.llamadas.guia_guardar.slice(-1)[0].p;
+  ok(p2.editar === true && p2.id === p1.id, 'la edición se envía con el mismo id');
+  ok(S.guias[0].total === 2 * 9000 + 8400 - 600 && S.guias[0].numero === 1, 'la edición conserva el precio original y el número');
+  ok(S.productos.find(x => x.id === 'pc').stock === 48, 'la edición ajusta el stock por la diferencia');
+  await page.evaluate(() => cerrarVentana());
+
+  // Consignación con abono
+  await page.click('#nTipo button[data-v="consignacion"]');
+  await page.click('#nDoc button[data-v="Boleta"]');
+  await page.click('#nElegir'); await page.click('#ecMano');
+  await page.fill('#cmNom', 'Cliente de paso'); await page.fill('#cmRut', '11.111.111-2'); await page.click('#cmOk');
+  ok((await texto(page, '#cmAv')).includes('RUT no es válido'), 'RUT con dígito verificador malo: avisa');
+  await page.fill('#cmRut', '111111111'); await page.click('#cmOk');
+  ok((await texto(page, '#nCli')).includes('Cliente de paso') && (await texto(page, '#nCli')).includes('11.111.111-1') && (await texto(page, '#nCli')).includes('sin guardar'),
+     'cliente escrito a mano (RUT con formato) sin guardarlo');
+  await page.fill('#nQ', 'coca');
+  ok((await page.locator('#nRes button').count()) === 1 && (await texto(page, '#nRes')).includes('consignación'), 'en Consignación busca en la lista consignación');
+  await agregar(page, 'C1', 2);
+  await page.fill('#nAbono', '5.000');
+  ok((await texto(page, '#nTot')).includes('Abono') && (await texto(page, '#nbTot')) === '$14.000', 'abono: total = subtotal − abono');
+  await page.fill('#nAbono', '50000');
+  ok((await texto(page, '#nTot')).includes('no puede ser mayor'), 'abono mayor que el subtotal: avisa');
+  await page.fill('#nAbono', '5000');
+  await page.click('#nGuardar');
+  await page.waitForFunction(() => document.querySelector('#gPdf'));
+  const p3 = S.llamadas.guia_guardar.slice(-1)[0].p;
+  ok(p3.tipo === 'consignacion' && p3.abono === 5000 && !p3.cliente.id && p3.cliente.nom === 'Cliente de paso', 'consignación con abono y cliente escrito a mano');
+  ok((await texto(page, '.ventana h2')) === 'Consignación N° 1' && (await texto(page, '.ventana')).includes('Pendiente de pago'), 'Consignación N° 1 (correlativo propio), pendiente de pago');
+  await page.click('#gPago');
+  await page.waitForFunction(() => document.querySelector('.ventana') && document.querySelector('.ventana').textContent.includes('✅ Pagada'));
+  ok(S.guias[1].pago === 'pagada', 'admin marca la consignación como pagada');
+  ok(!(await visible(page, '#gEditar')), 'una consignación pagada no se edita');
+  await page.evaluate(() => cerrarVentana());
+
+  // Cambiar el tipo con productos que no aplican
+  await page.click('#nTipo button[data-v="despacho"]');
+  await page.click('#nTipo button[data-v="consignacion"]');
+  await page.fill('#nQ', 'R1'); await page.press('#nQ', 'Enter'); await page.press('#qCant', 'Enter');
+  await page.fill('#nQ', 'C1'); await page.press('#nQ', 'Enter'); await page.press('#qCant', 'Enter');
+  await page.click('#nTipo button[data-v="despacho"]');
+  ok((await texto(page, '.ventana')).includes('se quitarán 1 producto'), 'cambiar de tipo avisa qué productos se quitan');
+  await page.click('#cfSi');
+  ok((await page.locator('#nItems .item').count()) === 1 && (await texto(page, '#nItems')).includes('Envase'), 'se queda solo con el retorno (aplica a los dos tipos)');
+  await page.click('#nDescartar'); await page.click('#cfSi');
+
+  // Historial (admin ve todas)
+  await page.click('#tabs button[data-t="historial"]');
+  await page.waitForFunction(() => document.querySelectorAll('#hLista button[data-id]').length === 2);
+  ok(!S.consultasGuias.slice(-1)[0].includes('us=eq'), 'admin ve el historial de todos');
+  await page.selectOption('#hEst', 'pagada');
+  ok((await page.locator('#hLista button[data-id]').count()) === 1, 'filtro: consignaciones pagadas');
+  await page.selectOption('#hEst', '');
+  ok(!(await page.isVisible('#hLimpiar')), 'sin filtros no aparece "Limpiar filtros"');
+  await page.selectOption('#hDoc', 'Factura');
+  const nFact = S.guias.filter(g => g.doc === 'Factura').length;
+  ok((await page.locator('#hLista button[data-id]').count()) === nFact, 'filtro: solo Factura');
+  await page.selectOption('#hDoc', '');
+  await page.fill('#hDesde', '2026-12-10');
+  ok((await page.locator('#hLista button[data-id]').count()) === 0, 'filtro por fecha: desde mañana no hay guías');
+  await page.fill('#hHasta', '2026-12-09'); await page.fill('#hDesde', '2026-12-09');
+  ok((await page.locator('#hLista button[data-id]').count()) === 2, 'filtro por fecha: hoy están las 2');
+  await page.selectOption('#hEst', 'pagada'); await page.click('#hLimpiar');
+  ok((await page.locator('#hLista button[data-id]').count()) === 2 && (await page.inputValue('#hDesde')) === '' && (await page.inputValue('#hEst')) === '', '"Limpiar filtros" deja todo como al principio');
+  await page.click('#hLista button:has-text("Guía de Despacho N° 1")');
+  await page.waitForSelector('#gAnular');
+  await page.click('#gAnular'); await page.fill('#anMot', 'Cliente no recibió'); await page.click('#anOk');
+  await page.waitForFunction(() => document.querySelector('.ventana .estado.mal'));
+  ok(S.llamadas.guia_anular[0].p.mot === 'Cliente no recibió' && S.guias[0].estado === 'anulada', 'admin anula con motivo');
+  ok(S.productos.find(x => x.id === 'pc').stock === 60 && S.productos.find(x => x.id === 'pf').stock === 12, 'anular devuelve el stock');
+  ok(!(await visible(page, '#gEditar')) && !(await visible(page, '#gAnular')), 'una guía anulada no se edita ni se anula de nuevo');
+  [baja] = await Promise.all([page.waitForEvent('download'), page.click('#gPdf')]);
+  ok(baja.suggestedFilename() === 'Guia-Despacho-1-ANULADA.pdf', 'el PDF de una anulada lo dice en el nombre');
+  await page.evaluate(() => cerrarVentana());
+
+  // Muchos productos → varias páginas
+  const muchos = [];
+  for (let i = 0; i < 30; i++) { const cod = 'M' + i; S.precios.push({ lista: 'mayorista', cod, nom: 'Producto de prueba número ' + i + ' con un nombre bastante largo para cortar', pre: 1000 + i, pu: null, pack: 1, pid: null, del: false }); muchos.push({ lista: 'mayorista', cod, cant: 1 }); }
+  const gm = guardarGuia(S, { id: 'g-muchos', tipo: 'despacho', doc: 'Boleta', us: 'adm1', abono: 0, cliente: { id: 'c2' }, items: muchos });
+  await page.evaluate(id => abrirGuia(id), gm.id);
+  await page.waitForSelector('#gPdf');
+  ok((await page.locator('.hojas img').count()) === 2, '30 productos: 2 páginas carta');
+  [baja] = await Promise.all([page.waitForEvent('download'), page.click('#gPdf')]);
+  ok(paginasPDF(fs.readFileSync(await baja.path())) === 2, 'PDF de 2 páginas válido');
+  await foto(page, '3-dos-paginas');
+  await page.evaluate(() => cerrarVentana());
+
+  // Clientes
+  await page.click('#tabs button[data-t="clientes"]');
+  ok((await page.locator('#clLista button').count()) === 2, 'lista de clientes');
+  await page.click('#clNuevo'); await page.fill('#fcNom', 'almacén don pepe'); await page.click('#fcOk');
+  await page.waitForFunction(() => document.getElementById('fcAv') && document.getElementById('fcAv').textContent);
+  ok((await texto(page, '#fcAv')).includes('Ya existe un cliente'), 'no deja repetir el nombre del cliente');
+  await page.fill('#fcNom', 'Botillería Luna'); await page.fill('#fcRut', '76.543.210-3'); await page.click('#fcOk');
+  await page.waitForFunction(() => document.querySelectorAll('#clLista button').length === 3);
+  ok((await texto(page, '#clLista')).includes('3 - Botillería Luna'), 'cliente nuevo con código correlativo');
+  await page.click('#clLista button:has-text("Botillería")'); await page.click('#fcGuia');
+  ok((await texto(page, '#nCli')).includes('Botillería Luna'), 'desde el cliente se empieza una guía nueva');
+  await page.click('#nDescartar'); await page.click('#cfSi');
+
+  // Precios (admin)
+  await page.click('#tabs button[data-t="precios"]');
+  await page.fill('#prQ', '102'); await page.click('#prL button');
+  ok(await page.isChecked('#fpUnit') && (await page.inputValue('#fpPu')) === '1400', 'precio por unitario × pack');
+  await page.fill('#fpPu', '2000');
+  ok((await texto(page, '#fpCalc')).includes('$12.000') && (await texto(page, '#fpCalc')).includes('antes $8.400'), 'calcula el precio del pack y muestra el anterior');
+  let dialogo = '';
+  page.once('dialog', d => { dialogo = d.message(); d.dismiss(); });
+  await page.click('#fpOk');
+  await page.waitForFunction(() => document.getElementById('fpAv').textContent);
+  ok(dialogo.includes('43%') && (await texto(page, '#fpAv')).includes('No se guardó'), 'cambio de más de 30 %: pide confirmar (y si no, no guarda)');
+  page.once('dialog', d => d.accept());
+  await page.click('#fpOk');
+  await page.waitForFunction(() => !document.getElementById('fpOk'));
+  const l = S.llamadas.guia_lista.slice(-1)[0].p;
+  ok(l.confirmar === true && l.pu === 2000 && l.pack === 6 && l.pid === 'pf', 'confirmado: se guarda con unitario, pack y producto del inventario');
+  ok((await texto(page, '#prL')).includes('$12.000'), 'la lista muestra el precio nuevo');
+  await page.click('#prL button:has-text("Fanta")'); await page.click('#fpHist');
+  await page.waitForFunction(() => document.querySelector('.ventana table'));
+  ok((await texto(page, '.ventana table')).includes('$8.400') && (await texto(page, '.ventana table')).includes('$12.000'), 'historial de cambios de precio');
+  await page.evaluate(() => cerrarVentana());
+  await page.fill('#prQ', '');
+  await page.click('#prNuevo'); await page.selectOption('#fpLista', 'oferta'); await page.fill('#fpCod', 'O9'); await page.fill('#fpNom', 'Pack fiesta');
+  await page.uncheck('#fpUnit'); await page.fill('#fpPre', '15.990'); await page.click('#fpOk');
+  await page.waitForFunction(() => !document.getElementById('fpOk'));
+  ok(S.precios.find(x => x.cod === 'O9').pre === 15990, 'precio nuevo directo (sin unitario)');
+
+  // Informe
+  await page.click('#tabs button[data-t="informe"]');
+  await page.fill('#ifDesde', '2026-01-01'); await page.fill('#ifHasta', '2026-12-09'); await page.click('#ifVer');
+  ok((await texto(page, '#toast')).includes('93 días') && !S.informe, 'informe: no deja pedir más de 93 días');
+  await page.fill('#ifDesde', '2026-12-01'); await page.click('#ifVer');
+  await page.waitForSelector('#ifR table');
+  ok(S.informe.p_desde === '2026-12-01' && S.informe.p_hasta === '2026-12-09', 'informe con las fechas elegidas');
+  ok((await texto(page, '#ifR')).includes('3 × 6') && (await texto(page, '#ifR')).includes('1 línea(s)'), 'informe con detalle por pack y líneas omitidas');
+  await page.evaluate(() => { window.__copiado = null; navigator.clipboard.writeText = t => { window.__copiado = t; return Promise.resolve(); }; });
+  await page.click('#ifCopiar');
+  const copiado = await page.evaluate(() => window.__copiado);
+  ok(copiado && copiado.split('\n').length === 2 && /\t\d+$/.test(copiado.split('\n')[0]), 'copiar lista: producto y unidades separados por tabulación');
+  await page.click('#if7');
+  await page.waitForFunction(() => document.getElementById('ifDesde').value !== '2026-12-01');
+  ok(S.informe.p_hasta === hoyLocal() && (new Date(S.informe.p_hasta) - new Date(S.informe.p_desde)) / 86400000 === 7, 'botón 7 días pide el rango correcto');
+  await page.click('#ifHoy');
+  await page.waitForFunction(() => document.getElementById('ifDesde').value === document.getElementById('ifHasta').value);
+  ok(S.informe.p_desde === hoyLocal() && S.informe.p_hasta === hoyLocal(), 'botón Hoy');
+  [baja] = await Promise.all([page.waitForEvent('download'), page.click('#ifCsv')]);
+  const csv = fs.readFileSync(await baja.path(), 'utf8');
+  ok(csv.includes('Producto;Códigos;Unidades;Detalle') && csv.includes('"Fanta; ""light"""'), 'planilla CSV (con ; y comillas bien escapadas)');
+
+  // Ajustes del documento
+  await page.click('#hMenu'); await page.click('#mAjustes');
+  ok((await page.getAttribute('#ajNom', 'placeholder')) === 'Distribuidora Prueba', 'ajustes: lo vacío se toma del negocio');
+  await page.fill('#ajNom', 'Comercial Ejemplo SpA'); await page.fill('#ajCat', 'canva.com/x'); await page.click('#ajOk');
+  ok((await texto(page, '#ajAv')).includes('https'), 'el catálogo debe ser un enlace https');
+  await page.fill('#ajCat', 'https://www.canva.com/catalogo'); await page.fill('#ajMin', '90'); await page.click('#ajOk');
+  await page.waitForFunction(() => !document.getElementById('ajOk'));
+  ok(S.upsertConfig && S.upsertConfig.conflicto === 'negocio_id' && /merge-duplicates/.test(S.upsertConfig.prefer) && !('negocio_id' in S.upsertConfig.cuerpo) && S.upsertConfig.cuerpo.edit_min === 90,
+     'ajustes: se guardan (upsert sin negocio_id)');
+  await page.evaluate(id => abrirGuia(id), p3.id);
+  await page.waitForSelector('#gPdf');
+  ok(await page.evaluate(() => emisor().nombre === 'Comercial Ejemplo SpA' && emisor().rut === '76.000.000-0'), 'el encabezado usa los datos de las guías y completa con los del negocio');
+  await page.evaluate(() => cerrarVentana());
+  await page.click('#hMenu'); await page.click('#mCatalogo');
+  ok((await texto(page, '.ventana')).includes('https://www.canva.com/catalogo'), 'catálogo: muestra el enlace');
+  await page.evaluate(() => cerrarVentana());
+  await page.click('#hMenu'); await page.click('#mAuditoria');
+  await page.waitForFunction(() => document.querySelector('.ventana table'));
+  ok((await texto(page, '.ventana table')).includes('guia creada'), 'auditoría');
+  await page.evaluate(() => cerrarVentana());
+
+  // Vendedor
+  await page.click('#hMenu'); await page.click('#mUsuario');
+  await pin(page, 'Herbet', '5555');
+  await page.waitForSelector('#pApp:not(.oculto)');
+  await page.click('#tabs button[data-t="nueva"]');
+  await page.click('#nDoc button[data-v="Factura"]');
+  await page.click('#nElegir'); await page.click('#ecLista button >> nth=1');
+  await agregar(page, '102', 1);
+  await page.click('#nGuardar');
+  await page.waitForFunction(() => document.querySelector('#gPdf'));
+  ok(await visible(page, '#gEditar') && !(await visible(page, '#gAnular')) && !(await visible(page, '#gPago')), 'vendedor: puede editar su guía reciente, no anular');
+  await page.evaluate(() => cerrarVentana());
+  await page.click('#tabs button[data-t="historial"]');
+  await page.waitForFunction(() => document.querySelectorAll('#hLista button[data-id]').length >= 1);
+  ok(S.consultasGuias.slice(-1)[0].includes('us=eq.ven1') && (await page.locator('#hLista button[data-id]').count()) === 1, 'vendedor: el historial muestra solo sus guías');
+  // Guía de otro: no la puede editar
+  await page.evaluate(id => abrirGuia(id), gm.id);
+  await page.waitForSelector('#gPdf');
+  ok(!(await visible(page, '#gEditar')), 'vendedor: no edita guías de otros');
+  await page.evaluate(() => cerrarVentana());
+  // Guía propia vieja: pasó el plazo
+  const propia = S.guias.find(g => g.us === 'ven1'); propia.t = new Date(Date.now() - 3 * 3600000).toISOString();
+  await page.evaluate(id => abrirGuia(id), propia.id);
+  await page.waitForSelector('#gPdf');
+  ok(!(await visible(page, '#gEditar')), 'vendedor: pasado el plazo (90 min) ya no edita');
+  await page.evaluate(() => cerrarVentana());
+  await page.click('#tabs button[data-t="clientes"]');
+  await page.click('#clLista button >> nth=0');
+  ok(await page.isDisabled('#fcNom') && await page.isDisabled('#fcRut') && !(await page.isDisabled('#fcDir')) && !(await visible(page, '#fcBorrar')),
+     'vendedor: en un cliente solo cambia dirección y teléfono');
+  await page.fill('#fcTel', '977778888'); await page.click('#fcOk');
+  await page.waitForFunction(() => !document.getElementById('fcOk'));
+  ok(S.clientes[0].tel === '977778888', 'vendedor actualiza el teléfono');
+  await page.click('#tabs button[data-t="precios"]');
+  ok(!(await visible(page, '#prNuevo')), 'vendedor: ve los precios pero no los cambia');
+  await page.click('#prL button >> nth=0');
+  ok(!(await visible(page, '#fpOk')) && (await texto(page, '.ventana')).includes('Cambios de precio'), 'vendedor: al tocar un precio ve su historial');
+  await page.evaluate(() => cerrarVentana());
+  await page.click('#hMenu');
+  ok(!(await visible(page, '#mAjustes')) && !(await visible(page, '#mSalir')), 'vendedor: sin ajustes ni cierre de sesión del negocio');
+  await page.evaluate(() => cerrarVentana());
+  await foto(page, '4-vendedor');
+
+  ok(!errores.length, 'sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
+async function pruebaSinLicencia(browser) {
+  const S = nuevoServidor(); S.modulos = ['pos'];
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  await conectar(page, S); await page.goto(URL_APP);
+  await page.fill('#lCorreo', 'negocio@prueba.cl'); await page.fill('#lClave', 'clave123'); await page.click('#fLogin button');
+  await page.waitForSelector('#pBloqueo:not(.oculto)');
+  ok((await texto(page, '#bloqueoTxt')).includes('licencia de Guías'), 'sin licencia de Guías: bloquea y lo explica');
+  await ctx.close();
+}
+
+async function pruebaSinInventario(browser) {
+  const S = nuevoServidor(); S.modulos = ['guias'];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true }); const page = await ctx.newPage();
+  const errores = []; page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pApp:not(.oculto)');
+  ok(!S.pidioProductos, 'sin inventario no pide productos');
+  await page.fill('#nQ', 'coca');
+  ok(!(await texto(page, '#nRes')).includes('Stock'), 'sin inventario no muestra stock');
+  await page.click('#tabs button[data-t="precios"]'); await page.click('#prL button >> nth=0');
+  ok(!(await visible(page, '#fpPid')), 'sin inventario no ofrece enlazar productos');
+  await page.evaluate(() => cerrarVentana());
+  await foto(page, '5-celular');
+  ok(!errores.length, 'celular: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  try {
+    await prueba(browser);
+    await pruebaSinLicencia(browser);
+    await pruebaSinInventario(browser);
+  } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
+  await browser.close();
+  console.log('\n' + bien + ' bien, ' + mal + ' mal');
+  process.exit(mal ? 1 : 0);
+})();

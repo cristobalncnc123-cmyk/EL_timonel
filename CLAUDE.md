@@ -10,7 +10,7 @@ Guía para cualquier sesión de Claude Code. Léela antes de tocar código.
 
 ## Idea
 Apps **independientes que se venden por separado** y se conectan solas si el negocio tiene varias:
-Inventario, Punto de venta (Caja) y Guías de despacho (pendiente). No se hablan entre ellas: comparten
+Inventario, Punto de venta (Caja) y Guías de despacho. No se hablan entre ellas: comparten
 la base de datos Supabase (proyecto `gljfxzqadxgyqexvbtcz`). Cada negocio tiene licencias por módulo.
 
 ## Estructura
@@ -24,8 +24,14 @@ apps/pos/            envoltorio Android (Capacitor 7). El workflow copia pos/ a 
 admin/               panel de administración (solo web, no va en el APK): dar de alta clientes,
                      licencias, contraseñas, borrar clientes de prueba (no los 🔒 protegidos).
                      https://cristobalncnc123-cmyk.github.io/EL_timonel/admin/
-supabase/            nucleo.sql, pos.sql, admin.sql, inventario.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
+supabase/            nucleo.sql, pos.sql, admin.sql, inventario.sql, guias.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
 supabase/functions/admin-clientes/  Edge Function (publicada) que crea cuentas con la clave secreta
+guias/               app de Guías de despacho y consignación (una página; web en
+                     https://cristobalncnc123-cmyk.github.io/EL_timonel/guias/)
+apps/guias/          envoltorio Android (Capacitor 7, app.eltimonel.guias, su propio debug.keystore: no cambiar)
+.github/workflows/guias.yml  compila el APK (artefacto "guias-apk")
+herramientas/importar_guias_planilla.py  pasa la planilla antigua de guías a SQL (los datos NO van al repo)
+tests/guias/         pruebas de Guías en Chromium con Supabase simulado (node tests/guias/probar.js)
 tests/sql/           pruebas del SQL en PostgreSQL local (python3 tests/sql/probar.py;
                      si PostgreSQL corre en otro puerto: PGUSER/PGHOST/PGPORT)
 tests/pos/           pruebas de la Caja en Chromium con Supabase simulado (node tests/pos/probar.js)
@@ -82,6 +88,16 @@ Imprimir (solo PC/navegador) para térmica de 80 mm (XP-80, 72 mm imprimibles): 
 navegador), `#impresion` de 68 mm todo en negro puro (sin grises ni fondos), logo convertido a blanco y negro (`logoBN`),
 sin tamaño de hoja fijo (Chrome con impresora real usa el papel del driver y centraría la página si pide otro).
 Para que no sobre papel: en la XP-80 (Windows) papel de rollo "80 x 3276 mm", márgenes Ninguno, sin encabezados.
+
+## Guías (guias/index.html)
+Mismo ingreso que la Caja (cuenta del negocio → usuario con PIN; claves `guias.*` en localStorage) y licencia `guias`.
+Pestañas: Nueva guía (despacho o consignación, Factura/Boleta, cliente guardado o a mano, búsqueda por lista, abono,
+borrador `guias.bor`, cola sin internet), Historial (300 últimas; el vendedor ve solo las suyas; filtros por tipo, estado,
+Factura/Boleta y fechas; editar: admin, o el autor dentro de `edit_min` minutos), Clientes, Precios (unitario × pack,
+historial, confirma cambios > 30 %), Informe (Hoy/7/30 días, CSV, copiar lista). Menú: Catálogo (enlace), Datos de las guías
+(`guia_config`, admin), Auditoría (admin). PDF hoja carta 612×792 pt dibujado en canvas (2,2 px/pt), varias páginas
+(16 filas en la 1ª, 24 en las siguientes, pie de 7; el pie nunca queda solo). Imprimir con `@page{size:letter;margin:0}`.
+Los datos del emisor (cliente) viven en la base (`guia_config`), nunca en el código.
 
 ## Olvidé la contraseña (Caja e Inventario; la página de cambio es la web de la Caja)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con

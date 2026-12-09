@@ -1,0 +1,8 @@
+{
+  "appId": "app.eltimonel.guias",
+  "appName": "El Timonel Guías",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

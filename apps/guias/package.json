@@ -1,0 +1,20 @@
+{
+  "name": "el-timonel-guias",
+  "version": "1.0.0",
+  "private": true,
+  "description": "El Timonel · Guías (despacho y consignación). La app web está en /guias; GitHub Actions la copia a www/ y compila el APK.",
+  "scripts": {
+    "web": "rm -rf www && mkdir www && cp -r ../../guias/. www/",
+    "sync": "npm run web && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11",
+    "@capacitor/filesystem": "7.1.9",
+    "@capacitor/share": "7.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "7.6.11"
+  }
+}

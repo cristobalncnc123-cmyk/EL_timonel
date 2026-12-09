@@ -1,0 +1,14 @@
+{
+  "name": "El Timonel · Guías",
+  "short_name": "Guías",
+  "description": "Guías de despacho y consignación de El Timonel",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f766e",
+  "theme_color": "#0f766e",
+  "icons": [
+    {"src": "icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"},
+    {"src": "../icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}

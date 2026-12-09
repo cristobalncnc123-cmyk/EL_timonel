@@ -1,0 +1,1541 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>El Timonel · Guías</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<style>
+:root{--bg:#f5f6fb;--card:#fff;--card2:#eef0f8;--tx:#151826;--mut:#606780;--bd:#dfe2ee;--acc:#4f46e5;--acc-tx:#fff;--mint:#2dd4bf;--ok:#0f9d6b;--mal:#d93a3a;--sombra:0 2px 10px rgba(20,24,40,.08);--r:14px}
+[data-tema=oscuro]{--bg:#0b0d16;--card:#141726;--card2:#1c2034;--tx:#eceefa;--mut:#9aa1bf;--bd:#262b44;--acc:#8b93fa;--acc-tx:#0b0d16;--ok:#3ccf98;--mal:#ff6b6b;--sombra:none}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--bd);background:var(--card);border-radius:12px;padding:.7em 1em;min-height:46px}
+button.pri{background:var(--acc);color:var(--acc-tx);border-color:var(--acc);font-weight:600}
+button.peligro{color:var(--mal)}
+button:disabled{opacity:.45;cursor:default}
+input,select{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:12px;background:var(--card);min-height:48px}
+input:focus,select:focus{outline:2px solid var(--acc);outline-offset:1px}
+label{display:block;font-size:.85em;color:var(--mut);margin:.8em 0 .3em}
+.oculto{display:none!important}
+.mut{color:var(--mut)}
+.fila{display:flex;gap:.6em;align-items:center}
+.fila>*{flex:1}
+svg.timon{width:30px;height:30px;color:var(--acc)}
+/* Encabezado */
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:.7em;padding:calc(.6em + env(safe-area-inset-top)) 1em .6em;background:var(--card);border-bottom:3px solid var(--mint)}
+header h1{font-size:1.1em;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{min-height:40px;padding:.4em .8em}
+/* Pantallas centradas */
+.centro{min-height:100%;display:flex;align-items:center;justify-content:center;padding:1.5em}
+.caja{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);box-shadow:var(--sombra);padding:1.5em;width:100%;max-width:420px}
+.caja h2{margin:.2em 0 .4em}
+.marca{display:flex;align-items:center;gap:.6em;margin-bottom:.6em}
+.marca svg{width:44px;height:44px;color:var(--acc)}
+.aviso{margin-top:.8em;min-height:1.3em;color:var(--mal)}
+.aviso.bien{color:var(--ok)}
+button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7em 0 0;width:100%;text-decoration:underline}
+.usuarios{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.6em;margin-top:.8em}
+.usuarios button{min-height:70px;font-weight:600}
+.usuarios small{display:block;font-weight:400;color:var(--mut)}
+.teclado{display:grid;grid-template-columns:repeat(3,1fr);gap:.5em;margin-top:.8em}
+.teclado button{font-size:1.4em;min-height:60px}
+.puntos{display:flex;justify-content:center;gap:.6em;margin:.8em 0;min-height:18px}
+.puntos i{width:14px;height:14px;border-radius:50%;background:var(--acc)}
+:root{--acc:#0f766e}
+[data-tema=oscuro]{--acc:#2dd4bf}
+/* Pestañas */
+#pApp{display:flex;flex-direction:column;min-height:100%}
+.tabs{display:flex;gap:.3em;overflow-x:auto;padding:.5em .6em;background:var(--card);border-bottom:1px solid var(--bd);position:sticky;top:calc(3.6em + env(safe-area-inset-top));z-index:4}
+.tabs button{flex:0 0 auto;min-height:40px;padding:.35em .9em;border-radius:999px;white-space:nowrap}
+.tabs button.sel{background:var(--acc);color:var(--acc-tx);border-color:var(--acc);font-weight:600}
+#vista{flex:1;width:100%;max-width:960px;margin:0 auto;padding:.9em .8em 6em}
+.titulo{font-size:.8em;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:1.1em 0 .4em}
+.seg{display:flex;gap:.4em;flex-wrap:wrap}
+.seg button{flex:1 1 0;min-width:7em}
+.seg button.sel{background:var(--acc);color:var(--acc-tx);border-color:var(--acc);font-weight:700}
+.seg.chico button{flex:0 0 auto;min-width:0;min-height:36px;padding:.3em .8em;font-size:.9em;border-radius:999px}
+.tarjeta{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:.8em 1em;box-shadow:var(--sombra)}
+.cli{display:flex;gap:.8em;align-items:center}
+.cli div{flex:1;min-width:0}
+.cli b{display:block}
+.cli span{font-size:.88em;color:var(--mut)}
+.cli button{flex:0 0 auto}
+.lista button,.resultados button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:.8em;margin-bottom:.4em;text-align:left}
+.lista button>span:first-child,.resultados button>span:first-child{flex:1;min-width:0}
+.lista small,.resultados small{display:block;color:var(--mut);font-size:.82em}
+.lista .der,.resultados .der{text-align:right;white-space:nowrap;font-weight:600}
+.lista .anulada{opacity:.6}
+.lista .anulada b{text-decoration:line-through}
+.resultados{margin-top:.5em;max-height:22em;overflow:auto}
+.etq{display:inline-block;font-size:.75em;padding:.05em .5em;border-radius:999px;background:var(--card2);color:var(--mut);margin-left:.3em;font-weight:600;vertical-align:middle}
+.etq.oferta{background:#fff1e6;color:#b45309}.etq.retorno{background:#fde8e8;color:#b91c1c}.etq.consignacion{background:#e8f0ff;color:#1d4ed8}
+[data-tema=oscuro] .etq.oferta{background:#3a2510;color:#fbbf24}[data-tema=oscuro] .etq.retorno{background:#3a1414;color:#fca5a5}[data-tema=oscuro] .etq.consignacion{background:#14213a;color:#93c5fd}
+.item{display:flex;align-items:center;gap:.5em;padding:.6em .3em;border-bottom:1px solid var(--bd)}
+.item .nom{flex:1;min-width:0;cursor:pointer}
+.item .nom b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .nom span{font-size:.85em;color:var(--mut)}
+.item .cant{display:flex;align-items:center;gap:.3em}
+.item .cant button{min-height:38px;min-width:38px;padding:0;font-size:1.2em}
+.item .cant output{min-width:2.6em;text-align:center;font-weight:600}
+.item .sub{min-width:5.5em;text-align:right;font-weight:600}
+.totales{margin-top:.8em}
+.totales .l{display:flex;justify-content:space-between;padding:.15em 0}
+.totales .l.grande{font-size:1.5em;font-weight:700}
+.botones{display:flex;gap:.6em;margin-top:1.1em;flex-wrap:wrap}
+.botones button{flex:1}
+.barra-guardar{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;gap:.6em;align-items:center;padding:.6em .8em calc(.6em + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--bd)}
+.barra-guardar .info{flex:1}
+.barra-guardar .info b{display:block;font-size:1.3em}
+.barra-guardar button{min-height:52px}
+.editando{background:#fff7e6;color:#7a4a00;border-radius:12px;padding:.6em .8em;display:flex;gap:.6em;align-items:center;margin-bottom:.4em}
+.editando span{flex:1}
+[data-tema=oscuro] .editando{background:#2a1f0a;color:#fbbf24}
+.vacio{padding:1.5em;text-align:center;color:var(--mut)}
+.filtros{display:flex;gap:.5em;flex-wrap:wrap}
+.filtros>*{flex:1 1 10em}
+.st{font-size:.82em;color:var(--mut)}
+.st.bajo,.mal{color:var(--mal)}
+.bien{color:var(--ok)}
+.estado{margin:.6em 0;padding:.6em .8em;border-radius:10px;background:var(--card2)}
+.estado.stock{background:#fff7e6;color:#7a4a00}
+[data-tema=oscuro] .estado.stock{background:#2a1f0a;color:#fbbf24}
+.estado.mal{color:var(--mal)}
+.resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:.5em;margin:.6em 0}
+.resumen div{background:var(--card2);border-radius:10px;padding:.6em .8em}
+.resumen b{display:block;font-size:1.25em}
+table.tabla{width:100%;border-collapse:collapse;font-size:.92em}
+table.tabla th,table.tabla td{padding:.45em .4em;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top}
+table.tabla td.n,table.tabla th.n{text-align:right;white-space:nowrap}
+.hojas img{display:block;width:100%;border:1px solid var(--bd);border-radius:6px;margin-bottom:.6em;background:#fff}
+.logo-vista{display:flex;align-items:center;justify-content:center;min-height:64px;border:1px dashed var(--bd);border-radius:12px;background:#fff;padding:.4em}
+.logo-vista img{max-width:100%;max-height:80px}
+label.check{display:flex;gap:.6em;align-items:center;margin-top:1em;font-weight:600;color:var(--tx)}
+label.check input{width:1.3em;height:1.3em;min-height:0;margin:0}
+textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:12px;background:var(--card);font:inherit;color:inherit;min-height:4em}
+/* Ventanas */
+.fondo{position:fixed;inset:0;z-index:20;background:rgba(5,7,15,.55);display:flex;align-items:center;justify-content:center;padding:1em}
+.ventana{background:var(--card);border-radius:var(--r);width:100%;max-width:480px;max-height:92vh;overflow:auto;padding:1.3em}
+.ventana.ancha{max-width:860px}
+.ventana h2{margin:0 0 .6em;font-size:1.25em}
+.menu button{display:block;width:100%;text-align:left;margin-bottom:.4em}
+#toast{position:fixed;left:50%;top:calc(4.2em + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;background:#151826;color:#fff;padding:.7em 1.1em;border-radius:12px;max-width:92%;box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:.95em}
+@media (min-width:821px){ .barra-guardar{left:50%;transform:translateX(-50%);max-width:960px;border:1px solid var(--bd);border-bottom:0;border-radius:14px 14px 0 0} }
+/* Impresión en hoja carta: se imprimen las mismas páginas del PDF (imágenes de 8,5 × 11 pulgadas) */
+@page{size:letter;margin:0}
+@media print{
+  html,body{background:#fff!important;margin:0!important;padding:0!important}
+  body>*:not(#impresion){display:none!important}
+  #impresion{display:block!important}
+  #impresion img{display:block;width:8.5in;height:11in;page-break-after:always;break-after:page}
+  #impresion img:last-child{page-break-after:auto;break-after:auto}
+}
+#impresion{display:none}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="wheel" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="17"/><circle cx="32" cy="32" r="5"/><path d="M32 3v12M32 49v12M3 32h12M49 32h12M11.5 11.5l8.5 8.5M44 44l8.5 8.5M52.5 11.5L44 20M20 44l-8.5 8.5"/></g></symbol>
+</svg>
+
+<!-- 1. Cuenta del negocio -->
+<section id="pLogin" class="centro oculto">
+  <form class="caja" id="fLogin">
+    <div class="marca"><svg><use href="#wheel"/></svg><div><h2>El Timonel · Guías</h2><div class="mut">Guías de despacho y consignación</div></div></div>
+    <p class="mut">Ingresa con la cuenta del negocio (la misma de la Caja y del inventario).</p>
+    <label for="lCorreo">Correo</label><input id="lCorreo" type="email" autocomplete="username" required>
+    <label for="lClave">Contraseña</label><input id="lClave" type="password" autocomplete="current-password" required>
+    <div class="botones" style="margin-top:1.2em"><button class="pri" style="width:100%">Entrar</button></div>
+    <div class="aviso" id="lAviso"></div>
+    <button type="button" class="enlace" id="lOlvide">¿Olvidaste la contraseña?</button>
+  </form>
+</section>
+
+<!-- 1b. Contraseña nueva (al abrir el enlace del correo de recuperación) -->
+<section id="pNueva" class="centro oculto">
+  <form class="caja" id="fNueva">
+    <div class="marca"><svg><use href="#wheel"/></svg><div><h2>Contraseña nueva</h2><div class="mut" id="nvCorreo">Cuenta del negocio</div></div></div>
+    <label for="nvClave">Contraseña nueva</label><input id="nvClave" type="password" autocomplete="new-password" required>
+    <label for="nvClave2">Repite la contraseña</label><input id="nvClave2" type="password" autocomplete="new-password" required>
+    <p class="mut" style="font-size:.9em">Al menos 8 caracteres. Servirá para todas las apps de El Timonel del negocio.</p>
+    <div class="botones"><button class="pri" style="width:100%">Guardar contraseña</button></div>
+    <div class="aviso" id="nvAviso"></div>
+  </form>
+</section>
+
+<!-- 2. Quién usa la app (PIN) -->
+<section id="pPin" class="centro oculto">
+  <div class="caja">
+    <div class="marca"><svg><use href="#wheel"/></svg><div><h2 id="pinNeg">El Timonel</h2><div class="mut" id="pinSub">¿Quién eres?</div></div></div>
+    <div id="pinUsuarios" class="usuarios"></div>
+    <div id="pinTeclado" class="oculto">
+      <div class="puntos" id="pinPuntos"></div>
+      <div class="teclado" id="pinTeclas"></div>
+      <div class="botones fila" style="margin-top:.8em"><button id="pinVolver">Volver</button><button class="pri" id="pinOk">Entrar</button></div>
+    </div>
+    <div class="aviso" id="pinAviso"></div>
+  </div>
+</section>
+
+<!-- Sin licencia / sin negocio -->
+<section id="pBloqueo" class="centro oculto">
+  <div class="caja">
+    <div class="marca"><svg><use href="#wheel"/></svg><h2>Guías no disponibles</h2></div>
+    <p id="bloqueoTxt"></p>
+    <div class="botones fila"><button id="bloqueoReintentar" class="pri">Reintentar</button><button id="bloqueoSalir">Cerrar sesión</button></div>
+  </div>
+</section>
+
+<!-- 3. App -->
+<section id="pApp" class="oculto">
+  <header>
+    <svg class="timon"><use href="#wheel"/></svg>
+    <h1 id="hNeg">El Timonel · Guías</h1>
+    <span id="hNube" class="mut" title="Estado de la conexión"></span>
+    <button id="hUsuario"></button>
+    <button id="hMenu" aria-label="Menú">☰</button>
+  </header>
+  <nav class="tabs" id="tabs">
+    <button data-t="nueva">📝 Nueva guía</button>
+    <button data-t="historial">📚 Historial</button>
+    <button data-t="clientes">👥 Clientes</button>
+    <button data-t="precios">🏷️ Precios</button>
+    <button data-t="informe">📊 Informe</button>
+  </nav>
+  <main id="vista"></main>
+</section>
+
+<div id="ventana" class="fondo oculto"><div class="ventana" id="ventanaIn"></div></div>
+<div id="toast" class="oculto"></div>
+<div id="impresion"></div>
+
+<script>
+'use strict';
+// =====================================================================
+//  El Timonel · Guías (guías de despacho y consignación)
+//  Una sola página, sin dependencias. Datos en Supabase (supabase/guias.sql).
+//  Los números, precios, totales y el stock los calcula la base de datos.
+// =====================================================================
+
+const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
+const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
+const VERSION = '1.0';
+const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
+            cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1' };
+const LISTAS = { mayorista: 'Mayorista', oferta: 'Oferta', consignacion: 'Consignación', retorno: 'Retorno' };
+const TIPOS = { despacho: 'Guía de Despacho', consignacion: 'Consignación' };
+const LISTAS_DE = { despacho: ['mayorista', 'oferta', 'retorno'], consignacion: ['consignacion', 'retorno'] };
+
+// ---------- utilidades ----------
+const $ = id => document.getElementById(id);
+const leer = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+const guardar = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const plata = n => { const v = Math.round(Number(n) || 0); return (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString('es-CL'); };
+const num = n => (Math.round((Number(n) || 0) * 1000) / 1000).toLocaleString('es-CL', { maximumFractionDigits: 3 });
+const leerNum = s => { s = String(s == null ? '' : s).trim().replace(/\$/g, '').replace(/\s/g, '');
+  if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // 10.000 → 10000
+  s = s.replace(',', '.'); const n = Number(s); return s === '' || isNaN(n) ? null : n; };
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+  const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+const fechaHora = t => { const d = new Date(t); return d.toLocaleDateString('es-CL') + ' ' + d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }); };
+const decimal = uni => uni === 'kilo' || uni === 'litro';
+const nativo = () => !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+
+function toast(msg, ms) {
+  const t = $('toast'); t.textContent = msg; t.classList.remove('oculto');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('oculto'), ms || 2800);
+}
+
+// SHA-256 en hexadecimal (igual que la app de inventario: h = sha256("id:pin")).
+async function sha256(txt) {
+  const datos = new TextEncoder().encode(txt);
+  if (window.crypto && crypto.subtle) {
+    const b = await crypto.subtle.digest('SHA-256', datos);
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  }
+  return sha256js(datos);
+}
+function sha256js(m) { // respaldo para navegadores sin crypto.subtle
+  const K2 = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const l = m.length, n = ((l + 9 + 63) >> 6) << 6, b = new Uint8Array(n); b.set(m); b[l] = 0x80;
+  const dv = new DataView(b.buffer); dv.setUint32(n - 4, l * 8); dv.setUint32(n - 8, Math.floor(l / 0x20000000));
+  const w = new Uint32Array(64), r = (x, s) => (x >>> s) | (x << (32 - s));
+  for (let i = 0; i < n; i += 64) {
+    for (let j = 0; j < 16; j++) w[j] = dv.getUint32(i + j * 4);
+    for (let j = 16; j < 64; j++) { const s0 = r(w[j-15],7) ^ r(w[j-15],18) ^ (w[j-15] >>> 3), s1 = r(w[j-2],17) ^ r(w[j-2],19) ^ (w[j-2] >>> 10); w[j] = (w[j-16] + s0 + w[j-7] + s1) | 0; }
+    let [a, bb, c, d, e, f, g, h] = H;
+    for (let j = 0; j < 64; j++) {
+      const t1 = (h + (r(e,6) ^ r(e,11) ^ r(e,25)) + ((e & f) ^ (~e & g)) + K2[j] + w[j]) | 0;
+      const t2 = ((r(a,2) ^ r(a,13) ^ r(a,22)) + ((a & bb) ^ (a & c) ^ (bb & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + bb) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+
+// ---------- estado ----------
+let ses = leer(K.ses, null);           // { rt, email } (nunca la contraseña)
+let tok = null, tokVence = 0;          // token de acceso: solo en memoria
+let negocio = leer(K.neg, null);       // { negocio:{…}, modulos:[…] }
+let usuarios = leer(K.us, []);
+let usuario = leer(K.usr, null);       // { id, nom, rol }
+let precios = leer(K.pre, []);         // [{ lista, cod, nom, pre, pu, pack, pid }]
+let clientes = leer(K.cli, []);        // [{ id, cod, rut, nom, dir, tel, pago }]
+let cfg = leer(K.cfg, null);           // datos del emisor (guia_config)
+let prods = leer(K.prod, {});          // productos del inventario { id: { id, cod, nom, stock, min, uni } }
+let bor = leer(K.bor, null) || nuevoBorrador();   // guía que se está armando
+let tab = leer(K.tab, 'nueva');
+let usuariosDeNube = false;
+let hist = null;                       // historial cargado (300 últimas)
+const esAdmin = () => !!(usuario && usuario.rol === 'admin');
+const tieneInv = () => !!(negocio && (negocio.modulos || []).includes('inventario'));
+
+function nuevoBorrador(tipo) { return { id: uuid(), editar: false, tipo: tipo || 'despacho', doc: null, cliente: null, items: [], abono: 0 }; }
+function guardarBorrador() { guardar(K.bor, bor); }
+
+// ---------- Supabase (sin librerías) ----------
+class ErrorRed extends Error {}
+class ErrorSesion extends Error {}
+
+async function pedir(url, op) {
+  let r;
+  try { r = await fetch(url, op); } catch (e) { throw new ErrorRed('Sin conexión a internet'); }
+  if (r.status >= 500) throw new ErrorRed('El servidor no respondió (' + r.status + ')');
+  return r;
+}
+
+async function auth(tipo, cuerpo) {
+  const r = await pedir(SB_URL + '/auth/v1/token?grant_type=' + tipo, {
+    method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (tipo === 'refresh_token') throw new ErrorSesion('La sesión expiró. Vuelve a ingresar.');
+    throw new Error(/invalid/i.test(d.error_description || d.msg || d.error || '') ? 'Correo o contraseña incorrectos.' : (d.error_description || d.msg || 'No se pudo ingresar.'));
+  }
+  tok = d.access_token; tokVence = Date.now() + (d.expires_in || 3600) * 1000 - 60000;
+  ses = { rt: d.refresh_token, email: (d.user && d.user.email) || (ses && ses.email) || '' };
+  guardar(K.ses, ses);
+}
+
+async function token() {
+  if (tok && Date.now() < tokVence) return tok;
+  if (!ses || !ses.rt) throw new ErrorSesion('Ingresa con la cuenta del negocio.');
+  await auth('refresh_token', { refresh_token: ses.rt });
+  return tok;
+}
+
+async function api(ruta, op) {
+  op = op || {};
+  for (let intento = 0; intento < 2; intento++) {
+    const r = await pedir(SB_URL + '/rest/v1/' + ruta, {
+      method: op.method || 'GET',
+      headers: Object.assign({ apikey: SB_KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' }, op.headers || {}),
+      body: op.body == null ? undefined : JSON.stringify(op.body) });
+    if (r.status === 401 && intento === 0) { tok = null; continue; }
+    const txt = await r.text();
+    const d = txt ? JSON.parse(txt) : null;
+    if (!r.ok) {
+      const e = new Error((d && d.message) || ('Error ' + r.status));
+      e.codigo = d && d.code; e.estado = r.status; e.hint = d && d.hint;
+      if (['PGRST205', '42P01', 'PGRST204', 'PGRST202'].includes(e.codigo)) e.message = 'Falta ejecutar el script SQL de las guías en Supabase (supabase/guias.sql).';
+      throw e;
+    }
+    return d;
+  }
+}
+const rpc = (fn, args) => api('rpc/' + fn, { method: 'POST', body: args || {} });
+
+// ---------- pantallas ----------
+function pantalla(id) {
+  for (const p of ['pLogin', 'pNueva', 'pPin', 'pBloqueo', 'pApp']) $(p).classList.toggle('oculto', p !== id);
+  if (id === 'pApp') pintarApp();
+}
+
+async function iniciar() {
+  aplicarTema();
+  if (!ses || !ses.rt) return pantalla('pLogin');
+  try {
+    await cargarSesion();
+  } catch (e) {
+    if (e instanceof ErrorSesion) return salirCuenta(e.message);
+    if (!(e instanceof ErrorRed)) return bloqueo(e.message);
+    if (!negocio) return bloqueo('No hay conexión a internet. Conéctate para ingresar por primera vez.');
+    toast('Sin internet: trabajando con los datos guardados');
+  }
+  if (negocio && !(negocio.modulos || []).includes('guias')) return bloqueo('La licencia de Guías no está activa para este negocio. Contacta a El Timonel para activarla.');
+  if (!usuarios.length) { try { await cargarDatos(); } catch (e) { if (!(e instanceof ErrorRed)) return bloqueo(e.message); } }
+  else cargarDatos().catch(() => {});
+  if (usuario && usuarios.some(u => u.id === usuario.id && !u.del)) pantalla('pApp');
+  else mostrarPin();
+}
+
+async function cargarSesion() {
+  const s = await rpc('mi_sesion');
+  if (!s) throw new Error('Esta cuenta no está asociada a ningún negocio.');
+  negocio = s; guardar(K.neg, s);
+}
+
+function bloqueo(txt) { $('bloqueoTxt').textContent = txt; pantalla('pBloqueo'); }
+
+$('fLogin').onsubmit = async ev => {
+  ev.preventDefault();
+  const b = ev.target.querySelector('button'); b.disabled = true; $('lAviso').textContent = ''; $('lAviso').classList.remove('bien');
+  try {
+    await auth('password', { email: $('lCorreo').value.trim(), password: $('lClave').value });
+    $('lClave').value = '';
+    await iniciar();
+  } catch (e) { $('lAviso').textContent = e.message; }
+  b.disabled = false;
+};
+// ---------- olvidé la contraseña ----------
+// El enlace del correo abre la versión web (GitHub Pages); allí se crea la contraseña nueva.
+const URL_WEB = 'https://cristobalncnc123-cmyk.github.io/EL_timonel/guias/';
+const urlRegreso = () => (!nativo() && /^https?:$/.test(location.protocol)) ? location.origin + location.pathname : URL_WEB;
+function errorAuth(d, r) {
+  const c = d.error_code || d.code || '', m = d.msg || d.message || d.error_description || d.error || '';
+  if (c === 'email_address_not_authorized' || /not authorized/i.test(m)) return 'Por ahora no se pueden enviar correos a esta dirección. Avisa a El Timonel para activar el envío de correos.';
+  if (r.status === 429 || /rate.?limit/i.test(c + ' ' + m)) return 'Se pidieron varios correos seguidos. Espera unos minutos y vuelve a intentar.';
+  if (c === 'same_password' || /different from the old/i.test(m)) return 'La contraseña nueva debe ser distinta a la anterior.';
+  if (c === 'weak_password' || /at least|weak/i.test(m)) return 'La contraseña es muy débil: usa al menos 8 caracteres, mezclando letras y números.';
+  if (r.status === 401 || r.status === 403 || /expired|invalid/i.test(m)) return 'El enlace venció o ya se usó. Pide uno nuevo con "¿Olvidaste la contraseña?".';
+  return m || ('Error ' + r.status);
+}
+$('lOlvide').onclick = () => {
+  ventana('<h2>¿Olvidaste la contraseña?</h2><p>Escribe el correo de la cuenta del negocio. Te enviaremos un enlace para crear una contraseña nueva.</p>' +
+    '<label for="oCorreo">Correo</label><input id="oCorreo" type="email" autocomplete="username"><div class="aviso" id="oAv"></div>' +
+    '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="oEnviar">Enviar enlace</button></div>');
+  $('oCorreo').value = $('lCorreo').value.trim(); $('oCorreo').focus();
+  $('oCorreo').onkeydown = ev => { if (ev.key === 'Enter') $('oEnviar').click(); };
+  $('oEnviar').onclick = async () => {
+    const correo = $('oCorreo').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { $('oAv').textContent = 'Escribe un correo válido.'; return; }
+    $('oEnviar').disabled = true; $('oAv').textContent = '';
+    try {
+      const r = await pedir(SB_URL + '/auth/v1/recover?redirect_to=' + encodeURIComponent(urlRegreso()), {
+        method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: correo }) });
+      if (!r.ok) throw new Error(errorAuth(await r.json().catch(() => ({})), r));
+      ventana('<h2>📧 Revisa tu correo</h2><p>Si <b>' + esc(correo) + '</b> es la cuenta del negocio, te llegará un correo con un enlace para crear la contraseña nueva. Revisa también la carpeta de Spam.</p>' +
+        (nativo() ? '<p>El enlace se abre en el navegador. Cuando termines, vuelve a esta app y entra con la contraseña nueva.</p>' : '') +
+        '<p class="mut">El enlace sirve una sola vez y vence en 1 hora.</p><div class="botones"><button class="pri" onclick="cerrarVentana()">Entendido</button></div>');
+    } catch (e) { $('oAv').textContent = e.message; $('oEnviar').disabled = false; }
+  };
+};
+// Al volver desde el enlace del correo: #access_token=…&type=recovery (o #error=… si venció)
+function leerRegreso() {
+  const h = new URLSearchParams(location.hash.replace(/^#/, '')), q = new URLSearchParams(location.search);
+  const g = k => h.get(k) || q.get(k);
+  if (h.get('type') !== 'recovery' && !g('error') && !g('error_code')) return null;
+  try { history.replaceState(null, '', location.pathname); } catch (e) {} // que el token no quede en la barra ni en el historial
+  if (h.get('type') === 'recovery' && h.get('access_token')) return { token: h.get('access_token') };
+  const desc = g('error_description') || g('error') || '';
+  return { error: g('error_code') === 'otp_expired' || /expired|invalid/i.test(desc)
+    ? 'El enlace venció o ya se usó. Pide uno nuevo con "¿Olvidaste la contraseña?".' : 'No se pudo usar el enlace: ' + desc };
+}
+function mostrarNuevaClave(tk) {
+  let correo = '';
+  try { correo = JSON.parse(atob(tk.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).email || ''; } catch (e) {}
+  $('nvCorreo').textContent = correo || 'Cuenta del negocio';
+  pantalla('pNueva'); $('nvClave').focus();
+  $('fNueva').onsubmit = async ev => {
+    ev.preventDefault();
+    const c1 = $('nvClave').value, c2 = $('nvClave2').value, b = ev.target.querySelector('button');
+    $('nvAviso').textContent = '';
+    if (c1.length < 8) { $('nvAviso').textContent = 'Usa al menos 8 caracteres.'; return; }
+    if (c1 !== c2) { $('nvAviso').textContent = 'Las dos contraseñas no coinciden.'; return; }
+    b.disabled = true;
+    try {
+      const r = await pedir(SB_URL + '/auth/v1/user', { method: 'PUT',
+        headers: { apikey: SB_KEY, Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: c1 }) });
+      if (!r.ok) throw new Error(errorAuth(await r.json().catch(() => ({})), r));
+      // Cerrar la sesión temporal del enlace; se entra de nuevo con la contraseña nueva.
+      pedir(SB_URL + '/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + tk } }).catch(() => {});
+      $('nvClave').value = $('nvClave2').value = '';
+      if (ses && ses.rt) { toast('Contraseña cambiada'); await iniciar(); return; }
+      pantalla('pLogin'); $('lCorreo').value = correo; $('lClave').focus();
+      $('lAviso').textContent = '✅ Contraseña cambiada. Ya puedes entrar con la contraseña nueva.'; $('lAviso').classList.add('bien');
+    } catch (e) { $('nvAviso').textContent = e.message; }
+    b.disabled = false;
+  };
+}
+$('bloqueoReintentar').onclick = () => iniciar();
+$('bloqueoSalir').onclick = () => salirCuenta();
+
+function salirCuenta(msg) {
+  for (const k of [K.ses, K.neg, K.us, K.usr, K.pre, K.cli, K.cfg, K.prod]) localStorage.removeItem(k);
+  ses = null; tok = null; negocio = null; usuarios = []; usuario = null; precios = []; clientes = []; cfg = null; prods = {}; hist = null;
+  pantalla('pLogin'); $('lAviso').classList.remove('bien'); if (msg) $('lAviso').textContent = msg;
+}
+
+// ---------- datos (bajar de la nube) ----------
+async function todas(ruta) {   // todas las filas, de a 1000
+  let out = [];
+  for (let desde = 0; ; desde += 1000) {
+    const f = await api(ruta + '&limit=1000&offset=' + desde);
+    out = out.concat(f);
+    if (f.length < 1000) return out;
+  }
+}
+let cargando = null;
+function cargarDatos() {
+  if (cargando || !ses) return cargando || Promise.resolve();
+  cargando = (async () => {
+    try {
+      usuarios = (await api('usuarios?select=id,nom,rol,h,del&order=nom.asc')).filter(u => u.id !== '__rec' && u.rol !== 'rec');
+      guardar(K.us, usuarios); usuariosDeNube = true;
+      precios = await todas('guia_precios?select=lista,cod,nom,pre,pu,pack,pid&del=eq.false&order=cod.asc,lista.asc');
+      guardar(K.pre, precios);
+      clientes = await todas('clientes?select=id,cod,rut,nom,dir,tel,pago&del=eq.false&order=cod.asc');
+      guardar(K.cli, clientes);
+      cfg = (await api('guia_config?select=*'))[0] || null; guardar(K.cfg, cfg);
+      prods = {};
+      if (tieneInv()) for (const p of await todas('productos?select=id,cod,nom,stock,min,uni&del=eq.false&order=nom.asc')) prods[p.id] = p;
+      guardar(K.prod, prods);
+      if (usuario && !usuarios.some(u => u.id === usuario.id && !u.del)) { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); }
+      estadoNube(true);
+      if (!$('pApp').classList.contains('oculto') && $('ventana').classList.contains('oculto') && tab !== 'historial' && tab !== 'informe') pintarVista();
+    } catch (e) {
+      estadoNube(false, e);
+      if (e instanceof ErrorSesion) salirCuenta(e.message);
+      else throw e;
+    } finally { cargando = null; }
+  })();
+  return cargando;
+}
+function estadoNube(ok, e) {
+  $('hNube').textContent = ok ? '' : '⚠ sin conexión';
+  if (!ok && e && !(e instanceof ErrorRed)) $('hNube').textContent = '⚠ ' + e.message;
+}
+
+// ---------- quién atiende (PIN) ----------
+let pinUsr = null, pinTxt = '';
+function mostrarPin() {
+  pantalla('pPin');
+  $('pinNeg').textContent = (negocio && negocio.negocio && negocio.negocio.nombre) || 'El Timonel';
+  const vivos = usuarios.filter(u => !u.del && (u.rol === 'admin' || u.rol === 'empleado'));
+  $('pinTeclado').classList.add('oculto'); $('pinAviso').textContent = '';
+  if (!vivos.length && !usuariosDeNube) {
+    $('pinSub').textContent = 'No se pudieron cargar los usuarios';
+    $('pinUsuarios').innerHTML = '<button class="pri" id="pinReintentar" style="grid-column:1/-1">Reintentar</button>';
+    $('pinReintentar').onclick = () => cargarDatos(true).then(mostrarPin).catch(e => $('pinAviso').textContent = e.message);
+    return;
+  }
+  if (!vivos.length) {
+    $('pinSub').textContent = 'Crea el primer usuario administrador';
+    $('pinUsuarios').innerHTML = '<button class="pri" id="pinCrear" style="grid-column:1/-1">Crear administrador</button>';
+    $('pinCrear').onclick = crearPrimerAdmin;
+    return;
+  }
+  $('pinSub').textContent = '¿Quién eres?';
+  $('pinUsuarios').innerHTML = vivos.map(u => '<button data-id="' + esc(u.id) + '">' + esc(u.nom) + '<small>' + (u.rol === 'admin' ? 'Administrador' : 'Empleado') + '</small></button>').join('');
+  $('pinUsuarios').classList.remove('oculto');
+  $('pinUsuarios').querySelectorAll('button').forEach(b => b.onclick = () => elegirUsuario(b.dataset.id));
+}
+function elegirUsuario(id) {
+  pinUsr = usuarios.find(u => u.id === id); pinTxt = '';
+  $('pinUsuarios').classList.add('oculto'); $('pinTeclado').classList.remove('oculto');
+  $('pinSub').textContent = 'PIN de ' + pinUsr.nom; $('pinAviso').textContent = ''; pintarPuntos();
+}
+function pintarPuntos() { $('pinPuntos').innerHTML = '<i></i>'.repeat(pinTxt.length); }
+$('pinTeclas').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, '✓'].map(x => '<button data-k="' + x + '">' + x + '</button>').join('');
+$('pinTeclas').onclick = ev => {
+  const k = ev.target.dataset && ev.target.dataset.k; if (k == null) return;
+  if (k === '⌫') pinTxt = pinTxt.slice(0, -1); else if (k === '✓') return probarPin(); else if (pinTxt.length < 12) pinTxt += k;
+  pintarPuntos();
+};
+document.addEventListener('keydown', ev => {
+  if ($('pPin').classList.contains('oculto') || $('pinTeclado').classList.contains('oculto')) return;
+  if (/^\d$/.test(ev.key) && pinTxt.length < 12) { pinTxt += ev.key; pintarPuntos(); }
+  else if (ev.key === 'Backspace') { pinTxt = pinTxt.slice(0, -1); pintarPuntos(); }
+  else if (ev.key === 'Enter') probarPin();
+});
+$('pinOk').onclick = () => probarPin();
+$('pinVolver').onclick = () => mostrarPin();
+async function probarPin() {
+  if (!pinUsr || !pinTxt) return;
+  if (await sha256(pinUsr.id + ':' + pinTxt) === pinUsr.h) {
+    usuario = { id: pinUsr.id, nom: pinUsr.nom, rol: pinUsr.rol }; guardar(K.usr, usuario);
+    pinTxt = ''; hist = null; pantalla('pApp');
+  } else { pinTxt = ''; pintarPuntos(); $('pinAviso').textContent = 'PIN incorrecto'; if (navigator.vibrate) navigator.vibrate(150); }
+}
+function crearPrimerAdmin() {
+  ventana('<h2>Primer administrador</h2><label>Nombre</label><input id="nNom" autocomplete="off"><label>PIN (4 a 8 números)</label><input id="nPin" inputmode="numeric" type="password"><label>Repite el PIN</label><input id="nPin2" inputmode="numeric" type="password"><div class="aviso" id="nAviso"></div>' +
+    '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="nOk">Crear</button></div>');
+  $('nOk').onclick = async () => {
+    const nom = $('nNom').value.trim(), pin = $('nPin').value;
+    if (!nom) return $('nAviso').textContent = 'Escribe un nombre';
+    if (!/^\d{4,8}$/.test(pin)) return $('nAviso').textContent = 'El PIN debe tener de 4 a 8 números';
+    if (pin !== $('nPin2').value) return $('nAviso').textContent = 'Los PIN no coinciden';
+    const id = uuid();
+    try {
+      await api('usuarios', { method: 'POST', body: { id, nom, rol: 'admin', h: await sha256(id + ':' + pin), u: Date.now(), del: false } });
+      cerrarVentana(); await cargarDatos(true); mostrarPin();
+    } catch (e) { $('nAviso').textContent = e.message; }
+  };
+}
+
+// ---------- pestañas ----------
+function pintarApp() {
+  const n = (negocio && negocio.negocio) || {};
+  $('hNeg').textContent = (n.nombre || 'El Timonel') + ' · Guías';
+  $('hUsuario').textContent = usuario ? usuario.nom : '';
+  pintarVista();
+}
+function irA(t) { tab = t; guardar(K.tab, t); pintarVista(); window.scrollTo(0, 0); }
+$('tabs').onclick = ev => { const b = ev.target.closest('button'); if (b) irA(b.dataset.t); };
+function pintarVista() {
+  if (!['nueva', 'historial', 'clientes', 'precios', 'informe'].includes(tab)) tab = 'nueva';
+  $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.t === tab));
+  ({ nueva: verNueva, historial: verHistorial, clientes: verClientes, precios: verPrecios, informe: verInforme })[tab]();
+}
+const etq = l => '<span class="etq ' + esc(l) + '">' + esc(LISTAS[l] || l) + '</span>';
+const fechaTxt = f => { if (!f) return ''; const [a, m, d] = String(f).slice(0, 10).split('-'); return d + '-' + m + '-' + a; };
+const numGuia = n => String(n == null ? '' : n);
+function errTxt(e) {
+  if (e instanceof ErrorRed) return 'Sin conexión a internet. Revisa la conexión e inténtalo de nuevo.';
+  return (e && e.message) || String(e);
+}
+
+// ---------- nueva guía / edición ----------
+let nLista = 'todas';
+function totalesBorrador() {
+  const sub = bor.items.reduce((s, i) => s + Math.round(i.cant * i.pre), 0);
+  const abono = bor.tipo === 'consignacion' ? Math.round(Number(bor.abono) || 0) : 0;
+  return { sub, abono, total: sub - abono, lineas: bor.items.length, unidades: bor.items.reduce((s, i) => s + Number(i.cant), 0) };
+}
+function verNueva() {
+  const tieneTipos = !bor.editar;
+  $('vista').innerHTML =
+    (bor.editar ? '<div class="editando"><span>✏️ Editando ' + esc(TIPOS[bor.tipo]) + ' N° ' + esc(numGuia(bor.numero)) + '</span><button id="nCancelarEd">Cancelar edición</button></div>' : '') +
+    '<div class="titulo">Documento</div><div class="seg" id="nTipo">' + Object.keys(TIPOS).map(t =>
+      '<button data-v="' + t + '"' + (bor.tipo === t ? ' class="sel"' : '') + (tieneTipos ? '' : ' disabled') + '>' + esc(TIPOS[t]) + '</button>').join('') + '</div>' +
+    '<div class="titulo">Para</div><div class="seg" id="nDoc">' + ['Factura', 'Boleta'].map(d =>
+      '<button data-v="' + d + '"' + (bor.doc === d ? ' class="sel"' : '') + '>' + d + '</button>').join('') + '</div>' +
+    '<div class="titulo">Cliente</div><div id="nCli"></div>' +
+    '<div class="titulo">Productos</div>' +
+    '<input id="nQ" placeholder="Código o nombre del producto…" autocomplete="off" enterkeyhint="search">' +
+    '<div class="seg chico" id="nListas" style="margin-top:.5em"></div>' +
+    '<div id="nRes" class="resultados"></div>' +
+    '<div id="nItems" class="tarjeta" style="margin-top:.6em;padding:.3em .6em"></div>' +
+    '<div id="nAbonoZ"></div>' +
+    '<div id="nTot" class="totales tarjeta"></div>' +
+    '<div class="botones"><button class="peligro" id="nDescartar">' + (bor.editar ? 'Cancelar edición' : 'Vaciar guía') + '</button></div>' +
+    '<div class="barra-guardar"><div class="info"><span class="mut" id="nbCant"></span><b id="nbTot"></b></div><button class="pri" id="nGuardar">' + (bor.editar ? 'Guardar cambios' : 'Guardar guía') + '</button></div>';
+  $('nTipo').onclick = ev => { const b = ev.target.closest('button'); if (b && !b.disabled) cambiarTipo(b.dataset.v); };
+  $('nDoc').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; bor.doc = b.dataset.v; guardarBorrador(); $('nDoc').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); };
+  $('nQ').oninput = pintarResultados;
+  $('nQ').onkeydown = ev => {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    const r = buscarPrecios($('nQ').value), q = $('nQ').value.trim();
+    const exacto = r.filter(p => p.cod === q);
+    if (exacto.length === 1) pedirCantidad(exacto[0]); else if (r.length === 1) pedirCantidad(r[0]);
+    else if (!r.length) toast('No hay productos con "' + q + '"');
+  };
+  $('nDescartar').onclick = () => {
+    if (bor.editar) return confirmar('Se descartarán los cambios a la guía N° ' + bor.numero + '.', 'Descartar cambios', () => { bor = nuevoBorrador(bor.tipo); guardarBorrador(); verNueva(); });
+    if (!bor.items.length && !bor.cliente) return;
+    confirmar('Se borrarán el cliente y los productos de esta guía.', 'Vaciar', () => { bor = nuevoBorrador(bor.tipo); guardarBorrador(); verNueva(); });
+  };
+  if ($('nCancelarEd')) $('nCancelarEd').onclick = $('nDescartar').onclick;
+  $('nGuardar').onclick = guardarGuia;
+  pintarCliente(); pintarListas(); pintarResultados(); pintarItems();
+}
+function cambiarTipo(t) {
+  if (t === bor.tipo) return;
+  const fuera = bor.items.filter(i => !LISTAS_DE[t].includes(i.lista));
+  const hacer = () => { bor.tipo = t; bor.items = bor.items.filter(i => LISTAS_DE[t].includes(i.lista)); if (t !== 'consignacion') bor.abono = 0; nLista = 'todas'; guardarBorrador(); verNueva(); };
+  if (fuera.length) confirmar('Al cambiar a ' + TIPOS[t] + ' se quitarán ' + fuera.length + ' producto(s) de listas que no aplican (' + [...new Set(fuera.map(i => LISTAS[i.lista]))].join(', ') + ').', 'Cambiar', hacer);
+  else hacer();
+}
+function pintarCliente() {
+  const c = bor.cliente;
+  if (!c) { $('nCli').innerHTML = '<button id="nElegir" style="width:100%">👤 Elegir cliente</button>'; $('nElegir').onclick = () => elegirCliente(); return; }
+  const det = [c.rut ? 'RUT ' + c.rut : '', c.dir, c.tel, c.pago].filter(Boolean).map(esc).join(' · ');
+  $('nCli').innerHTML = '<div class="tarjeta cli"><div><b>' + (c.cod ? esc(c.cod) + ' - ' : '') + esc(c.nom) + (c.id ? '' : ' <span class="etq">sin guardar</span>') + '</b><span>' + (det || 'Sin más datos') + '</span></div><button id="nCambiarCli">Cambiar</button></div>';
+  $('nCambiarCli').onclick = () => elegirCliente();
+}
+function pintarListas() {
+  const ls = LISTAS_DE[bor.tipo];
+  if (nLista !== 'todas' && !ls.includes(nLista)) nLista = 'todas';
+  $('nListas').innerHTML = ['todas'].concat(ls).map(l => '<button data-v="' + l + '"' + (nLista === l ? ' class="sel"' : '') + '>' + (l === 'todas' ? 'Todas las listas' : esc(LISTAS[l])) + '</button>').join('');
+  $('nListas').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; nLista = b.dataset.v; pintarListas(); pintarResultados(); };
+}
+function buscarPrecios(q, listas) {
+  q = norm(String(q || '').trim()); listas = listas || (nLista === 'todas' ? LISTAS_DE[bor.tipo] : [nLista]);
+  if (!q) return [];
+  const pal = q.split(/\s+/);
+  const r = precios.filter(p => listas.includes(p.lista) && (norm(p.cod) === q || pal.every(w => norm(p.nom + ' ' + p.cod).includes(w))));
+  r.sort((a, b) => (norm(b.cod) === q) - (norm(a.cod) === q) || (norm(b.cod).startsWith(q)) - (norm(a.cod).startsWith(q)) || a.nom.localeCompare(b.nom));
+  return r.slice(0, 40);
+}
+function stockTxt(p) {
+  const pr = p.pid && prods[p.pid];
+  if (!pr) return '';
+  const pack = Number(p.pack) || 1, st = Number(pr.stock) || 0;
+  return '<span class="st' + (st <= (Number(pr.min) || 0) ? ' bajo' : '') + '">Stock: ' + num(st) + ' u.' + (pack > 1 ? ' (' + num(Math.floor(st / pack)) + ' de ' + pack + ')' : '') + '</span>';
+}
+function pintarResultados() {
+  const q = $('nQ').value.trim(), r = buscarPrecios(q);
+  if (!q) { $('nRes').innerHTML = precios.length ? '' : '<div class="vacio">Aún no hay listas de precios.' + (esAdmin() ? ' Créalas en la pestaña 🏷️ Precios.' : ' Pide a un administrador que las cree.') + '</div>'; return; }
+  $('nRes').innerHTML = r.length ? r.map((p, i) => '<button data-i="' + i + '"><span><b>' + esc(p.nom) + '</b><small>' + esc(p.cod) + ' ' + etq(p.lista) +
+    (Number(p.pack) > 1 ? ' · pack ' + p.pack : '') + ' ' + stockTxt(p) + '</small></span><span class="der">' + plata(p.pre) + '</span></button>').join('')
+    : '<div class="vacio">No hay productos con "' + esc(q) + '" en ' + (nLista === 'todas' ? 'las listas de ' + esc(TIPOS[bor.tipo]) : 'la lista ' + esc(LISTAS[nLista])) + '.</div>';
+  $('nRes').querySelectorAll('button').forEach(b => b.onclick = () => pedirCantidad(r[b.dataset.i]));
+}
+function pintarItems() {
+  const t = totalesBorrador();
+  $('nItems').innerHTML = bor.items.length ? bor.items.map((it, i) =>
+    '<div class="item"><div class="nom" data-i="' + i + '"><b>' + esc(it.nom) + '</b><span>' + esc(it.cod) + ' ' + etq(it.lista) + ' · ' + plata(it.pre) + '</span></div>' +
+    '<div class="cant"><button data-m="' + i + '" aria-label="Menos">−</button><output>' + num(it.cant) + '</output><button data-p="' + i + '" aria-label="Más">＋</button></div>' +
+    '<div class="sub">' + plata(Math.round(it.cant * it.pre)) + '</div></div>').join('')
+    : '<div class="vacio">Busca un producto por código o nombre y agrégalo.</div>';
+  $('nItems').querySelectorAll('.nom').forEach(el => el.onclick = () => editarItem(Number(el.dataset.i)));
+  $('nItems').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const it = bor.items[b.dataset.m]; if (it.cant > 1) { it.cant = Math.round((it.cant - 1) * 1000) / 1000; guardarBorrador(); pintarItems(); } else editarItem(Number(b.dataset.m)); });
+  $('nItems').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const it = bor.items[b.dataset.p]; it.cant = Math.round((it.cant + 1) * 1000) / 1000; guardarBorrador(); pintarItems(); });
+  if (bor.tipo === 'consignacion') {
+    if (!$('nAbono')) {
+      $('nAbonoZ').innerHTML = '<label for="nAbono">Abono del cliente ($)</label><input id="nAbono" inputmode="numeric" autocomplete="off" placeholder="0">';
+      $('nAbono').value = bor.abono ? String(bor.abono) : '';
+      $('nAbono').oninput = () => { const n = leerNum($('nAbono').value); bor.abono = n == null ? 0 : Math.round(n); guardarBorrador(); pintarTotales(); };
+    }
+  } else $('nAbonoZ').innerHTML = '';
+  pintarTotales();
+}
+function pintarTotales() {
+  const t = totalesBorrador(), l = (a, b, cl) => '<div class="l' + (cl ? ' ' + cl : '') + '"><span>' + a + '</span><b>' + b + '</b></div>';
+  $('nTot').innerHTML = '<div class="mut" style="margin-bottom:.3em">' + t.lineas + ' producto' + (t.lineas === 1 ? '' : 's') + ' · ' + num(t.unidades) + ' unidades</div>' +
+    (t.abono ? l('Subtotal', plata(t.sub)) + l('Abono', '−' + plata(t.abono)) : '') + l('Total', plata(t.total), 'grande') +
+    (t.abono > t.sub ? '<div class="mal">El abono no puede ser mayor que el subtotal.</div>' : '') +
+    (t.sub < 0 ? '<div class="mal">El total no puede quedar negativo.</div>' : '');
+  $('nbCant').textContent = t.lineas ? t.lineas + ' producto' + (t.lineas === 1 ? '' : 's') : 'Guía vacía';
+  $('nbTot').textContent = plata(t.total);
+}
+function pedirCantidad(p, idx) {
+  const it = idx != null ? bor.items[idx] : null;
+  const ya = it || bor.items.find(i => i.lista === p.lista && i.cod === p.cod);
+  const pre = ya ? ya.pre : Number(p.pre), pack = Number(p.pack) || 1, pr = p.pid && prods[p.pid];
+  ventana('<h2>' + esc(p.nom) + '</h2><div class="mut">' + esc(p.cod) + ' ' + etq(p.lista) + (pack > 1 ? ' · pack de ' + pack + ' unidades' : '') + '</div>' +
+    '<div class="resumen"><div><span class="mut">Precio</span><b>' + plata(pre) + '</b></div>' + (pr ? '<div><span class="mut">Stock</span><b>' + num(pr.stock) + ' u.</b></div>' : '') + '</div>' +
+    (ya && !it ? '<p class="mut">Ya está en la guía con ' + num(ya.cant) + '. Lo que escribas se suma.</p>' : '') +
+    '<label for="qCant">Cantidad</label><input id="qCant" inputmode="decimal" autocomplete="off" value="' + (it ? num(it.cant) : '1') + '">' +
+    '<div id="qAv" class="aviso"></div><div id="qSt"></div>' +
+    '<div class="botones">' + (it ? '<button class="peligro" id="qQuitar">Quitar</button>' : '<button onclick="cerrarVentana()">Cancelar</button>') + '<button class="pri" id="qOk">' + (it ? 'Guardar' : 'Agregar') + '</button></div>');
+  const c = $('qCant'); c.focus(); c.select();
+  const revisar = () => {
+    const n = leerNum(c.value), tot = (n || 0) + (ya && !it ? Number(ya.cant) : 0);
+    $('qSt').innerHTML = pr && n > 0 && tot * pack > Number(pr.stock) ? '<div class="estado stock">⚠ Supera el stock del inventario (' + num(pr.stock) + ' u.)</div>' : '';
+  };
+  c.oninput = revisar; revisar();
+  c.onkeydown = ev => { if (ev.key === 'Enter') $('qOk').click(); };
+  $('qOk').onclick = () => {
+    const n = leerNum(c.value);
+    if (n == null || n <= 0) { $('qAv').textContent = 'Escribe una cantidad mayor que cero.'; return; }
+    if (it) it.cant = n;
+    else if (ya) ya.cant = Math.round((Number(ya.cant) + n) * 1000) / 1000;
+    else bor.items.push({ lista: p.lista, cod: p.cod, nom: p.nom, cant: n, pre: Number(p.pre), pid: p.pid || null, pack });
+    guardarBorrador(); cerrarVentana(); $('nQ').value = ''; pintarResultados(); pintarItems();
+    if (matchMedia('(pointer:fine)').matches) $('nQ').focus();
+  };
+  if ($('qQuitar')) $('qQuitar').onclick = () => { bor.items.splice(idx, 1); guardarBorrador(); cerrarVentana(); pintarItems(); };
+}
+function editarItem(i) {
+  const it = bor.items[i];
+  const p = precios.find(x => x.lista === it.lista && x.cod === it.cod) || { lista: it.lista, cod: it.cod, nom: it.nom, pre: it.pre, pack: it.pack, pid: it.pid };
+  pedirCantidad(p, i);
+}
+let guardando = false;
+async function guardarGuia() {
+  if (guardando) return;
+  const t = totalesBorrador();
+  if (!bor.doc) return toast('Elige si la guía es para Factura o Boleta');
+  if (!bor.cliente) return toast('Elige el cliente');
+  if (!bor.items.length) return toast('Agrega al menos un producto');
+  if (t.sub < 0) return toast('El total no puede quedar negativo');
+  if (t.abono < 0 || t.abono > t.sub) return toast('El abono debe estar entre $0 y el subtotal');
+  const c = bor.cliente;
+  const p = { id: bor.id, editar: !!bor.editar, tipo: bor.tipo, doc: bor.doc, us: usuario.id, abono: t.abono,
+              cliente: c.id ? { id: c.id } : { nom: c.nom, rut: c.rut || '', dir: c.dir || '', tel: c.tel || '', pago: c.pago || '', cod: c.cod || '' },
+              items: bor.items.map(i => ({ lista: i.lista, cod: i.cod, cant: i.cant })) };
+  guardando = true; $('nGuardar').disabled = true; $('nGuardar').textContent = 'Guardando…';
+  try {
+    const r = await rpc('guia_guardar', { p });
+    const editada = bor.editar;
+    bor = nuevoBorrador(bor.tipo); guardarBorrador(); hist = null;
+    verNueva();
+    toast(editada ? '✔ Guía N° ' + r.numero + ' actualizada' : '✔ ' + TIPOS[r.tipo] + ' N° ' + r.numero + ' guardada');
+    abrirGuia(r.id, { alertas: r.alertas });
+    if ((r.alertas || []).length) cargarDatos().catch(() => {});
+    else if (tieneInv()) cargarDatos().catch(() => {});
+  } catch (e) {
+    if (e instanceof ErrorSesion) return salirCuenta(e.message);
+    ventana('<h2>No se guardó la guía</h2><p>' + esc(errTxt(e)) + '</p>' + (e instanceof ErrorRed ? '<p class="mut">La guía sigue aquí. Cuando vuelva la conexión, toca Guardar de nuevo (no se duplicará).</p>' : '') +
+      '<div class="botones"><button class="pri" onclick="cerrarVentana()">Entendido</button></div>');
+  } finally {
+    guardando = false;
+    if ($('nGuardar')) { $('nGuardar').disabled = false; $('nGuardar').textContent = bor.editar ? 'Guardar cambios' : 'Guardar guía'; }
+  }
+}
+
+// ---------- clientes ----------
+function buscarClientes(q) {
+  q = norm(q.trim()); const pal = q.split(/\s+/).filter(Boolean), qr = q.replace(/[^0-9k]/g, '');
+  return clientes.filter(c => !q || String(c.cod) === q || (qr.length > 3 && norm(c.rut).replace(/[^0-9k]/g, '').includes(qr)) ||
+    pal.every(w => norm(c.nom + ' ' + c.dir).includes(w)));
+}
+const cliDet = c => [c.rut ? 'RUT ' + c.rut : '', c.dir, c.tel].filter(Boolean).map(esc).join(' · ');
+function elegirCliente() {
+  ventana('<h2>Cliente</h2><input id="ecQ" placeholder="Buscar por nombre, código o RUT…" autocomplete="off">' +
+    '<div class="botones" style="margin-top:.6em"><button id="ecNuevo">＋ Cliente nuevo</button><button id="ecMano">✍ Escribir sin guardar</button></div>' +
+    '<div id="ecLista" class="lista" style="margin-top:.6em"></div><div class="botones"><button onclick="cerrarVentana()">Cerrar</button></div>');
+  const pintar = () => {
+    const r = buscarClientes($('ecQ').value).slice(0, 60);
+    $('ecLista').innerHTML = r.length ? r.map((c, i) => '<button data-i="' + i + '"><span><b>' + esc(c.cod) + ' - ' + esc(c.nom) + '</b><small>' + (cliDet(c) || '&nbsp;') + '</small></span></button>').join('')
+      : '<div class="vacio">' + (clientes.length ? 'No hay clientes con esa búsqueda.' : 'Aún no hay clientes guardados.') + '</div>';
+    $('ecLista').querySelectorAll('button').forEach(b => b.onclick = () => { usarCliente(r[b.dataset.i]); cerrarVentana(); });
+  };
+  $('ecQ').oninput = pintar; pintar(); $('ecQ').focus();
+  $('ecNuevo').onclick = () => formCliente(null, c => usarCliente(c), $('ecQ').value.trim());
+  $('ecMano').onclick = clienteAMano;
+}
+function usarCliente(c) {
+  bor.cliente = { id: c.id, cod: c.cod, nom: c.nom, rut: c.rut, dir: c.dir, tel: c.tel, pago: c.pago };
+  guardarBorrador(); if (tab === 'nueva' && $('nCli')) pintarCliente();
+}
+function clienteAMano() {
+  const c = (bor.cliente && !bor.cliente.id) ? bor.cliente : {};
+  ventana('<h2>Datos del cliente (sin guardar)</h2><p class="mut">Solo quedan en esta guía; no se agregan a la lista de clientes.</p>' +
+    '<label for="cmNom">Nombre</label><input id="cmNom"><label for="cmRut">RUT</label><input id="cmRut">' +
+    '<label for="cmDir">Dirección</label><input id="cmDir"><label for="cmTel">Teléfono</label><input id="cmTel" inputmode="tel">' +
+    '<label for="cmPago">Forma de pago</label><select id="cmPago"><option>Efectivo</option><option>Crédito</option></select><div class="aviso" id="cmAv"></div>' +
+    '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="cmOk">Usar en la guía</button></div>');
+  $('cmNom').value = c.nom || ''; $('cmRut').value = c.rut || ''; $('cmDir').value = c.dir || ''; $('cmTel').value = c.tel || ''; $('cmPago').value = c.pago || 'Efectivo';
+  $('cmRut').onblur = () => { $('cmRut').value = formatoRut($('cmRut').value); };
+  $('cmOk').onclick = () => {
+    const nom = $('cmNom').value.trim(), rut = formatoRut($('cmRut').value);
+    if (!nom) { $('cmAv').textContent = 'Escribe el nombre del cliente.'; return; }
+    if (rut && !rutOk(rut)) { $('cmAv').textContent = 'El RUT no es válido (revisa el dígito verificador).'; return; }
+    bor.cliente = { nom, rut, dir: $('cmDir').value.trim(), tel: $('cmTel').value.trim(), pago: $('cmPago').value, cod: c.cod || '' };
+    guardarBorrador(); cerrarVentana(); pintarCliente();
+  };
+}
+// RUT chileno: 12.345.678-5
+function formatoRut(s) {
+  const r = String(s || '').toUpperCase().replace(/[^0-9K]/g, '');
+  if (r.length < 2) return String(s || '').trim();
+  const cuerpo = r.slice(0, -1).replace(/^0+/, ''), dv = r.slice(-1);
+  return cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + dv;
+}
+function rutOk(s) {
+  const r = String(s || '').toUpperCase().replace(/[^0-9K]/g, '');
+  if (r.length < 2 || !/^\d+$/.test(r.slice(0, -1))) return false;
+  let suma = 0, m = 2;
+  for (let i = r.length - 2; i >= 0; i--) { suma += Number(r[i]) * m; m = m === 7 ? 2 : m + 1; }
+  const dv = 11 - (suma % 11);
+  return r.slice(-1) === (dv === 11 ? '0' : dv === 10 ? 'K' : String(dv));
+}
+function formCliente(c, alGuardar, nomInicial) {
+  const soloContacto = !!c && !esAdmin();
+  ventana('<h2>' + (c ? 'Cliente ' + esc(c.cod) : 'Cliente nuevo') + '</h2>' +
+    (soloContacto ? '<p class="mut">Puedes cambiar la dirección y el teléfono. El resto lo cambia un administrador.</p>' : '') +
+    '<label for="fcNom">Nombre o razón social</label><input id="fcNom"' + (soloContacto ? ' disabled' : '') + '>' +
+    '<label for="fcRut">RUT</label><input id="fcRut"' + (soloContacto ? ' disabled' : '') + '>' +
+    '<label for="fcDir">Dirección</label><input id="fcDir"><label for="fcTel">Teléfono</label><input id="fcTel" inputmode="tel">' +
+    '<label for="fcPago">Forma de pago</label><select id="fcPago"' + (soloContacto ? ' disabled' : '') + '><option>Efectivo</option><option>Crédito</option></select>' +
+    '<div class="aviso" id="fcAv"></div><div class="botones">' +
+    (c && esAdmin() ? '<button class="peligro" id="fcBorrar">Borrar</button>' : '') +
+    (c && tab === 'clientes' ? '<button id="fcGuia">📝 Nueva guía</button>' : '') +
+    '<button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="fcOk">Guardar</button></div>');
+  c = c || {};
+  $('fcNom').value = c.nom || nomInicial || ''; $('fcRut').value = c.rut || ''; $('fcDir').value = c.dir || ''; $('fcTel').value = c.tel || ''; $('fcPago').value = c.pago || 'Efectivo';
+  if (!soloContacto) $('fcNom').focus();
+  $('fcRut').onblur = () => { $('fcRut').value = formatoRut($('fcRut').value); };
+  $('fcOk').onclick = async () => {
+    const nom = $('fcNom').value.trim(), rut = formatoRut($('fcRut').value);
+    if (!nom) { $('fcAv').textContent = 'Escribe el nombre del cliente.'; return; }
+    if (!soloContacto && rut && rut !== (c.rut || '') && !rutOk(rut)) { $('fcAv').textContent = 'El RUT no es válido (revisa el dígito verificador).'; return; }
+    $('fcOk').disabled = true; $('fcAv').textContent = '';
+    try {
+      const r = await rpc('guia_cliente', { p: { us: usuario.id, id: c.id || null, nom, rut, dir: $('fcDir').value.trim(), tel: $('fcTel').value.trim(), pago: $('fcPago').value } });
+      const i = clientes.findIndex(x => x.id === r.id); if (i >= 0) clientes[i] = r; else clientes.push(r);
+      clientes.sort((a, b) => a.cod - b.cod); guardar(K.cli, clientes);
+      if (bor.cliente && bor.cliente.id === r.id) usarCliente(r);
+      cerrarVentana(); toast('✔ Cliente ' + r.cod + ' guardado');
+      if (alGuardar) alGuardar(r); else if (tab === 'clientes') verClientes();
+    } catch (e) { $('fcAv').textContent = errTxt(e); $('fcOk').disabled = false; }
+  };
+  if ($('fcGuia')) $('fcGuia').onclick = () => {
+    if (bor.editar) { toast('Termina o cancela primero la edición de la guía'); return; }
+    usarCliente(c); cerrarVentana(); irA('nueva');
+  };
+  if ($('fcBorrar')) $('fcBorrar').onclick = () => confirmar('Se borrará el cliente ' + c.cod + ' - ' + c.nom + '. Las guías que ya tiene no cambian.', 'Borrar cliente', async () => {
+    try {
+      await rpc('guia_cliente', { p: { us: usuario.id, id: c.id, del: true } });
+      clientes = clientes.filter(x => x.id !== c.id); guardar(K.cli, clientes);
+      toast('Cliente borrado'); if (tab === 'clientes') verClientes();
+    } catch (e) { toast(errTxt(e), 5000); }
+  });
+}
+function verClientes() {
+  $('vista').innerHTML = '<div class="filtros"><input id="clQ" placeholder="Buscar por nombre, código o RUT…" autocomplete="off"><button class="pri" id="clNuevo" style="flex:0 0 auto">＋ Cliente nuevo</button></div>' +
+    '<div class="titulo" id="clCuenta"></div><div id="clLista" class="lista"></div>';
+  const pintar = () => {
+    const r = buscarClientes($('clQ').value);
+    $('clCuenta').textContent = r.length + ' cliente' + (r.length === 1 ? '' : 's');
+    $('clLista').innerHTML = r.length ? r.slice(0, 300).map((c, i) => '<button data-i="' + i + '"><span><b>' + esc(c.cod) + ' - ' + esc(c.nom) + '</b><small>' + (cliDet(c) || '&nbsp;') + '</small></span><span class="der mut">' + esc(c.pago) + '</span></button>').join('')
+      : '<div class="vacio">' + (clientes.length ? 'No hay clientes con esa búsqueda.' : 'Aún no hay clientes. Agrega el primero.') + '</div>';
+    $('clLista').querySelectorAll('button').forEach(b => b.onclick = () => formCliente(r[b.dataset.i]));
+  };
+  $('clQ').oninput = pintar; pintar();
+  $('clNuevo').onclick = () => formCliente(null, null, $('clQ').value.trim());
+}
+
+// ---------- historial ----------
+let hFiltro = { q: '', tipo: '', estado: '', doc: '', desde: '', hasta: '' };
+async function verHistorial() {
+  $('vista').innerHTML = '<div class="filtros"><input id="hQ" placeholder="N° de guía o cliente…" autocomplete="off">' +
+    '<select id="hTipo"><option value="">Todos los documentos</option><option value="despacho">Guías de despacho</option><option value="consignacion">Consignaciones</option></select>' +
+    '<select id="hEst"><option value="">Todas</option><option value="activa">Activas</option><option value="anulada">Anuladas</option><option value="pendiente">Consignaciones por pagar</option><option value="pagada">Consignaciones pagadas</option></select>' +
+    '<select id="hDoc"><option value="">Factura y Boleta</option><option>Factura</option><option>Boleta</option></select></div>' +
+    '<div class="filtros"><div><label for="hDesde">Desde</label><input type="date" id="hDesde"></div><div><label for="hHasta">Hasta</label><input type="date" id="hHasta"></div></div>' +
+    '<div class="titulo"><span id="hCuenta"></span> <button id="hLimpiar" class="oculto">Limpiar filtros</button></div><div id="hLista" class="lista"><div class="vacio">Cargando…</div></div>';
+  $('hQ').value = hFiltro.q; $('hTipo').value = hFiltro.tipo; $('hEst').value = hFiltro.estado;
+  $('hQ').oninput = () => { hFiltro.q = $('hQ').value; pintarHistorial(); };
+  $('hQ').onkeydown = ev => { if (ev.key === 'Enter') buscarNumero(); };
+  $('hTipo').onchange = () => { hFiltro.tipo = $('hTipo').value; pintarHistorial(); };
+  $('hEst').onchange = () => { hFiltro.estado = $('hEst').value; pintarHistorial(); };
+  $('hDoc').value = hFiltro.doc; $('hDesde').value = hFiltro.desde; $('hHasta').value = hFiltro.hasta;
+  $('hDoc').onchange = () => { hFiltro.doc = $('hDoc').value; pintarHistorial(); };
+  $('hDesde').onchange = () => { hFiltro.desde = $('hDesde').value; pintarHistorial(); };
+  $('hHasta').onchange = () => { hFiltro.hasta = $('hHasta').value; pintarHistorial(); };
+  $('hLimpiar').onclick = () => { hFiltro = { q: '', tipo: '', estado: '', doc: '', desde: '', hasta: '' }; verHistorial(); };
+  if (hist) pintarHistorial();
+  try { await cargarHistorial(); } catch (e) { if (tab === 'historial' && !hist) $('hLista').innerHTML = '<div class="vacio mal">' + esc(errTxt(e)) + '</div>'; return; }
+  if (tab === 'historial' && $('hLista')) pintarHistorial();
+}
+const COLS_H = 'id,tipo,numero,fecha,t,cli_nom,cli_cod,total,estado,pago,us,us_nom,doc';
+async function cargarHistorial() {
+  let q = 'guias?select=' + COLS_H + '&order=t.desc&limit=300';
+  if (!esAdmin()) q += '&us=eq.' + encodeURIComponent(usuario.id);   // el vendedor ve solo las suyas
+  hist = await api(q);
+}
+function filtrarHistorial() {
+  const q = norm(hFiltro.q.trim()), soloNum = /^\d+$/.test(q);
+  return (hist || []).filter(g => {
+    if (hFiltro.tipo && g.tipo !== hFiltro.tipo) return false;
+    if (hFiltro.doc && g.doc !== hFiltro.doc) return false;
+    const f = String(g.fecha || '').slice(0, 10);
+    if (hFiltro.desde && f < hFiltro.desde) return false;
+    if (hFiltro.hasta && f > hFiltro.hasta) return false;
+    if (hFiltro.estado === 'activa' || hFiltro.estado === 'anulada') { if (g.estado !== hFiltro.estado) return false; }
+    else if (hFiltro.estado && (g.tipo !== 'consignacion' || g.estado !== 'activa' || g.pago !== hFiltro.estado)) return false;
+    if (!q) return true;
+    if (soloNum) return String(g.numero) === q || String(g.cli_cod) === q || norm(g.cli_nom).includes(q);
+    return q.split(/\s+/).every(w => norm(g.cli_nom + ' ' + g.us_nom).includes(w));
+  });
+}
+function filaGuia(g) {
+  const est = g.estado === 'anulada' ? '<span class="mal">Anulada</span>' : g.tipo === 'consignacion' ? (g.pago === 'pagada' ? '<span class="bien">Pagada</span>' : '<span class="mal">Por pagar</span>') : esc(g.doc || '');
+  return '<button data-id="' + esc(g.id) + '"' + (g.estado === 'anulada' ? ' class="anulada"' : '') + '><span><b>' + esc(TIPOS[g.tipo]) + ' N° ' + esc(numGuia(g.numero)) + '</b> · ' + esc(g.cli_nom) +
+    '<small>' + fechaTxt(g.fecha) + ' · ' + esc(g.us_nom || '') + '</small></span><span class="der">' + plata(g.total) + '<small>' + est + '</small></span></button>';
+}
+function pintarHistorial() {
+  const r = filtrarHistorial();
+  $('hLimpiar').classList.toggle('oculto', !Object.values(hFiltro).some(Boolean));
+  $('hCuenta').textContent = (esAdmin() ? 'Últimas ' : 'Tus últimas ') + (hist || []).length + ' guías' + (r.length !== (hist || []).length ? ' · ' + r.length + ' con el filtro' : '');
+  $('hLista').innerHTML = r.length ? r.map(filaGuia).join('') :
+    '<div class="vacio">' + (/^\d+$/.test(hFiltro.q.trim()) ? 'No está entre las últimas guías. <button id="hBuscarN">Buscar la N° ' + esc(hFiltro.q.trim()) + '</button>' : 'No hay guías' + (hist && hist.length ? ' con ese filtro.' : ' todavía.')) + '</div>';
+  $('hLista').querySelectorAll('button[data-id]').forEach(b => b.onclick = () => abrirGuia(b.dataset.id));
+  if ($('hBuscarN')) $('hBuscarN').onclick = buscarNumero;
+}
+async function buscarNumero() {
+  const n = hFiltro.q.trim(); if (!/^\d+$/.test(n)) return;
+  try {
+    let q = 'guias?select=' + COLS_H + '&numero=eq.' + n + '&order=t.desc';
+    if (!esAdmin()) q += '&us=eq.' + encodeURIComponent(usuario.id);
+    const r = (await api(q)).filter(g => !hFiltro.tipo || g.tipo === hFiltro.tipo);
+    if (!r.length) return toast('No se encontró la guía N° ' + n);
+    if (r.length === 1) return abrirGuia(r[0].id);
+    ventana('<h2>Guías N° ' + esc(n) + '</h2><div class="lista" id="bnL">' + r.map(filaGuia).join('') + '</div><div class="botones"><button onclick="cerrarVentana()">Cerrar</button></div>');
+    $('bnL').querySelectorAll('button[data-id]').forEach(b => b.onclick = () => abrirGuia(b.dataset.id));
+  } catch (e) { toast(errTxt(e)); }
+}
+
+// ---------- ver una guía: PDF, imprimir, editar, anular, pago ----------
+let guiaAbierta = null;
+async function traerGuia(id) {
+  const g = (await api('guias?id=eq.' + encodeURIComponent(id) + '&select=*,guia_items(*)'))[0];
+  if (!g) throw new Error('No se encontró la guía.');
+  g.guia_items = (g.guia_items || []).sort((a, b) => a.n - b.n);
+  return g;
+}
+function puedeEditar(g) {
+  if (g.estado !== 'activa') return false;
+  if (g.tipo === 'consignacion' && g.pago === 'pagada') return false;
+  if (esAdmin()) return true;
+  const min = cfg && cfg.edit_min != null ? Number(cfg.edit_min) : 120;
+  return g.us === usuario.id && Date.now() - new Date(g.t).getTime() <= min * 60000;
+}
+async function abrirGuia(id, extra) {
+  extra = extra || {};
+  ventana('<h2>Guía</h2><div class="vacio">Cargando…</div><div class="botones"><button onclick="cerrarVentana()">Cerrar</button></div>');
+  $('ventanaIn').classList.add('ancha');
+  let g;
+  try { g = await traerGuia(id); } catch (e) { ventana('<h2>Guía</h2><p class="mal">' + esc(errTxt(e)) + '</p><div class="botones"><button onclick="cerrarVentana()">Cerrar</button></div>'); return; }
+  guiaAbierta = g;
+  const hojas = await paginasGuia(g);
+  if (guiaAbierta !== g) return;
+  const al = (extra.alertas || []).filter(a => a && a.nom);
+  const edit = puedeEditar(g);
+  ventana('<h2>' + esc(TIPOS[g.tipo]) + ' N° ' + esc(numGuia(g.numero)) + '</h2>' +
+    (g.estado === 'anulada' ? '<div class="estado mal">Anulada' + (g.anul_us_nom ? ' por ' + esc(g.anul_us_nom) : '') + (g.anul_t ? ' el ' + fechaHora(g.anul_t) : '') + (g.anul_mot ? ': ' + esc(g.anul_mot) : '') + '</div>' : '') +
+    (g.tipo === 'consignacion' && g.estado === 'activa' ? '<div class="estado">' + (g.pago === 'pagada' ? '✅ Pagada' + (g.pago_fecha ? ' el ' + fechaTxt(g.pago_fecha) : '') : '⏳ Pendiente de pago') + '</div>' : '') +
+    (al.length ? '<div class="estado stock">📦 Stock bajo en el inventario: ' + al.map(a => esc(a.nom) + ' (quedan ' + num(a.stock) + ')').join(', ') + '</div>' : '') +
+    (g.edit_t ? '<div class="mut" style="font-size:.85em;margin-bottom:.5em">Editada por ' + esc(g.edit_us_nom || '') + ' el ' + fechaHora(g.edit_t) + '</div>' : '') +
+    '<div class="botones" style="margin-top:0;margin-bottom:.8em"><button class="pri" id="gPdf">📄 ' + (esPC() ? 'Descargar PDF' : 'Compartir PDF') + '</button>' +
+    (esPC() ? '<button id="gImp">🖨️ Imprimir</button>' : '') + '</div>' +
+    '<div class="hojas">' + hojas.map(cv => '<img alt="Página" src="' + cv.toDataURL('image/jpeg', 0.85) + '">').join('') + '</div>' +
+    '<div class="botones">' +
+    (edit ? '<button id="gEditar">✏️ Editar</button>' : '') +
+    (esAdmin() && g.tipo === 'consignacion' && g.estado === 'activa' ? '<button id="gPago">' + (g.pago === 'pagada' ? '↩ Marcar pendiente' : '✅ Marcar pagada') + '</button>' : '') +
+    (esAdmin() && g.estado === 'activa' ? '<button class="peligro" id="gAnular">Anular</button>' : '') +
+    '<button onclick="cerrarVentana()">Cerrar</button></div>');
+  $('ventanaIn').classList.add('ancha');
+  $('gPdf').onclick = () => compartirPDF(g, hojas, $('gPdf'));
+  if ($('gImp')) $('gImp').onclick = () => imprimirHojas(hojas);
+  if ($('gEditar')) $('gEditar').onclick = () => editarGuia(g);
+  if ($('gPago')) $('gPago').onclick = () => cambiarPago(g);
+  if ($('gAnular')) $('gAnular').onclick = () => anularGuia(g);
+}
+function editarGuia(g) {
+  const hacer = () => {
+    const c = g.cli_id && clientes.find(x => x.id === g.cli_id);
+    bor = { id: g.id, editar: true, numero: g.numero, tipo: g.tipo, doc: g.doc, abono: Number(g.abono) || 0,
+            cliente: c ? { id: c.id, cod: c.cod, nom: c.nom, rut: c.rut, dir: c.dir, tel: c.tel, pago: c.pago }
+                       : { cod: g.cli_cod || '', nom: g.cli_nom, rut: g.cli_rut || '', dir: g.cli_dir || '', tel: g.cli_tel || '', pago: g.cli_pago || '' },
+            items: g.guia_items.map(i => ({ lista: i.lista, cod: i.cod, nom: i.nom, cant: Number(i.cant), pre: Number(i.pre), pid: i.pid, pack: i.pack })) };
+    guardarBorrador(); cerrarVentana(); irA('nueva');
+    toast('Los productos que ya estaban conservan su precio original');
+  };
+  if (!bor.editar && (bor.items.length || bor.cliente)) confirmar('Tienes una guía sin guardar. Si editas esta, se descartará.', 'Descartar y editar', hacer);
+  else if (bor.editar && bor.id !== g.id) confirmar('Estás editando la guía N° ' + bor.numero + '. Se descartarán esos cambios.', 'Editar esta', hacer);
+  else hacer();
+}
+function anularGuia(g) {
+  ventana('<h2>Anular ' + esc(TIPOS[g.tipo]) + ' N° ' + esc(numGuia(g.numero)) + '</h2><p>La guía quedará anulada y no se podrá usar de nuevo.' + (g.inv ? ' Los productos vuelven al stock del inventario.' : '') + '</p>' +
+    '<label for="anMot">Motivo (opcional)</label><input id="anMot" maxlength="200"><div class="aviso" id="anAv"></div>' +
+    '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri peligro" id="anOk">Anular guía</button></div>');
+  $('anOk').onclick = async () => {
+    $('anOk').disabled = true;
+    try {
+      await rpc('guia_anular', { p: { id: g.id, us: usuario.id, mot: $('anMot').value.trim() } });
+      hist = null; toast('Guía N° ' + g.numero + ' anulada');
+      if (bor.editar && bor.id === g.id) { bor = nuevoBorrador(bor.tipo); guardarBorrador(); }
+      if (tab === 'historial') verHistorial(); else if (tab === 'nueva') verNueva();
+      abrirGuia(g.id); if (g.inv) cargarDatos().catch(() => {});
+    } catch (e) { $('anAv').textContent = errTxt(e); $('anOk').disabled = false; }
+  };
+}
+async function cambiarPago(g) {
+  try {
+    const r = await rpc('guia_pago', { p: { id: g.id, us: usuario.id, pagada: g.pago !== 'pagada' } });
+    toast(r.pago === 'pagada' ? '✅ Consignación N° ' + g.numero + ' pagada' : 'Consignación N° ' + g.numero + ' pendiente');
+    hist = null; if (tab === 'historial') verHistorial();
+    abrirGuia(g.id);
+  } catch (e) { toast(errTxt(e), 5000); }
+}
+
+// ---------- documento en hoja carta (PDF / impresión) ----------
+// Página carta = 612 × 792 puntos. Se dibuja en un canvas y cada página va como imagen JPEG al PDF.
+const PT = 2.2;                         // píxeles por punto (≈ 158 dpi)
+const P1 = 16, P2 = 24, PIE = 7;        // filas en la página 1, en las siguientes, y espacio que ocupa el pie
+function emisor() {
+  const n = (negocio && negocio.negocio) || {}, c = cfg || {};
+  return { nombre: c.nombre || n.nombre || '', rut: c.rut || n.rut || '', giro: c.giro || n.giro || '',
+           direccion: c.direccion || [n.direccion, n.comuna].filter(Boolean).join(', '), telefono: c.telefono || n.telefono || '',
+           correo: c.correo || n.correo || '', logo: c.logo || n.logo || '', catalogo: c.catalogo || '' };
+}
+function paginar(n) {   // reparte n filas en páginas; la última lleva el pie (totales y firma)
+  const pags = [];
+  let i = 0;
+  for (let primera = true; ; primera = false) {
+    const cap = primera ? P1 : P2, resto = n - i;
+    if (resto <= cap - PIE) { pags.push({ desde: i, hasta: n, pie: true }); return pags; }
+    const toma = resto <= cap ? resto - 1 : cap;   // que al menos un producto acompañe al pie
+    pags.push({ desde: i, hasta: i + toma, pie: false }); i += toma;
+  }
+}
+const imgs = {};
+function imagen(src) {
+  if (!src) return Promise.resolve(null);
+  if (!imgs[src]) imgs[src] = new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; });
+  return imgs[src];
+}
+function texto(cx, t, x, y, o) {
+  o = o || {};
+  cx.font = (o.b ? 'bold ' : '') + (o.s || 9) + 'px Arial, Helvetica, sans-serif';
+  cx.fillStyle = o.c || '#000'; cx.textAlign = o.a || 'left';
+  let s = String(t == null ? '' : t);
+  if (o.w && cx.measureText(s).width > o.w) { while (s.length > 1 && cx.measureText(s + '…').width > o.w) s = s.slice(0, -1); s += '…'; }
+  cx.fillText(s, x, y);
+}
+function linea(cx, x1, y1, x2, y2, g, c) { cx.beginPath(); cx.moveTo(x1, y1); cx.lineTo(x2, y2); cx.lineWidth = g || 0.6; cx.strokeStyle = c || '#000'; cx.stroke(); }
+function rect(cx, x, y, w, h, o) {
+  o = o || {};
+  if (o.fondo) { cx.fillStyle = o.fondo; cx.fillRect(x, y, w, h); }
+  if (o.borde !== false) { cx.lineWidth = o.g || 0.8; cx.strokeStyle = o.c || '#000'; cx.strokeRect(x, y, w, h); }
+}
+// Columnas de la tabla (x inicial y ancho)
+const COLS = [{ t: 'Código', x: 36, w: 72 }, { t: 'Producto', x: 108, w: 246 }, { t: 'Cantidad', x: 354, w: 62, a: 'right' },
+              { t: 'Precio unitario', x: 416, w: 80, a: 'right' }, { t: 'Total', x: 496, w: 80, a: 'right' }];
+async function paginasGuia(g) {
+  const E = emisor(), logo = await imagen(E.logo), items = g.guia_items || [], pags = paginar(items.length);
+  const titulo = (TIPOS[g.tipo] || 'Guía').toUpperCase(), nro = 'N° ' + numGuia(g.numero);
+  const unidades = items.reduce((s, i) => s + Number(i.cant), 0);
+  return pags.map((pg, k) => {
+    const cv = document.createElement('canvas'); cv.width = Math.round(612 * PT); cv.height = Math.round(792 * PT);
+    const cx = cv.getContext('2d'); cx.scale(PT, PT); cx.fillStyle = '#fff'; cx.fillRect(0, 0, 612, 792);
+    let y;
+    if (k === 0) {
+      // Encabezado: logo y datos del emisor a la izquierda; tipo y número a la derecha
+      let tx = 36;
+      if (logo) {
+        const e = Math.min(130 / logo.naturalWidth, 64 / logo.naturalHeight), w = logo.naturalWidth * e, h = logo.naturalHeight * e;
+        cx.drawImage(logo, 36, 36 + (64 - h) / 2, w, h); tx = 36 + w + 12;
+      }
+      const ancho = 380 - tx;
+      let ly = 48;
+      texto(cx, E.nombre, tx, ly, { b: 1, s: 13, w: ancho }); ly += 14;
+      for (const s of [E.rut ? 'RUT: ' + E.rut : '', E.giro, E.direccion, [E.telefono ? 'Fono: ' + E.telefono : '', E.correo].filter(Boolean).join('  ·  ')].filter(Boolean)) { texto(cx, s, tx, ly, { s: 8.5, w: ancho }); ly += 11; }
+      rect(cx, 386, 36, 190, 50, { g: 1.5 });
+      texto(cx, titulo, 481, 55, { b: 1, s: 11.5, a: 'center', w: 180 });
+      texto(cx, nro, 481, 76, { b: 1, s: 16, a: 'center' });
+      texto(cx, 'Fecha: ' + fechaTxt(g.fecha), 576, 100, { s: 9, a: 'right' });
+      texto(cx, 'Emitida por: ' + (g.us_nom || ''), 576, 112, { s: 9, a: 'right', w: 190 });
+      rect(cx, 426, 118, 150, 18, { g: 1.2 });
+      texto(cx, 'PARA ' + String(g.doc || '').toUpperCase(), 501, 131, { b: 1, s: 10, a: 'center' });
+      // Cliente
+      y = 146; linea(cx, 36, y, 576, y, 1);
+      rect(cx, 36, 152, 540, 62, { borde: true, g: 0.8 });
+      const dato = (et, v, x, yy, w) => { texto(cx, et, x, yy, { b: 1, s: 9 }); cx.font = 'bold 9px Arial, Helvetica, sans-serif'; texto(cx, v, x + cx.measureText(et).width + 4, yy, { s: 9, w: w - cx.measureText(et).width - 4 }); };
+      dato('Cliente:', (g.cli_cod ? g.cli_cod + ' - ' : '') + (g.cli_nom || ''), 44, 168, 330);
+      dato('Dirección:', g.cli_dir || '', 44, 184, 330);
+      dato('Teléfono:', g.cli_tel || '', 44, 200, 330);
+      dato('RUT:', g.cli_rut || '', 384, 168, 186);
+      dato('Forma de pago:', g.cli_pago || '', 384, 184, 186);
+      if (g.tipo === 'consignacion') dato('Pago:', g.estado === 'anulada' ? '—' : g.pago === 'pagada' ? 'Pagada' + (g.pago_fecha ? ' ' + fechaTxt(g.pago_fecha) : '') : 'Pendiente', 384, 200, 186);
+      y = 226;
+    } else {
+      texto(cx, E.nombre, 36, 50, { b: 1, s: 11, w: 300 });
+      texto(cx, (TIPOS[g.tipo] || '') + ' ' + nro + ' (continuación)', 576, 50, { b: 1, s: 10, a: 'right' });
+      linea(cx, 36, 58, 576, 58, 1);
+      y = 70;
+    }
+    // Tabla
+    rect(cx, 36, y, 540, 20, { fondo: '#e5e7eb', g: 0.8 });
+    for (const c of COLS) texto(cx, c.t, c.a === 'right' ? c.x + c.w - 5 : c.x + 5, y + 13.5, { b: 1, s: 8.5, a: c.a || 'left' });
+    y += 20;
+    for (let i = pg.desde; i < pg.hasta; i++) {
+      const it = items[i], nom = it.nom + (it.lista && it.lista !== 'mayorista' && it.lista !== 'consignacion' ? ' (' + (LISTAS[it.lista] || it.lista) + ')' : '');
+      const v = [it.cod || '', nom, num(it.cant), plata(it.pre), plata(it.total != null ? it.total : Math.round(it.cant * it.pre))];
+      COLS.forEach((c, j) => texto(cx, v[j], c.a === 'right' ? c.x + c.w - 5 : c.x + 5, y + 13.5, { s: 9, a: c.a || 'left', w: c.w - 10 }));
+      linea(cx, 36, y + 20, 576, y + 20, 0.4, '#999');
+      y += 20;
+    }
+    linea(cx, 36, y, 576, y, 0.8);
+    if (pg.pie) {
+      y += 16;
+      texto(cx, items.length + ' producto' + (items.length === 1 ? '' : 's') + ' · ' + num(unidades) + ' unidades', 36, y, { s: 9 });
+      // Totales
+      const filas = Number(g.abono) ? [['Subtotal', plata(g.subtotal)], ['Abono', '−' + plata(g.abono)], ['TOTAL', plata(g.total)]] : [['TOTAL', plata(g.total)]];
+      let ty = y - 10;
+      filas.forEach((f, j) => {
+        const fin = j === filas.length - 1;
+        if (fin) { rect(cx, 386, ty, 190, 22, { fondo: '#f3f4f6', g: 1.2 }); texto(cx, f[0], 394, ty + 15.5, { b: 1, s: 11 }); texto(cx, f[1], 570, ty + 15.5, { b: 1, s: 12, a: 'right' }); ty += 22; }
+        else { texto(cx, f[0], 394, ty + 12, { s: 9.5 }); texto(cx, f[1], 570, ty + 12, { s: 9.5, a: 'right' }); ty += 16; }
+      });
+      // Firma
+      y = Math.max(ty, y) + 16;
+      rect(cx, 36, y, 540, 78, { g: 0.8 });
+      texto(cx, 'Recibí conforme', 46, y + 15, { b: 1, s: 10 });
+      const raya = (et, x, yy, w) => { texto(cx, et, x, yy, { s: 9 }); cx.font = '9px Arial, Helvetica, sans-serif'; linea(cx, x + cx.measureText(et).width + 4, yy + 2, x + w, yy + 2, 0.6); };
+      raya('Nombre:', 46, y + 40, 260); raya('Firma:', 330, y + 40, 236);
+      raya('RUT:', 46, y + 64, 260); raya('Fecha de recepción:', 330, y + 64, 236);
+      y += 78;
+      if (E.catalogo) texto(cx, 'Catálogo de productos: ' + E.catalogo, 36, y + 16, { s: 8, c: '#333', w: 540 });
+    }
+    if (g.estado === 'anulada') {
+      cx.save(); cx.translate(306, 420); cx.rotate(-Math.PI / 7);
+      texto(cx, 'ANULADA', 0, 30, { b: 1, s: 96, a: 'center', c: 'rgba(220,38,38,.28)' });
+      cx.restore();
+    }
+    texto(cx, 'Página ' + (k + 1) + ' de ' + pags.length, 576, 772, { s: 8, a: 'right', c: '#444' });
+    return cv;
+  });
+}
+function canvasBlob(cv, tipo, calidad) {
+  return new Promise((ok, mal) => cv.toBlob(b => b ? ok(b) : mal(new Error('No se pudo crear la imagen')), tipo, calidad));
+}
+// PDF de varias páginas: cada página es una imagen JPEG que la cubre entera.
+function pdfPaginas(paginas, w, h) {   // paginas: [{ jpg: Uint8Array, px, py }]
+  const partes = [], pos = []; let largo = 0;
+  const add = p => { if (typeof p === 'string') p = new TextEncoder().encode(p); partes.push(p); largo += p.length; };
+  const obj = (n, cuerpo) => { pos[n] = largo; add(n + ' 0 obj\n'); cuerpo(); add('\nendobj\n'); };
+  const dibujo = 'q ' + w + ' 0 0 ' + h + ' 0 0 cm /Im0 Do Q', n = paginas.length, total = 3 + 3 * n;
+  add('%PDF-1.4\n'); add(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  obj(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => add('<< /Type /Pages /Kids [' + paginas.map((p, k) => (3 + 3 * k) + ' 0 R').join(' ') + '] /Count ' + n + ' >>'));
+  paginas.forEach((p, k) => {
+    const a = 3 + 3 * k;
+    obj(a, () => add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im0 ' + (a + 1) + ' 0 R >> >> /Contents ' + (a + 2) + ' 0 R >>'));
+    obj(a + 1, () => { add('<< /Type /XObject /Subtype /Image /Width ' + p.px + ' /Height ' + p.py + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + p.jpg.length + ' >>\nstream\n'); add(p.jpg); add('\nendstream'); });
+    obj(a + 2, () => add('<< /Length ' + dibujo.length + ' >>\nstream\n' + dibujo + '\nendstream'));
+  });
+  const xref = largo, lista = [];
+  for (let i = 1; i < total; i++) lista.push(String(pos[i]).padStart(10, '0') + ' 00000 n \n');
+  add('xref\n0 ' + total + '\n0000000000 65535 f \n' + lista.join('') + 'trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  const out = new Uint8Array(largo); let i = 0; partes.forEach(p => { out.set(p, i); i += p.length; });
+  return out;
+}
+async function guiaPDF(hojas) {
+  const pags = [];
+  for (const cv of hojas) pags.push({ jpg: new Uint8Array(await (await canvasBlob(cv, 'image/jpeg', 0.9)).arrayBuffer()), px: cv.width, py: cv.height });
+  return new Blob([pdfPaginas(pags, 612, 792)], { type: 'application/pdf' });
+}
+const nombreArchivo = g => (g.tipo === 'consignacion' ? 'Consignacion' : 'Guia-Despacho') + '-' + numGuia(g.numero) + (g.estado === 'anulada' ? '-ANULADA' : '');
+async function compartirPDF(g, hojas, boton) {
+  await compartirBlob(() => guiaPDF(hojas), nombreArchivo(g) + '.pdf', TIPOS[g.tipo] + ' N° ' + g.numero, boton);
+}
+function imprimirHojas(hojas) {
+  $('impresion').innerHTML = hojas.map(cv => '<img alt="" src="' + cv.toDataURL('image/png') + '">').join('');
+  setTimeout(() => window.print(), 80);
+}
+function aBase64(bytes) {
+  let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function descargar(blob, nombre) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const esPC = () => !nativo() && !(window.matchMedia && matchMedia('(pointer:coarse)').matches);
+let compartiendo = false;
+async function compartirBlob(hacer, nombre, titulo, boton) {
+  if (compartiendo) return; compartiendo = true;
+  const txt = boton && boton.textContent; if (boton) { boton.disabled = true; boton.textContent = 'Preparando…'; }
+  try {
+    const blob = await hacer();
+    const P = (window.Capacitor && Capacitor.Plugins) || {};
+    if (nativo() && P.Filesystem && P.Share) {
+      const r = await P.Filesystem.writeFile({ path: nombre, data: aBase64(new Uint8Array(await blob.arrayBuffer())), directory: 'CACHE' });
+      await P.Share.share({ title: titulo, files: [r.uri], dialogTitle: 'Enviar ' + titulo });
+    } else {
+      const f = typeof File === 'function' ? new File([blob], nombre, { type: blob.type }) : null;
+      if (!esPC() && f && navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: titulo });
+      else { descargar(blob, nombre); toast('Guardado en Descargas: ' + nombre); }
+    }
+  } catch (e) {
+    if (!(e && (e.name === 'AbortError' || /cancel/i.test(e.message || '')))) toast('No se pudo compartir: ' + ((e && e.message) || e));
+  } finally {
+    compartiendo = false; if (boton) { boton.disabled = false; boton.textContent = txt; }
+  }
+}
+
+// ---------- listas de precios ----------
+let pLista = 'todas';
+function verPrecios() {
+  const adm = esAdmin();
+  $('vista').innerHTML = '<div class="filtros"><input id="prQ" placeholder="Buscar por código o nombre…" autocomplete="off">' +
+    (adm ? '<button class="pri" id="prNuevo" style="flex:0 0 auto">＋ Producto</button>' : '') + '</div>' +
+    '<div class="seg chico" id="prListas" style="margin-top:.6em"></div>' +
+    (adm ? '' : '<p class="mut" style="font-size:.88em">Solo un administrador puede cambiar precios.</p>') +
+    '<div class="titulo" id="prCuenta"></div><div id="prL" class="lista"></div>';
+  $('prListas').innerHTML = ['todas'].concat(Object.keys(LISTAS)).map(l => '<button data-v="' + l + '"' + (pLista === l ? ' class="sel"' : '') + '>' + (l === 'todas' ? 'Todas' : esc(LISTAS[l])) + '</button>').join('');
+  $('prListas').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; pLista = b.dataset.v; $('prListas').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); pintar(); };
+  const pintar = () => {
+    const q = norm($('prQ').value.trim()), pal = q.split(/\s+/).filter(Boolean);
+    const r = precios.filter(p => (pLista === 'todas' || p.lista === pLista) && (!q || norm(p.cod) === q || pal.every(w => norm(p.nom + ' ' + p.cod).includes(w))));
+    $('prCuenta').textContent = r.length + ' precio' + (r.length === 1 ? '' : 's');
+    $('prL').innerHTML = r.length ? r.slice(0, 400).map((p, i) => '<button data-i="' + i + '"><span><b>' + esc(p.nom) + '</b><small>' + esc(p.cod) + ' ' + etq(p.lista) +
+      (p.pu != null && Number(p.pack) > 1 ? ' · ' + plata(p.pu) + ' × ' + p.pack : Number(p.pack) > 1 ? ' · pack ' + p.pack : '') + (p.pid ? ' · 📦 ' + esc((prods[p.pid] || {}).nom || 'inventario') : '') + '</small></span><span class="der">' + plata(p.pre) + '</span></button>').join('') +
+      (r.length > 400 ? '<div class="vacio">Hay ' + (r.length - 400) + ' más: escribe para buscar.</div>' : '')
+      : '<div class="vacio">' + (precios.length ? 'No hay precios con esa búsqueda.' : 'Aún no hay listas de precios.') + '</div>';
+    $('prL').querySelectorAll('button').forEach(b => b.onclick = () => adm ? formPrecio(r[b.dataset.i]) : historialPrecio(r[b.dataset.i]));
+  };
+  $('prQ').oninput = pintar; pintar();
+  if ($('prNuevo')) $('prNuevo').onclick = () => formPrecio(null);
+}
+function formPrecio(p) {
+  const nuevo = !p; p = p || { lista: pLista === 'todas' ? 'mayorista' : pLista, cod: '', nom: '', pre: '', pu: null, pack: 1, pid: null };
+  const ps = Object.values(prods).sort((a, b) => a.nom.localeCompare(b.nom));
+  const conUnit = p.pu != null || nuevo;
+  ventana('<h2>' + (nuevo ? 'Producto nuevo en una lista' : esc(p.nom)) + '</h2>' +
+    '<label for="fpLista">Lista</label><select id="fpLista"' + (nuevo ? '' : ' disabled') + '>' + Object.keys(LISTAS).map(l => '<option value="' + l + '">' + esc(LISTAS[l]) + '</option>').join('') + '</select>' +
+    '<label for="fpCod">Código</label><input id="fpCod" autocomplete="off"' + (nuevo ? '' : ' disabled') + '>' +
+    '<label for="fpNom">Nombre</label><input id="fpNom" autocomplete="off">' +
+    '<label for="fpPack">Unidades por pack</label><input id="fpPack" inputmode="numeric">' +
+    '<label class="check"><input type="checkbox" id="fpUnit"> Calcular desde el precio unitario</label>' +
+    '<div id="fpUZ"><label for="fpPu">Precio unitario ($)</label><input id="fpPu" inputmode="numeric"></div>' +
+    '<div id="fpTZ"><label for="fpPre">Precio ($)</label><input id="fpPre" inputmode="numeric"></div>' +
+    '<div class="estado" id="fpCalc"></div>' +
+    (tieneInv() ? '<label for="fpPid">Producto del inventario que descuenta</label><select id="fpPid"><option value="">— No descuenta stock —</option>' +
+      ps.map(x => '<option value="' + esc(x.id) + '">' + esc(x.nom) + (x.cod ? ' · ' + esc(x.cod) : '') + '</option>').join('') + '</select>' +
+      '<p class="mut" style="font-size:.85em">Solo la lista Mayorista descuenta stock: cada pack descuenta las unidades por pack.</p>' : '') +
+    '<div class="aviso" id="fpAv"></div><div class="botones">' +
+    (nuevo ? '' : '<button class="peligro" id="fpBorrar">Borrar</button><button id="fpHist">Historial</button>') +
+    '<button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="fpOk">Guardar</button></div>');
+  $('fpLista').value = p.lista; $('fpCod').value = p.cod; $('fpNom').value = p.nom; $('fpPack').value = p.pack || 1;
+  $('fpUnit').checked = conUnit; $('fpPu').value = p.pu != null ? p.pu : ''; $('fpPre').value = p.pre === '' ? '' : String(p.pre);
+  if ($('fpPid')) $('fpPid').value = p.pid && prods[p.pid] ? p.pid : '';
+  if ($('fpPid') && p.pid && !prods[p.pid]) $('fpPid').insertAdjacentHTML('beforeend', '<option value="' + esc(p.pid) + '">(producto ' + esc(p.pid) + ')</option>'), $('fpPid').value = p.pid;
+  const calc = () => {
+    const u = $('fpUnit').checked, pack = Math.round(leerNum($('fpPack').value) || 0);
+    $('fpUZ').classList.toggle('oculto', !u); $('fpTZ').classList.toggle('oculto', u);
+    const pre = u ? (leerNum($('fpPu').value) || 0) * pack : leerNum($('fpPre').value);
+    $('fpCalc').innerHTML = 'Precio en la guía: <b>' + plata(pre || 0) + '</b>' + (pack > 1 ? ' por pack de ' + pack : '') +
+      (!nuevo && pre != null && Number(p.pre) && pre !== Number(p.pre) ? ' <span class="mut">(antes ' + plata(p.pre) + ')</span>' : '');
+  };
+  ['fpPack', 'fpPu', 'fpPre'].forEach(k => $(k).oninput = calc); $('fpUnit').onchange = calc; calc();
+  (nuevo ? $('fpCod') : $('fpNom')).focus();
+  const enviar = async confirmado => {
+    const u = $('fpUnit').checked, pack = leerNum($('fpPack').value), pu = leerNum($('fpPu').value), pre = leerNum($('fpPre').value);
+    const d = { us: usuario.id, lista: $('fpLista').value, cod: $('fpCod').value.trim(), nom: $('fpNom').value.trim(), pack: pack == null ? 1 : pack,
+                pid: $('fpPid') ? $('fpPid').value : (p.pid || ''), confirmar: !!confirmado };
+    if (!d.cod) { $('fpAv').textContent = 'Escribe el código.'; return; }
+    if (!d.nom) { $('fpAv').textContent = 'Escribe el nombre.'; return; }
+    if (!Number.isInteger(d.pack) || d.pack < 1) { $('fpAv').textContent = 'Las unidades por pack deben ser un número entero (1 o más).'; return; }
+    if (u) { if (pu == null) { $('fpAv').textContent = 'Escribe el precio unitario.'; return; } d.pu = pu; }
+    else { if (pre == null) { $('fpAv').textContent = 'Escribe el precio.'; return; } d.pre = pre; }
+    if (nuevo && precios.some(x => x.lista === d.lista && x.cod === d.cod)) { $('fpAv').textContent = 'Ese código ya existe en la lista ' + LISTAS[d.lista] + '.'; return; }
+    $('fpOk').disabled = true; $('fpAv').textContent = '';
+    try {
+      const r = await rpc('guia_lista', { p: d });
+      const i = precios.findIndex(x => x.lista === r.lista && x.cod === r.cod);
+      const f = { lista: r.lista, cod: r.cod, nom: r.nom, pre: Number(r.pre), pu: r.pu == null ? null : Number(r.pu), pack: r.pack, pid: r.pid };
+      if (i >= 0) precios[i] = f; else precios.push(f);
+      precios.sort((a, b) => a.cod.localeCompare(b.cod) || a.lista.localeCompare(b.lista)); guardar(K.pre, precios);
+      cerrarVentana(); toast('✔ Precio guardado'); if (tab === 'precios') verPrecios();
+    } catch (e) {
+      $('fpOk').disabled = false;
+      if (e.hint === 'confirmar' && !confirmado) {
+        if (window.confirm(e.message + '\n\n¿Guardar de todas formas?')) enviar(true);
+        else $('fpAv').textContent = 'No se guardó: revisa el precio.';
+        return;
+      }
+      $('fpAv').textContent = errTxt(e);
+    }
+  };
+  $('fpOk').onclick = () => enviar(false);
+  if ($('fpHist')) $('fpHist').onclick = () => historialPrecio(p);
+  if ($('fpBorrar')) $('fpBorrar').onclick = () => confirmar('Se quitará ' + p.cod + ' - ' + p.nom + ' de la lista ' + LISTAS[p.lista] + '. Las guías anteriores no cambian.', 'Borrar', async () => {
+    try {
+      await rpc('guia_lista', { p: { us: usuario.id, lista: p.lista, cod: p.cod, del: true } });
+      precios = precios.filter(x => !(x.lista === p.lista && x.cod === p.cod)); guardar(K.pre, precios);
+      toast('Precio borrado'); if (tab === 'precios') verPrecios();
+    } catch (e) { toast(errTxt(e), 5000); }
+  });
+}
+async function historialPrecio(p) {
+  ventana('<h2>' + esc(p.nom) + '</h2><div class="mut">' + esc(p.cod) + ' ' + etq(p.lista) + ' · precio actual <b>' + plata(p.pre) + '</b>' +
+    (p.pu != null ? ' (' + plata(p.pu) + ' × ' + p.pack + ')' : '') + '</div><div class="titulo">Cambios de precio</div><div id="hpL" class="vacio">Cargando…</div>' +
+    '<div class="botones">' + (esAdmin() ? '<button id="hpVolver">Volver</button>' : '') + '<button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
+  if ($('hpVolver')) $('hpVolver').onclick = () => formPrecio(p);
+  try {
+    const r = await api('guia_precios_log?select=t,us_nom,antes,despues&lista=eq.' + encodeURIComponent(p.lista) + '&cod=eq.' + encodeURIComponent(p.cod) + '&order=t.desc&limit=100');
+    if (!$('hpL')) return;
+    $('hpL').className = r.length ? '' : 'vacio';
+    $('hpL').innerHTML = r.length ? '<table class="tabla"><tr><th>Fecha</th><th>Quién</th><th class="n">Antes</th><th class="n">Después</th></tr>' +
+      r.map(x => '<tr><td>' + fechaHora(x.t) + '</td><td>' + esc(x.us_nom || '') + '</td><td class="n">' + plata(x.antes) + '</td><td class="n">' + plata(x.despues) + '</td></tr>').join('') + '</table>'
+      : 'Sin cambios de precio registrados.';
+  } catch (e) { if ($('hpL')) $('hpL').textContent = errTxt(e); }
+}
+
+// ---------- informe de salidas (unidades por producto) ----------
+let informe = null;
+function verInforme() {
+  const hoy = hoyISO(), ini = hoy.slice(0, 8) + '01';
+  $('vista').innerHTML = '<p class="mut">Unidades que salieron en guías activas (despacho y consignación), sumando los packs. No cuenta las líneas de $1 o menos. Máximo 93 días.</p>' +
+    '<div class="filtros"><div><label for="ifDesde">Desde</label><input type="date" id="ifDesde"></div><div><label for="ifHasta">Hasta</label><input type="date" id="ifHasta"></div></div>' +
+    '<div class="botones"><button id="ifHoy">Hoy</button><button id="if7">7 días</button><button id="if30">30 días</button></div>' +
+    '<div class="botones"><button class="pri" id="ifVer">Ver informe</button><button id="ifCsv" disabled>⬇ Planilla (CSV)</button><button id="ifCopiar" disabled>📋 Copiar lista</button></div><div id="ifR"></div>';
+  $('ifDesde').value = (informe && informe.desde) || ini; $('ifHasta').value = (informe && informe.hasta) || hoy;
+  $('ifVer').onclick = async () => {
+    const d = $('ifDesde').value, h = $('ifHasta').value;
+    if (!d || !h) return toast('Elige las dos fechas');
+    if ((new Date(h) - new Date(d)) / 86400000 > 92) return toast('El rango no puede superar 93 días');
+    $('ifVer').disabled = true; $('ifR').innerHTML = '<div class="vacio">Cargando…</div>';
+    try { informe = await rpc('guia_informe', { p_desde: d, p_hasta: h }); pintarInforme(); }
+    catch (e) { $('ifR').innerHTML = '<div class="vacio mal">' + esc(errTxt(e)) + '</div>'; }
+    $('ifVer').disabled = false;
+  };
+  const rapido = n => { const d = new Date(); d.setDate(d.getDate() - n); $('ifDesde').value = hoyISO(d); $('ifHasta').value = hoyISO(); $('ifVer').onclick(); };
+  $('ifHoy').onclick = () => rapido(0); $('if7').onclick = () => rapido(7); $('if30').onclick = () => rapido(30);
+  $('ifCopiar').onclick = async () => {
+    if (!informe || !informe.filas.length) return;
+    const t = informe.filas.map(f => f.nom + '\t' + f.unidades).join('\n');
+    try { await navigator.clipboard.writeText(t); toast('Lista copiada (producto y unidades)'); }
+    catch (e) {
+      const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select();
+      try { document.execCommand('copy'); toast('Lista copiada (producto y unidades)'); } catch (_) { toast('No se pudo copiar: usa la planilla CSV'); }
+      a.remove();
+    }
+  };
+  $('ifCsv').onclick = () => informe && compartirBlob(async () => new Blob(['﻿' + csvInforme(informe)], { type: 'text/csv;charset=utf-8' }),
+    'Salidas-' + informe.desde + '-al-' + informe.hasta + '.csv', 'Informe de salidas', $('ifCsv'));
+  if (informe) pintarInforme();
+}
+const detTxt = d => (d || []).map(x => num(x.cant) + (Number(x.pack) > 1 ? ' × ' + x.pack : ' u.')).join(' + ');
+const codTxt = c => Array.isArray(c) ? c.join(', ') : (c || '');
+function pintarInforme() {
+  const r = informe;
+  $('ifCsv').disabled = $('ifCopiar').disabled = !r.filas.length;
+  $('ifR').innerHTML = '<div class="resumen"><div><span class="mut">Guías</span><b>' + num(r.guias) + '</b></div><div><span class="mut">Unidades</span><b>' + num(r.unidades) + '</b></div><div><span class="mut">Productos</span><b>' + r.filas.length + '</b></div></div>' +
+    (r.omitidas ? '<p class="mut" style="font-size:.88em">' + r.omitidas + ' línea(s) de $1 o menos no se contaron.</p>' : '') +
+    (r.filas.length ? '<table class="tabla"><tr><th>Producto</th><th>Detalle</th><th class="n">Unidades</th></tr>' + r.filas.map(f =>
+      '<tr><td>' + esc(f.nom) + '<div class="st">' + esc(codTxt(f.codigos)) + '</div></td><td class="st">' + esc(detTxt(f.detalle)) + '</td><td class="n"><b>' + num(f.unidades) + '</b></td></tr>').join('') + '</table>'
+      : '<div class="vacio">No hay salidas en esas fechas.</div>');
+}
+function csvInforme(r) {
+  const c = s => { s = String(s == null ? '' : s); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  return ['Producto;Códigos;Unidades;Detalle'].concat(r.filas.map(f => [f.nom, codTxt(f.codigos), f.unidades, detTxt(f.detalle)].map(c).join(';')))
+    .concat(['', 'Desde;' + fechaTxt(r.desde), 'Hasta;' + fechaTxt(r.hasta), 'Guías;' + r.guias, 'Total unidades;' + r.unidades]).join('\r\n');
+}
+function hoyISO(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+// ---------- ajustes del documento (administrador) ----------
+function abrirAjustes() {
+  const c = cfg || {}, n = (negocio && negocio.negocio) || {};
+  let logo = c.logo || null;
+  ventana('<h2>Datos de las guías</h2><p class="mut" style="font-size:.9em">Así sale el encabezado de las guías. Lo que dejes vacío se toma de los datos del negocio.</p>' +
+    '<label for="ajNom">Nombre o razón social</label><input id="ajNom"><label for="ajRut">RUT</label><input id="ajRut">' +
+    '<label for="ajGiro">Giro</label><input id="ajGiro"><label for="ajDir">Dirección</label><input id="ajDir">' +
+    '<label for="ajTel">Teléfono</label><input id="ajTel" inputmode="tel"><label for="ajCorreo">Correo</label><input id="ajCorreo" type="email">' +
+    '<label>Logo</label><div class="logo-vista" id="ajLogoV"></div><div class="botones" style="margin-top:.5em"><button id="ajLogoB">Elegir imagen</button><button id="ajLogoQ">Quitar</button></div><input type="file" id="ajLogoF" accept="image/*" class="oculto">' +
+    '<label for="ajCat">Enlace al catálogo (Canva u otro)</label><input id="ajCat" type="url" placeholder="https://…">' +
+    '<label for="ajMin">Minutos que un vendedor puede editar su guía</label><input id="ajMin" inputmode="numeric">' +
+    '<div class="aviso" id="ajAv"></div><div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="ajOk">Guardar</button></div>');
+  const v = (k, val, ph) => { $(k).value = val || ''; if (ph) $(k).placeholder = ph; };
+  v('ajNom', c.nombre, n.nombre); v('ajRut', c.rut, n.rut); v('ajGiro', c.giro, n.giro); v('ajDir', c.direccion, n.direccion);
+  v('ajTel', c.telefono, n.telefono); v('ajCorreo', c.correo, n.correo); v('ajCat', c.catalogo); $('ajMin').value = c.edit_min != null ? c.edit_min : 120;
+  const verLogo = () => { $('ajLogoV').innerHTML = logo ? '<img alt="Logo" src="' + esc(logo) + '">' : '<span class="mut">' + (n.logo ? 'Se usa el logo del negocio' : 'Sin logo') + '</span>'; };
+  verLogo();
+  $('ajLogoB').onclick = () => $('ajLogoF').click();
+  $('ajLogoQ').onclick = () => { logo = null; verLogo(); };
+  $('ajLogoF').onchange = async () => { const f = $('ajLogoF').files[0]; if (!f) return; try { logo = await achicarLogo(f); verLogo(); } catch (e) { $('ajAv').textContent = 'No se pudo leer la imagen.'; } };
+  $('ajOk').onclick = async () => {
+    const min = leerNum($('ajMin').value), cat = $('ajCat').value.trim();
+    if (min == null || !Number.isInteger(min) || min < 0 || min > 10080) { $('ajAv').textContent = 'Los minutos deben ser un número entero entre 0 y 10080.'; return; }
+    if (cat && !/^https?:\/\//i.test(cat)) { $('ajAv').textContent = 'El enlace del catálogo debe empezar con https://'; return; }
+    const d = { nombre: $('ajNom').value.trim() || null, rut: $('ajRut').value.trim() || null, giro: $('ajGiro').value.trim() || null,
+                direccion: $('ajDir').value.trim() || null, telefono: $('ajTel').value.trim() || null, correo: $('ajCorreo').value.trim() || null,
+                logo, catalogo: cat || null, edit_min: min, u: Date.now() };
+    $('ajOk').disabled = true;
+    try {
+      const r = await api('guia_config?on_conflict=negocio_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: d });
+      cfg = (r && r[0]) || Object.assign({}, c, d); guardar(K.cfg, cfg);
+      cerrarVentana(); toast('✔ Datos de las guías guardados');
+    } catch (e) {
+      $('ajAv').textContent = 'No se guardaron los datos: ' + (e.estado === 403 || e.codigo === '42501' ? 'la base de datos no dio permiso. Avisa a El Timonel.' : errTxt(e));
+      $('ajOk').disabled = false;
+    }
+  };
+}
+// Achica el logo (máx. 600×240, fondo blanco) para guardarlo dentro de la base de datos.
+async function achicarLogo(archivo) {
+  const url = URL.createObjectURL(archivo);
+  try {
+    const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url; });
+    const k = Math.min(1, 600 / img.naturalWidth, 240 / img.naturalHeight);
+    const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h);
+    let d = cv.toDataURL('image/png');
+    if (d.length > 150000) d = cv.toDataURL('image/jpeg', 0.85);
+    if (d.length > 290000) d = cv.toDataURL('image/jpeg', 0.6);
+    return d;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// ---------- auditoría y catálogo ----------
+async function abrirAuditoria() {
+  ventana('<h2>Auditoría</h2><p class="mut" style="font-size:.88em">Últimos 200 movimientos: guías, clientes y precios.</p><div id="auL" class="vacio">Cargando…</div><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
+  $('ventanaIn').classList.add('ancha');
+  try {
+    const r = await api('auditoria?select=t,us_nom,accion,detalle,app&order=t.desc&limit=200');
+    if (!$('auL')) return;
+    $('auL').className = r.length ? '' : 'vacio';
+    $('auL').innerHTML = r.length ? '<table class="tabla"><tr><th>Fecha</th><th>Quién</th><th>Acción</th><th>Detalle</th></tr>' + r.map(x =>
+      '<tr><td>' + fechaHora(x.t) + '</td><td>' + esc(x.us_nom || '') + '</td><td>' + esc(String(x.accion).replace(/_/g, ' ').toLowerCase()) + '</td><td>' + esc(x.detalle || '') + '</td></tr>').join('') + '</table>' : 'Sin movimientos.';
+  } catch (e) { if ($('auL')) $('auL').textContent = errTxt(e); }
+}
+function abrirCatalogo() {
+  const url = emisor().catalogo;
+  if (!url) return toast(esAdmin() ? 'Agrega el enlace del catálogo en ⚙️ Datos de las guías' : 'Aún no hay catálogo');
+  ventana('<h2>📖 Catálogo</h2><p style="word-break:break-all"><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url) + '</a></p>' +
+    '<div class="botones"><button id="caAbrir" class="pri">Abrir</button><button id="caEnviar">Enviar enlace</button><button onclick="cerrarVentana()">Cerrar</button></div>');
+  $('caAbrir').onclick = () => window.open(url, '_blank', 'noopener');
+  $('caEnviar').onclick = async () => {
+    const P = (window.Capacitor && Capacitor.Plugins) || {};
+    try {
+      if (nativo() && P.Share) await P.Share.share({ title: 'Catálogo', text: url, url, dialogTitle: 'Enviar catálogo' });
+      else if (navigator.share && !esPC()) await navigator.share({ title: 'Catálogo', url });
+      else { await navigator.clipboard.writeText(url); toast('Enlace copiado'); }
+    } catch (e) { if (!(e && (e.name === 'AbortError' || /cancel/i.test(e.message || '')))) toast('No se pudo enviar el enlace'); }
+  };
+}
+
+// ---------- menú ----------
+$('hMenu').onclick = () => {
+  const adm = esAdmin();
+  ventana('<h2>Menú</h2><div class="mut" style="margin-bottom:.8em">' + esc(usuario ? usuario.nom : '') + ' · ' + (adm ? 'Administrador' : 'Vendedor') + '</div><div class="menu">' +
+    '<button id="mCatalogo">📖 Catálogo</button>' +
+    (adm ? '<button id="mAjustes">⚙️ Datos de las guías</button><button id="mAuditoria">🕵️ Auditoría</button>' : '') +
+    '<button id="mActualizar">🔄 Actualizar datos</button><button id="mTema">🌓 Tema claro / oscuro</button>' +
+    '<button id="mUsuario">👤 Cambiar de usuario</button>' + (adm ? '<button id="mSalir" class="peligro">Cerrar sesión del negocio</button>' : '') +
+    '</div><p class="mut" style="font-size:.8em;text-align:center">El Timonel · Guías v' + VERSION + '</p><div class="botones"><button onclick="cerrarVentana()">Cerrar</button></div>');
+  $('mCatalogo').onclick = abrirCatalogo;
+  if ($('mAjustes')) $('mAjustes').onclick = abrirAjustes;
+  if ($('mAuditoria')) $('mAuditoria').onclick = abrirAuditoria;
+  $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); hist = null; cargarDatos().then(() => { toast('Datos al día'); pintarVista(); }).catch(e => toast(errTxt(e))); };
+  $('mTema').onclick = () => { guardar(K.tema, document.documentElement.dataset.tema === 'oscuro' ? 'claro' : 'oscuro'); aplicarTema(); };
+  $('mUsuario').onclick = () => { cerrarVentana(); usuario = null; hist = null; localStorage.removeItem(K.usr); mostrarPin(); };
+  if ($('mSalir')) $('mSalir').onclick = () => confirmar('Se cerrará la sesión de la cuenta del negocio en este equipo.', 'Cerrar sesión', () => salirCuenta());
+};
+$('hUsuario').onclick = () => $('hMenu').onclick();
+
+function aplicarTema() {
+  const t = leer(K.tema, null) || (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
+  document.documentElement.dataset.tema = t;
+}
+
+// ---------- ventanas ----------
+function ventana(html) { $('ventanaIn').className = 'ventana'; $('ventanaIn').innerHTML = html; $('ventana').classList.remove('oculto'); }
+function cerrarVentana() { $('ventana').classList.add('oculto'); $('ventanaIn').innerHTML = ''; guiaAbierta = null; }
+function confirmar(txt, si, fn) {
+  ventana('<h2>¿Seguro?</h2><p>' + esc(txt) + '</p><div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="cfSi">' + esc(si) + '</button></div>');
+  $('cfSi').onclick = () => { cerrarVentana(); fn(); };
+}
+$('ventana').addEventListener('click', ev => { if (ev.target === $('ventana')) cerrarVentana(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('ventana').classList.contains('oculto')) cerrarVentana(); });
+
+// ---------- arranque y sincronización ----------
+window.addEventListener('online', () => { if (ses) cargarDatos().catch(() => {}); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ses && usuario) cargarDatos().catch(() => {}); });
+setInterval(() => { if (ses && usuario && !document.hidden) cargarDatos().catch(() => {}); }, 120000);
+
+const regreso = leerRegreso();
+if (regreso && regreso.token) { aplicarTema(); mostrarNuevaClave(regreso.token); }
+else iniciar().then(() => {
+  if (regreso && regreso.error) { if (!$('pLogin').classList.contains('oculto')) $('lAviso').textContent = regreso.error; else toast(regreso.error, 6000); }
+});
+</script>
+</body>
+</html>

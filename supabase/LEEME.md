@@ -8,6 +8,8 @@ Cada app se vende por separado. Si un negocio tiene más de una, se conectan sol
 | `nucleo.sql` | Negocios, licencias, seguridad por negocio. Migra lo que ya hay. | 1     |
 | `pos.sql`    | Punto de venta: ventas, comprobante interno, cobro, anular, resumen. | 2     |
 | `admin.sql`  | Panel de administración: operadores y funciones `op_*`.        | 3     |
+| `inventario.sql` | Stock por movimientos (trigger `inv_mov_stock`).            | 4     |
+| `guias.sql`  | Guías de despacho y consignación: clientes, listas de precios, guías, auditoría. | 5     |
 | `functions/admin-clientes/` | Edge Function que crea cuentas de clientes (usa la clave secreta, solo en el servidor). | — |
 
 Cómo ejecutarlos: Supabase → **SQL Editor** → New query → pegar el archivo completo → **Run**.
@@ -111,3 +113,30 @@ las licencias vencidas y 20 cobros simultáneos.
 
 - `ventas.desc_aut` / `desc_aut_nom`: administrador que autorizó el descuento. `pos_cobrar` los llena solo si
   `desc_aut` (o el vendedor `us`) es un usuario administrador del negocio; si no, quedan vacíos (sin autorizar).
+
+## Guías de despacho (guias.sql, aplicado el 2026-12-09)
+
+App: `guias/index.html` → https://cristobalncnc123-cmyk.github.io/EL_timonel/guias/ (y APK `app.eltimonel.guias`).
+Licencia `guias`. La app solo lee; todo cambio pasa por funciones que revisan licencia, usuario (PIN) y permisos:
+
+| Función | Para qué |
+|---------|----------|
+| `guia_guardar(p)` | Crear o editar una guía `{id, editar, tipo, doc, us, abono, cliente:{id}\|{nom,rut,…}, items:[{lista,cod,cant}]}`. Los precios y el stock los pone la base; al editar se mantienen los precios originales. Idempotente por id |
+| `guia_anular({id, us, mot})` | Anular (admin) y devolver el stock |
+| `guia_pago({id, us, pagada})` | Consignación pagada / pendiente (admin) |
+| `guia_cliente(p)` | Crear o editar cliente (un vendedor solo cambia dirección y teléfono) |
+| `guia_lista(p)` | Producto de una lista de precios (admin). Si el cambio supera 30 % responde P0001 con hint `confirmar` |
+| `guia_informe(desde, hasta)` | Salidas en unidades (packs × cantidad), máx. 93 días; no cuenta líneas de $1 o menos |
+
+- Listas: `mayorista`, `oferta`, `retorno` (despacho) y `consignacion`, `retorno` (consignación). `pre` = `pu` × `pack`.
+- Correlativos `guia_despacho` y `guia_consignacion` en `correlativos`.
+- `guia_config`: datos del emisor que salen en la hoja (si están vacíos se usan los del negocio). La app la guarda con
+  `POST guia_config?on_conflict=negocio_id` + `Prefer: resolution=merge-duplicates`. Ojo: el trigger `nucleo_sello`
+  ignora cualquier UPDATE que no suba `u` (también desde el SQL Editor: poner `u = greatest(u + 1, ahora_ms())`).
+- Si el negocio tiene Inventario, las guías de la lista mayorista enlazada (`pid`) descuentan stock.
+
+### Traer los datos de la planilla antigua (Apps Script)
+`herramientas/importar_guias_planilla.py planilla.xlsx salida.sql --negocio <id> --usuario admin=<id usuario> …`
+genera un SQL repetible (no duplica: usa ids fijos y `on conflict`). La planilla y el SQL tienen datos de clientes:
+**no van al repositorio** (es público). Avisos que corrige solo: fórmulas `=pack*pu` al revés, nombres guardados como
+fórmula, detalles de auditoría que Sheets convirtió en fecha. El día del cambio definitivo se vuelve a generar y aplicar.

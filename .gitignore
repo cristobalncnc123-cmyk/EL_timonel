@@ -1,2 +1,4 @@
 tests/pos/capturas/
 tests/admin/capturas/
+tests/guias/capturas/
+__pycache__/

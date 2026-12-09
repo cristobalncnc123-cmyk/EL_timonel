@@ -1,0 +1,78 @@
+# Compila el APK de El Timonel · Guías (despacho y consignación).
+# Se ejecuta al subir cambios de guias/ o apps/guias/, o a mano (Run workflow).
+# Descarga: pestaña Actions → la ejecución → Artifacts → guias-apk
+name: APK Guías
+
+on:
+  push:
+    branches: [main]
+    paths: ['guias/**', 'apps/guias/**', '.github/workflows/guias.yml']
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/guias
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Instalar dependencias
+        run: npm install --no-audit --no-fund
+
+      - name: Copiar la app web (guias/) a www/
+        run: npm run web && ls -la www
+
+      - name: Crear el proyecto Android
+        run: npx cap add android
+
+      - name: Firma fija y número de versión
+        run: |
+          # Firma siempre con la misma llave (apps/guias/debug.keystore): así el APK nuevo se instala encima del anterior.
+          python3 - <<'PY'
+          p = 'android/app/build.gradle'
+          s = open(p).read()
+          firma = ("android {\n    signingConfigs {\n        debug {\n"
+                   "            storeFile file('../../debug.keystore')\n"
+                   "            storePassword 'android'\n            keyAlias 'androiddebugkey'\n            keyPassword 'android'\n"
+                   "        }\n    }\n")
+          assert s.count('android {') == 1
+          open(p, 'w').write(s.replace('android {\n', firma, 1))
+          PY
+          grep -n -A7 "signingConfigs" android/app/build.gradle
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle
+
+      - name: Íconos y pantalla de inicio
+        continue-on-error: true
+        run: npx capacitor-assets generate --android --iconBackgroundColor '#0f766e' --iconBackgroundColorDark '#0b0d16' --splashBackgroundColor '#0f766e' --splashBackgroundColorDark '#0b0d16'
+
+      - name: Sincronizar
+        run: npx cap sync android
+
+      - name: Compilar APK
+        run: cd android && ./gradlew assembleDebug --no-daemon
+
+      - name: Verificar firma
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          BT=$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)
+          $BT/apksigner verify --print-certs $APK | tee firma.txt
+          # Huella esperada de apps/guias/debug.keystore
+          grep -qi "df801b78d998f594a6068e3ac2acbb0853b748d02b3d30ee66414fc1d4389e1c" firma.txt || (echo "La firma no es la esperada" && exit 1)
+          mkdir -p salida && cp $APK "salida/ElTimonel-Guias-${{ github.run_number }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guias-apk
+          path: apps/guias/salida/*.apk
