@@ -770,10 +770,14 @@ async function pruebaImpresion(browser) {
   ok(est.colores.length === 1 && est.colores[0] === 'rgb(0, 0, 0)', 'imprimir: todo el texto en negro puro (' + est.colores.join(' / ') + ')');
   ok(est.fondoTotal === 'rgb(255, 255, 255)', 'imprimir: el recuadro TOTAL sin fondo gris');
   ok(Math.abs(est.ancho - 68 * 96 / 25.4) < 2, 'imprimir: ancho de 68 mm (cabe en los 72 mm de la XP-80)');
-  const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
-  const mb = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/.exec(pdf.toString('latin1'));
-  ok(mb && Math.abs(parseFloat(mb[1]) - 80 / 25.4 * 72) < 2 && parseFloat(mb[2]) / 72 * 25.4 < 200, 'imprimir: hoja de 80 mm de ancho y margen 0 (sin fecha ni dirección del navegador) y largo justo' + (mb ? ' (' + (parseFloat(mb[1]) / 72 * 25.4).toFixed(1) + ' × ' + (parseFloat(mb[2]) / 72 * 25.4).toFixed(1) + ' mm)' : ''));
+  // Con papel de rollo (80 x 3276 mm, como la XP-80 en Windows) el comprobante empieza arriba de todo
+  const pdf = await page.pdf({ width: '80mm', height: '3276mm', printBackground: true });
+  const reglas = await page.evaluate(() => [...document.styleSheets].flatMap(h => [...h.cssRules]).filter(r => r.type === CSSRule.PAGE_RULE).map(r => r.cssText).join(' '));
+  ok(/margin: 0px/.test(reglas) && !/size/.test(reglas) && !(await page.$('#pagina')),
+     'imprimir: margen 0 (sin fecha ni dirección del navegador) y sin tamaño fijo de hoja (no se centra en el papel): ' + reglas);
   if (FOTOS) { fs.mkdirSync(path.join(__dirname, 'capturas'), { recursive: true }); fs.writeFileSync(path.join(__dirname, 'capturas', 'impresion.pdf'), pdf); }
+  const arriba = await page.evaluate(() => { const r = document.querySelector('#impresion img.logo').getBoundingClientRect(); return r.top; });
+  ok(arriba < 20, 'imprimir: el logo queda arriba de todo (' + Math.round(arriba) + ' px)');
   await page.emulateMedia({ media: 'screen' });
   ok(errores.length === 0, 'imprimir: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();

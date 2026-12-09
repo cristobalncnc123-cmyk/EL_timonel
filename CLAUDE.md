@@ -80,7 +80,8 @@ guarda `ventas.desc_aut`/`desc_aut_nom` solo si es un admin del negocio (si vend
 muestra "Descuento autorizado por …" o "⚠ sin autorización" (no sale en el comprobante del cliente).
 Imprimir (solo PC/navegador) para térmica de 80 mm (XP-80, 72 mm imprimibles): `@page{margin:0}` (sin encabezado del
 navegador), `#impresion` de 68 mm todo en negro puro (sin grises ni fondos), logo convertido a blanco y negro (`logoBN`),
-y `imprimir()` mide el comprobante y pone `@page{size:80mm <alto>mm}` (estilo `#pagina`) para no gastar papel.
+sin tamaño de hoja fijo (Chrome con impresora real usa el papel del driver y centraría la página si pide otro).
+Para que no sobre papel: en la XP-80 (Windows) papel de rollo "80 x 3276 mm", márgenes Ninguno, sin encabezados.
 
 ## Olvidé la contraseña (Caja e Inventario; la página de cambio es la web de la Caja)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con
