@@ -54,6 +54,9 @@ al hacer push a main; pruebas: `node tests/probar.js`). Ver su CLAUDE.md.
   (donde se anuló: de ahí sale la devolución), `pos_cierres.caja`/`caja_nom`. La caja `'principal'` (se muestra "Caja 1")
   tiene las ventas antiguas y las de apps que no envían caja. Cada caja tiene su turno y cierre; `pos_caja` devuelve
   además `cajas` (turno abierto de todas, para el admin) y `por_vendedor`.
+- IVA (19 %, incluido en los precios): `productos.exento` (p. ej. cigarros), `venta_items.exento` y `ventas.exento`
+  (monto exento de la venta, con el descuento repartido en proporción). `pos_cobrar` toma `exento` del producto (o del
+  ítem si no tiene pid); `pos_resumen` y `pos_caja_datos` devuelven `exento`. Neto = round(afecto / 1,19).
 - Comprobantes **internos** (no SII) con correlativo por negocio. SII queda para más adelante.
 - Administración: panel `admin/` para cuentas en `plataforma_admins` (funciones `op_*` + Edge Function
   `admin-clientes`); por SQL Editor siguen `admin_alta_negocio(...)`, `admin_licencia(...)`.
@@ -79,6 +82,9 @@ Cajas: cada equipo es una caja (`pos.caja.v1`, `cajaAct()`; sin elegir = princip
 Menú → 🖥 Cajas (admin, `abrirCajas`): agregar, renombrar, quitar y "Usar en este equipo". La venta (`caja`), la anulación
 (`p_caja`) y el cierre van con la caja del equipo; el cierre muestra por vendedor y (admin) las otras cajas; cierres
 anteriores filtra por esta caja o todas (admin).
+IVA: en 📦 Productos la casilla "Exento de IVA" (`#gExento`). El ticket marca los exentos con "(E)" y muestra Afecto,
+Exento, Neto e IVA 19 % (incluido) (`partirIVA`, `ivaVenta`); el cierre y Ventas del día muestran el desglose
+(`ivaResumenHTML`). Guías e Inventario no usan el IVA exento por ahora.
 Venta rápida de un código desconocido: un admin puede guardarlo como producto (`productos.origen = 'caja'`,
 stock 0). Aviso "📦 N sin stock" (encabezado, comprobante y cierre): productos `origen='caja'` sin stock
 o con stock negativo; salen solos al ingresarles stock en el inventario (solo con licencia de inventario).

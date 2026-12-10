@@ -86,3 +86,25 @@ select prueba.ok((select count(*) from pos_cajas) = 0 and jsonb_array_length(pos
                  'otro negocio no ve las cajas de este');
 reset role;
 select prueba.ok((select count(*) from pos_cajas) = 3, 'en la base quedan 3 filas de cajas (Mesón, Caja 2, Caja 3)');
+
+-- 6. IVA: producto exento (cigarros) y afecto; el descuento se reparte en proporción
+set role authenticated; select prueba.como('k@prueba.cl');
+reset role;
+insert into productos (negocio_id, id, nom, pre, stock, u, exento)
+values ((select id from negocios where nombre = 'Tres Cajas'), 'cig', 'Cigarros', 4000, 10, 1, true),
+       ((select id from negocios where nombre = 'Tres Cajas'), 'beb', 'Bebida', 1000, 10, 1, false);
+set role authenticated; select prueba.como('k@prueba.cl');
+select pos_cobrar('{"id":"iva1","caja":"k2","items":[{"pid":"cig","pre":4000,"cant":1},{"pid":"beb","pre":1000,"cant":1}]}') as r1 \gset
+select prueba.ok((:'r1'::jsonb->>'exento')::numeric = 4000 and (select exento from ventas where id = 'iva1') = 4000,
+                 'IVA: la venta guarda la parte exenta ($4.000 de cigarros) y la devuelve');
+select prueba.ok((select string_agg(exento::text, ',' order by n) from venta_items where venta_id = 'iva1') = 'true,false',
+                 'IVA: cada línea queda marcada exenta o afecta según el producto');
+select pos_cobrar('{"id":"iva2","caja":"k2","descuento":500,"items":[{"pid":"cig","pre":4000,"cant":1},{"pid":"beb","pre":1000,"cant":1}]}');
+select prueba.ok((select exento from ventas where id = 'iva2') = 4000 * 4500 / 5000,
+                 'IVA: con descuento, lo exento baja en proporción (4.000 × 4.500 / 5.000 = 3.600)');
+select pos_cobrar('{"id":"iva3","caja":"k2","items":[{"pid":"cig","pre":4000,"cant":1,"exento":false},{"nom":"Rápida","pre":300,"cant":1,"exento":true}]}');
+select prueba.ok((select exento from ventas where id = 'iva3') = 4300,
+                 'IVA: manda el producto (no la app); en venta rápida sin producto se usa lo que envía la app');
+select prueba.ok((pos_caja('k2')->'abierta'->>'exento')::numeric = 4000 + 3600 + 4300, 'IVA: el turno suma lo exento de la caja');
+select prueba.ok((pos_resumen(current_date)->>'exento')::numeric >= 11900, 'IVA: el informe del día trae lo exento');
+reset role;

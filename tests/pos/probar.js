@@ -44,6 +44,7 @@ function turnoSimulado(vs) {
   const ok = vs.filter(v => v.estado === 'ok'), por = {};
   for (const v of ok) { por[v.p.medio] = por[v.p.medio] || { ventas: 0, total: 0 }; por[v.p.medio].ventas++; por[v.p.medio].total += v.res.total; }
   return { desde: vs.length ? vs.map(v => v.res.t).sort()[0] : null, ventas: ok.length, total: ok.reduce((a, v) => a + v.res.total, 0),
+           exento: ok.reduce((a, v) => a + (v.res.exento || 0), 0),
            efectivo: ok.filter(v => v.p.medio === 'efectivo').reduce((a, v) => a + v.res.total, 0),
            anuladas: vs.length - ok.length, anulado_total: vs.filter(v => v.estado !== 'ok').reduce((a, v) => a + v.res.total, 0),
            por_medio: por, devoluciones: 0, devoluciones_total: 0, devoluciones_efectivo: 0,
@@ -120,7 +121,9 @@ async function conectar(page, S) {
       const alertas = [];
       for (const i of p.items) { const pr = S.productos.find(x => x.id === i.pid); if (pr) { pr.stock -= i.cant; if (pr.stock <= pr.min) alertas.push({ pid: pr.id, nom: pr.nom, stock: pr.stock, min: pr.min }); } }
       const ad = desc ? S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.desc_aut || p.us)) : null;
-      const res = { id: p.id, numero: ++S.num, total, descuento: desc, desc_aut_nom: ad ? ad.nom : null, vuelto: p.recibido != null ? p.recibido - total : null, t: new Date().toISOString(), inv: true, repetida: false, alertas };
+      const sub = i => Math.round(i.pre * i.cant), bruto = p.items.reduce((a, i) => a + sub(i), 0);
+      const exs = p.items.filter(i => { const pr = S.productos.find(x => x.id === i.pid); return pr ? !!pr.exento : !!i.exento; }).reduce((a, i) => a + sub(i), 0);
+      const res = { exento: bruto > 0 ? Math.round(exs * total / bruto) : 0, id: p.id, numero: ++S.num, total, descuento: desc, desc_aut_nom: ad ? ad.nom : null, vuelto: p.recibido != null ? p.recibido - total : null, t: new Date().toISOString(), inv: true, repetida: false, alertas };
       S.ventas.push({ id: p.id, p, res, estado: 'ok' });
       return json(res);
     }
@@ -612,6 +615,51 @@ async function pruebaCajas(browser) {
   await page.click('#hMenu');
   ok(!(await visible(page, '#mCajas')) && (await texto(page, '#mCierre')).includes('Caja 2'), 'vendedor: no cambia la caja, pero ve cuál es');
   ok(errores.length === 0, 'cajas: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
+async function pruebaIVA(browser) {
+  const S = nuevoServidor();
+  S.productos.push({ id: 'cig', cod: '7800000000017', nom: 'Cigarros Rojo 20', fam: 'Cigarros', marca: '', uni: 'unidad', pre: 4000, stock: 50, min: 0, del: false, srv: 1004, exento: true });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.fill('#q', 'cigarros'); await page.click('#zProductos .prod');
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForFunction(() => cola.every(v => v.estado !== 'pendiente'));
+  const it = S.ventas.slice(-1)[0].p.items;
+  ok(it.find(i => i.pid === 'cig').exento === true && !it.find(i => i.pid === 'p1').exento, 'IVA: el cigarro va marcado exento; la bebida, afecta');
+  const tk = await texto(page, '.ticket');
+  // total 5.990: exento 4.000; afecto 1.990 → neto 1.672 + IVA 318
+  ok(tk.includes('Cigarros Rojo 20 (E)') && tk.includes('Exento (E)') && tk.includes('$4.000') && tk.includes('Afecto') && tk.includes('$1.990') &&
+     tk.includes('Neto') && tk.includes('$1.672') && tk.includes('IVA 19% (incluido)') && tk.includes('$318'),
+     'IVA: el ticket separa afecto $1.990 (neto $1.672 + IVA $318) y exento $4.000');
+  await foto(page, 'iva-ticket');
+  await page.evaluate(() => cerrarVentana());
+  // Sin productos exentos: solo neto e IVA
+  await page.fill('#q', 'galletas'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForFunction(() => cola.every(v => v.estado !== 'pendiente'));
+  const tk2 = await texto(page, '.ticket');
+  ok(!tk2.includes('Exento') && tk2.includes('Neto') && tk2.includes('$832') && tk2.includes('$158'), 'IVA: sin exentos, el ticket muestra neto $832 + IVA $158 de $990');
+  await page.evaluate(() => cerrarVentana());
+  // Cierre e informe del día
+  await page.click('#hMenu'); await page.click('#mCierre'); await page.waitForSelector('#kFondo');
+  const kc = await texto(page, '#kCuerpo');
+  ok(kc.includes('Ventas afectas') && kc.includes('$2.980') && kc.includes('IVA 19%') && kc.includes('Exento') && kc.includes('$4.000'),
+     'IVA: el cierre muestra ventas afectas $2.980, IVA y exento $4.000');
+  await page.evaluate(() => cerrarVentana());
+  // Marcar un producto como exento
+  await page.click('#hMenu'); await page.click('#mProductos'); await page.fill('#gpQ', 'galletas'); await page.click('[data-gp="p2"]');
+  ok(!(await page.isChecked('#gExento')), 'editor: un producto normal no viene marcado exento');
+  await page.check('#gExento'); await page.click('#gGuardar');
+  await page.waitForFunction(() => document.getElementById('gpQ'));
+  ok(S.patchesProducto.slice(-1)[0].cuerpo.exento === true && S.productos.find(x => x.id === 'p2').exento === true, 'editor: se guarda "Exento de IVA" en la base');
+  ok((await texto(page, '#gpLista')).includes('Exento de IVA'), 'la lista de productos indica cuáles son exentos');
+  ok(errores.length === 0, 'IVA: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();
 }
 
@@ -1242,7 +1290,7 @@ async function pruebaSeguridad(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

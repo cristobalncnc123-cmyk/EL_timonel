@@ -298,7 +298,7 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.8';
+const VERSION = '1.9';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1' };
@@ -566,7 +566,7 @@ async function cargarDatos(todo) {
     let desde = todo ? 0 : Math.max(0, productos.cur - 5000), seguir = true;
     if (todo) productos = { cur: 0, p: {} };
     while (seguir) {
-      const filas = await api('productos?select=id,cod,nom,fam,marca,uni,pre,stock,min,del,srv,origen,u&srv=gt.' + desde + '&order=srv.asc&limit=1000');
+      const filas = await api('productos?select=id,cod,nom,fam,marca,uni,pre,stock,min,del,srv,origen,u,exento&srv=gt.' + desde + '&order=srv.asc&limit=1000');
       for (const f of filas) { if (f.del) delete productos.p[f.id]; else productos.p[f.id] = f; productos.cur = Math.max(productos.cur, f.srv || 0); desde = f.srv; }
       seguir = filas.length === 1000;
     }
@@ -772,14 +772,14 @@ function agregarItem(it) {
 
 function agregarProducto(p) {
   if (!p) return;
-  const base = { pid: p.id, cod: p.cod || null, nom: p.nom, pre: Number(p.pre) || 0, uni: p.uni || 'unidad' };
+  const base = { pid: p.id, cod: p.cod || null, nom: p.nom, pre: Number(p.pre) || 0, uni: p.uni || 'unidad', exento: !!p.exento };
   if (decimal(base.uni)) return pedirCantidad(base);
   agregarItem(Object.assign(base, { cant: 1 }));
 }
 
 function usarBoton(b) {
   const prod = b.pid && productos.p[b.pid];
-  const base = { pid: prod ? b.pid : null, cod: prod ? prod.cod : null, nom: b.nom, pre: b.pre == null ? null : Number(b.pre), uni: b.uni };
+  const base = { pid: prod ? b.pid : null, cod: prod ? prod.cod : null, nom: b.nom, pre: b.pre == null ? null : Number(b.pre), uni: b.uni, exento: !!(prod && prod.exento) };
   if (base.pre == null || decimal(base.uni)) return pedirCantidad(base);
   agregarItem(Object.assign(base, { cant: 1 }));
 }
@@ -984,7 +984,7 @@ function cobrar(medio, recibido, descuento, nota, aut) {
   const venta = {
     id: uuid(), medio, recibido, caja: cajaAct().id,
     us: usuario && usuario.id, us_nom: usuario && usuario.nom,
-    items: carro.map(i => ({ pid: i.pid, cod: i.cod, nom: i.nom, pre: i.pre, cant: i.cant }))
+    items: carro.map(i => Object.assign({ pid: i.pid, cod: i.cod, nom: i.nom, pre: i.pre, cant: i.cant }, i.exento ? { exento: true } : {}))
   };
   if (descuento) venta.descuento = descuento;
   if (descuento && aut) { venta.desc_aut = aut.id; venta.desc_aut_nom = aut.nom; }
@@ -1029,6 +1029,7 @@ async function enviarCola() {
 const tieneInventario = () => !!(negocio && (negocio.modulos || []).includes('inventario'));
 async function crearProducto(d) {
   const fila = { id: uuid(), cod: d.cod || '', nom: d.nom, pre: d.pre, stock: 0, min: 0, uni: d.uni || 'unidad', fam: d.fam || '', marca: d.marca || '', u: Date.now(), del: false, origen: 'caja' };
+  if (d.exento) fila.exento = true;
   const r = await api('productos', { method: 'POST', body: fila, headers: { Prefer: 'return=representation' } });
   const p = Object.assign(fila, (r && r[0]) || {});
   productos.p[p.id] = p; if (p.srv) productos.cur = Math.max(productos.cur, p.srv);
@@ -1071,7 +1072,8 @@ function ticketHTML(v) { return filasHTML(ticketFilas(v)); }
 function datosDeReg(reg) {
   const r = reg.res || {}, desc = r.descuento != null ? Number(r.descuento) : Number(reg.venta.descuento) || 0;
   return { numero: r.numero, t: reg.t, items: reg.venta.items, total: r.total != null ? r.total : reg.total, descuento: desc, nota: reg.venta.nota, medio: reg.venta.medio,
-           recibido: reg.venta.recibido, vuelto: r.vuelto != null ? r.vuelto : (reg.venta.recibido != null ? reg.venta.recibido - reg.total : null), us_nom: reg.venta.us_nom };
+           recibido: reg.venta.recibido, vuelto: r.vuelto != null ? r.vuelto : (reg.venta.recibido != null ? reg.venta.recibido - reg.total : null), us_nom: reg.venta.us_nom,
+           exento: r.exento };
 }
 function verComprobante(reg) {
   comprobanteAbierto = reg;
@@ -1122,6 +1124,27 @@ async function logoBN() {
   return logoBNCache.url;
 }
 // ---------- comprobante como imagen (PNG) o PDF, con el mismo diseño ----------
+// IVA (19 %) incluido en los precios. Lo exento (p. ej. cigarros) no lleva IVA.
+// La base guarda la parte exenta de cada venta (ventas.exento); si aún no llega, se calcula igual que la base:
+// el descuento se reparte en proporción entre lo afecto y lo exento.
+function partirIVA(total, exento) {
+  total = Number(total) || 0; exento = Math.min(Math.max(Number(exento) || 0, 0), total);
+  const afecto = total - exento, neto = Math.round(afecto / 1.19);
+  return { total, exento, afecto, neto, iva: afecto - neto };
+}
+function ivaVenta(v) {
+  let ex = v.exento;
+  if (ex == null) {
+    const sub = i => i.subtotal != null ? Number(i.subtotal) : Math.round(i.pre * i.cant);
+    const bruto = (v.items || []).reduce((a, i) => a + sub(i), 0), exs = (v.items || []).filter(i => i.exento).reduce((a, i) => a + sub(i), 0);
+    ex = bruto > 0 ? Math.round(exs * Number(v.total) / bruto) : 0;
+  }
+  return partirIVA(v.total, ex);
+}
+function ivaResumenHTML(total, exento) {
+  const iv = partirIVA(total, exento), d = (t, x) => '<div><span class="mut">' + t + '</span><b>' + plata(x) + '</b></div>';
+  return '<div class="titulo">IVA</div><div class="resumen">' + d('Ventas afectas', iv.afecto) + d('Neto', iv.neto) + d('IVA 19%', iv.iva) + d('Exento', iv.exento) + '</div>';
+}
 function ticketFilas(v) {
   // v: { numero, t, items:[{nom,cant,pre,subtotal}], total, descuento, nota, medio, recibido, vuelto, us_nom, estado, anul_mot }
   const n = (negocio && negocio.negocio) || {}, F = [];
@@ -1140,7 +1163,7 @@ function ticketFilas(v) {
   F.push({ k: 'i', cab: 1, g: 0.75, q: 'CANT.', s: 'DESCRIPCIÓN', b: 'TOTAL' });
   v.items.forEach(i => {
     const sub = i.subtotal != null ? Number(i.subtotal) : Math.round(i.pre * i.cant);
-    F.push({ k: 'i', q: num(i.cant), s: i.nom, d: Number(i.cant) !== 1 ? num(i.cant) + ' × ' + plata(i.pre) : '', b: plata(sub) });
+    F.push({ k: 'i', q: num(i.cant), s: i.nom + (i.exento ? ' (E)' : ''), d: Number(i.cant) !== 1 ? num(i.cant) + ' × ' + plata(i.pre) : '', b: plata(sub) });
   });
   hr();
   const art = v.items.reduce((a, i) => a + (Number.isInteger(Number(i.cant)) ? Number(i.cant) : 1), 0), desc = Number(v.descuento) || 0;
@@ -1149,6 +1172,10 @@ function ticketFilas(v) {
   F.push({ k: 'box', a: 'TOTAL', b: plata(v.total) });
   l(MEDIOS[v.medio] || v.medio || '', v.recibido != null ? plata(v.recibido) : '');
   if (v.vuelto != null) l('Vuelto', plata(v.vuelto));
+  const iv = ivaVenta(v);   // los precios incluyen IVA
+  hr();
+  if (iv.exento) { l('Afecto', plata(iv.afecto), 0, 0.88, 1); l('Exento (E)', plata(iv.exento), 0, 0.88, 1); }
+  l('Neto', plata(iv.neto), 0, 0.88, 1); l('IVA 19% (incluido)', plata(iv.iva), 0, 0.88, 1);
   if (v.nota) { hr(); F.push({ k: 't', s: 'Nota: ' + v.nota, g: 0.92 }); }
   if (v.estado === 'anulada') { hr(); c('*** VENTA ANULADA ***', 1); if (v.anul_mot) c(v.anul_mot); }
   hr(); if (n.pie) c(n.pie, 1); c('Comprobante interno. No válido como boleta.', 0, 0.75, 1);
@@ -1338,12 +1365,13 @@ async function abrirVentas(dia) {
     const [a, m, d] = dia.split('-').map(Number), ini = new Date(a, m - 1, d), fin = new Date(a, m - 1, d + 1);
     const [res, ventas] = await Promise.all([
       rpc('pos_resumen', { p_desde: dia }),
-      api('ventas?select=id,numero,t,total,descuento,desc_aut_nom,nota,medio,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
+      api('ventas?select=id,numero,t,total,descuento,exento,desc_aut_nom,nota,medio,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
     ]);
     if ($('dDia').value !== dia) return;
     html += '<div class="resumen"><div><span class="mut">Total vendido</span><b>' + plata(res.total) + '</b></div><div><span class="mut">Ventas</span><b>' + res.ventas + '</b></div>' +
       Object.keys(res.por_medio).map(k => '<div><span class="mut">' + (MEDIOS[k] || k) + '</span><b>' + plata(res.por_medio[k].total) + '</b></div>').join('') +
-      (res.anuladas ? '<div><span class="mut">Anuladas</span><b>' + res.anuladas + ' (' + plata(res.anulado_total) + ')</b></div>' : '') + '</div>';
+      (res.anuladas ? '<div><span class="mut">Anuladas</span><b>' + res.anuladas + ' (' + plata(res.anulado_total) + ')</b></div>' : '') + '</div>' +
+      ivaResumenHTML(res.total, res.exento);
     html += ventas.length ? '<div class="titulo">Comprobantes</div><div class="lista-ventas">' + ventas.map(v =>
       '<button data-id="' + v.id + '" class="' + (v.estado === 'anulada' ? 'anulada' : '') + '"><span>N° ' + v.numero + ' · ' + new Date(v.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' · ' + (MEDIOS[v.medio] || v.medio) + '</span><b>' + plata(v.total) + '</b></button>').join('') + '</div>'
       : '<div class="vacio">No hay ventas este día.</div>';
@@ -1430,7 +1458,7 @@ function abrirProductos(q) {
   const pintar = () => {
     const l = buscarProductos($('gpQ').value), total = Object.keys(productos.p).length;
     $('gpLista').innerHTML = l.length ? l.map(p => '<button data-gp="' + esc(p.id) + '"><span>' + esc(p.nom) + '<br><small class="mut">' +
-      [p.cod ? 'Código ' + esc(p.cod) : 'sin código', p.marca ? esc(p.marca) : '', p.fam ? esc(p.fam) : ''].filter(Boolean).join(' · ') + '</small></span><b>' +
+      [p.cod ? 'Código ' + esc(p.cod) : 'sin código', p.marca ? esc(p.marca) : '', p.fam ? esc(p.fam) : '', p.exento ? 'Exento de IVA' : ''].filter(Boolean).join(' · ') + '</small></span><b>' +
       plata(p.pre) + (decimal(p.uni) ? ' / ' + (p.uni === 'kilo' ? 'kg' : 'L') : '') + '</b></button>').join('') +
       (l.length === 80 ? '<p class="mut" style="font-size:.85em">Se muestran 80 de ' + total + '. Busca para encontrar el resto.</p>' : '')
       : '<div class="vacio">' + (total ? 'Ninguno coincide.' : 'Aún no hay productos.') + '</div>';
@@ -1455,6 +1483,7 @@ function editarProducto(p, volver) {
     '<label>Se vende por</label><select id="gUni"><option value="unidad">Unidad</option><option value="kilo">Kilo (pide los kilos)</option><option value="litro">Litro (pide los litros)</option></select>' +
     '<label>Familia (opcional)</label><input id="gFam" list="gFams" autocomplete="off" value="' + esc(p.fam || '') + '" placeholder="Ej.: Bebidas"><datalist id="gFams">' + fams.map(f => '<option value="' + esc(f) + '">').join('') + '</datalist>' +
     '<label>Marca (opcional)</label><input id="gMarca" autocomplete="off" value="' + esc(p.marca || '') + '">' +
+    '<label class="check"><input type="checkbox" id="gExento"' + (p.exento ? ' checked' : '') + '> Exento de IVA (p. ej. cigarros)</label>' +
     (!nuevo && inv ? '<p class="mut" style="font-size:.9em">Stock actual: <b>' + num(p.stock) + '</b>. El stock se ingresa en la app de inventario.</p>' : '') +
     '<div class="aviso" id="gAviso"></div><div class="botones">' + (nuevo ? '' : '<button class="peligro" id="gBorrar">Borrar</button>') +
     '<button id="gVolver">Volver</button><button class="pri" id="gGuardar">Guardar</button></div>');
@@ -1490,7 +1519,7 @@ function editarProducto(p, volver) {
   };
   $('gGuardar').onclick = async () => {
     const d = { cod: $('gCod').value.trim(), nom: $('gNom').value.trim(), pre: leerNum($('gPre').value), uni: $('gUni').value,
-                fam: $('gFam').value.trim(), marca: $('gMarca').value.trim() };
+                fam: $('gFam').value.trim(), marca: $('gMarca').value.trim(), exento: $('gExento').checked };
     if (!d.nom) return $('gAviso').textContent = 'Escribe el nombre';
     if (d.pre == null || d.pre < 0) return $('gAviso').textContent = 'Escribe el precio';
     const otro = revisarCodigo();
@@ -1599,6 +1628,9 @@ function cierreFilas(c) {
   l('Ventas', String(c.ventas));
   if (N(d.anuladas)) l('Anuladas (' + d.anuladas + ')', plata(d.anulado_total));
   if (N(d.devoluciones)) l('Devoluciones (' + d.devoluciones + ')', '-' + plata(d.devoluciones_total));
+  const iv = partirIVA(c.total, d.exento);
+  hr(); ce('IVA', 1);
+  l('Ventas afectas', plata(iv.afecto)); l('Neto', plata(iv.neto)); l('IVA 19%', plata(iv.iva)); l('Exento', plata(iv.exento));
   if (d.por_vendedor && d.por_vendedor.length > 1) {
     hr(); ce('POR VENDEDOR', 1);
     d.por_vendedor.forEach(x => l(x.nom + ' (' + x.ventas + ')', plata(x.total)));
@@ -1638,6 +1670,7 @@ async function abrirCierre() {
     Object.keys(MEDIOS).filter(k => a.por_medio[k]).map(k => caja(MEDIOS[k], plata(a.por_medio[k].total))).join('') +
     (N(a.anuladas) ? caja('Anuladas', a.anuladas + ' (' + plata(a.anulado_total) + ')') : '') +
     (N(a.devoluciones) ? caja('Devoluciones', '-' + plata(a.devoluciones_total)) : '') + '</div>' +
+    ivaResumenHTML(a.total, a.exento) +
     (vend.length > 1 ? '<div class="titulo">Por vendedor</div><div class="resumen">' + vend.map(x => caja(esc(x.nom) + ' (' + x.ventas + ')', plata(x.total))).join('') + '</div>' : '') +
     (esAdmin() && otras.length ? '<div class="titulo">Otras cajas (turno abierto)</div><div class="resumen" id="kOtras">' +
       otras.map(x => caja(esc(x.nom), plata(x.abierta.total) + ' · ' + x.abierta.ventas + (N(x.abierta.ventas) === 1 ? ' venta' : ' ventas'))).join('') +

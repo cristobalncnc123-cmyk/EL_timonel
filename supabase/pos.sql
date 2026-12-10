@@ -70,6 +70,12 @@ create table if not exists public.venta_items (
 );
 create index if not exists venta_items_negocio_pid on public.venta_items (negocio_id, pid);
 
+-- IVA: los precios incluyen IVA (19 %). Un producto puede ser exento (p. ej. cigarrillos).
+-- ventas.exento = parte exenta del total (ya con el descuento repartido en proporción); el resto es afecto.
+alter table public.productos   add column if not exists exento boolean not null default false;
+alter table public.venta_items add column if not exists exento boolean not null default false;
+alter table public.ventas      add column if not exists exento numeric(14, 2) not null default 0;
+
 -- Botones rápidos del POS (productos sin código: pan, bolsas, hielo…).
 -- Los configura el administrador desde la app y se ven en todos los equipos.
 create table if not exists public.pos_botones (
@@ -206,6 +212,10 @@ declare
   v_p_min   numeric;
   v_alertas jsonb := '[]'::jsonb;
   v_t       timestamptz := now();
+  v_p_ex    boolean;
+  v_exi     boolean;
+  v_exsub   numeric := 0;
+  v_exento  numeric := 0;
 begin
   if v_neg is null then
     raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
@@ -224,7 +234,7 @@ begin
       raise exception 'Id de venta inválido.' using errcode = '22023';
     end if;
     return jsonb_build_object('id', v_ex.id, 'numero', v_ex.numero, 'total', v_ex.total, 'descuento', v_ex.descuento,
-                              'vuelto', v_ex.vuelto, 't', v_ex.t, 'inv', v_ex.inv,
+                              'vuelto', v_ex.vuelto, 't', v_ex.t, 'inv', v_ex.inv, 'exento', v_ex.exento,
                               'repetida', true, 'alertas', '[]'::jsonb);
   end if;
 
@@ -298,7 +308,7 @@ begin
     v_cant := (v_it->>'cant')::numeric;
     v_pre  := (v_it->>'pre')::numeric;
     v_sub  := round(v_pre * v_cant);
-    v_p_id := null; v_p_nom := null; v_p_cod := null; v_p_stock := null; v_p_min := null;
+    v_p_id := null; v_p_nom := null; v_p_cod := null; v_p_stock := null; v_p_min := null; v_p_ex := null;
 
     if v_pid is not null then
       if v_inv then
@@ -307,9 +317,9 @@ begin
            set stock = coalesce(stock, 0) - v_cant,
                u     = greatest(coalesce(u, 0) + 1, public.ahora_ms())
          where id = v_pid and negocio_id = v_neg
-        returning id, nom, cod, stock, min into v_p_id, v_p_nom, v_p_cod, v_p_stock, v_p_min;
+        returning id, nom, cod, stock, min, exento into v_p_id, v_p_nom, v_p_cod, v_p_stock, v_p_min, v_p_ex;
       else
-        select id, nom, cod, stock, min into v_p_id, v_p_nom, v_p_cod, v_p_stock, v_p_min
+        select id, nom, cod, stock, min, exento into v_p_id, v_p_nom, v_p_cod, v_p_stock, v_p_min, v_p_ex
           from public.productos where id = v_pid and negocio_id = v_neg;
       end if;
       if v_p_id is null then
@@ -320,8 +330,11 @@ begin
     v_nom := coalesce(v_nom, v_p_nom, 'Producto');
     v_cod := coalesce(v_cod, v_p_cod);
 
-    insert into public.venta_items (venta_id, n, negocio_id, pid, cod, nom, pre, cant, subtotal)
-    values (v_id, v_n, v_neg, v_pid, v_cod, v_nom, v_pre, v_cant, v_sub);
+    -- exento: lo que diga el producto; en una venta rápida (sin producto), lo que mande la app
+    v_exi := coalesce(v_p_ex, (v_it->>'exento')::boolean, false);
+    if v_exi then v_exsub := v_exsub + v_sub; end if;
+    insert into public.venta_items (venta_id, n, negocio_id, pid, cod, nom, pre, cant, subtotal, exento)
+    values (v_id, v_n, v_neg, v_pid, v_cod, v_nom, v_pre, v_cant, v_sub, v_exi);
 
     if v_inv and v_pid is not null then
       perform public.inv_movimiento(v_neg, v_pid, v_nom, v_cod, v_pre, 'salida', v_cant,
@@ -333,8 +346,13 @@ begin
     end if;
   end loop;
 
+  -- parte exenta del total: el descuento se reparte en proporción entre lo afecto y lo exento
+  if v_exsub > 0 then
+    v_exento := case when v_total + v_desc > 0 then round(v_exsub * v_total / (v_total + v_desc)) else 0 end;
+    update public.ventas set exento = v_exento where id = v_id;
+  end if;
   return jsonb_build_object('id', v_id, 'numero', v_num, 'total', v_total, 'descuento', v_desc, 'desc_aut_nom', v_aut_nom, 'vuelto', v_vuelto,
-                            't', v_t, 'inv', v_inv, 'repetida', false, 'alertas', v_alertas);
+                            't', v_t, 'inv', v_inv, 'repetida', false, 'alertas', v_alertas, 'exento', v_exento);
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -423,6 +441,7 @@ begin
     'desde', p_desde, 'hasta', coalesce(p_hasta, p_desde),
     'ventas',   (select count(*) from ok),
     'total',    (select coalesce(sum(total), 0) from ok),
+    'exento',   (select coalesce(sum(exento), 0) from ok),
     'anuladas', (select count(*) from v where estado = 'anulada'),
     'anulado_total', (select coalesce(sum(total), 0) from v where estado = 'anulada'),
     'por_medio', coalesce((select jsonb_object_agg(medio, jsonb_build_object('ventas', c, 'total', s))
@@ -527,6 +546,7 @@ language sql stable security definer set search_path = public as $$
     'desde',         least((select min(t) from v), (select min(anul_t) from dev)),
     'ventas',        (select count(*) from ok),
     'total',         (select coalesce(sum(total), 0) from ok),
+    'exento',        (select coalesce(sum(exento), 0) from ok),
     'efectivo',      (select coalesce(sum(total), 0) from ok where medio = 'efectivo'),
     'anuladas',      (select count(*) from v where estado = 'anulada'),
     'anulado_total', (select coalesce(sum(total), 0) from v where estado = 'anulada'),
