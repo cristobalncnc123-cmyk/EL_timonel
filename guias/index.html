@@ -235,7 +235,7 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.3';
+const VERSION = '1.4';
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
             cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1' };
 const LISTAS = { mayorista: 'Mayorista', oferta: 'Oferta', consignacion: 'Consignación', retorno: 'Retorno' };
@@ -1097,6 +1097,127 @@ async function cambiarPago(g) {
   } catch (e) { toast(errTxt(e), 5000); }
 }
 
+// ---------- código QR (sin dependencias; modo bytes, corrección M) ----------
+// Devuelve una matriz de filas con true = cuadro negro, o null si el texto es demasiado largo.
+const QR_ECC = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28];
+const QR_BLQ = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17, 18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49];
+function qrModulos(v) { let r = (16 * v + 128) * v + 64; if (v >= 2) { const a = Math.floor(v / 7) + 2; r -= (25 * a - 10) * a - 55; if (v >= 7) r -= 36; } return r; }
+const qrDatos = v => Math.floor(qrModulos(v) / 8) - QR_ECC[v] * QR_BLQ[v];
+function gfMul(x, y) { let z = 0; for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z & 0xFF; }
+function rsDivisor(d) {
+  const r = new Array(d).fill(0); r[d - 1] = 1; let raiz = 1;
+  for (let i = 0; i < d; i++) { for (let j = 0; j < d; j++) { r[j] = gfMul(r[j], raiz); if (j + 1 < d) r[j] ^= r[j + 1]; } raiz = gfMul(raiz, 2); }
+  return r;
+}
+function rsResto(datos, div) {
+  const r = div.map(() => 0);
+  for (const b of datos) { const f = b ^ r.shift(); r.push(0); div.forEach((c, i) => { r[i] ^= gfMul(c, f); }); }
+  return r;
+}
+function qr(txt, forzar, vmin) {   // forzar: máscara; vmin: versión mínima (solo para pruebas)
+  const bytes = Array.from(new TextEncoder().encode(String(txt)));
+  let v = vmin || 1;
+  while (v <= 40 && 4 + (v < 10 ? 8 : 16) + bytes.length * 8 > qrDatos(v) * 8) v++;
+  if (v > 40) return null;
+  const bits = [], pon = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+  pon(4, 4); pon(bytes.length, v < 10 ? 8 : 16); bytes.forEach(b => pon(b, 8));
+  const cap = qrDatos(v) * 8;
+  pon(0, Math.min(4, cap - bits.length)); pon(0, (8 - bits.length % 8) % 8);
+  for (let p = 0xEC; bits.length < cap; p ^= 0xEC ^ 0x11) pon(p, 8);
+  const datos = []; for (let i = 0; i < bits.length; i += 8) { let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j]; datos.push(b); }
+  // bloques con corrección de errores, intercalados
+  const nb = QR_BLQ[v], ec = QR_ECC[v], bruto = Math.floor(qrModulos(v) / 8), cortos = nb - bruto % nb, largo = Math.floor(bruto / nb);
+  const div = rsDivisor(ec), blq = [];
+  for (let i = 0, k = 0; i < nb; i++) {
+    const d = datos.slice(k, k + largo - ec + (i < cortos ? 0 : 1)); k += d.length;
+    const r = rsResto(d, div); if (i < cortos) d.push(0); blq.push(d.concat(r));
+  }
+  const cw = []; for (let i = 0; i < blq[0].length; i++) blq.forEach((b, j) => { if (i !== largo - ec || j >= cortos) cw.push(b[i]); });
+  // matriz
+  const n = v * 4 + 17, m = [], fn = [];
+  for (let y = 0; y < n; y++) { m.push(new Array(n).fill(false)); fn.push(new Array(n).fill(false)); }
+  const pinta = (x, y, d) => { m[y][x] = d; fn[y][x] = true; };
+  for (let i = 0; i < n; i++) { pinta(6, i, i % 2 === 0); pinta(i, 6, i % 2 === 0); }
+  const buscador = (x, y) => { for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+    const d = Math.max(Math.abs(dx), Math.abs(dy)), xx = x + dx, yy = y + dy;
+    if (xx >= 0 && xx < n && yy >= 0 && yy < n) pinta(xx, yy, d !== 2 && d !== 4); } };
+  buscador(3, 3); buscador(n - 4, 3); buscador(3, n - 4);
+  if (v > 1) {
+    const na = Math.floor(v / 7) + 2, paso = v === 32 ? 26 : Math.ceil((v * 4 + 4) / (na * 2 - 2)) * 2, al = [6];
+    for (let pos = n - 7; al.length < na; pos -= paso) al.splice(1, 0, pos);
+    for (let i = 0; i < na; i++) for (let j = 0; j < na; j++) {
+      if ((i === 0 && j === 0) || (i === 0 && j === na - 1) || (i === na - 1 && j === 0)) continue;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) pinta(al[i] + dx, al[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+    }
+  }
+  const formato = (mat, mask) => {   // nivel M = 00
+    let r = mask; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+    const b = ((mask << 10) | r) ^ 0x5412, bit = i => ((b >>> i) & 1) !== 0, f = (x, y, d) => { mat[y][x] = d; fn[y][x] = true; };
+    for (let i = 0; i <= 5; i++) f(8, i, bit(i));
+    f(8, 7, bit(6)); f(8, 8, bit(7)); f(7, 8, bit(8));
+    for (let i = 9; i < 15; i++) f(14 - i, 8, bit(i));
+    for (let i = 0; i < 8; i++) f(n - 1 - i, 8, bit(i));
+    for (let i = 8; i < 15; i++) f(8, n - 15 + i, bit(i));
+    f(8, n - 8, true);
+  };
+  formato(m, 0);
+  if (v >= 7) {
+    let r = v; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25);
+    const b = (v << 12) | r;
+    for (let i = 0; i < 18; i++) { const d = ((b >>> i) & 1) !== 0, a = n - 11 + i % 3, c = Math.floor(i / 3); pinta(a, c, d); pinta(c, a, d); }
+  }
+  let k = 0;
+  for (let der = n - 1; der >= 1; der -= 2) {
+    if (der === 6) der = 5;
+    for (let vert = 0; vert < n; vert++) for (let j = 0; j < 2; j++) {
+      const x = der - j, y = ((der + 1) & 2) === 0 ? n - 1 - vert : vert;
+      if (!fn[y][x] && k < cw.length * 8) { m[y][x] = ((cw[k >>> 3] >>> (7 - (k & 7))) & 1) !== 0; k++; }
+    }
+  }
+  // elige la máscara con menos penalización
+  const MASC = [(x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x, y) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+    (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => x * y % 2 + x * y % 3 === 0,
+    (x, y) => (x * y % 2 + x * y % 3) % 2 === 0, (x, y) => ((x + y) % 2 + x * y % 3) % 2 === 0];
+  const castigo = a => {
+    let p = 0, negros = 0;
+    for (let i = 0; i < n; i++) for (const fila of [true, false]) {
+      let run = 1;
+      for (let j = 1; j <= n; j++) {
+        const ant = fila ? a[i][j - 1] : a[j - 1][i], act = j < n ? (fila ? a[i][j] : a[j][i]) : !ant;
+        if (act === ant) run++; else { if (run >= 5) p += run - 2; run = 1; }
+      }
+    }
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      if (a[y][x]) negros++;
+      if (x < n - 1 && y < n - 1 && a[y][x] === a[y][x + 1] && a[y][x] === a[y + 1][x] && a[y][x] === a[y + 1][x + 1]) p += 3;
+    }
+    // figuras parecidas a las esquinas (1:1:3:1:1 con 4 claros a un lado)
+    const P1 = '10111010000', P2 = '00001011101';
+    for (let i = 0; i < n; i++) for (const fila of [true, false]) {
+      let s = '0000';
+      for (let j = 0; j < n; j++) s += (fila ? a[i][j] : a[j][i]) ? '1' : '0';
+      s += '0000';
+      for (let j = 0; j + 11 <= s.length; j++) { const t = s.substr(j, 11); if (t === P1 || t === P2) p += 40; }
+    }
+    return p + Math.floor(Math.abs(negros * 20 - n * n * 10) / (n * n)) * 10;
+  };
+  let mejor = null, menor = Infinity;
+  MASC.forEach((fm, mk) => {
+    if (forzar != null && mk !== forzar) return;
+    const a = m.map((fila, y) => fila.map((d, x) => fn[y][x] ? d : d !== fm(x, y)));
+    formato(a, mk);
+    const c = castigo(a); if (c < menor) { menor = c; mejor = a; }
+  });
+  return mejor;
+}
+function dibujarQR(cx, txt, x, y, lado) {   // dibuja el QR en un cuadrado de "lado" puntos; devuelve false si no cupo
+  const q = qr(txt); if (!q) return false;
+  const t = lado / q.length;
+  cx.fillStyle = '#000';
+  q.forEach((fila, r) => fila.forEach((d, c) => { if (d) cx.fillRect(x + c * t, y + r * t, t, t); }));
+  return true;
+}
+
 // ---------- documento en hoja carta (PDF / impresión) ----------
 // Página carta = 612 × 792 puntos. Se dibuja en un canvas y cada página va como imagen JPEG al PDF.
 const PT = 2.2;                         // píxeles por punto (≈ 158 dpi)
@@ -1214,7 +1335,14 @@ async function paginasGuia(g) {
       raya('Nombre:', 46, y + 40, 260); raya('Firma:', 330, y + 40, 236);
       raya('RUT:', 46, y + 64, 260); raya('Fecha de recepción:', 330, y + 64, 236);
       y += 78;
-      if (E.catalogo) texto(cx, 'Catálogo de productos: ' + E.catalogo, 36, y + 17, { s: 9.5, c: '#333', w: 540 });
+      if (E.catalogo) {   // QR del catálogo: se escanea con la cámara del celular
+        const lado = 76, qy = y + 14;
+        if (dibujarQR(cx, E.catalogo, 36, qy, lado)) {
+          texto(cx, 'Catálogo de productos', 126, qy + 24, { b: 1, s: 13 });
+          texto(cx, 'Escanea el código con la cámara de tu celular para verlo.', 126, qy + 42, { s: 11 });
+          texto(cx, E.catalogo, 126, qy + 60, { s: 9.5, c: '#333', w: 450 });
+        } else texto(cx, 'Catálogo de productos: ' + E.catalogo, 36, y + 17, { s: 9.5, c: '#333', w: 540 });
+      }
     }
     if (g.estado === 'anulada') {
       cx.save(); cx.translate(306, 420); cx.rotate(-Math.PI / 7);

@@ -493,6 +493,33 @@ async function prueba(browser) {
   await page.evaluate(id => abrirGuia(id), p3.id);
   await page.waitForSelector('#gPdf');
   ok(await page.evaluate(() => emisor().nombre === 'Comercial Ejemplo SpA' && emisor().rut === '76.000.000-0'), 'el encabezado usa los datos de las guías y completa con los del negocio');
+  // QR del catálogo en la guía: se lee con un lector real (ZXing, el mismo de la Caja)
+  await page.addScriptTag({ path: path.join(RAIZ, 'pos', 'zxing.min.js') });
+  const leido = await page.evaluate(async id => {
+    const g = (hist || []).find(x => x.id === id) || guiaAbierta;
+    const cv = (await paginasGuia(g)).slice(-1)[0];
+    const lee = c => { try { return new ZXing.QRCodeReader().decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText(); } catch (e) { return 'ERROR ' + e; } };
+    // recorta la parte baja de la hoja, donde va el QR (como lo vería la cámara del celular)
+    const r = document.createElement('canvas'); r.width = cv.width; r.height = Math.round(cv.height * 0.55);
+    r.getContext('2d').drawImage(cv, 0, cv.height - r.height, cv.width, r.height, 0, 0, r.width, r.height);
+    return lee(r);
+  }, p3.id);
+  ok(leido === 'https://www.canva.com/catalogo', 'la guía impresa trae el QR del catálogo y se puede leer' + (leido === 'https://www.canva.com/catalogo' ? '' : ': ' + leido));
+  // el QR es idéntico, cuadro por cuadro, al que genera ZXing (con la misma máscara), en las 40 versiones
+  const qrs = await page.evaluate(() => {
+    const L = [1, 14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412, 450, 504, 560, 624, 666, 711, 779, 857, 911, 997,
+               1059, 1125, 1190, 1264, 1370, 1452, 1538, 1628, 1722, 1809, 1911, 1989, 2099, 2213];
+    const ts = L.map(n => 'h'.repeat(n)).concat(['https://canva.link/uwonf9jsf0hobwp',
+      'https://www.canva.com/design/DAFxyz123/view?utm_content=abc&utm_campaign=designshare&utm_medium=link']);
+    return ts.filter(t => {
+      const z = ZXing.QRCodeEncoder.encode(t, ZXing.QRCodeDecoderErrorCorrectionLevel.M, new Map()), mt = z.getMatrix(), n = mt.getWidth(), mio = qr(t, z.getMaskPattern(), z.getVersion().getVersionNumber());
+      if (!mio || mio.length !== n) return true;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if ((mt.get(x, y) === 1) !== mio[y][x]) return true;
+      return false;
+    }).map(t => t.length);
+  });
+  ok(qrs.length === 0 && await page.evaluate(() => qr('h'.repeat(14)).length === 21 && qr('h'.repeat(15)).length === 25), 'QR: igual al de ZXing en las 40 versiones (corrección M) y usa el tamaño mínimo' + (qrs.length ? ': distintos ' + qrs.join(',') : ''));
+  ok(await page.evaluate(() => qr('x'.repeat(2400)) === null), 'QR: un texto demasiado largo no rompe la guía (sale solo el enlace)');
   await page.evaluate(() => cerrarVentana());
   await page.click('#hMenu'); await page.click('#mCatalogo');
   ok((await texto(page, '.ventana')).includes('https://www.canva.com/catalogo'), 'catálogo: muestra el enlace');

@@ -107,6 +107,9 @@ Inventario (`POST usuarios?on_conflict=negocio_id,id` con `u` mayor). Debe queda
 nombres y nadie se quita a sí mismo.
 PDF hoja carta 612×792 pt dibujado en canvas (2,2 px/pt), varias páginas
 (16 filas en la 1ª, 24 en las siguientes, pie de 7; el pie nunca queda solo). Imprimir con `@page{size:letter;margin:0}`.
+Bajo la firma, el catálogo (`guia_config.catalogo`) va como código QR (`qr(txt)`: generador propio sin dependencias,
+modo bytes, corrección M, versiones 1–40; `dibujarQR`) con el enlace en letra chica. La prueba lo compara cuadro por cuadro
+con el generador de ZXing (`pos/zxing.min.js`) y lo lee desde la hoja dibujada.
 Los datos del emisor (cliente) viven en la base (`guia_config`), nunca en el código.
 
 ## Olvidé la contraseña (Caja e Inventario; la página de cambio es la web de la Caja)
