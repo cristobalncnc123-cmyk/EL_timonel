@@ -76,6 +76,9 @@ Menú → 📦 Productos (solo admin, con o sin licencia de inventario): agregar
 `escDestino`, nombre, precio, unidad, familia, marca), editar y borrar (`del = true`). `guardarProducto` hace PATCH
 solo de esos campos (nunca `stock`) con `u > u guardado` (si no, `tm_sello` lo ignora). Sin inventario las tarjetas
 no muestran stock: las ventas solo descuentan stock si el negocio tiene la licencia de inventario.
+Menú → 👥 Usuarios (solo admin, `abrirUsuarios`): el mismo módulo que Guías (crear, nombre, PIN de 4 números, rol
+admin ↔ empleado que se muestra "Vendedor", quitar con `del = true`; queda al menos un admin, sin nombres repetidos,
+nadie se quita a sí mismo). Si cambias el código en una app, cópialo a la otra.
 Ticket: `ticketFilas(v)` arma filas `{k:'c'|'l'|'t'|'hr'|'img'|'i'|'box'}` que dibujan igual `filasHTML` (pantalla
 e impresión) y `filasCanvas` (PNG/PDF): logo (`negocios.logo`, data URL ≤300 KB, lo achica `achicarLogo` a 600×240),
 tabla Cant. | Descripción | Total, artículos, subtotal/descuento, total en recuadro, nota. Cobro: "＋ Descuento o nota"

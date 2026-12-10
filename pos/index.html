@@ -109,6 +109,10 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 .colores button{width:42px;height:42px;min-height:0;border-radius:50%;border:3px solid transparent;padding:0}
 .colores button.sel{border-color:var(--tx)}
 .menu button{display:block;width:100%;text-align:left;margin-bottom:.4em}
+.seg{display:flex;gap:.4em;flex-wrap:wrap}.seg button{flex:1 1 0;min-width:7em}
+.seg button.sel{background:var(--acc);color:var(--acc-tx);border-color:var(--acc);font-weight:700}
+.item.us{flex-wrap:wrap}.item.us>div:first-child{flex:1 1 9em}.item.us .st{font-size:.82em;color:var(--mut)}
+.item .acc{display:flex;gap:.3em;flex-wrap:wrap;justify-content:flex-end}.item .acc button{display:inline-flex;width:auto;margin:0;min-height:34px;padding:.25em .7em;font-size:.85em}
 /* Comprobante */
 .ticket{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums;font-size:.9em;background:#fff;color:#111;border:1px dashed #bbb;border-radius:8px;padding:1em;line-height:1.4}
 .ticket .c{text-align:center}
@@ -294,7 +298,7 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.5';
+const VERSION = '1.6';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
@@ -593,7 +597,7 @@ function mostrarPin() {
     return;
   }
   $('pinSub').textContent = '¿Quién atiende?';
-  $('pinUsuarios').innerHTML = vivos.map(u => '<button data-id="' + esc(u.id) + '">' + esc(u.nom) + '<small>' + (u.rol === 'admin' ? 'Administrador' : 'Empleado') + '</small></button>').join('');
+  $('pinUsuarios').innerHTML = vivos.map(u => '<button data-id="' + esc(u.id) + '">' + esc(u.nom) + '<small>' + rolTxt(u.rol) + '</small></button>').join('');
   $('pinUsuarios').classList.remove('oculto');
   $('pinUsuarios').querySelectorAll('button').forEach(b => b.onclick = () => elegirUsuario(b.dataset.id));
 }
@@ -1641,12 +1645,106 @@ async function abrirCierres() {
   } catch (e) { if ($('kLista')) { $('kLista').className = ''; $('kLista').innerHTML = '<div class="estado mal">' + esc(e.message) + '</div>'; } }
 }
 
+// ---------- usuarios (administrador) ----------
+const rolTxt = r => r === 'admin' ? 'Administrador' : 'Vendedor';
+// Son los mismos usuarios del Inventario y de Guías (tabla usuarios). Rol: admin | empleado (se muestra "Vendedor").
+// El PIN es de 4 números (el Inventario solo acepta 4). h = sha256("id:pin").
+const vivosUs = () => usuarios.filter(u => !u.del && (u.rol === 'admin' || u.rol === 'empleado'));
+const nAdmins = () => vivosUs().filter(u => u.rol === 'admin').length;
+async function subirUsuario(u) {
+  const d = { id: u.id, nom: u.nom, rol: u.rol, h: u.h, del: !!u.del, u: Math.max(Date.now(), (Number(u.u) || 0) + 1) };
+  await api('usuarios?on_conflict=negocio_id,id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: [d] });
+  const i = usuarios.findIndex(x => x.id === d.id);
+  if (i >= 0) usuarios[i] = Object.assign({}, usuarios[i], d); else usuarios.push(d);
+  usuarios.sort((a, b) => a.nom.localeCompare(b.nom, 'es')); guardar(K.us, usuarios);
+  if (usuario && usuario.id === d.id) { usuario = { id: d.id, nom: d.nom, rol: d.rol }; guardar(K.usr, usuario); $('hUsuario').textContent = d.nom; }
+}
+function abrirUsuarios() {
+  if (!esAdmin()) return;
+  ventana('<h2>👥 Usuarios</h2><p class="mut" style="font-size:.88em">Son los mismos usuarios del Inventario y de Guías. ' +
+    'El <b>vendedor</b> vende y hace el cierre de caja; el <b>administrador</b> además anula ventas, autoriza descuentos y maneja productos, botones y usuarios.</p>' +
+    '<div id="usL" class="lista"></div><div class="aviso" id="usAv"></div>' +
+    '<div class="titulo">Agregar usuario</div><label for="usNom">Nombre</label><input id="usNom" autocomplete="off">' +
+    '<label>Rol</label><div class="seg" id="usRol"><button data-v="empleado" class="sel">Vendedor</button><button data-v="admin">Administrador</button></div>' +
+    '<label for="usPin">PIN (4 números)</label><input id="usPin" inputmode="numeric" type="password" maxlength="4" autocomplete="off">' +
+    '<label for="usPin2">Repite el PIN</label><input id="usPin2" inputmode="numeric" type="password" maxlength="4" autocomplete="off">' +
+    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="usCrear">Crear usuario</button></div>');
+  $('usRol').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; $('usRol').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); };
+  pintarUsuarios();
+  $('usCrear').onclick = async () => {
+    const nom = $('usNom').value.trim(), pin = $('usPin').value.trim(), rol = $('usRol').querySelector('.sel').dataset.v;
+    if (!nom) return $('usAv').textContent = 'Escribe el nombre.';
+    if (vivosUs().some(u => norm(u.nom) === norm(nom))) return $('usAv').textContent = 'Ya existe un usuario con ese nombre.';
+    if (!/^\d{4}$/.test(pin)) return $('usAv').textContent = 'El PIN debe tener 4 números.';
+    if (pin !== $('usPin2').value.trim()) return $('usAv').textContent = 'Los PIN no coinciden.';
+    const id = uuid();
+    $('usCrear').disabled = true;
+    try {
+      await subirUsuario({ id, nom, rol, h: await sha256(id + ':' + pin), del: false, u: 0 });
+      $('usNom').value = $('usPin').value = $('usPin2').value = ''; $('usAv').textContent = '';
+      pintarUsuarios(); toast('✔ ' + nom + ' creado como ' + rolTxt(rol).toLowerCase());
+    } catch (e) { $('usAv').textContent = 'No se creó: ' + e.message; }
+    $('usCrear').disabled = false;
+  };
+}
+function pintarUsuarios() {
+  const l = vivosUs();
+  $('usL').innerHTML = l.map(u => '<div class="item us"><div><b>' + esc(u.nom) + '</b>' + (usuario && u.id === usuario.id ? ' <span class="mut">(tú)</span>' : '') +
+    '<div class="st">' + rolTxt(u.rol) + '</div></div><div class="acc">' +
+    '<button data-a="nom" data-id="' + esc(u.id) + '">Nombre</button><button data-a="pin" data-id="' + esc(u.id) + '">PIN</button>' +
+    '<button data-a="rol" data-id="' + esc(u.id) + '">' + (u.rol === 'admin' ? 'Hacer vendedor' : 'Hacer admin') + '</button>' +
+    (usuario && u.id === usuario.id ? '' : '<button data-a="del" data-id="' + esc(u.id) + '" class="peligro">Quitar</button>') + '</div></div>').join('') ||
+    '<div class="vacio">No hay usuarios.</div>';
+  $('usL').querySelectorAll('button[data-a]').forEach(b => b.onclick = () => accionUsuario(b.dataset.a, b.dataset.id));
+}
+async function accionUsuario(a, id) {
+  const u = usuarios.find(x => x.id === id); if (!u) return;
+  const av = t => { $('usAv').textContent = t; };
+  const guardarU = async (cambios, ok) => {
+    try { await subirUsuario(Object.assign({}, u, cambios)); toast(ok); }
+    catch (e) { toast('No se guardó: ' + e.message); }
+    abrirUsuarios();
+  };
+  av('');
+  if (a === 'rol') {
+    if (u.rol === 'admin' && nAdmins() <= 1) return av('Debe quedar al menos un administrador.');
+    const nuevo = u.rol === 'admin' ? 'empleado' : 'admin';
+    return confirmar(u.nom + ' pasará a ser ' + rolTxt(nuevo).toLowerCase() + ' (también en el Inventario y Guías).', 'Cambiar rol',
+      () => guardarU({ rol: nuevo }, '✔ ' + u.nom + ' ahora es ' + rolTxt(nuevo).toLowerCase()).then(() => { if (usuario && usuario.id === u.id) pintarTodo(); }));
+  }
+  if (a === 'del') {
+    if (u.rol === 'admin' && nAdmins() <= 1) return av('Debe quedar al menos un administrador.');
+    return confirmar(u.nom + ' ya no podrá entrar a la Caja, Inventario ni Guías. Sus ventas anteriores se conservan.', 'Quitar usuario',
+      () => guardarU({ del: true }, '✔ ' + u.nom + ' quitado'));
+  }
+  if (a === 'nom' || a === 'pin') {
+    ventana('<h2>' + (a === 'nom' ? 'Nombre de ' : 'Nuevo PIN de ') + esc(u.nom) + '</h2>' +
+      (a === 'nom' ? '<label for="ueNom">Nombre</label><input id="ueNom" autocomplete="off">'
+        : '<label for="uePin">PIN (4 números)</label><input id="uePin" inputmode="numeric" type="password" maxlength="4" autocomplete="off"><label for="uePin2">Repite el PIN</label><input id="uePin2" inputmode="numeric" type="password" maxlength="4" autocomplete="off">') +
+      '<div class="aviso" id="ueAv"></div><div class="botones"><button id="ueVolver">Volver</button><button class="pri" id="ueOk">Guardar</button></div>');
+    if (a === 'nom') $('ueNom').value = u.nom;
+    $('ueVolver').onclick = abrirUsuarios;
+    $('ueOk').onclick = async () => {
+      if (a === 'nom') {
+        const nom = $('ueNom').value.trim();
+        if (!nom) return $('ueAv').textContent = 'Escribe el nombre.';
+        if (vivosUs().some(x => x.id !== u.id && norm(x.nom) === norm(nom))) return $('ueAv').textContent = 'Ya existe un usuario con ese nombre.';
+        return guardarU({ nom }, '✔ Nombre cambiado');
+      }
+      const pin = $('uePin').value.trim();
+      if (!/^\d{4}$/.test(pin)) return $('ueAv').textContent = 'El PIN debe tener 4 números.';
+      if (pin !== $('uePin2').value.trim()) return $('ueAv').textContent = 'Los PIN no coinciden.';
+      guardarU({ h: await sha256(u.id + ':' + pin) }, '✔ PIN de ' + u.nom + ' cambiado');
+    };
+  }
+}
+
 // ---------- menú ----------
 $('hMenu').onclick = () => {
   ventana('<h2>Menú</h2><div class="menu">' +
     '<button id="mVentas">🧾 Ventas del día</button>' +
     '<button id="mCierre">🔒 Cierre de caja</button>' +
-    (esAdmin() ? '<button id="mProductos">📦 Productos (agregar, editar, borrar)</button><button id="mBotones">⚡ Botones rápidos</button><button id="mNegocio">🏪 Datos del comprobante</button>' : '') +
+    (esAdmin() ? '<button id="mUsuarios">👥 Usuarios (vendedores y roles)</button><button id="mProductos">📦 Productos (agregar, editar, borrar)</button><button id="mBotones">⚡ Botones rápidos</button><button id="mNegocio">🏪 Datos del comprobante</button>' : '') +
     '<button id="mActualizar">🔄 Actualizar productos</button>' +
     '<button id="mTema">🌓 Tema claro / oscuro</button>' +
     '<button id="mUsuario">👤 Cambiar usuario</button>' +
@@ -1656,6 +1754,7 @@ $('hMenu').onclick = () => {
   $('mCierre').onclick = () => abrirCierre();
   if ($('mBotones')) $('mBotones').onclick = abrirBotones;
   if ($('mProductos')) $('mProductos').onclick = () => abrirProductos();
+  if ($('mUsuarios')) $('mUsuarios').onclick = abrirUsuarios;
   if ($('mNegocio')) $('mNegocio').onclick = abrirNegocio;
   $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); cargarDatos(true).then(() => toast('Productos al día')).catch(e => toast(e.message)); };
   $('mTema').onclick = () => { guardar(K.tema, document.documentElement.dataset.tema === 'oscuro' ? 'claro' : 'oscuro'); aplicarTema(); };

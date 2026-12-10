@@ -95,6 +95,15 @@ async function conectar(page, S) {
     }
     if (ruta === '/rest/v1/productos') { const desde = Number((url.searchParams.get('srv') || 'gt.0').slice(3)); return json(S.productos.filter(p => p.srv > desde)); }
     if (ruta === '/rest/v1/usuarios' && m === 'GET') return json(S.usuarios);
+    if (ruta === '/rest/v1/usuarios' && m === 'POST') {
+      for (const f of [].concat(cuerpo)) {
+        S.subidasUs = (S.subidasUs || []).concat([f]);
+        const i = S.usuarios.findIndex(x => x.id === f.id);
+        if (i < 0) S.usuarios.push(f);
+        else if ((f.u || 0) > (S.usuarios[i].u || 0)) S.usuarios[i] = Object.assign({}, S.usuarios[i], f); // como tm_sello
+      }
+      return json(null, 201);
+    }
     if (ruta === '/rest/v1/pos_botones' && m === 'GET') return json(S.botones.filter(b => !b.del));
     if (ruta === '/rest/v1/pos_botones' && m === 'POST') {
       const i = S.botones.findIndex(b => b.id === cuerpo.id); if (i >= 0) S.botones[i] = cuerpo; else S.botones.push(cuerpo); S.ultimoBoton = cuerpo; return json(null, 201);
@@ -1058,10 +1067,68 @@ async function pruebaAppAndroid(browser) {
   await ctx.close();
 }
 
+async function pruebaUsuarios(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }); const page = await ctx.newPage();
+  const errores = []; page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page);
+  ok((await texto(page, '#pinUsuarios')).includes('Vendedor'), 'PIN: el rol se muestra como "Vendedor"');
+  await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  const av = () => texto(page, '#usAv');
+  await page.click('#hMenu');
+  ok(await visible(page, '#mUsuarios'), 'usuarios: el administrador ve "Usuarios" en el menú');
+  await page.click('#mUsuarios'); await page.waitForSelector('#usL');
+  await foto(page, 'usuarios');
+  const lista = await texto(page, '#usL');
+  ok(lista.includes('Cristobal') && lista.includes('Ana') && lista.includes('Vendedor') && lista.includes('Administrador'), 'usuarios: lista con roles');
+  ok((await page.locator('#usL button[data-a="del"]').count()) === 1, 'usuarios: no puedes quitarte a ti mismo');
+  await page.fill('#usNom', 'ANA'); await page.fill('#usPin', '1111'); await page.fill('#usPin2', '1111'); await page.click('#usCrear');
+  ok((await av()).includes('Ya existe'), 'usuarios: no repite nombres');
+  await page.fill('#usNom', 'Pedro'); await page.fill('#usPin', '12'); await page.fill('#usPin2', '12'); await page.click('#usCrear');
+  ok((await av()).includes('4 números'), 'usuarios: el PIN debe tener 4 números');
+  await page.fill('#usPin', '2468'); await page.fill('#usPin2', '2469'); await page.click('#usCrear');
+  ok((await av()).includes('no coinciden'), 'usuarios: los PIN deben coincidir');
+  await page.fill('#usPin2', '2468'); await page.click('#usCrear');
+  await page.waitForFunction(() => document.querySelector('#usL') && document.querySelector('#usL').textContent.includes('Pedro'));
+  const pedro = S.usuarios.find(u => u.nom === 'Pedro');
+  ok(pedro && pedro.rol === 'empleado' && pedro.h === sha(pedro.id + ':2468') && pedro.del === false && pedro.u > 0, 'usuarios: crea un vendedor con el PIN cifrado como el inventario');
+  const btn = (a, id) => page.click('#usL button[data-a="' + a + '"][data-id="' + id + '"]');
+  // PIN nuevo para Ana
+  await btn('pin', 'emp1'); await page.fill('#uePin', '7777'); await page.fill('#uePin2', '7777'); await page.click('#ueOk');
+  await page.waitForSelector('#usL');
+  ok(S.usuarios.find(u => u.id === 'emp1').h === sha('emp1:7777'), 'usuarios: cambia el PIN');
+  // Ana pasa a administradora
+  await btn('rol', 'emp1'); await page.click('#cfSi');
+  await page.waitForFunction(() => document.querySelector('#usL button[data-a="rol"][data-id="emp1"]')?.textContent.includes('vendedor'));
+  ok(S.usuarios.find(u => u.id === 'emp1').rol === 'admin', 'usuarios: cambia el rol');
+  // quitar a Pedro
+  const uAntes = S.usuarios.find(u => u.id === pedro.id).u;
+  await btn('del', pedro.id); await page.click('#cfSi');
+  await page.waitForFunction(() => document.querySelector('#usL') && !document.querySelector('#usL').textContent.includes('Pedro'));
+  const pS = S.usuarios.find(u => u.id === pedro.id);
+  ok(pS.del === true && pS.u > uAntes, 'usuarios: quitar envía del=true con u mayor');
+  // con un solo admin no se puede bajar
+  await btn('rol', 'emp1'); await page.click('#cfSi');
+  await page.waitForFunction(() => document.querySelector('#usL button[data-a="rol"][data-id="emp1"]')?.textContent.includes('admin'));
+  const n = S.subidasUs.length;
+  await btn('rol', 'adm1');
+  ok((await av()).includes('al menos un administrador') && S.subidasUs.length === n, 'usuarios: debe quedar al menos un administrador');
+  await page.evaluate(() => cerrarVentana());
+  // Ana entra con su PIN nuevo como vendedora y no ve Usuarios
+  await page.click('#hMenu'); await page.click('#mUsuario');
+  ok(!(await texto(page, '#pinUsuarios')).includes('Pedro'), 'PIN: el usuario quitado ya no aparece');
+  await pin(page, 'Ana', '7777'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.click('#hMenu');
+  ok(!(await page.locator('#mUsuarios').count()), 'un vendedor no ve "Usuarios"');
+  ok(!errores.length, 'usuarios: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));
