@@ -31,6 +31,8 @@ guias/               app de Guías de despacho y consignación (una página; web
 apps/guias/          envoltorio Android (Capacitor 7, app.eltimonel.guias, su propio debug.keystore: no cambiar)
 .github/workflows/guias.yml  compila el APK (artefacto "guias-apk")
 herramientas/importar_guias_planilla.py  pasa la planilla antigua de guías a SQL (los datos NO van al repo)
+herramientas/iconos.py  dibuja los íconos (timón + nombre; Caja #4f46e5, Guías #0f766e, Inventario #c2410c):
+                     python3 herramientas/iconos.py apps/pos/assets caja  (o apps/guias/assets guias)
 tests/guias/         pruebas de Guías en Chromium con Supabase simulado (node tests/guias/probar.js)
 tests/sql/           pruebas del SQL en PostgreSQL local (python3 tests/sql/probar.py;
                      si PostgreSQL corre en otro puerto: PGUSER/PGHOST/PGPORT)
