@@ -235,7 +235,7 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.5';
+const VERSION = '1.6';
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
             cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1' };
 const LISTAS = { mayorista: 'Mayorista', oferta: 'Oferta', consignacion: 'Consignación', retorno: 'Retorno' };
@@ -1246,19 +1246,27 @@ function dibujarQR(cx, txt, x, y, lado) {   // dibuja el QR en un cuadrado de "l
 // ---------- documento en hoja carta (PDF / impresión) ----------
 // Página carta = 612 × 792 puntos. Se dibuja en un canvas y cada página va como imagen JPEG al PDF.
 const PT = 2.2;                         // píxeles por punto (≈ 158 dpi)
-const P1 = 16, P2 = 24, PIE = 7;        // filas en la página 1, en las siguientes, y espacio que ocupa el pie
+// Medidas en puntos: alto de fila, dónde empiezan las filas (página 1 y siguientes) y hasta dónde se puede dibujar
+const FILA = 19, Y1 = 252, YN = 92, FONDO = 760;
 function emisor() {
   const n = (negocio && negocio.negocio) || {}, c = cfg || {};
   return { nombre: c.nombre || n.nombre || '', rut: c.rut || n.rut || '', giro: c.giro || n.giro || '',
            direccion: c.direccion || [n.direccion, n.comuna].filter(Boolean).join(', '), telefono: c.telefono || n.telefono || '',
            correo: c.correo || n.correo || '', logo: c.logo || n.logo || '', catalogo: c.catalogo || '' };
 }
-function paginar(n) {   // reparte n filas en páginas; la última lleva el pie (totales y firma)
+// Alto del pie (cantidad de productos, totales, QR del catálogo y firma); debe calzar con lo que dibuja paginasGuia
+function altoPie(abono, catalogo) {
+  const izq = catalogo ? (qr(catalogo) ? 26 + 70 : 36) : 16, der = abono ? 65 : 31;
+  return Math.max(izq, der) + 12 + 66;
+}
+// Reparte n filas en páginas llenando cada hoja; la última lleva el pie (que nunca queda solo)
+function paginar(n, pie) {
+  if (pie == null) pie = altoPie(false, 'https://catalogo.ejemplo.cl/productos');
   const pags = [];
   let i = 0;
   for (let primera = true; ; primera = false) {
-    const cap = primera ? P1 : P2, resto = n - i;
-    if (resto <= cap - PIE) { pags.push({ desde: i, hasta: n, pie: true }); return pags; }
+    const alto = FONDO - (primera ? Y1 : YN), cap = Math.floor(alto / FILA), resto = n - i;
+    if (resto * FILA + pie <= alto) { pags.push({ desde: i, hasta: n, pie: true }); return pags; }
     const toma = resto <= cap ? resto - 1 : cap;   // que al menos un producto acompañe al pie
     pags.push({ desde: i, hasta: i + toma, pie: false }); i += toma;
   }
@@ -1287,7 +1295,7 @@ function rect(cx, x, y, w, h, o) {
 const COLS = [{ t: 'Código', x: 36, w: 72 }, { t: 'Producto', x: 108, w: 246 }, { t: 'Cantidad', x: 354, w: 62, a: 'right' },
               { t: 'Precio unit.', x: 416, w: 80, a: 'right' }, { t: 'Total', x: 496, w: 80, a: 'right' }];
 async function paginasGuia(g) {
-  const E = emisor(), logo = await imagen(E.logo), items = g.guia_items || [], pags = paginar(items.length);
+  const E = emisor(), logo = await imagen(E.logo), items = g.guia_items || [], pags = paginar(items.length, altoPie(Number(g.abono), E.catalogo));
   const titulo = (TIPOS[g.tipo] || 'Guía').toUpperCase(), nro = 'N° ' + numGuia(g.numero);
   const unidades = items.reduce((s, i) => s + Number(i.cant), 0);
   return pags.map((pg, k) => {
@@ -1336,38 +1344,42 @@ async function paginasGuia(g) {
     for (let i = pg.desde; i < pg.hasta; i++) {
       const it = items[i], nom = it.nom + (it.lista && it.lista !== 'mayorista' && it.lista !== 'consignacion' ? ' (' + (LISTAS[it.lista] || it.lista) + ')' : '');
       const v = [it.cod || '', nom, num(it.cant), plata(it.pre), plata(it.total != null ? it.total : Math.round(it.cant * it.pre))];
-      COLS.forEach((c, j) => texto(cx, v[j], c.a === 'right' ? c.x + c.w - 5 : c.x + 5, y + 14.5, { s: 11, a: c.a || 'left', w: c.w - 10 }));
-      linea(cx, 36, y + 20, 576, y + 20, 0.4, '#999');
-      y += 20;
+      COLS.forEach((c, j) => texto(cx, v[j], c.a === 'right' ? c.x + c.w - 5 : c.x + 5, y + 13.5, { s: 11, a: c.a || 'left', w: c.w - 10 }));
+      linea(cx, 36, y + FILA, 576, y + FILA, 0.4, '#999');
+      y += FILA;
     }
     linea(cx, 36, y, 576, y, 0.8);
     if (pg.pie) {
-      y += 16;
-      texto(cx, items.length + ' producto' + (items.length === 1 ? '' : 's') + ' · ' + num(unidades) + ' unidades', 36, y, { s: 11 });
-      // Totales
+      const y0 = y;
+      texto(cx, items.length + ' producto' + (items.length === 1 ? '' : 's') + ' · ' + num(unidades) + ' unidades', 36, y0 + 16, { s: 11 });
+      // Totales (derecha)
       const filas = Number(g.abono) ? [['Subtotal', plata(g.subtotal)], ['Abono', '−' + plata(g.abono)], ['TOTAL', plata(g.total)]] : [['TOTAL', plata(g.total)]];
-      let ty = y - 10;
+      let ty = y0 + 6;
       filas.forEach((f, j) => {
         const fin = j === filas.length - 1;
         if (fin) { rect(cx, 386, ty, 190, 25, { fondo: '#f3f4f6', g: 1.2 }); texto(cx, f[0], 394, ty + 17.5, { b: 1, s: 13 }); texto(cx, f[1], 570, ty + 17.5, { b: 1, s: 14.5, a: 'right' }); ty += 25; }
         else { texto(cx, f[0], 394, ty + 13, { s: 11 }); texto(cx, f[1], 570, ty + 13, { s: 11, a: 'right' }); ty += 17; }
       });
-      // Firma
-      y = Math.max(ty, y) + 16;
-      rect(cx, 36, y, 540, 78, { g: 0.8 });
-      texto(cx, 'Recibí conforme', 46, y + 16, { b: 1, s: 12 });
-      const raya = (et, x, yy, w) => { texto(cx, et, x, yy, { s: 11 }); cx.font = '11px Arial, Helvetica, sans-serif'; linea(cx, x + cx.measureText(et).width + 4, yy + 2, x + w, yy + 2, 0.6); };
-      raya('Nombre:', 46, y + 40, 260); raya('Firma:', 330, y + 40, 236);
-      raya('RUT:', 46, y + 64, 260); raya('Fecha de recepción:', 330, y + 64, 236);
-      y += 78;
-      if (E.catalogo) {   // QR del catálogo: se escanea con la cámara del celular
-        const lado = 76, qy = y + 14;
+      // QR del catálogo (izquierda, al lado de los totales): se escanea con la cámara del celular
+      let iy = y0 + 16;
+      if (E.catalogo) {
+        const lado = 70, qy = y0 + 26;
         if (dibujarQR(cx, E.catalogo, 36, qy, lado)) {
-          texto(cx, 'Catálogo de productos', 126, qy + 24, { b: 1, s: 13 });
-          texto(cx, 'Escanea el código con la cámara de tu celular para verlo.', 126, qy + 42, { s: 11 });
-          texto(cx, E.catalogo, 126, qy + 60, { s: 9.5, c: '#333', w: 450 });
-        } else texto(cx, 'Catálogo de productos: ' + E.catalogo, 36, y + 17, { s: 9.5, c: '#333', w: 540 });
+          texto(cx, 'Catálogo de productos', 116, qy + 16, { b: 1, s: 12.5, w: 262 });
+          texto(cx, 'Escanéalo con la cámara de tu', 116, qy + 32, { s: 11, w: 262 });
+          texto(cx, 'celular para verlo.', 116, qy + 46, { s: 11, w: 262 });
+          texto(cx, E.catalogo, 116, qy + 62, { s: 9, c: '#333', w: 262 });
+          iy = qy + lado;
+        } else { texto(cx, 'Catálogo: ' + E.catalogo, 36, y0 + 32, { s: 9.5, c: '#333', w: 340 }); iy = y0 + 36; }
       }
+      // Firma
+      y = Math.max(iy, ty) + 12;
+      rect(cx, 36, y, 540, 66, { g: 0.8 });
+      texto(cx, 'Recibí conforme', 46, y + 15, { b: 1, s: 12 });
+      const raya = (et, x, yy, w) => { texto(cx, et, x, yy, { s: 11 }); cx.font = '11px Arial, Helvetica, sans-serif'; linea(cx, x + cx.measureText(et).width + 4, yy + 2, x + w, yy + 2, 0.6); };
+      raya('Nombre:', 46, y + 36, 260); raya('Firma:', 330, y + 36, 236);
+      raya('RUT:', 46, y + 56, 260); raya('Fecha de recepción:', 330, y + 56, 236);
+      y += 66;
     }
     if (g.estado === 'anulada') {
       cx.save(); cx.translate(306, 420); cx.rotate(-Math.PI / 7);

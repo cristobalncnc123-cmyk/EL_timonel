@@ -203,24 +203,18 @@ grant insert (negocio_id, nombre, rut, giro, direccion, telefono, correo, logo, 
 -- ---------------------------------------------------------------------
 
 -- Revisa cuenta, licencia y usuario (PIN). Devuelve el usuario.
-create or replace function public.guia_quien(p_us text) returns public.usuarios
+-- Quién hace la acción: con el pase del PIN comprobado en el servidor (seguridad.sql: pase_exigir).
+drop function if exists public.guia_quien(text);
+create or replace function public.guia_quien(p_us text, p_pase text default null) returns public.usuarios
 language plpgsql stable security definer set search_path = public as $$
-declare
-  v_neg text := public.mi_negocio();
-  v_u   public.usuarios;
 begin
-  if v_neg is null then
+  if public.mi_negocio() is null then
     raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
   end if;
   if not public.tiene_modulo('guias') then
     raise exception 'Las Guías no están activas para este negocio.' using errcode = '42501';
   end if;
-  select * into v_u from public.usuarios
-   where negocio_id = v_neg and id = p_us and not coalesce(del, false) and rol in ('admin', 'empleado');
-  if not found then
-    raise exception 'Usuario no válido: vuelve a ingresar con tu PIN.' using errcode = '42501';
-  end if;
-  return v_u;
+  return public.pase_exigir(p_us, p_pase, false);
 end $$;
 
 create or replace function public.guia_auditar(p_neg text, p_u public.usuarios, p_accion text, p_detalle text)
@@ -295,7 +289,7 @@ create or replace function public.guia_guardar(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   v_neg    text := public.mi_negocio();
-  v_u      public.usuarios := public.guia_quien(p->>'us');
+  v_u      public.usuarios := public.guia_quien(p->>'us', p->>'pase');
   v_id     text := nullif(trim(p->>'id'), '');
   v_editar boolean := coalesce((p->>'editar')::boolean, false);
   v_tipo   text := p->>'tipo';
@@ -495,7 +489,7 @@ create or replace function public.guia_anular(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   v_neg text := public.mi_negocio();
-  v_u   public.usuarios := public.guia_quien(p->>'us');
+  v_u   public.usuarios := public.guia_quien(p->>'us', p->>'pase');
   v_g   public.guias;
   v_ref text;
   v_it  jsonb;
@@ -531,7 +525,7 @@ create or replace function public.guia_pago(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   v_neg  text := public.mi_negocio();
-  v_u    public.usuarios := public.guia_quien(p->>'us');
+  v_u    public.usuarios := public.guia_quien(p->>'us', p->>'pase');
   v_g    public.guias;
   v_pag  boolean := coalesce((p->>'pagada')::boolean, false);
   v_zona text;
@@ -575,7 +569,7 @@ create or replace function public.guia_cliente(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   v_neg  text := public.mi_negocio();
-  v_u    public.usuarios := public.guia_quien(p->>'us');
+  v_u    public.usuarios := public.guia_quien(p->>'us', p->>'pase');
   v_c    public.clientes;
   v_otro public.clientes;
   v_nom  text := left(trim(coalesce(p->>'nom', '')), 100);
@@ -645,7 +639,7 @@ create or replace function public.guia_lista(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   v_neg   text := public.mi_negocio();
-  v_u     public.usuarios := public.guia_quien(p->>'us');
+  v_u     public.usuarios := public.guia_quien(p->>'us', p->>'pase');
   v_l     text := p->>'lista';
   v_cod   text := left(trim(coalesce(p->>'cod', '')), 50);
   v_ant   public.guia_precios;
@@ -777,7 +771,7 @@ end $$;
 -- 10. Permisos de las funciones
 -- ---------------------------------------------------------------------
 
-revoke all on function public.guia_quien(text), public.guia_auditar(text, public.usuarios, text, text),
+revoke all on function public.guia_quien(text, text), public.guia_auditar(text, public.usuarios, text, text),
                        public.guia_stock(text, jsonb, int, text, text, text)
   from public, anon, authenticated;
 revoke all on function public.guia_guardar(jsonb), public.guia_anular(jsonb), public.guia_pago(jsonb),

@@ -161,7 +161,7 @@ select prueba.ok((select count(*) from ventas) = 1 and (select count(*) from ven
                  'el otro negocio ve solo su venta');
 select prueba.falla($$select pos_cobrar('{"id":"va1","items":[{"nom":"x","pre":1,"cant":1}]}')$$,
                     'no puede usar el id de una venta ajena', 'inválido');
-select prueba.falla($$select pos_anular('va1', 'x', 'prueba')$$, 'no puede anular ventas ajenas', 'no existe');
+select prueba.falla($$select pos_anular('va1', 'x', 'prueba')$$, 'no puede anular ventas ajenas', 'no válido');
 reset role;
 
 -- ===================== Botones rápidos =====================

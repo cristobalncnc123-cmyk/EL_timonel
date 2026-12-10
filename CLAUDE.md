@@ -24,7 +24,7 @@ apps/pos/            envoltorio Android (Capacitor 7). El workflow copia pos/ a 
 admin/               panel de administración (solo web, no va en el APK): dar de alta clientes,
                      licencias, contraseñas, borrar clientes de prueba (no los 🔒 protegidos).
                      https://cristobalncnc123-cmyk.github.io/EL_timonel/admin/
-supabase/            nucleo.sql, pos.sql, admin.sql, inventario.sql, guias.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
+supabase/            nucleo.sql, seguridad.sql, pos.sql, admin.sql, inventario.sql, guias.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
 supabase/functions/admin-clientes/  Edge Function (publicada) que crea cuentas con la clave secreta
 guias/               app de Guías de despacho y consignación (una página; web en
                      https://cristobalncnc123-cmyk.github.io/EL_timonel/guias/)
@@ -107,9 +107,10 @@ Usuarios (admin, `abrirUsuarios`): crear, renombrar, cambiar PIN (4 números, co
 (admin ↔ empleado, en Guías se muestra "Vendedor") y quitar (`del = true`). Son los mismos usuarios de la Caja y el
 Inventario (`POST usuarios?on_conflict=negocio_id,id` con `u` mayor). Debe quedar al menos un admin, no se repiten
 nombres y nadie se quita a sí mismo.
-PDF hoja carta 612×792 pt dibujado en canvas (2,2 px/pt), varias páginas
-(16 filas en la 1ª, 24 en las siguientes, pie de 7; el pie nunca queda solo). Imprimir con `@page{size:letter;margin:0}`.
-Bajo la firma, el catálogo (`guia_config.catalogo`) va como código QR (`qr(txt)`: generador propio sin dependencias,
+PDF hoja carta 612×792 pt dibujado en canvas (2,2 px/pt), varias páginas. `paginar(n, altoPie(...))` mide en puntos
+(filas de `FILA`=19 pt desde `Y1`/`YN` hasta `FONDO`=760) y llena cada hoja; el pie nunca queda solo (con QR caben 17
+productos en una hoja, sin QR 21). Imprimir con `@page{size:letter;margin:0}`.
+En el pie, a la izquierda de los totales y sobre la firma, el catálogo (`guia_config.catalogo`) va como código QR (`qr(txt)`: generador propio sin dependencias,
 modo bytes, corrección M, versiones 1–40; `dibujarQR`) con el enlace en letra chica. La prueba lo compara cuadro por cuadro
 con el generador de ZXing (`pos/zxing.min.js`) y lo lee desde la hoja dibujada.
 Los datos del emisor (cliente) viven en la base (`guia_config`), nunca en el código.
@@ -127,6 +128,11 @@ El correo de fábrica de Supabase SOLO envía a miembros del equipo de la organi
   (`esperaPin()`, `probarPin`). El primer administrador también usa PIN de 4 números.
 - Menú (admin) → "🔐 Cerrar sesión en todos los equipos" (`cerrarTodos`): `POST /auth/v1/logout?scope=global`.
 - `guia_tipo_txt`, `guia_unidades`, `guia_rut_norm` con `search_path` fijo (aviso del linter de Supabase).
+- PIN en el servidor (`supabase/seguridad.sql`, se aplica después de nucleo.sql): `usuario_entrar(id, pin)` entrega un
+  "pase" de 7 días (solo se guarda su sha256); `pase_exigir` lo pide en pos_anular (siempre admin), pos_cerrar, pos_cobrar
+  (`desc_aut_pase`) y las funciones de Guías (`p->>'pase'`). Usuarios: `usuario_guardar`, `usuario_lista` (sin `h`),
+  `usuario_codigo_nuevo`, `usuario_recuperar`. Modo transición: `seguridad_ajustes.estricto = false` (sin pase se acepta el id).
+  Etapa 3 pendiente: que las apps usen el pase. Etapa 4: `estricto = true`, ocultar `h` y no dejar escribir `usuarios` directo.
 
 ## Reglas
 - No borres ni cambies los `debug.keystore`. No guardes secretos (contraseña del negocio, `service_role`).

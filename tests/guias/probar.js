@@ -320,9 +320,19 @@ async function prueba(browser) {
   await page.waitForFunction(() => document.querySelectorAll('#impresion img').length === 1 && window.__impreso === 1);
   ok(true, 'imprimir arma las páginas carta para la impresora');
 
-  // Paginación (P1=16, P2=24, pie=7)
-  const pags = await page.evaluate(() => [1, 9, 10, 16, 17, 40, 41].map(n => paginar(n).map(p => (p.hasta - p.desde) + (p.pie ? 'p' : '')).join(',')));
-  ok(pags.join(' | ') === '1p | 9p | 9,1p | 15,1p | 16,1p | 16,23,1p | 16,24,1p', 'paginación como la planilla: ' + pags.join(' | '));
+  // Paginación por espacio real: la hoja se llena y el pie (totales, QR y firma) nunca queda solo
+  const pags = await page.evaluate(() => [1, 17, 18, 26, 27, 40, 61].map(n => paginar(n).map(p => (p.hasta - p.desde) + (p.pie ? 'p' : '')).join(',')));
+  ok(pags.join(' | ') === '1p | 17p | 17,1p | 25,1p | 26,1p | 26,14p | 26,34,1p', 'paginación que aprovecha la hoja: ' + pags.join(' | '));
+  const sinQR = await page.evaluate(() => [21, 22].map(n => paginar(n, altoPie(false, '')).length).join());
+  ok(sinQR === '1,2', 'sin catálogo caben 21 productos con el pie en la primera hoja');
+  const cabe = await page.evaluate(() => [[false, 'https://catalogo.ejemplo.cl/productos'], [true, 'https://catalogo.ejemplo.cl/productos'], [true, '']].every(([ab, cat]) => {
+    const pie = altoPie(ab, cat);
+    return [1, 5, 17, 30, 60, 100].every(n => paginar(n, pie).every((pg, k, t) => {
+      const fin = (k ? YN : Y1) + (pg.hasta - pg.desde) * FILA + (pg.pie ? pie : 0);
+      return fin <= FONDO && (pg.hasta > pg.desde) && (pg.pie === (k === t.length - 1));
+    }));
+  }));
+  ok(cabe, 'ninguna hoja se pasa del borde y toda hoja lleva productos');
 
   // Editar (admin) conservando precios
   await page.click('#gEditar');
@@ -500,9 +510,10 @@ async function prueba(browser) {
     const g = (hist || []).find(x => x.id === id) || guiaAbierta;
     const cv = (await paginasGuia(g)).slice(-1)[0];
     const lee = c => { try { return new ZXing.QRCodeReader().decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText(); } catch (e) { return 'ERROR ' + e; } };
-    // recorta la parte baja de la hoja, donde va el QR (como lo vería la cámara del celular)
-    const r = document.createElement('canvas'); r.width = cv.width; r.height = Math.round(cv.height * 0.55);
-    r.getContext('2d').drawImage(cv, 0, cv.height - r.height, cv.width, r.height, 0, 0, r.width, r.height);
+    // recorta la zona del pie a la izquierda (bajo la tabla), donde va el QR, como lo vería la cámara del celular
+    const pg = paginar((g.guia_items || []).length, altoPie(Number(g.abono), emisor().catalogo)).slice(-1)[0], n = pg.hasta - pg.desde, y0 = Math.round(((pg.desde ? YN : Y1) + n * FILA) * PT), r = document.createElement('canvas');
+    r.width = Math.round(300 * PT); r.height = Math.round(130 * PT);
+    r.getContext('2d').drawImage(cv, 0, y0, r.width, r.height, 0, 0, r.width, r.height);
     return lee(r);
   }, p3.id);
   ok(leido === 'https://www.canva.com/catalogo', 'la guía impresa trae el QR del catálogo y se puede leer' + (leido === 'https://www.canva.com/catalogo' ? '' : ': ' + leido));

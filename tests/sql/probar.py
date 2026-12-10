@@ -62,6 +62,7 @@ def con_app_actual(base):
     srv_p1 = psql(base, "-At", "-c", "select srv from productos where id = 'p1'").stdout.strip()
     for _ in range(2):  # dos veces: los scripts se pueden repetir sin daño
         archivo(base, os.path.join(SQL, "nucleo.sql"))
+        archivo(base, os.path.join(SQL, "seguridad.sql"))
         archivo(base, os.path.join(SQL, "pos.sql"))
         archivo(base, os.path.join(SQL, "admin.sql"))
         archivo(base, os.path.join(SQL, "inventario.sql"))
@@ -71,6 +72,7 @@ def con_app_actual(base):
 
 def base_vacia(base):
     archivo(base, os.path.join(SQL, "nucleo.sql"))
+    archivo(base, os.path.join(SQL, "seguridad.sql"))
     archivo(base, os.path.join(SQL, "pos.sql"))
     archivo(base, os.path.join(SQL, "inventario.sql"))
     r = psql(base, entrada="""
@@ -106,15 +108,23 @@ def varias_cuentas(base):
 
 def guias(base):
     for _ in range(2):  # dos veces: el script se puede repetir sin daño
-        for f in ("nucleo.sql", "pos.sql", "inventario.sql", "guias.sql"):
+        for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "inventario.sql", "guias.sql"):
             archivo(base, os.path.join(SQL, f))
     return resultados(psql(base, "-f", os.path.join(AQUI, "guias.sql")).stderr)
+
+
+def seguridad(base):
+    for _ in range(2):  # dos veces: los scripts se pueden repetir sin daño
+        for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "inventario.sql", "guias.sql"):
+            archivo(base, os.path.join(SQL, f))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "seguridad.sql")).stderr)
 
 
 def dos_cajas(base):
     """20 cobros al mismo tiempo sobre el mismo producto (varias cajas)."""
     from concurrent.futures import ThreadPoolExecutor
     archivo(base, os.path.join(SQL, "nucleo.sql"))
+    archivo(base, os.path.join(SQL, "seguridad.sql"))
     archivo(base, os.path.join(SQL, "pos.sql"))
     archivo(base, os.path.join(SQL, "inventario.sql"))
     psql(base, entrada="""
@@ -149,5 +159,6 @@ if __name__ == "__main__":
     ok &= escenario("varias_cuentas", varias_cuentas)
     ok &= escenario("dos_cajas", dos_cajas)
     ok &= escenario("guias", guias)
+    ok &= escenario("seguridad", seguridad)
     print("\nTODO BIEN" if ok else "\nHAY FALLAS")
     sys.exit(0 if ok else 1)

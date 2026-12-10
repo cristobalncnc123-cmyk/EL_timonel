@@ -194,6 +194,7 @@ declare
   v_nota    text := left(nullif(trim(p->>'nota'), ''), 200);
   v_aut     text;
   v_aut_nom text;
+  v_pu      public.usuarios;
   v_rec     numeric := nullif(p->>'recibido', '')::numeric;
   v_vuelto  numeric;
   v_num     bigint;
@@ -258,10 +259,20 @@ begin
 
   -- Quién autorizó el descuento: un administrador del negocio (el que lo indica la app,
   -- o el mismo vendedor si es administrador). Si no, queda vacío (sin autorizar).
+  -- Con "desc_aut_pase" (el administrador puso su PIN y el servidor lo comprobó: seguridad.sql)
+  -- se confía solo en ese pase. Sin pase: en modo transición, como antes (el id que manda la app);
+  -- en modo estricto queda sin autorizar (p. ej. descuentos hechos sin internet).
   if v_desc > 0 then
-    select id, nom into v_aut, v_aut_nom from public.usuarios
-     where negocio_id = v_neg and rol = 'admin' and not coalesce(del, false)
-       and id = coalesce(nullif(p->>'desc_aut', ''), p->>'us');
+    if nullif(p->>'desc_aut_pase', '') is not null then
+      v_pu := public.pase_usuario(p->>'desc_aut_pase');
+      if v_pu.id is not null and v_pu.rol = 'admin' then
+        v_aut := v_pu.id; v_aut_nom := v_pu.nom;
+      end if;
+    elsif not coalesce((select estricto from public.seguridad_ajustes where id = 1), false) then
+      select id, nom into v_aut, v_aut_nom from public.usuarios
+       where negocio_id = v_neg and rol = 'admin' and not coalesce(del, false)
+         and id = coalesce(nullif(p->>'desc_aut', ''), p->>'us');
+    end if;
   end if;
 
   if v_medio = 'efectivo' and v_rec is not null then
@@ -330,7 +341,9 @@ end $$;
 --    select pos_anular('<id venta>', '<id usuario>', 'Cliente devolvió');
 -- ---------------------------------------------------------------------
 
-create or replace function public.pos_anular(p_id text, p_us text, p_mot text) returns jsonb
+-- p_pase: pase del administrador (seguridad.sql). Solo un administrador anula.
+drop function if exists public.pos_anular(text, text, text);
+create or replace function public.pos_anular(p_id text, p_us text, p_mot text, p_pase text default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   v_neg text := public.mi_negocio();
@@ -343,6 +356,7 @@ begin
   if not public.tiene_modulo('pos') then
     raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
   end if;
+  perform public.pase_exigir(p_us, p_pase, true);
   if nullif(trim(p_mot), '') is null then
     raise exception 'Indica el motivo de la anulación.' using errcode = '22023';
   end if;
@@ -525,6 +539,9 @@ begin
   if v_id is null then
     raise exception 'Falta el id del cierre.' using errcode = '22023';
   end if;
+  if nullif(p->>'pase', '') is not null or coalesce((select estricto from public.seguridad_ajustes where id = 1), false) then
+    perform public.pase_exigir(p->>'us', p->>'pase', false);
+  end if;
 
   -- Reintento (se cortó internet): devuelve el mismo cierre
   select * into v_c from public.pos_cierres where id = v_id;
@@ -587,9 +604,9 @@ revoke all on function public.siguiente_numero(text, text),
                        public.inv_movimiento(text, text, text, text, numeric, text, numeric, text, text, text),
                        public.pos_caja_datos(text, text)
   from public, anon, authenticated;
-revoke all on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text),
+revoke all on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text),
                        public.pos_resumen(date, date), public.pos_caja(), public.pos_cerrar(jsonb) from public, anon;
-grant execute on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text),
+grant execute on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text),
                           public.pos_resumen(date, date), public.pos_caja(), public.pos_cerrar(jsonb) to authenticated;
 
 commit;
