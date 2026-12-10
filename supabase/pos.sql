@@ -75,6 +75,8 @@ create index if not exists venta_items_negocio_pid on public.venta_items (negoci
 alter table public.productos   add column if not exists exento boolean not null default false;
 alter table public.venta_items add column if not exists exento boolean not null default false;
 alter table public.ventas      add column if not exists exento numeric(14, 2) not null default 0;
+-- Pack (precio de pack de las Guías vendido en la Caja): cant = packs; descuenta cant × pack unidades del stock.
+alter table public.venta_items add column if not exists pack int not null default 1;
 
 -- Botones rápidos del POS (productos sin código: pan, bolsas, hielo…).
 -- Los configura el administrador desde la app y se ven en todos los equipos.
@@ -216,6 +218,7 @@ declare
   v_exi     boolean;
   v_exsub   numeric := 0;
   v_exento  numeric := 0;
+  v_pack    int;
 begin
   if v_neg is null then
     raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
@@ -308,13 +311,17 @@ begin
     v_cant := (v_it->>'cant')::numeric;
     v_pre  := (v_it->>'pre')::numeric;
     v_sub  := round(v_pre * v_cant);
+    v_pack := coalesce(nullif(v_it->>'pack', '')::int, 1);
+    if v_pack < 1 or v_pack > 100000 then
+      raise exception 'Unidades por pack no válidas en "%".', coalesce(v_it->>'nom', '?') using errcode = '22023';
+    end if;
     v_p_id := null; v_p_nom := null; v_p_cod := null; v_p_stock := null; v_p_min := null; v_p_ex := null;
 
     if v_pid is not null then
       if v_inv then
         -- Descontar stock (fila bloqueada: dos cajas no se pisan)
         update public.productos
-           set stock = coalesce(stock, 0) - v_cant,
+           set stock = coalesce(stock, 0) - v_cant * v_pack,
                u     = greatest(coalesce(u, 0) + 1, public.ahora_ms())
          where id = v_pid and negocio_id = v_neg
         returning id, nom, cod, stock, min, exento into v_p_id, v_p_nom, v_p_cod, v_p_stock, v_p_min, v_p_ex;
@@ -333,11 +340,11 @@ begin
     -- exento: lo que diga el producto; en una venta rápida (sin producto), lo que mande la app
     v_exi := coalesce(v_p_ex, (v_it->>'exento')::boolean, false);
     if v_exi then v_exsub := v_exsub + v_sub; end if;
-    insert into public.venta_items (venta_id, n, negocio_id, pid, cod, nom, pre, cant, subtotal, exento)
-    values (v_id, v_n, v_neg, v_pid, v_cod, v_nom, v_pre, v_cant, v_sub, v_exi);
+    insert into public.venta_items (venta_id, n, negocio_id, pid, cod, nom, pre, cant, subtotal, exento, pack)
+    values (v_id, v_n, v_neg, v_pid, v_cod, v_nom, v_pre, v_cant, v_sub, v_exi, v_pack);
 
     if v_inv and v_pid is not null then
-      perform public.inv_movimiento(v_neg, v_pid, v_nom, v_cod, v_pre, 'salida', v_cant,
+      perform public.inv_movimiento(v_neg, v_pid, v_nom, v_cod, round(v_pre / v_pack), 'salida', v_cant * v_pack,
                                     'venta', 'Venta N° ' || v_num, p->>'us');
       if v_p_stock <= coalesce(v_p_min, 0) then
         v_alertas := v_alertas || jsonb_build_object('pid', v_pid, 'nom', v_nom,
@@ -399,11 +406,12 @@ begin
   if v_v.inv then
     for v_it in select * from public.venta_items where venta_id = p_id and pid is not null order by n loop
       update public.productos
-         set stock = coalesce(stock, 0) + trim_scale(v_it.cant),
+         set stock = coalesce(stock, 0) + trim_scale(v_it.cant * coalesce(v_it.pack, 1)),
              u     = greatest(coalesce(u, 0) + 1, public.ahora_ms())
        where id = v_it.pid and negocio_id = v_neg;
       if found then
-        perform public.inv_movimiento(v_neg, v_it.pid, v_it.nom, v_it.cod, v_it.pre, 'entrada', v_it.cant,
+        perform public.inv_movimiento(v_neg, v_it.pid, v_it.nom, v_it.cod, round(v_it.pre / coalesce(v_it.pack, 1)), 'entrada',
+                                      v_it.cant * coalesce(v_it.pack, 1),
                                       'anulación venta', 'Anula venta N° ' || v_v.numero || ': ' || p_mot, p_us);
       end if;
     end loop;

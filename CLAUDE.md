@@ -86,6 +86,10 @@ Familias: los productos se separan por `productos.fam` (`listaFams`, `famClave` 
 (Todas | cada familia | Sin familia); "Todas" los muestra agrupados con título; la elegida se recuerda en el equipo
 (`pos.fam.v1`). Buscar busca en la familia elegida y, si no hay nada, en todas (`productosVisibles`); la pistola y la
 cámara leen cualquier código. Sin familias no aparecen los botones.
+Packs: los precios de las Guías con `pid` (producto enlazado), `pack` > 1 y lista mayorista/oferta/consignación se bajan
+a `pos.packs.v1` (`packs`, `packsDe(pid)`: uno por tamaño, gana mayorista) y salen bajo la tarjeta del producto
+(`.prod-caja` > `.prod` + `.prod-pack`). `agregarPack` agrega "Nombre (pack xN)" al precio del pack con `pack: N`;
+`pos_cobrar` descuenta `cant × pack` del stock y guarda `venta_items.pack`; `pos_anular` lo devuelve.
 IVA: en 📦 Productos la casilla "Exento de IVA" (`#gExento`). El ticket marca los exentos con "(E)" y muestra Afecto,
 Exento, Neto e IVA 19 % (incluido) (`partirIVA`, `ivaVenta`); el cierre y Ventas del día muestran el desglose
 (`ivaResumenHTML`). Guías e Inventario no usan el IVA exento por ahora.

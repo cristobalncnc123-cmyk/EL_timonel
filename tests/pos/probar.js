@@ -119,7 +119,7 @@ async function conectar(page, S) {
       const desc = Math.round(p.descuento || 0), total = p.items.reduce((s, i) => s + Math.round(i.pre * i.cant), 0) - desc;
       if (desc < 0 || total < 0) return json({ code: '22023', message: 'El descuento es mayor que el total.' }, 400);
       const alertas = [];
-      for (const i of p.items) { const pr = S.productos.find(x => x.id === i.pid); if (pr) { pr.stock -= i.cant; if (pr.stock <= pr.min) alertas.push({ pid: pr.id, nom: pr.nom, stock: pr.stock, min: pr.min }); } }
+      for (const i of p.items) { const pr = S.productos.find(x => x.id === i.pid); if (pr) { pr.stock -= i.cant * (i.pack || 1); if (pr.stock <= pr.min) alertas.push({ pid: pr.id, nom: pr.nom, stock: pr.stock, min: pr.min }); } }
       const ad = desc ? S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.desc_aut || p.us)) : null;
       const sub = i => Math.round(i.pre * i.cant), bruto = p.items.reduce((a, i) => a + sub(i), 0);
       const exs = p.items.filter(i => { const pr = S.productos.find(x => x.id === i.pid); return pr ? !!pr.exento : !!i.exento; }).reduce((a, i) => a + sub(i), 0);
@@ -137,6 +137,7 @@ async function conectar(page, S) {
     const cajaDe = v => v.p.caja || 'principal';
     const nomCaja = id => ((S.cajas || []).find(c => c.id === id) || {}).nom || (id === 'principal' ? 'Caja 1' : id);
     if (ruta === '/rest/v1/pos_cajas') return json(S.cajas || []);
+    if (ruta === '/rest/v1/guia_precios') { S.consultasPrecios = (S.consultasPrecios || 0) + 1; return S.guiaPrecios ? json(S.guiaPrecios) : route.fulfill({ status: 404, contentType: 'application/json', body: '{"message":"no existe"}' }); }
     if (ruta === '/rest/v1/rpc/pos_caja_guardar') {
       const p = cuerpo.p; S.cajasGuardadas = (S.cajasGuardadas || []).concat([p]); S.cajas = S.cajas || [];
       if (!S.usuarios.some(u => u.id === p.us && u.rol === 'admin')) return json({ code: '42501', message: 'Solo un administrador puede hacer esto.' }, 403);
@@ -706,6 +707,50 @@ async function pruebaFamilias(browser) {
   }
   ok(errores.length === 0, 'familias: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();
+}
+
+async function pruebaPacks(browser) {
+  const S = nuevoServidor();
+  S.guiaPrecios = [
+    { lista: 'mayorista', pid: 'p1', pack: 6, pre: 10740 },
+    { lista: 'oferta', pid: 'p1', pack: 6, pre: 9990 },
+    { lista: 'consignacion', pid: 'p1', pack: 12, pre: 22000 },
+    { lista: 'retorno', pid: 'p1', pack: 6, pre: 500 },
+    { lista: 'mayorista', pid: 'p3', pack: 5, pre: 40000 }
+  ];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  const pk = await page.locator('#zProductos .prod-pack').allInnerTexts();
+  ok(pk.length === 2 && pk[0].includes('Pack x6') && pk[0].includes('10.740') && pk[1].includes('Pack x12') && pk[1].includes('22.000'),
+     'packs: la bebida muestra sus packs de las Guías (x6 a precio mayorista, x12); no los de retorno: ' + pk.join(' | '));
+  ok((await page.locator('#zProductos .prod-pack[data-id="p3"]').count()) === 0, 'packs: un producto por kilo no muestra pack');
+  await foto(page, 'packs');
+  await page.click('#zProductos .prod-pack[data-pack="6"]'); await page.click('#zProductos .prod-pack[data-pack="6"]');
+  await page.click('#zProductos .prod[data-id="p1"]');
+  ok((await texto(page, '#items')).includes('Bebida Cola 1,5 L (pack x6)') && (await texto(page, '#cTotal')).includes('23.470'),
+     'packs: el carro suma 2 packs x6 ($21.480) + 1 unidad ($1.990) = $23.470');
+  await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForFunction(() => cola.every(v => v.estado !== 'pendiente'));
+  const it = S.ventas.slice(-1)[0].p.items;
+  ok(it.length === 2 && it[0].pack === 6 && it[0].cant === 2 && it[0].pre === 10740 && !it[1].pack, 'packs: se envía el pack (6) y la cantidad de packs (2); la unidad va sin pack');
+  ok(S.productos.find(x => x.id === 'p1').stock === 10 - 13, 'packs: la base descuenta 2 × 6 + 1 = 13 unidades');
+  ok((await texto(page, '.ticket')).includes('(pack x6)'), 'packs: el ticket dice "(pack x6)"');
+  await page.evaluate(() => cerrarVentana());
+  ok(errores.length === 0, 'packs: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+  // Sin módulo de guías (la consulta falla): la Caja funciona igual, sin packs
+  const S2 = nuevoServidor();
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page2 = await ctx2.newPage(); const err2 = [];
+  page2.on('pageerror', e => err2.push(e.message));
+  await conectar(page2, S2); await page2.goto(URL_APP);
+  await ingresar(page2); await pin(page2, 'Cristobal', '1234'); await page2.waitForSelector('#pVenta:not(.oculto)');
+  ok(S2.consultasPrecios > 0 && (await page2.locator('#zProductos .prod-pack').count()) === 0 && (await page2.locator('#zProductos .prod').count()) === 3 && err2.length === 0,
+     'packs: sin precios de guías la Caja funciona igual (sin botones de pack)');
+  await ctx2.close();
 }
 
 // Sin familias: no se muestran los botones
@@ -1347,7 +1392,7 @@ async function pruebaSeguridad(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

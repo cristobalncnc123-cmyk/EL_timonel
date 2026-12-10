@@ -108,3 +108,19 @@ select prueba.ok((select exento from ventas where id = 'iva3') = 4300,
 select prueba.ok((pos_caja('k2')->'abierta'->>'exento')::numeric = 4000 + 3600 + 4300, 'IVA: el turno suma lo exento de la caja');
 select prueba.ok((pos_resumen(current_date)->>'exento')::numeric >= 11900, 'IVA: el informe del día trae lo exento');
 reset role;
+
+-- 7. Pack (precio de pack de las Guías en la Caja): descuenta cant × pack del stock y la anulación lo devuelve
+select admin_licencia((select id from negocios where nombre = 'Tres Cajas'), 'inventario', null, true);
+insert into productos (negocio_id, id, nom, pre, stock, u)
+values ((select id from negocios where nombre = 'Tres Cajas'), 'coca', 'Coca-Cola 3L', 2690, 20, 1);
+set role authenticated; select prueba.como('k@prueba.cl');
+select pos_cobrar('{"id":"pk1","caja":"k2","items":[{"pid":"coca","nom":"Coca-Cola 3L (pack x6)","pre":16140,"cant":2,"pack":6},{"pid":"coca","pre":2690,"cant":1}]}') as rp \gset
+select prueba.ok((:'rp'::jsonb->>'total')::numeric = 2 * 16140 + 2690, 'pack: 2 packs de $16.140 + 1 unidad = $34.970');
+select prueba.ok((select stock from productos where id = 'coca') = 20 - 2 * 6 - 1, 'pack: descuenta 2 × 6 + 1 = 13 unidades del stock (quedan 7)');
+select prueba.ok((select string_agg(pack::text || ':' || trim_scale(cant)::text, ',' order by n) from venta_items where venta_id = 'pk1') = '6:2,1:1',
+                 'pack: la línea guarda las unidades del pack y la cantidad de packs');
+select pos_anular('pk1', 'adm', 'Prueba pack', :'pa', 'k2');
+select prueba.ok((select stock from productos where id = 'coca') = 20, 'pack: al anular vuelven las 13 unidades al stock');
+select prueba.falla($$select pos_cobrar('{"id":"pk2","items":[{"pid":"coca","pre":1,"cant":1,"pack":0}]}')$$,
+                    'pack: no acepta un pack de 0 unidades', 'pack');
+reset role;
