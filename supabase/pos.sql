@@ -285,9 +285,10 @@ begin
   v_inv := public.tiene_modulo('inventario');
   v_num := public.siguiente_numero(v_neg, 'venta');
 
-  insert into public.ventas (id, negocio_id, numero, t, total, descuento, desc_aut, desc_aut_nom, medio, recibido, vuelto, us, us_nom, nota, inv, srv)
+  insert into public.ventas (id, negocio_id, numero, t, total, descuento, desc_aut, desc_aut_nom, medio, recibido, vuelto, us, us_nom, nota, inv, srv, caja)
   values (v_id, v_neg, v_num, v_t, v_total, v_desc, v_aut, v_aut_nom, v_medio, v_rec, v_vuelto,
-          p->>'us', p->>'us_nom', v_nota, v_inv, public.ahora_ms());
+          p->>'us', p->>'us_nom', v_nota, v_inv, public.ahora_ms(),
+          left(coalesce(nullif(trim(p->>'caja'), ''), 'principal'), 40));
 
   for v_it in select * from jsonb_array_elements(v_items) loop
     v_n    := v_n + 1;
@@ -343,7 +344,9 @@ end $$;
 
 -- p_pase: pase del administrador (seguridad.sql). Solo un administrador anula.
 drop function if exists public.pos_anular(text, text, text);
-create or replace function public.pos_anular(p_id text, p_us text, p_mot text, p_pase text default null) returns jsonb
+drop function if exists public.pos_anular(text, text, text, text);
+create or replace function public.pos_anular(p_id text, p_us text, p_mot text, p_pase text default null,
+                                             p_caja text default null) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   v_neg text := public.mi_negocio();
@@ -370,7 +373,8 @@ begin
   end if;
 
   update public.ventas
-     set estado = 'anulada', anul_t = now(), anul_us = p_us, anul_mot = p_mot, srv = public.ahora_ms()
+     set estado = 'anulada', anul_t = now(), anul_us = p_us, anul_mot = p_mot, srv = public.ahora_ms(),
+         anul_caja = left(coalesce(nullif(trim(p_caja), ''), v_v.caja, 'principal'), 40)
    where id = p_id;
 
   -- Solo se devuelve el stock que esta venta descontó.
@@ -469,22 +473,55 @@ create index if not exists ventas_turno_abierto on public.ventas (negocio_id) wh
 create index if not exists ventas_cierre        on public.ventas (cierre_id);
 create index if not exists ventas_anul_cierre   on public.ventas (anul_cierre_id);
 
+-- Varias cajas (un PC o teléfono = una caja). 'principal' es la caja de siempre (se muestra "Caja 1"):
+-- las ventas y cierres anteriores, y las apps que no envían caja, quedan en ella.
+alter table public.ventas      add column if not exists caja      text not null default 'principal';
+alter table public.ventas      add column if not exists anul_caja text;     -- caja donde se anuló (sale la devolución)
+alter table public.pos_cierres add column if not exists caja      text not null default 'principal';
+alter table public.pos_cierres add column if not exists caja_nom  text;
+update public.ventas set anul_caja = caja where estado = 'anulada' and anul_caja is null;
+create index if not exists ventas_turno_caja on public.ventas (negocio_id, caja) where cierre_id is null;
+create index if not exists cierres_caja      on public.pos_cierres (negocio_id, caja, numero);
+
+create table if not exists public.pos_cajas (
+  negocio_id text not null default public.mi_negocio() references public.negocios(id),
+  id         text not null,
+  nom        text not null,
+  del        boolean not null default false,
+  u          bigint not null default 0,
+  primary key (negocio_id, id)
+);
+alter table public.pos_cajas enable row level security;
+drop policy if exists caja_ver on public.pos_cajas;
+create policy caja_ver on public.pos_cajas for select to authenticated using (negocio_id = public.mi_negocio());
+revoke all on public.pos_cajas from anon, authenticated;
+grant select on public.pos_cajas to authenticated;      -- se escriben solo con pos_caja_guardar
+
+create or replace function public.pos_caja_nom(p_neg text, p_caja text) returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select nom from public.pos_cajas where negocio_id = p_neg and id = p_caja),
+                  case when p_caja = 'principal' then 'Caja 1' else p_caja end)
+$$;
+
 alter table public.pos_cierres enable row level security;
 drop policy if exists cierre_ver on public.pos_cierres;
 create policy cierre_ver on public.pos_cierres for select to authenticated using (negocio_id = public.mi_negocio());
 revoke all on public.pos_cierres from anon, authenticated;
 grant select on public.pos_cierres to authenticated;   -- se escriben solo con pos_cerrar
 
--- Números de un turno: abierto (p_cierre null) o de un cierre ya hecho. Uso interno.
-create or replace function public.pos_caja_datos(p_neg text, p_cierre text) returns jsonb
+-- Números de un turno de una caja: abierto (p_cierre null) o de un cierre ya hecho. Uso interno.
+drop function if exists public.pos_caja_datos(text, text);
+create or replace function public.pos_caja_datos(p_neg text, p_caja text, p_cierre text) returns jsonb
 language sql stable security definer set search_path = public as $$
   with v as (
-    select * from public.ventas where negocio_id = p_neg and cierre_id is not distinct from p_cierre
+    select * from public.ventas
+     where negocio_id = p_neg and cierre_id is not distinct from p_cierre and (p_cierre is not null or caja = p_caja)
   ), ok as (select * from v where estado = 'ok'),
-  dev as (  -- anuladas ahora, pero vendidas en un turno anterior
+  dev as (  -- anuladas en esta caja, pero vendidas en un turno ya cerrado
     select * from public.ventas
      where negocio_id = p_neg and estado = 'anulada' and cierre_id is not null
        and cierre_id is distinct from p_cierre and anul_cierre_id is not distinct from p_cierre
+       and (p_cierre is not null or coalesce(anul_caja, caja) = p_caja)
   )
   select jsonb_build_object(
     'desde',         least((select min(t) from v), (select min(anul_t) from dev)),
@@ -497,24 +534,81 @@ language sql stable security definer set search_path = public as $$
                                  from (select medio, count(*) c, sum(total) s from ok group by medio) x), '{}'::jsonb),
     'devoluciones',          (select count(*) from dev),
     'devoluciones_total',    (select coalesce(sum(total), 0) from dev),
-    'devoluciones_efectivo', (select coalesce(sum(total), 0) from dev where medio = 'efectivo')
+    'devoluciones_efectivo', (select coalesce(sum(total), 0) from dev where medio = 'efectivo'),
+    'por_vendedor',  coalesce((select jsonb_agg(jsonb_build_object('nom', n, 'ventas', c, 'total', s) order by s desc)
+                                 from (select coalesce(nullif(us_nom, ''), 'Sin nombre') n, count(*) c, sum(total) s
+                                         from ok group by 1) x), '[]'::jsonb)
   )
 $$;
 
-create or replace function public.pos_caja() returns jsonb
+drop function if exists public.pos_caja();
+create or replace function public.pos_caja(p_caja text default null) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
-  v_neg text := public.mi_negocio();
-  v_u   public.pos_cierres;
+  v_neg  text := public.mi_negocio();
+  v_caja text := coalesce(nullif(trim(p_caja), ''), 'principal');
+  v_u    public.pos_cierres;
 begin
   if v_neg is null then
     raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
   end if;
-  select * into v_u from public.pos_cierres where negocio_id = v_neg order by numero desc limit 1;
+  select * into v_u from public.pos_cierres where negocio_id = v_neg and caja = v_caja order by numero desc limit 1;
   return jsonb_build_object(
-    'abierta', public.pos_caja_datos(v_neg, null),
+    'caja',    v_caja,
+    'nom',     public.pos_caja_nom(v_neg, v_caja),
+    'abierta', public.pos_caja_datos(v_neg, v_caja, null),
     'ultimo',  case when v_u.id is null then null
-                    else jsonb_build_object('numero', v_u.numero, 'hasta', v_u.hasta, 'deja', v_u.deja) end);
+                    else jsonb_build_object('numero', v_u.numero, 'hasta', v_u.hasta, 'deja', v_u.deja) end,
+    -- todas las cajas (para el resumen del administrador): turno abierto de cada una
+    'cajas',   (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'nom', public.pos_caja_nom(v_neg, c.id),
+                                                             'abierta', public.pos_caja_datos(v_neg, c.id, null))
+                                          order by c.id <> 'principal', public.pos_caja_nom(v_neg, c.id)), '[]'::jsonb)
+                  from (select 'principal' id
+                        union select id from public.pos_cajas where negocio_id = v_neg and not del
+                        union select distinct caja from public.ventas where negocio_id = v_neg and cierre_id is null) c));
+end $$;
+
+-- Crear, renombrar o quitar una caja (solo administrador).
+--   select pos_caja_guardar('{"us":"u1","pase":"…","id":"","nom":"Caja 2"}');   -- crea (id nuevo)
+--   select pos_caja_guardar('{"us":"u1","pase":"…","id":"c2","del":true}');     -- quita
+create or replace function public.pos_caja_guardar(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg text := public.mi_negocio();
+  v_id  text := left(coalesce(nullif(trim(p->>'id'), ''), gen_random_uuid()::text), 40);
+  v_nom text := nullif(trim(p->>'nom'), '');
+  v_del boolean := coalesce((p->>'del')::boolean, false);
+  v_r   public.pos_cajas;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  if not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  perform public.pase_exigir(p->>'us', p->>'pase', true);
+  v_nom := coalesce(v_nom, public.pos_caja_nom(v_neg, v_id));
+  if v_del then
+    if v_id = 'principal' then
+      raise exception 'La Caja 1 no se puede quitar (puedes cambiarle el nombre).' using errcode = '22023';
+    end if;
+    if exists (select 1 from public.ventas where negocio_id = v_neg and caja = v_id and cierre_id is null) then
+      raise exception 'Esa caja tiene un turno abierto: ciérrala antes de quitarla.' using errcode = '22023';
+    end if;
+  else
+    if length(v_nom) > 40 then
+      raise exception 'El nombre es muy largo (máximo 40 letras).' using errcode = '22023';
+    end if;
+    if exists (select 1 from (select 'principal' id union select id from public.pos_cajas where negocio_id = v_neg and not del) c
+                where c.id <> v_id and public.nom_norm(public.pos_caja_nom(v_neg, c.id)) = public.nom_norm(v_nom)) then
+      raise exception 'Ya existe una caja con ese nombre.' using errcode = '23505';
+    end if;
+  end if;
+  insert into public.pos_cajas as t (negocio_id, id, nom, del, u)
+  values (v_neg, v_id, v_nom, v_del, public.ahora_ms())
+  on conflict (negocio_id, id) do update set nom = excluded.nom, del = excluded.del, u = greatest(t.u + 1, excluded.u)
+  returning * into v_r;
+  return to_jsonb(v_r);
 end $$;
 
 create or replace function public.pos_cerrar(p jsonb) returns jsonb
@@ -529,6 +623,7 @@ declare
   v_deja    numeric;
   v_d       jsonb;
   v_esp     numeric;
+  v_caja    text := left(coalesce(nullif(trim(p->>'caja'), ''), 'principal'), 40);
 begin
   if v_neg is null then
     raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
@@ -563,20 +658,21 @@ begin
     raise exception 'No puedes dejar en la caja más de lo que contaste.' using errcode = '22023';
   end if;
 
-  -- Un cierre a la vez por negocio
-  perform pg_advisory_xact_lock(hashtext('pos_cierre:' || v_neg));
-  select hasta into v_ant from public.pos_cierres where negocio_id = v_neg order by numero desc limit 1;
+  -- Un cierre a la vez por caja
+  perform pg_advisory_xact_lock(hashtext('pos_cierre:' || v_neg || ':' || v_caja));
+  select hasta into v_ant from public.pos_cierres where negocio_id = v_neg and caja = v_caja order by numero desc limit 1;
 
-  insert into public.pos_cierres (id, negocio_id, numero, contado, fondo, deja, us, us_nom, nota)
+  insert into public.pos_cierres (id, negocio_id, numero, contado, fondo, deja, us, us_nom, nota, caja, caja_nom)
   values (v_id, v_neg, public.siguiente_numero(v_neg, 'cierre'), v_contado, v_fondo, v_deja,
-          nullif(p->>'us', ''), nullif(p->>'us_nom', ''), nullif(trim(p->>'nota'), ''));
+          nullif(p->>'us', ''), nullif(p->>'us_nom', ''), nullif(trim(p->>'nota'), ''),
+          v_caja, public.pos_caja_nom(v_neg, v_caja));
 
-  -- Las ventas del turno quedan en este cierre (las que lleguen después irán al siguiente)
-  update public.ventas set cierre_id = v_id where negocio_id = v_neg and cierre_id is null;
+  -- Las ventas del turno de ESTA caja quedan en este cierre (las que lleguen después irán al siguiente)
+  update public.ventas set cierre_id = v_id where negocio_id = v_neg and caja = v_caja and cierre_id is null;
   update public.ventas set anul_cierre_id = v_id
-   where negocio_id = v_neg and estado = 'anulada' and anul_cierre_id is null;
+   where negocio_id = v_neg and estado = 'anulada' and anul_cierre_id is null and coalesce(anul_caja, caja) = v_caja;
 
-  v_d   := public.pos_caja_datos(v_neg, v_id);
+  v_d   := public.pos_caja_datos(v_neg, v_caja, v_id);
   v_esp := v_fondo + (v_d->>'efectivo')::numeric - (v_d->>'devoluciones_efectivo')::numeric;
 
   update public.pos_cierres
@@ -602,11 +698,13 @@ end $$;
 
 revoke all on function public.siguiente_numero(text, text),
                        public.inv_movimiento(text, text, text, text, numeric, text, numeric, text, text, text),
-                       public.pos_caja_datos(text, text)
+                       public.pos_caja_datos(text, text, text), public.pos_caja_nom(text, text)
   from public, anon, authenticated;
-revoke all on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text),
-                       public.pos_resumen(date, date), public.pos_caja(), public.pos_cerrar(jsonb) from public, anon;
-grant execute on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text),
-                          public.pos_resumen(date, date), public.pos_caja(), public.pos_cerrar(jsonb) to authenticated;
+revoke all on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text, text),
+                       public.pos_resumen(date, date), public.pos_caja(text), public.pos_cerrar(jsonb),
+                       public.pos_caja_guardar(jsonb) from public, anon;
+grant execute on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text, text),
+                          public.pos_resumen(date, date), public.pos_caja(text), public.pos_cerrar(jsonb),
+                          public.pos_caja_guardar(jsonb) to authenticated;
 
 commit;

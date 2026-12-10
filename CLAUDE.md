@@ -49,7 +49,11 @@ al hacer push a main; pruebas: `node tests/probar.js`). Ver su CLAUDE.md.
 - Todas las tablas llevan `negocio_id` (por defecto `mi_negocio()`) y RLS por negocio.
 - `srv`, `u`, `t` en **milisegundos** (bigint), salvo `ventas.t` (fecha). Gana el `u` más reciente (`tm_sello`).
 - El stock lo descuenta la base: `pos_cobrar` (idempotente por id de venta), `pos_anular`, `pos_resumen`.
-- Cierre de caja: `pos_cierres`, `ventas.cierre_id`/`anul_cierre_id`, `pos_caja()`, `pos_cerrar(p)`.
+- Cierre de caja: `pos_cierres`, `ventas.cierre_id`/`anul_cierre_id`, `pos_caja(p_caja)`, `pos_cerrar(p)`.
+- Varias cajas: `pos_cajas` (solo lectura; se escribe con `pos_caja_guardar`, admin). `ventas.caja`, `ventas.anul_caja`
+  (donde se anuló: de ahí sale la devolución), `pos_cierres.caja`/`caja_nom`. La caja `'principal'` (se muestra "Caja 1")
+  tiene las ventas antiguas y las de apps que no envían caja. Cada caja tiene su turno y cierre; `pos_caja` devuelve
+  además `cajas` (turno abierto de todas, para el admin) y `por_vendedor`.
 - Comprobantes **internos** (no SII) con correlativo por negocio. SII queda para más adelante.
 - Administración: panel `admin/` para cuentas en `plataforma_admins` (funciones `op_*` + Edge Function
   `admin-clientes`); por SQL Editor siguen `admin_alta_negocio(...)`, `admin_licencia(...)`.
@@ -71,6 +75,10 @@ EAN/UPC, 2 lecturas iguales (3 en Code128/39/ITF-14) y no repite si el código s
 (compartir como imagen PNG o PDF de 80 mm dibujados en canvas, mismo diseño que en pantalla; en la app
 Android con los complementos Filesystem + Share; en PC se descarga; imprimir solo en PC), cola de ventas sin internet, ventas del día, anulación (admin) y cierre de caja por turno
 (`pos_caja`/`pos_cerrar`, cuadre de efectivo, comprobante del cierre e historial).
+Cajas: cada equipo es una caja (`pos.caja.v1`, `cajaAct()`; sin elegir = principal "Caja 1"), se ve en el encabezado.
+Menú → 🖥 Cajas (admin, `abrirCajas`): agregar, renombrar, quitar y "Usar en este equipo". La venta (`caja`), la anulación
+(`p_caja`) y el cierre van con la caja del equipo; el cierre muestra por vendedor y (admin) las otras cajas; cierres
+anteriores filtra por esta caja o todas (admin).
 Venta rápida de un código desconocido: un admin puede guardarlo como producto (`productos.origen = 'caja'`,
 stock 0). Aviso "📦 N sin stock" (encabezado, comprobante y cierre): productos `origen='caja'` sin stock
 o con stock negativo; salen solos al ingresarles stock en el inventario (solo con licencia de inventario).

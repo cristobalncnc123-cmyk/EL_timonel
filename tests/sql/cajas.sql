@@ -1,0 +1,88 @@
+-- Pruebas de varias cajas: cada una con su turno, su cuadre y su cierre (escenario "cajas").
+\set ON_ERROR_STOP 0
+
+insert into auth.users (email) values ('k@prueba.cl'), ('k2@prueba.cl');
+select admin_alta_negocio('Tres Cajas', 'k@prueba.cl', array['pos']);
+select admin_alta_negocio('Vecino', 'k2@prueba.cl', array['pos']);
+do $$
+declare n text := (select id from negocios where nombre = 'Tres Cajas');
+begin
+  insert into usuarios (negocio_id, id, nom, rol, h, u) values
+    (n, 'adm', 'Ana Admin', 'admin', pin_hash('adm', '1234'), 1),
+    (n, 'ven', 'Vero Vende', 'empleado', pin_hash('ven', '5555'), 1),
+    (n, 'pep', 'Pepe', 'empleado', pin_hash('pep', '7777'), 1);
+end $$;
+
+set role authenticated;
+select prueba.como('k@prueba.cl');
+select usuario_entrar('adm', '1234')->>'pase' as pa \gset
+select usuario_entrar('ven', '5555')->>'pase' as pv \gset
+
+-- 1. Cajas con nombre (solo administrador)
+select prueba.ok((select jsonb_array_length(pos_caja()->'cajas')) = 1 and pos_caja()->>'nom' = 'Caja 1',
+                 'al comienzo hay una sola caja: "Caja 1" (la principal)');
+select prueba.falla($$select pos_caja_guardar('{"us":"ven","pase":"$$ || :'pv' || $$","nom":"Caja 2"}')$$,
+                    'un vendedor no puede crear cajas', 'administrador');
+select pos_caja_guardar(jsonb_build_object('us', 'adm', 'pase', :'pa', 'id', 'k2', 'nom', 'Caja 2'));
+select pos_caja_guardar(jsonb_build_object('us', 'adm', 'pase', :'pa', 'id', 'k3', 'nom', 'Caja 3'));
+select prueba.falla($$select pos_caja_guardar(jsonb_build_object('us', 'adm', 'id', 'k4', 'nom', ' caja 2 '))$$,
+                    'no se repiten nombres de caja', 'Ya existe');
+select prueba.ok((select string_agg(x->>'nom', ',') from jsonb_array_elements(pos_caja()->'cajas') x) = 'Caja 1,Caja 2,Caja 3',
+                 'admin crea Caja 2 y Caja 3; la lista sale en orden');
+select prueba.falla($$insert into pos_cajas (id, nom) values ('kx', 'Directo')$$, 'no se escriben cajas directo', 'permission denied');
+select pos_caja_guardar(jsonb_build_object('us', 'adm', 'id', 'principal', 'nom', 'Mesón'));
+select prueba.ok(pos_caja()->>'nom' = 'Mesón', 'la Caja 1 se puede renombrar');
+select prueba.falla($$select pos_caja_guardar(jsonb_build_object('us', 'adm', 'id', 'principal', 'del', true))$$,
+                    'la caja principal no se puede quitar', 'no se puede quitar');
+
+-- 2. Ventas en tres cajas al mismo tiempo
+select pos_cobrar('{"id":"a1","us":"ven","us_nom":"Vero Vende","items":[{"nom":"A","pre":1000,"cant":1}]}');      -- sin caja → principal
+select pos_cobrar('{"id":"a2","caja":"k2","us":"pep","us_nom":"Pepe","items":[{"nom":"B","pre":2000,"cant":1}]}');
+select pos_cobrar('{"id":"a3","caja":"k2","us":"ven","us_nom":"Vero Vende","items":[{"nom":"C","pre":500,"cant":2}]}');
+select pos_cobrar('{"id":"a4","caja":"k3","us":"pep","us_nom":"Pepe","medio":"debito","items":[{"nom":"D","pre":7000,"cant":1}]}');
+select prueba.ok((select caja from ventas where id = 'a1') = 'principal' and (select caja from ventas where id = 'a2') = 'k2',
+                 'cada venta guarda su caja (sin caja = la principal)');
+select prueba.ok((pos_caja('k2')->'abierta'->>'total')::numeric = 3000 and (pos_caja('k2')->'abierta'->>'ventas')::int = 2,
+                 'Caja 2 ve solo sus ventas: 2 por $3.000');
+select prueba.ok((pos_caja()->'abierta'->>'total')::numeric = 1000, 'la principal ve solo la suya');
+select prueba.ok((select sum((x->'abierta'->>'total')::numeric) from jsonb_array_elements(pos_caja()->'cajas') x) = 11000,
+                 'resumen del administrador: las 3 cajas suman $11.000');
+select prueba.ok(jsonb_array_length(pos_caja('k2')->'abierta'->'por_vendedor') = 2
+                 and pos_caja('k2')->'abierta'->'por_vendedor'->0->>'nom' = 'Pepe',
+                 'el turno muestra cuánto vendió cada vendedor');
+select prueba.falla($$select pos_caja_guardar(jsonb_build_object('us', 'adm', 'id', 'k3', 'del', true))$$,
+                    'no se quita una caja con turno abierto', 'turno abierto');
+
+-- 3. Cerrar la Caja 2 no toca las otras
+select pos_cerrar('{"id":"z2","caja":"k2","fondo":5000,"contado":8000,"us":"pep","us_nom":"Pepe"}') as z2 \gset
+select prueba.ok((:'z2'::jsonb->>'total')::numeric = 3000 and (:'z2'::jsonb->>'diferencia')::numeric = 0
+                 and :'z2'::jsonb->>'caja' = 'k2' and :'z2'::jsonb->>'caja_nom' = 'Caja 2',
+                 'cierre de la Caja 2: $3.000, fondo 5.000 + efectivo 3.000 = 8.000 (cuadra)');
+select prueba.ok((select count(*) from ventas where cierre_id is null) = 2, 'las ventas de las otras cajas siguen abiertas');
+select prueba.ok((pos_caja()->'abierta'->>'total')::numeric = 1000 and (pos_caja('k3')->'abierta'->>'total')::numeric = 7000,
+                 'la principal y la Caja 3 conservan su turno');
+select prueba.ok((pos_caja('k2')->'ultimo'->>'deja')::numeric = 5000 and (pos_caja('k2')->'abierta'->>'ventas')::int = 0,
+                 'la Caja 2 parte de nuevo y recuerda su fondo');
+select prueba.ok(pos_caja()->'ultimo' = 'null'::jsonb, 'la principal aún no tiene cierres');
+
+-- 4. Devolución: se anula en la Caja 3 una venta ya cerrada de la Caja 2 → sale plata de la Caja 3
+select pos_anular('a3', 'adm', 'Devuelve', :'pa', 'k3');
+select prueba.ok((pos_caja('k3')->'abierta'->>'devoluciones_efectivo')::numeric = 1000
+                 and (pos_caja('k2')->'abierta'->>'devoluciones')::int = 0,
+                 'la devolución cuenta en la caja donde se anuló (Caja 3), no en la Caja 2');
+select pos_cerrar('{"id":"z3","caja":"k3","fondo":2000,"contado":1000}') as z3 \gset
+select prueba.ok((:'z3'::jsonb->>'esperado')::numeric = 1000, 'cierre Caja 3: fondo 2.000 + efectivo 0 − devolución 1.000 = 1.000');
+select prueba.ok((select total from pos_cierres where id = 'z2') = 3000, 'el cierre anterior de la Caja 2 no cambia');
+select pos_anular('a1', 'adm', 'Error', :'pa');
+select prueba.ok((select anul_caja from ventas where id = 'a1') = 'principal', 'anular sin indicar caja: queda en la caja de la venta');
+select pos_cerrar('{"id":"z1","contado":0}');
+select prueba.ok((select (detalle->>'anuladas')::int from pos_cierres where id = 'z1') = 1
+                 and (select total from pos_cierres where id = 'z1') = 0,
+                 'cierre de la principal: la venta anulada del turno no suma plata');
+
+-- 5. Otro negocio no ve ni toca estas cajas
+select prueba.como('k2@prueba.cl');
+select prueba.ok((select count(*) from pos_cajas) = 0 and jsonb_array_length(pos_caja()->'cajas') = 1,
+                 'otro negocio no ve las cajas de este');
+reset role;
+select prueba.ok((select count(*) from pos_cajas) = 3, 'en la base quedan 3 filas de cajas (Mesón, Caja 2, Caja 3)');

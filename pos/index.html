@@ -298,9 +298,10 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.7';
+const VERSION = '1.8';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
-            usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1' };
+            usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
+            caja: 'pos.caja.v1', cajas: 'pos.cajas.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
 const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro' };
 
@@ -366,6 +367,7 @@ let usuarios = leer(K.us, []);
 let usuario = leer(K.usr, null);       // { id, nom, rol }
 let carro = leer(K.carro, []);         // [{ k, pid, cod, nom, pre, cant, uni }]
 let cola = leer(K.cola, []);           // ventas por enviar [{ venta, estado, res, err, t }]
+let cajas = leer(K.cajas, []);         // cajas del negocio [{ id, nom, del }] (la principal solo si se renombró)
 let usuariosDeNube = false;            // true cuando la lista de usuarios vino de la nube en esta sesión
 
 // ---------- Supabase (sin librerías) ----------
@@ -573,6 +575,8 @@ async function cargarDatos(todo) {
     guardar(K.us, usuarios); usuariosDeNube = true;
     botones = await api('pos_botones?select=*&del=eq.false&order=orden.asc,nom.asc');
     guardar(K.bot, botones);
+    try { cajas = await api('pos_cajas?select=id,nom,del'); guardar(K.cajas, cajas); if (!$('pVenta').classList.contains('oculto')) pintarCabecera(); }
+    catch (e) { /* base aún sin cajas: se usa la principal */ }
     if (usuario && !usuarios.some(u => u.id === usuario.id && !u.del)) { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); }
     estadoNube(true);
     if (!$('pVenta').classList.contains('oculto')) { pintarRapidos(); pintarProductos(); pintarAvisoStock(); }
@@ -669,10 +673,25 @@ function crearPrimerAdmin() {
   };
 }
 
+// ---------- cajas: cada PC o teléfono que vende es una caja, con su cajón, turno y cierre ----------
+const CAJA0 = { id: 'principal', nom: 'Caja 1' };   // la de siempre: ventas antiguas y equipos sin caja elegida
+function cajaAct() {   // la caja de este equipo (se elige en Menú → Cajas)
+  const a = leer(K.caja, null) || CAJA0, c = cajas.find(x => x.id === a.id && !x.del);
+  return { id: a.id, nom: c ? c.nom : a.nom };
+}
+function listaCajas() {
+  const l = cajas.filter(c => !c.del).map(c => ({ id: c.id, nom: c.nom }));
+  if (!l.some(c => c.id === 'principal')) l.push(CAJA0);
+  return l.sort((a, b) => (a.id !== 'principal') - (b.id !== 'principal') || a.nom.localeCompare(b.nom, 'es', { numeric: true }));
+}
+function pintarCabecera() {
+  const n = negocio && negocio.negocio;
+  $('hNeg').textContent = ((n && n.nombre) || 'El Timonel') + ' · ' + cajaAct().nom;
+}
+
 // ---------- pintar la venta ----------
 function pintarTodo() {
-  const n = negocio && negocio.negocio;
-  $('hNeg').textContent = ((n && n.nombre) || 'El Timonel') + ' · Caja';
+  pintarCabecera();
   $('hUsuario').textContent = usuario ? usuario.nom : '';
   pintarRapidos(); pintarProductos(); pintarCarro(); estadoNube(true); pintarAvisoStock();
 }
@@ -963,7 +982,7 @@ function abrirCobro() {
 function cobrar(medio, recibido, descuento, nota, aut) {
   descuento = Math.round(descuento || 0);
   const venta = {
-    id: uuid(), medio, recibido,
+    id: uuid(), medio, recibido, caja: cajaAct().id,
     us: usuario && usuario.id, us_nom: usuario && usuario.nom,
     items: carro.map(i => ({ pid: i.pid, cod: i.cod, nom: i.nom, pre: i.pre, cant: i.cant }))
   };
@@ -1353,7 +1372,7 @@ function verVenta(v, dia) {
     $('aSi').onclick = async () => {
       const mot = $('aMot').value.trim(); if (!mot) return $('aAv').textContent = 'Escribe el motivo';
       $('aSi').disabled = true;
-      try { await rpc('pos_anular', { p_id: v.id, p_us: usuario.id, p_mot: mot + ' (' + usuario.nom + ')' }); toast('Venta N° ' + v.numero + ' anulada'); cargarDatos().catch(() => {}); abrirVentas(dia); }
+      try { await rpc('pos_anular', { p_id: v.id, p_us: usuario.id, p_mot: mot + ' (' + usuario.nom + ')', p_caja: cajaAct().id }); toast('Venta N° ' + v.numero + ' anulada'); cargarDatos().catch(() => {}); abrirVentas(dia); }
       catch (e) { $('aAv').textContent = e.message; $('aSi').disabled = false; }
     };
   };
@@ -1572,6 +1591,7 @@ function cierreFilas(c) {
   const ce = (s, neg, g) => F.push({ k: 'c', s, neg, g }), l = (a, b, neg, g) => F.push({ k: 'l', a, b, neg, g }), hr = () => F.push({ k: 'hr' });
   ce(n.nombre || 'El Timonel', 1, 1.15); if (n.rut) ce('RUT ' + n.rut);
   hr(); ce('CIERRE DE CAJA N° ' + String(c.numero).padStart(6, '0'), 1);
+  if (c.caja_nom) ce(c.caja_nom, 1, 1.1);
   ce('Desde ' + fechaHora(c.desde)); ce('Hasta ' + fechaHora(c.hasta)); if (c.us_nom) ce('Cerró: ' + c.us_nom);
   hr();
   Object.keys(MEDIOS).filter(k => d.por_medio && d.por_medio[k]).forEach(k => l(MEDIOS[k] + ' (' + d.por_medio[k].ventas + ')', plata(d.por_medio[k].total)));
@@ -1579,6 +1599,10 @@ function cierreFilas(c) {
   l('Ventas', String(c.ventas));
   if (N(d.anuladas)) l('Anuladas (' + d.anuladas + ')', plata(d.anulado_total));
   if (N(d.devoluciones)) l('Devoluciones (' + d.devoluciones + ')', '-' + plata(d.devoluciones_total));
+  if (d.por_vendedor && d.por_vendedor.length > 1) {
+    hr(); ce('POR VENDEDOR', 1);
+    d.por_vendedor.forEach(x => l(x.nom + ' (' + x.ventas + ')', plata(x.total)));
+  }
   hr(); ce('EFECTIVO', 1);
   l('Fondo inicial', plata(c.fondo)); l('+ Ventas en efectivo', plata(c.efectivo));
   if (N(c.devol_efectivo)) l('- Devoluciones', '-' + plata(c.devol_efectivo));
@@ -1593,15 +1617,17 @@ function cierreFilas(c) {
 }
 async function abrirCierre() {
   const id = uuid(); // uno por pantalla: si se corta internet y se reintenta, no se duplica
-  ventana('<h2>🔒 Cierre de caja</h2><div id="kCuerpo" class="vacio">Cargando…</div>' +
+  const cja = cajaAct();
+  ventana('<h2>🔒 Cierre de caja · ' + esc(cja.nom) + '</h2><div id="kCuerpo" class="vacio">Cargando…</div>' +
     '<div class="botones"><button onclick="cerrarVentana()">Volver</button><button id="kHist">Cierres anteriores</button><button class="pri" id="kOk" disabled>Cerrar caja</button></div>');
   $('kHist').onclick = () => abrirCierres();
   let cj;
-  try { cj = await rpc('pos_caja'); }
+  try { cj = await rpc('pos_caja', { p_caja: cja.id }); }
   catch (e) { if ($('kCuerpo')) { $('kCuerpo').className = ''; $('kCuerpo').innerHTML = '<div class="estado mal">' + esc(e.message) + '</div>'; } return; }
   if (!$('kCuerpo')) return;
   const a = cj.abierta, u = cj.ultimo, N = Number, fondo0 = u ? N(u.deja) : 0;
-  const pend = cola.filter(v => v.estado === 'pendiente').length;
+  const pend = cola.filter(v => v.estado === 'pendiente' && (v.venta.caja || 'principal') === cja.id).length;
+  const vend = a.por_vendedor || [], otras = (cj.cajas || []).filter(x => x.id !== cja.id);
   const caja = (t, v) => '<div><span class="mut">' + t + '</span><b>' + v + '</b></div>';
   $('kCuerpo').className = '';
   $('kCuerpo').innerHTML =
@@ -1612,6 +1638,10 @@ async function abrirCierre() {
     Object.keys(MEDIOS).filter(k => a.por_medio[k]).map(k => caja(MEDIOS[k], plata(a.por_medio[k].total))).join('') +
     (N(a.anuladas) ? caja('Anuladas', a.anuladas + ' (' + plata(a.anulado_total) + ')') : '') +
     (N(a.devoluciones) ? caja('Devoluciones', '-' + plata(a.devoluciones_total)) : '') + '</div>' +
+    (vend.length > 1 ? '<div class="titulo">Por vendedor</div><div class="resumen">' + vend.map(x => caja(esc(x.nom) + ' (' + x.ventas + ')', plata(x.total))).join('') + '</div>' : '') +
+    (esAdmin() && otras.length ? '<div class="titulo">Otras cajas (turno abierto)</div><div class="resumen" id="kOtras">' +
+      otras.map(x => caja(esc(x.nom), plata(x.abierta.total) + ' · ' + x.abierta.ventas + (N(x.abierta.ventas) === 1 ? ' venta' : ' ventas'))).join('') +
+      caja('Todas las cajas', plata((cj.cajas || []).reduce((s, x) => s + N(x.abierta.total), 0))) + '</div>' : '') +
     '<div class="titulo">Efectivo</div>' +
     '<label for="kFondo">Fondo inicial (dinero con que partió la caja)</label><input id="kFondo" inputmode="decimal" autocomplete="off" value="' + fondo0 + '">' +
     '<label for="kCont">Efectivo contado ahora en la caja</label><input id="kCont" inputmode="decimal" autocomplete="off" placeholder="Cuenta billetes y monedas">' +
@@ -1638,7 +1668,7 @@ async function abrirCierre() {
     if ((d || 0) > c) { $('kAv').textContent = 'No puedes dejar en la caja más de lo que contaste.'; return; }
     $('kOk').disabled = true; $('kOk').textContent = 'Cerrando…';
     try {
-      const r = await rpc('pos_cerrar', { p: { id, fondo: f || 0, contado: c, deja: d || 0, nota: $('kNota').value.trim(),
+      const r = await rpc('pos_cerrar', { p: { id, caja: cja.id, fondo: f || 0, contado: c, deja: d || 0, nota: $('kNota').value.trim(),
         us: usuario && usuario.id, us_nom: usuario && usuario.nom } });
       verCierre(r, true);
     } catch (e) { $('kAv').textContent = e.message; $('kOk').disabled = false; $('kOk').textContent = 'Cerrar caja'; }
@@ -1655,19 +1685,85 @@ function verCierre(c, recien) {
   $('kPDF').onclick = e => compartirFilas(F, base, 'pdf', e.currentTarget);
   if ($('kImprimir')) $('kImprimir').onclick = () => { $('impresion').innerHTML = filasHTML(F); window.print(); };
 }
-async function abrirCierres() {
-  ventana('<h2>Cierres anteriores</h2><div id="kLista" class="vacio">Cargando…</div><div class="botones"><button id="kNuevo">Volver al cierre</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
+async function abrirCierres(todas) {
+  const cja = cajaAct();
+  ventana('<h2>Cierres anteriores</h2>' +
+    (esAdmin() ? '<div class="seg" id="kFiltro"><button data-v="1" class="' + (todas ? '' : 'sel') + '">' + esc(cja.nom) + '</button><button data-v="0" class="' + (todas ? 'sel' : '') + '">Todas las cajas</button></div>' : '<p class="mut">' + esc(cja.nom) + '</p>') +
+    '<div id="kLista" class="vacio">Cargando…</div><div class="botones"><button id="kNuevo">Volver al cierre</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
   $('kNuevo').onclick = () => abrirCierre();
+  if ($('kFiltro')) $('kFiltro').onclick = ev => { const b = ev.target.closest('button'); if (b) abrirCierres(b.dataset.v === '0'); };
   try {
-    const l = await api('pos_cierres?select=*&order=numero.desc&limit=60');
+    const l = await api('pos_cierres?select=*' + (todas ? '' : '&caja=eq.' + encodeURIComponent(cja.id)) + '&order=numero.desc&limit=60');
     if (!$('kLista')) return;
     $('kLista').className = l.length ? 'lista-ventas' : 'vacio';
     $('kLista').innerHTML = l.length ? l.map(c => { const dif = Number(c.diferencia);
-      return '<button data-c="' + esc(c.id) + '"><span>N° ' + c.numero + ' · ' + fechaHora(c.hasta) +
+      return '<button data-c="' + esc(c.id) + '"><span>N° ' + c.numero + (todas && c.caja_nom ? ' · ' + esc(c.caja_nom) : '') + ' · ' + fechaHora(c.hasta) +
         (dif ? ' · <span class="' + (dif > 0 ? '' : 'mal') + '">' + (dif > 0 ? 'sobró ' : 'faltó ') + plata(Math.abs(dif)) + '</span>' : '') +
-        '</span><b>' + plata(c.total) + '</b></button>'; }).join('') : 'Todavía no hay cierres.';
+        '</span><b>' + plata(c.total) + '</b></button>'; }).join('') : 'Todavía no hay cierres' + (todas ? '.' : ' de esta caja.');
     $('kLista').querySelectorAll('[data-c]').forEach(b => b.onclick = () => verCierre(l.find(c => c.id === b.dataset.c)));
   } catch (e) { if ($('kLista')) { $('kLista').className = ''; $('kLista').innerHTML = '<div class="estado mal">' + esc(e.message) + '</div>'; } }
+}
+
+// ---------- cajas (administrador): crear, renombrar, quitar y elegir la de este equipo ----------
+function abrirCajas() {
+  if (!esAdmin()) return;
+  ventana('<h2>🖥 Cajas</h2><p class="mut" style="font-size:.88em">Cada computador o teléfono que vende es una <b>caja</b>, con su propio cajón, ' +
+    'turno y cierre. Elige cuál es <b>este equipo</b>; los vendedores pueden turnarse entre cajas.</p>' +
+    '<div id="cjL" class="lista"></div><div class="aviso" id="cjAv"></div>' +
+    '<div class="titulo">Agregar caja</div><label for="cjNom">Nombre</label><input id="cjNom" autocomplete="off" maxlength="40">' +
+    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="cjCrear">Agregar caja</button></div>');
+  const l = listaCajas(); let k = l.length + 1;
+  while (l.some(c => norm(c.nom) === norm('Caja ' + k))) k++;
+  $('cjNom').value = 'Caja ' + k;
+  pintarCajas();
+  $('cjCrear').onclick = async () => {
+    const nom = $('cjNom').value.trim();
+    if (!nom) return $('cjAv').textContent = 'Escribe el nombre.';
+    if (listaCajas().some(c => norm(c.nom) === norm(nom))) return $('cjAv').textContent = 'Ya existe una caja con ese nombre.';
+    $('cjCrear').disabled = true;
+    if (await guardarCaja({ nom }, '✔ ' + nom + ' agregada')) abrirCajas(); else $('cjCrear').disabled = false;
+  };
+}
+async function guardarCaja(d, ok) {
+  try {
+    const r = await rpc('pos_caja_guardar', { p: Object.assign({ us: usuario && usuario.id }, d) });
+    const i = cajas.findIndex(c => c.id === r.id); if (i >= 0) cajas[i] = r; else cajas.push(r);
+    guardar(K.cajas, cajas); pintarCabecera(); toast(ok); return r;
+  } catch (e) { if ($('cjAv')) $('cjAv').textContent = 'No se guardó: ' + e.message; else toast('No se guardó: ' + e.message); return null; }
+}
+function pintarCajas() {
+  const yo = cajaAct().id;
+  $('cjL').innerHTML = listaCajas().map(c => '<div class="item us"><div><b>' + esc(c.nom) + '</b>' +
+    (c.id === yo ? ' <span class="mut">(este equipo)</span>' : '') + '</div><div class="acc">' +
+    (c.id === yo ? '' : '<button data-a="usar" data-id="' + esc(c.id) + '" class="pri">Usar en este equipo</button>') +
+    '<button data-a="nom" data-id="' + esc(c.id) + '">Nombre</button>' +
+    (c.id === 'principal' || c.id === yo ? '' : '<button data-a="del" data-id="' + esc(c.id) + '" class="peligro">Quitar</button>') + '</div></div>').join('');
+  $('cjL').querySelectorAll('button[data-a]').forEach(b => b.onclick = () => accionCaja(b.dataset.a, b.dataset.id));
+}
+function accionCaja(a, id) {
+  const c = listaCajas().find(x => x.id === id); if (!c) return;
+  $('cjAv').textContent = '';
+  if (a === 'usar') {
+    return confirmar('Este equipo pasará a ser "' + c.nom + '": sus ventas y su cierre de caja serán los de esa caja.', 'Usar ' + c.nom, () => {
+      guardar(K.caja, { id: c.id, nom: c.nom }); pintarCabecera(); toast('✔ Este equipo ahora es ' + c.nom); abrirCajas();
+    });
+  }
+  if (a === 'del') {
+    return confirmar('Se quitará "' + c.nom + '". Sus ventas y cierres anteriores se conservan.', 'Quitar caja',
+      async () => { if (await guardarCaja({ id: c.id, del: true }, '✔ ' + c.nom + ' quitada')) abrirCajas(); });
+  }
+  if (a === 'nom') {
+    ventana('<h2>Nombre de ' + esc(c.nom) + '</h2><label for="cjNom2">Nombre</label><input id="cjNom2" autocomplete="off" maxlength="40">' +
+      '<div class="aviso" id="cjAv"></div><div class="botones"><button id="cjVolver">Volver</button><button class="pri" id="cjOk">Guardar</button></div>');
+    $('cjNom2').value = c.nom;
+    $('cjVolver').onclick = abrirCajas;
+    $('cjOk').onclick = async () => {
+      const nom = $('cjNom2').value.trim();
+      if (!nom) return $('cjAv').textContent = 'Escribe el nombre.';
+      if (listaCajas().some(x => x.id !== c.id && norm(x.nom) === norm(nom))) return $('cjAv').textContent = 'Ya existe una caja con ese nombre.';
+      if (await guardarCaja({ id: c.id, nom }, '✔ Nombre cambiado')) abrirCajas();
+    };
+  }
 }
 
 // ---------- usuarios (administrador) ----------
@@ -1768,7 +1864,8 @@ async function accionUsuario(a, id) {
 $('hMenu').onclick = () => {
   ventana('<h2>Menú</h2><div class="menu">' +
     '<button id="mVentas">🧾 Ventas del día</button>' +
-    '<button id="mCierre">🔒 Cierre de caja</button>' +
+    '<button id="mCierre">🔒 Cierre de caja · ' + esc(cajaAct().nom) + '</button>' +
+    (esAdmin() ? '<button id="mCajas">🖥 Cajas (este equipo: ' + esc(cajaAct().nom) + ')</button>' : '') +
     (esAdmin() ? '<button id="mUsuarios">👥 Usuarios (vendedores y roles)</button><button id="mProductos">📦 Productos (agregar, editar, borrar)</button><button id="mBotones">⚡ Botones rápidos</button><button id="mNegocio">🏪 Datos del comprobante</button>' : '') +
     '<button id="mActualizar">🔄 Actualizar productos</button>' +
     '<button id="mTema">🌓 Tema claro / oscuro</button>' +
@@ -1777,6 +1874,7 @@ $('hMenu').onclick = () => {
     '</div><p class="mut" style="font-size:.85em">' + esc(ses && ses.email) + ' · versión ' + VERSION + '</p><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
   $('mVentas').onclick = () => abrirVentas();
   $('mCierre').onclick = () => abrirCierre();
+  if ($('mCajas')) $('mCajas').onclick = abrirCajas;
   if ($('mBotones')) $('mBotones').onclick = abrirBotones;
   if ($('mProductos')) $('mProductos').onclick = () => abrirProductos();
   if ($('mUsuarios')) $('mUsuarios').onclick = abrirUsuarios;

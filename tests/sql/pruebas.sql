@@ -285,7 +285,7 @@ select prueba.como('otro@prueba.cl');
 select prueba.ok((select count(*) from pos_cierres) = 0, 'cierre: otro negocio no ve los cierres de El Timonel');
 select prueba.ok((pos_caja()->'abierta'->>'ventas')::int = 1, 'caja: otro negocio solo ve su propio turno');
 select prueba.falla($$select pos_cerrar('{"id":"c1","contado":0}')$$, 'cierre: sin licencia del POS no se puede cerrar', 'no está activo');
-select prueba.falla($$select pos_caja_datos((select id from negocios where nombre = 'El Timonel'), null)$$,
+select prueba.falla($$select pos_caja_datos((select id from negocios where nombre = 'El Timonel'), 'principal', null)$$,
                     'cierre: la función interna no se puede llamar desde la app', 'permission denied');
 reset role;
 set role anon;

@@ -120,6 +120,12 @@ def seguridad(base):
     return resultados(psql(base, "-f", os.path.join(AQUI, "seguridad.sql")).stderr)
 
 
+def cajas(base):
+    for f in ("nucleo.sql", "seguridad.sql", "pos.sql"):
+        archivo(base, os.path.join(SQL, f))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "cajas.sql")).stderr)
+
+
 def dos_cajas(base):
     """20 cobros al mismo tiempo sobre el mismo producto (varias cajas)."""
     from concurrent.futures import ThreadPoolExecutor
@@ -160,5 +166,6 @@ if __name__ == "__main__":
     ok &= escenario("dos_cajas", dos_cajas)
     ok &= escenario("guias", guias)
     ok &= escenario("seguridad", seguridad)
+    ok &= escenario("cajas", cajas)
     print("\nTODO BIEN" if ok else "\nHAY FALLAS")
     sys.exit(0 if ok else 1)

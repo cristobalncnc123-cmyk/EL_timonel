@@ -46,7 +46,8 @@ function turnoSimulado(vs) {
   return { desde: vs.length ? vs.map(v => v.res.t).sort()[0] : null, ventas: ok.length, total: ok.reduce((a, v) => a + v.res.total, 0),
            efectivo: ok.filter(v => v.p.medio === 'efectivo').reduce((a, v) => a + v.res.total, 0),
            anuladas: vs.length - ok.length, anulado_total: vs.filter(v => v.estado !== 'ok').reduce((a, v) => a + v.res.total, 0),
-           por_medio: por, devoluciones: 0, devoluciones_total: 0, devoluciones_efectivo: 0 };
+           por_medio: por, devoluciones: 0, devoluciones_total: 0, devoluciones_efectivo: 0,
+           por_vendedor: Object.values(ok.reduce((m, v) => { const n = v.p.us_nom || 'Sin nombre'; m[n] = m[n] || { nom: n, ventas: 0, total: 0 }; m[n].ventas++; m[n].total += v.res.total; return m; }, {})) };
 }
 
 async function conectar(page, S) {
@@ -130,24 +131,38 @@ async function conectar(page, S) {
     }
     if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: v.res.descuento || 0, desc_aut_nom: v.res.desc_aut_nom || null, nota: v.p.nota || null, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
       venta_items: v.p.items.map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant) })) })).reverse());
+    const cajaDe = v => v.p.caja || 'principal';
+    const nomCaja = id => ((S.cajas || []).find(c => c.id === id) || {}).nom || (id === 'principal' ? 'Caja 1' : id);
+    if (ruta === '/rest/v1/pos_cajas') return json(S.cajas || []);
+    if (ruta === '/rest/v1/rpc/pos_caja_guardar') {
+      const p = cuerpo.p; S.cajasGuardadas = (S.cajasGuardadas || []).concat([p]); S.cajas = S.cajas || [];
+      if (!S.usuarios.some(u => u.id === p.us && u.rol === 'admin')) return json({ code: '42501', message: 'Solo un administrador puede hacer esto.' }, 403);
+      const id = p.id || 'caja' + (S.cajas.length + 1), c = S.cajas.find(x => x.id === id) || { id, nom: nomCaja(id), del: false };
+      if (p.nom) c.nom = p.nom; if (p.del) c.del = true; if (!S.cajas.includes(c)) S.cajas.push(c);
+      return json(Object.assign({}, c));
+    }
     if (ruta === '/rest/v1/rpc/pos_caja') {
-      const u = S.cierres[S.cierres.length - 1];
-      return json({ abierta: turnoSimulado(S.ventas.filter(v => !v.cierre)), ultimo: u ? { numero: u.numero, hasta: u.hasta, deja: u.deja } : null });
+      const caja = cuerpo && cuerpo.p_caja || 'principal'; S.cajaPedida = caja;
+      const u = S.cierres.filter(c => (c.caja || 'principal') === caja).slice(-1)[0];
+      const ids = ['principal'].concat((S.cajas || []).filter(c => !c.del).map(c => c.id));
+      return json({ caja, nom: nomCaja(caja), abierta: turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === caja)),
+                    ultimo: u ? { numero: u.numero, hasta: u.hasta, deja: u.deja } : null,
+                    cajas: ids.map(id => ({ id, nom: nomCaja(id), abierta: turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === id)) })) });
     }
     if (ruta === '/rest/v1/rpc/pos_cerrar') {
       const p = cuerpo.p; let c = S.cierres.find(x => x.id === p.id), repetido = !!c;
       if (!c) {
-        const ab = S.ventas.filter(v => !v.cierre), d = turnoSimulado(ab), esp = p.fondo + d.efectivo;
+        const caja = p.caja || 'principal', ab = S.ventas.filter(v => !v.cierre && cajaDe(v) === caja), d = turnoSimulado(ab), esp = p.fondo + d.efectivo;
         ab.forEach(v => { v.cierre = p.id; });
         c = { id: p.id, numero: S.cierres.length + 1, desde: d.desde, hasta: new Date().toISOString(), ventas: d.ventas, total: d.total,
               efectivo: d.efectivo, devol_efectivo: 0, fondo: p.fondo, esperado: esp, contado: p.contado, diferencia: p.contado - esp,
-              deja: p.deja, us: p.us, us_nom: p.us_nom, nota: p.nota || null, detalle: d };
+              deja: p.deja, us: p.us, us_nom: p.us_nom, nota: p.nota || null, detalle: d, caja, caja_nom: nomCaja(caja) };
         S.cierres.push(c); S.llamadasCierre = (S.llamadasCierre || 0) + 1;
         if (S.cortarCierre) { S.cortarCierre = false; return route.abort('connectionreset'); } // se guardó, pero la respuesta no llegó
       }
       return json(Object.assign({}, c, { repetido }));
     }
-    if (ruta === '/rest/v1/pos_cierres') return json(S.cierres.slice().reverse());
+    if (ruta === '/rest/v1/pos_cierres') { const f = (url.searchParams.get('caja') || '').replace('eq.', ''); S.filtroCierres = f; return json(S.cierres.filter(c => !f || (c.caja || 'principal') === f).slice().reverse()); }
     if (ruta === '/rest/v1/rpc/pos_anular') { const v = S.ventas.find(x => x.id === cuerpo.p_id); v.estado = 'anulada'; S.anulada = cuerpo; return json({ estado: 'anulada' }); }
     return json({ message: 'ruta no simulada: ' + m + ' ' + ruta }, 404);
   });
@@ -529,6 +544,74 @@ async function pruebaCierre(browser) {
   await page.click('[data-c]'); await page.waitForSelector('#kVolver');
   ok((await texto(page, '.ventana h2')) === 'Cierre N° 1' && await visible(page, '#kImprimir'), 'cierres anteriores: se puede ver, compartir e imprimir');
   ok(errores.length === 0, 'cierre: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
+async function pruebaCajas(browser) {
+  const S = nuevoServidor(); S.licenciaPos = true;
+  const venta = (id, total, caja, us_nom) => ({ id, p: { medio: 'efectivo', items: [], caja, us_nom }, res: { total, t: new Date(Date.now() - 3600e3).toISOString() }, estado: 'ok' });
+  S.ventas.push(venta('w1', 1000, undefined, 'Ana'), venta('w2', 2500, 'k3', 'Ana'));
+  S.cajas = [{ id: 'k3', nom: 'Caja Bodega', del: false }];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok((await texto(page, '#hNeg')) === 'El Timonel · Caja 1', 'cajas: sin elegir, el equipo es la "Caja 1" (la de siempre)');
+
+  // El administrador agrega la Caja 2 y la elige para este equipo
+  await page.click('#hMenu');
+  ok((await texto(page, '#mCajas')).includes('este equipo: Caja 1'), 'menú (admin): Cajas, mostrando la de este equipo');
+  await page.click('#mCajas'); await page.waitForSelector('#cjL .item');
+  ok((await texto(page, '#cjL')).includes('Caja 1') && (await texto(page, '#cjL')).includes('Caja Bodega') && (await page.inputValue('#cjNom')) === 'Caja 3',
+     'cajas: lista las del negocio y sugiere el nombre de la siguiente');
+  await page.fill('#cjNom', 'caja bodega'); await page.click('#cjCrear');
+  ok((await texto(page, '#cjAv')).includes('Ya existe') && !S.cajasGuardadas, 'cajas: no repite nombres');
+  await page.fill('#cjNom', 'Caja 2'); await page.click('#cjCrear');
+  await page.waitForFunction(() => document.querySelectorAll('#cjL .item').length === 3);
+  ok(S.cajasGuardadas[0].nom === 'Caja 2' && S.cajasGuardadas[0].us === 'adm1', 'cajas: se crea en la base con pos_caja_guardar');
+  await page.click('#cjL .item:has-text("Caja 2") button[data-a="usar"]');
+  await page.click('#cfSi');
+  await page.waitForFunction(() => document.getElementById('hNeg').textContent.includes('Caja 2'));
+  ok((await texto(page, '#cjL .item:has-text("Caja 2")')).includes('este equipo'), 'cajas: este equipo ahora es la Caja 2 (se ve en el encabezado)');
+  await foto(page, 'cajas-1-lista');
+  await page.evaluate(() => cerrarVentana());
+
+  const k2 = S.cajas.find(c => c.nom === 'Caja 2').id;
+  // Vender en la Caja 2
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForFunction(() => cola.every(v => v.estado !== 'pendiente'));
+  ok(S.ventas.slice(-1)[0].p.caja === k2, 'la venta se envía con la caja de este equipo');
+  await page.evaluate(() => cerrarVentana());
+
+  // Cierre solo de esta caja; el admin ve las otras
+  await page.click('#hMenu'); await page.click('#mCierre'); await page.waitForSelector('#kFondo');
+  ok((await texto(page, '.ventana h2')).includes('Cierre de caja · Caja 2') && S.cajaPedida === k2, 'cierre: es el de la caja de este equipo');
+  ok((await texto(page, '.resumen')).includes('$1.990') && !(await texto(page, '.resumen')).includes('$3.500'), 'cierre: solo cuenta las ventas de esta caja');
+  const otras = await texto(page, '#kOtras');
+  ok(otras.includes('Caja 1') && otras.includes('$1.000') && otras.includes('Caja Bodega') && otras.includes('$2.500') && otras.includes('$5.490'),
+     'cierre (admin): turno abierto de las otras cajas y el total de todas');
+  await foto(page, 'cajas-2-cierre');
+  await page.fill('#kCont', '1990'); await page.click('#kOk');
+  await page.waitForSelector('.ventana h2:has-text("Caja cerrada")');
+  ok(S.cierres[0].caja === k2 && (await texto(page, '.ticket')).includes('Caja 2'), 'cierre: se envía con la caja y el comprobante dice cuál');
+  ok(S.ventas.filter(v => !v.cierre).length === 2, 'cierre: las ventas de las otras cajas siguen abiertas');
+  await page.click('.ventana .botones .pri');
+  await page.click('#hMenu'); await page.click('#mCierre'); await page.waitForSelector('#kHist'); await page.click('#kHist');
+  await page.waitForSelector('[data-c]');
+  ok(S.filtroCierres === k2, 'cierres anteriores: por defecto los de esta caja');
+  await page.click('#kFiltro button[data-v="0"]'); await page.waitForSelector('[data-c]');
+  ok(S.filtroCierres === '' && (await texto(page, '#kLista')).includes('Caja 2'), 'cierres anteriores (admin): ver todas las cajas');
+  await page.evaluate(() => cerrarVentana());
+
+  // El vendedor no ve el menú de cajas; el equipo recuerda su caja al recargar
+  await page.reload(); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok((await texto(page, '#hNeg')).includes('Caja 2'), 'al recargar, el equipo sigue siendo la Caja 2');
+  await page.click('#hMenu'); await page.click('#mUsuario'); await pin(page, 'Ana', '5555'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.click('#hMenu');
+  ok(!(await visible(page, '#mCajas')) && (await texto(page, '#mCierre')).includes('Caja 2'), 'vendedor: no cambia la caja, pero ve cuál es');
+  ok(errores.length === 0, 'cajas: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();
 }
 
@@ -1159,7 +1242,7 @@ async function pruebaSeguridad(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));
