@@ -235,7 +235,7 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.2';
+const VERSION = '1.3';
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
             cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1' };
 const LISTAS = { mayorista: 'Mayorista', oferta: 'Oferta', consignacion: 'Consignación', retorno: 'Retorno' };
@@ -1139,7 +1139,7 @@ function rect(cx, x, y, w, h, o) {
 }
 // Columnas de la tabla (x inicial y ancho)
 const COLS = [{ t: 'Código', x: 36, w: 72 }, { t: 'Producto', x: 108, w: 246 }, { t: 'Cantidad', x: 354, w: 62, a: 'right' },
-              { t: 'Precio unitario', x: 416, w: 80, a: 'right' }, { t: 'Total', x: 496, w: 80, a: 'right' }];
+              { t: 'Precio unit.', x: 416, w: 80, a: 'right' }, { t: 'Total', x: 496, w: 80, a: 'right' }];
 async function paginasGuia(g) {
   const E = emisor(), logo = await imagen(E.logo), items = g.guia_items || [], pags = paginar(items.length);
   const titulo = (TIPOS[g.tipo] || 'Guía').toUpperCase(), nro = 'N° ' + numGuia(g.numero);
@@ -1157,71 +1157,71 @@ async function paginasGuia(g) {
       }
       const ancho = 380 - tx;
       let ly = 48;
-      texto(cx, E.nombre, tx, ly, { b: 1, s: 13, w: ancho }); ly += 14;
-      for (const s of [E.rut ? 'RUT: ' + E.rut : '', E.giro, E.direccion, [E.telefono ? 'Fono: ' + E.telefono : '', E.correo].filter(Boolean).join('  ·  ')].filter(Boolean)) { texto(cx, s, tx, ly, { s: 8.5, w: ancho }); ly += 11; }
+      texto(cx, E.nombre, tx, ly, { b: 1, s: 15.5, w: ancho }); ly += 16;
+      for (const s of [E.rut ? 'RUT: ' + E.rut : '', E.giro, E.direccion, [E.telefono ? 'Fono: ' + E.telefono : '', E.correo].filter(Boolean).join('  ·  ')].filter(Boolean)) { texto(cx, s, tx, ly, { s: 10.5, w: ancho }); ly += 13; }
       rect(cx, 386, 36, 190, 50, { g: 1.5 });
-      texto(cx, titulo, 481, 55, { b: 1, s: 11.5, a: 'center', w: 180 });
-      texto(cx, nro, 481, 76, { b: 1, s: 16, a: 'center' });
-      texto(cx, 'Fecha: ' + fechaTxt(g.fecha), 576, 100, { s: 9, a: 'right' });
-      texto(cx, 'Emitida por: ' + (g.us_nom || ''), 576, 112, { s: 9, a: 'right', w: 190 });
-      rect(cx, 426, 118, 150, 18, { g: 1.2 });
-      texto(cx, 'PARA ' + String(g.doc || '').toUpperCase(), 501, 131, { b: 1, s: 10, a: 'center' });
+      texto(cx, titulo, 481, 55, { b: 1, s: 13, a: 'center', w: 180 });
+      texto(cx, nro, 481, 77, { b: 1, s: 19, a: 'center' });
+      texto(cx, 'Fecha: ' + fechaTxt(g.fecha), 576, 100, { s: 10.5, a: 'right' });
+      texto(cx, 'Emitida por: ' + (g.us_nom || ''), 576, 113, { s: 10.5, a: 'right', w: 190 });
+      rect(cx, 416, 119, 160, 20, { g: 1.2 });
+      texto(cx, 'PARA ' + String(g.doc || '').toUpperCase(), 496, 133.5, { b: 1, s: 11.5, a: 'center' });
       // Cliente
       y = 146; linea(cx, 36, y, 576, y, 1);
-      rect(cx, 36, 152, 540, 62, { borde: true, g: 0.8 });
-      const dato = (et, v, x, yy, w) => { texto(cx, et, x, yy, { b: 1, s: 9 }); cx.font = 'bold 9px Arial, Helvetica, sans-serif'; texto(cx, v, x + cx.measureText(et).width + 4, yy, { s: 9, w: w - cx.measureText(et).width - 4 }); };
-      dato('Cliente:', (g.cli_cod ? g.cli_cod + ' - ' : '') + (g.cli_nom || ''), 44, 168, 330);
-      dato('Dirección:', g.cli_dir || '', 44, 184, 330);
-      dato('Teléfono:', g.cli_tel || '', 44, 200, 330);
-      dato('RUT:', g.cli_rut || '', 384, 168, 186);
-      dato('Forma de pago:', g.cli_pago || '', 384, 184, 186);
-      if (g.tipo === 'consignacion') dato('Pago:', g.estado === 'anulada' ? '—' : g.pago === 'pagada' ? 'Pagada' + (g.pago_fecha ? ' ' + fechaTxt(g.pago_fecha) : '') : 'Pendiente', 384, 200, 186);
-      y = 226;
+      rect(cx, 36, 152, 540, 66, { borde: true, g: 0.8 });
+      const dato = (et, v, x, yy, w) => { texto(cx, et, x, yy, { b: 1, s: 11 }); cx.font = 'bold 11px Arial, Helvetica, sans-serif'; texto(cx, v, x + cx.measureText(et).width + 4, yy, { s: 11, w: w - cx.measureText(et).width - 4 }); };
+      dato('Cliente:', (g.cli_cod ? g.cli_cod + ' - ' : '') + (g.cli_nom || ''), 44, 170, 330);
+      dato('Dirección:', g.cli_dir || '', 44, 188, 330);
+      dato('Teléfono:', g.cli_tel || '', 44, 206, 330);
+      dato('RUT:', g.cli_rut || '', 384, 170, 186);
+      dato('Forma de pago:', g.cli_pago || '', 384, 188, 186);
+      if (g.tipo === 'consignacion') dato('Pago:', g.estado === 'anulada' ? '—' : g.pago === 'pagada' ? 'Pagada' + (g.pago_fecha ? ' ' + fechaTxt(g.pago_fecha) : '') : 'Pendiente', 384, 206, 186);
+      y = 230;
     } else {
-      texto(cx, E.nombre, 36, 50, { b: 1, s: 11, w: 300 });
-      texto(cx, (TIPOS[g.tipo] || '') + ' ' + nro + ' (continuación)', 576, 50, { b: 1, s: 10, a: 'right' });
+      texto(cx, E.nombre, 36, 50, { b: 1, s: 13, w: 300 });
+      texto(cx, (TIPOS[g.tipo] || '') + ' ' + nro + ' (continuación)', 576, 50, { b: 1, s: 12, a: 'right' });
       linea(cx, 36, 58, 576, 58, 1);
       y = 70;
     }
     // Tabla
-    rect(cx, 36, y, 540, 20, { fondo: '#e5e7eb', g: 0.8 });
-    for (const c of COLS) texto(cx, c.t, c.a === 'right' ? c.x + c.w - 5 : c.x + 5, y + 13.5, { b: 1, s: 8.5, a: c.a || 'left' });
-    y += 20;
+    rect(cx, 36, y, 540, 22, { fondo: '#e5e7eb', g: 0.8 });
+    for (const c of COLS) texto(cx, c.t, c.a === 'right' ? c.x + c.w - 5 : c.x + 5, y + 15, { b: 1, s: 10.5, a: c.a || 'left', w: c.w - 6 });
+    y += 22;
     for (let i = pg.desde; i < pg.hasta; i++) {
       const it = items[i], nom = it.nom + (it.lista && it.lista !== 'mayorista' && it.lista !== 'consignacion' ? ' (' + (LISTAS[it.lista] || it.lista) + ')' : '');
       const v = [it.cod || '', nom, num(it.cant), plata(it.pre), plata(it.total != null ? it.total : Math.round(it.cant * it.pre))];
-      COLS.forEach((c, j) => texto(cx, v[j], c.a === 'right' ? c.x + c.w - 5 : c.x + 5, y + 13.5, { s: 9, a: c.a || 'left', w: c.w - 10 }));
+      COLS.forEach((c, j) => texto(cx, v[j], c.a === 'right' ? c.x + c.w - 5 : c.x + 5, y + 14.5, { s: 11, a: c.a || 'left', w: c.w - 10 }));
       linea(cx, 36, y + 20, 576, y + 20, 0.4, '#999');
       y += 20;
     }
     linea(cx, 36, y, 576, y, 0.8);
     if (pg.pie) {
       y += 16;
-      texto(cx, items.length + ' producto' + (items.length === 1 ? '' : 's') + ' · ' + num(unidades) + ' unidades', 36, y, { s: 9 });
+      texto(cx, items.length + ' producto' + (items.length === 1 ? '' : 's') + ' · ' + num(unidades) + ' unidades', 36, y, { s: 11 });
       // Totales
       const filas = Number(g.abono) ? [['Subtotal', plata(g.subtotal)], ['Abono', '−' + plata(g.abono)], ['TOTAL', plata(g.total)]] : [['TOTAL', plata(g.total)]];
       let ty = y - 10;
       filas.forEach((f, j) => {
         const fin = j === filas.length - 1;
-        if (fin) { rect(cx, 386, ty, 190, 22, { fondo: '#f3f4f6', g: 1.2 }); texto(cx, f[0], 394, ty + 15.5, { b: 1, s: 11 }); texto(cx, f[1], 570, ty + 15.5, { b: 1, s: 12, a: 'right' }); ty += 22; }
-        else { texto(cx, f[0], 394, ty + 12, { s: 9.5 }); texto(cx, f[1], 570, ty + 12, { s: 9.5, a: 'right' }); ty += 16; }
+        if (fin) { rect(cx, 386, ty, 190, 25, { fondo: '#f3f4f6', g: 1.2 }); texto(cx, f[0], 394, ty + 17.5, { b: 1, s: 13 }); texto(cx, f[1], 570, ty + 17.5, { b: 1, s: 14.5, a: 'right' }); ty += 25; }
+        else { texto(cx, f[0], 394, ty + 13, { s: 11 }); texto(cx, f[1], 570, ty + 13, { s: 11, a: 'right' }); ty += 17; }
       });
       // Firma
       y = Math.max(ty, y) + 16;
       rect(cx, 36, y, 540, 78, { g: 0.8 });
-      texto(cx, 'Recibí conforme', 46, y + 15, { b: 1, s: 10 });
-      const raya = (et, x, yy, w) => { texto(cx, et, x, yy, { s: 9 }); cx.font = '9px Arial, Helvetica, sans-serif'; linea(cx, x + cx.measureText(et).width + 4, yy + 2, x + w, yy + 2, 0.6); };
+      texto(cx, 'Recibí conforme', 46, y + 16, { b: 1, s: 12 });
+      const raya = (et, x, yy, w) => { texto(cx, et, x, yy, { s: 11 }); cx.font = '11px Arial, Helvetica, sans-serif'; linea(cx, x + cx.measureText(et).width + 4, yy + 2, x + w, yy + 2, 0.6); };
       raya('Nombre:', 46, y + 40, 260); raya('Firma:', 330, y + 40, 236);
       raya('RUT:', 46, y + 64, 260); raya('Fecha de recepción:', 330, y + 64, 236);
       y += 78;
-      if (E.catalogo) texto(cx, 'Catálogo de productos: ' + E.catalogo, 36, y + 16, { s: 8, c: '#333', w: 540 });
+      if (E.catalogo) texto(cx, 'Catálogo de productos: ' + E.catalogo, 36, y + 17, { s: 9.5, c: '#333', w: 540 });
     }
     if (g.estado === 'anulada') {
       cx.save(); cx.translate(306, 420); cx.rotate(-Math.PI / 7);
       texto(cx, 'ANULADA', 0, 30, { b: 1, s: 96, a: 'center', c: 'rgba(220,38,38,.28)' });
       cx.restore();
     }
-    texto(cx, 'Página ' + (k + 1) + ' de ' + pags.length, 576, 772, { s: 8, a: 'right', c: '#444' });
+    texto(cx, 'Página ' + (k + 1) + ' de ' + pags.length, 576, 772, { s: 9.5, a: 'right', c: '#444' });
     return cv;
   });
 }
