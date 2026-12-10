@@ -663,6 +663,63 @@ async function pruebaIVA(browser) {
   await ctx.close();
 }
 
+async function pruebaFamilias(browser) {
+  const S = nuevoServidor();
+  S.productos.push({ id: 'd1', cod: '7800000000024', nom: 'Bebida Cola 1,5 L x6 (mayor)', fam: 'Distribuidora', marca: '', uni: 'unidad', pre: 9990, stock: 5, min: 0, del: false, srv: 1004 },
+                   { id: 'd2', cod: '', nom: 'Pack Galletas x12', fam: ' distribuidora ', marca: '', uni: 'unidad', pre: 8000, stock: 5, min: 0, del: false, srv: 1005 },
+                   { id: 's1', cod: '', nom: 'Bolsa', fam: '', marca: '', uni: 'unidad', pre: 50, stock: 5, min: 0, del: false, srv: 1006 });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  const chips = await page.locator('#zFams button').allInnerTexts();
+  ok(chips.map(c => c.replace(/\s+/g, '')).join('|') === 'Todas6|Bebidas1|Distribuidora2|Galletas1|Lácteos1|Sinfamilia1',
+     'familias: botones Todas, cada familia (sin repetir por mayúsculas/espacios) y Sin familia al final: ' + chips.join(' | '));
+  const grupos = await page.locator('#zProductos .grupo span').allInnerTexts();
+  ok(grupos.join(',') === 'Bebidas,Distribuidora,Galletas,Lácteos,Sin familia' && (await page.locator('#zProductos .prod').count()) === 6,
+     'familias: en "Todas" los productos salen separados por familia: ' + grupos.join(','));
+  await foto(page, 'familias-todas');
+  await page.click('#zFams button[data-f="distribuidora"]');
+  ok((await page.locator('#zProductos .prod').count()) === 2 && (await page.locator('#zProductos .grupo').count()) === 0 &&
+     (await page.getAttribute('#zFams button.sel', 'data-f')) === 'distribuidora', 'familias: al elegir Distribuidora se ven solo sus 2 productos');
+  await foto(page, 'familias-una');
+  await page.fill('#q', 'pack');
+  ok((await page.locator('#zProductos .prod').count()) === 1 && (await texto(page, '#tProductos')).includes('en Distribuidora'), 'familias: buscar dentro de la familia elegida');
+  await page.fill('#q', 'agua');
+  ok((await page.locator('#zProductos .prod').count()) === 1 && (await texto(page, '#tProductos')).includes('todas las familias') &&
+     (await texto(page, '#zProductos')).includes('Galletas'), 'familias: si no está en la familia elegida, busca en todas y muestra su familia');
+  await page.press('#q', 'Enter');
+  ok(await page.evaluate(() => carro.some(i => i.pid === 'p2')), 'familias: Enter con un único resultado de otra familia lo agrega');
+  // la pistola lee códigos de cualquier familia
+  await page.fill('#q', '7801234567890'); await page.press('#q', 'Enter');
+  ok(await page.evaluate(() => carro.some(i => i.pid === 'p1')), 'familias: un código escaneado de otra familia igual se agrega');
+  await page.fill('#q', '');
+  await page.click('#zFams button[data-f="-"]');
+  ok((await page.locator('#zProductos .prod').count()) === 1 && (await texto(page, '#zProductos')).includes('Bolsa'), 'familias: "Sin familia" muestra los productos sin familia');
+  // se recuerda en este equipo
+  await page.reload(); await page.waitForSelector('#pVenta:not(.oculto)', { timeout: 15000 }).catch(() => {});
+  if (await page.isVisible('#pVenta')) {
+    ok((await page.getAttribute('#zFams button.sel', 'data-f')) === '-', 'familias: la familia elegida se recuerda en el equipo');
+  } else {
+    ok(await page.evaluate(() => JSON.parse(localStorage.getItem('pos.fam.v1')) === '-'), 'familias: la familia elegida se recuerda en el equipo');
+  }
+  ok(errores.length === 0, 'familias: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
+// Sin familias: no se muestran los botones
+async function pruebaSinFamilias(browser) {
+  const S = nuevoServidor();
+  S.productos.forEach(p => { p.fam = ''; });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage();
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(!(await page.isVisible('#zFams')) && (await page.locator('#zProductos .grupo').count()) === 0, 'sin familias: no hay botones de familia ni títulos de grupo');
+  await ctx.close();
+}
+
 // Productos con códigos EAN/UPC reales (con dígito verificador válido) para probar la cámara
 function conCodigosReales(S) {
   S.productos.push({ id: 'p5', cod: '7802215505263', nom: 'Leche Entera 1 L', uni: 'unidad', pre: 1100, stock: 20, min: 0, del: false, srv: 1004 },
@@ -1290,7 +1347,7 @@ async function pruebaSeguridad(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

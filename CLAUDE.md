@@ -82,6 +82,10 @@ Cajas: cada equipo es una caja (`pos.caja.v1`, `cajaAct()`; sin elegir = princip
 Menú → 🖥 Cajas (admin, `abrirCajas`): agregar, renombrar, quitar y "Usar en este equipo". La venta (`caja`), la anulación
 (`p_caja`) y el cierre van con la caja del equipo; el cierre muestra por vendedor y (admin) las otras cajas; cierres
 anteriores filtra por esta caja o todas (admin).
+Familias: los productos se separan por `productos.fam` (`listaFams`, `famClave` = norm sin espacios). Botones `#zFams`
+(Todas | cada familia | Sin familia); "Todas" los muestra agrupados con título; la elegida se recuerda en el equipo
+(`pos.fam.v1`). Buscar busca en la familia elegida y, si no hay nada, en todas (`productosVisibles`); la pistola y la
+cámara leen cualquier código. Sin familias no aparecen los botones.
 IVA: en 📦 Productos la casilla "Exento de IVA" (`#gExento`). El ticket marca los exentos con "(E)" y muestra Afecto,
 Exento, Neto e IVA 19 % (incluido) (`partirIVA`, `ivaVenta`); el cierre y Ventas del día muestran el desglose
 (`ivaResumenHTML`). Guías e Inventario no usan el IVA exento por ahora.

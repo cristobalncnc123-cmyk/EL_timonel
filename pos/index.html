@@ -62,6 +62,13 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 .prod .st{font-size:.8em;color:var(--mut)}
 .prod .st.bajo{color:var(--mal)}
 .vacio{padding:1.5em;text-align:center;color:var(--mut)}
+.fams{display:flex;flex:0 0 auto;gap:.4em;overflow-x:auto;padding:.1em 0 .3em;scrollbar-width:thin}
+.fams button{flex:0 0 auto;border-radius:999px;padding:.45em 1.1em;white-space:nowrap;min-height:40px}
+.fams button small{opacity:.7;margin-left:.35em;font-weight:400}
+.fams button.sel{background:var(--acc);color:var(--acc-tx);border-color:var(--acc);font-weight:700}
+.grupo{grid-column:1/-1;font-weight:700;margin:.6em 0 0;padding-bottom:.2em;border-bottom:1px solid var(--bd);display:flex;justify-content:space-between;align-items:baseline}
+.grupo:first-child{margin-top:0}
+.grupo small{color:var(--mut);font-weight:400}
 .carro{width:380px;flex:0 0 380px;display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--bd)}
 .carro-cab{display:flex;align-items:center;justify-content:space-between;padding:.8em 1em;border-bottom:1px solid var(--bd)}
 .carro-cab h2{font-size:1em;margin:0}
@@ -260,6 +267,7 @@ html.cam-nativo #vid{visibility:hidden}
       </div>
       <div id="zRapidos"></div>
       <div class="titulo" id="tProductos">Productos</div>
+      <div id="zFams" class="fams oculto" role="tablist" aria-label="Familias"></div>
       <div id="zProductos" class="productos"></div>
     </div>
     <aside class="carro" id="carro">
@@ -298,10 +306,10 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.9';
+const VERSION = '1.10';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
-            caja: 'pos.caja.v1', cajas: 'pos.cajas.v1' };
+            caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
 const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro' };
 
@@ -705,30 +713,88 @@ function pintarRapidos() {
   z.querySelectorAll('.rapidos button').forEach(el => el.onclick = () => usarBoton(botones.find(b => b.id === el.dataset.id)));
 }
 
-function buscarProductos(q) {
-  const lista = Object.values(productos.p);
+// Familias (productos.fam): la pantalla de venta los separa por familia. La elegida se recuerda en este equipo (K.fam).
+// '' = todas (agrupadas), '-' = sin familia, otro = norm(fam).
+const SIN_FAM = '-';
+function famClave(p) { return norm(p.fam || '').trim() || SIN_FAM; }
+function listaFams() {
+  const m = new Map();
+  for (const p of Object.values(productos.p)) {
+    const c = famClave(p);
+    if (!m.has(c)) m.set(c, { clave: c, nom: c === SIN_FAM ? 'Sin familia' : String(p.fam).trim(), n: 0 });
+    m.get(c).n++;
+  }
+  return [...m.values()].sort((a, b) => (a.clave === SIN_FAM) - (b.clave === SIN_FAM) || a.clave.localeCompare(b.clave, 'es'));
+}
+function famSel() {
+  const f = leer(K.fam, '');
+  return f && listaFams().some(x => x.clave === f) ? f : '';
+}
+
+function buscarProductos(q, fam) {
+  let lista = Object.values(productos.p);
+  if (fam) lista = lista.filter(p => famClave(p) === fam);
   q = norm(q).trim();
-  if (!q) return lista.sort((a, b) => norm(a.nom).localeCompare(norm(b.nom))).slice(0, 80);
+  const porNom = (a, b) => norm(a.nom).localeCompare(norm(b.nom));
+  if (!q) return lista.sort(fam ? porNom : (a, b) => (famClave(a) === SIN_FAM) - (famClave(b) === SIN_FAM) ||
+    famClave(a).localeCompare(famClave(b), 'es') || porNom(a, b)).slice(0, 300);
   const partes = q.split(/\s+/);
   return lista.filter(p => { const t = norm(p.nom + ' ' + (p.marca || '') + ' ' + (p.cod || '') + ' ' + (p.fam || '')); return partes.every(x => t.includes(x)); })
-    .sort((a, b) => (norm(a.cod) === q ? -1 : 0) - (norm(b.cod) === q ? -1 : 0) || norm(a.nom).localeCompare(norm(b.nom))).slice(0, 80);
+    .sort((a, b) => (norm(a.cod) === q ? -1 : 0) - (norm(b.cod) === q ? -1 : 0) || porNom(a, b)).slice(0, 80);
+}
+
+// Lo que se ve: busca en la familia elegida; si ahí no hay nada, en todas.
+function productosVisibles(q) {
+  const fam = famSel();
+  let lista = buscarProductos(q, fam), todas = !fam;
+  if (!lista.length && fam && q.trim()) { lista = buscarProductos(q, ''); todas = true; }
+  return { lista, fam, todas };
+}
+
+function pintarFams() {
+  const fams = listaFams(), z = $('zFams');
+  if (!fams.some(f => f.clave !== SIN_FAM)) { z.classList.add('oculto'); z.innerHTML = ''; return; }
+  const sel = famSel(), total = Object.keys(productos.p).length;
+  z.classList.remove('oculto');
+  z.innerHTML = [{ clave: '', nom: 'Todas', n: total }].concat(fams).map(f =>
+    '<button role="tab" data-f="' + esc(f.clave) + '" aria-selected="' + (f.clave === sel) + '"' + (f.clave === sel ? ' class="sel"' : '') + '>' +
+    esc(f.nom) + '<small>' + f.n + '</small></button>').join('');
+  z.querySelectorAll('button').forEach(el => el.onclick = () => {
+    guardar(K.fam, el.dataset.f); pintarProductos();
+    $('zProductos').scrollIntoView({ block: 'nearest' });
+  });
+  const b = z.querySelector('.sel'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function tarjetaProducto(p, inv, verFam) {
+  const bajo = Number(p.stock) <= Number(p.min || 0);
+  return '<button class="prod" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b><span class="pre">' + plata(p.pre) + (decimal(p.uni) ? ' / ' + (p.uni === 'kilo' ? 'kg' : 'L') : '') + '</span>' +
+    '<span class="st' + (bajo && inv ? ' bajo' : '') + '">' + [inv ? 'Stock ' + num(p.stock) : '', p.marca ? esc(p.marca) : '', verFam && p.fam ? esc(p.fam) : ''].filter(Boolean).join(' · ') + '</span></button>';
 }
 
 function pintarProductos() {
-  const q = $('q').value, lista = buscarProductos(q);
-  $('tProductos').textContent = q.trim() ? 'Resultados (' + lista.length + ')' : 'Productos';
+  pintarFams();
+  const q = $('q').value, busca = !!q.trim(), { lista, fam, todas } = productosVisibles(q);
+  const nomFam = fam ? (listaFams().find(f => f.clave === fam) || {}).nom : '';
+  $('tProductos').textContent = busca ? (fam && todas ? 'Resultados en todas las familias (' + lista.length + ')' : 'Resultados' + (fam ? ' en ' + nomFam : '') + ' (' + lista.length + ')') : 'Productos';
   if (!lista.length) {
-    $('zProductos').innerHTML = '<div class="vacio">' + (q.trim() ? 'No se encontró "' + esc(q) + '".<br><button id="pRapida" style="margin-top:.8em">Venta rápida sin producto</button>' : 'Aún no hay productos.' + (esAdmin() ? '<br><button id="pAgregar" class="pri" style="margin-top:.8em">＋ Agregar productos</button>' : ' Pide a un administrador que los agregue.')) + '</div>';
+    $('zProductos').innerHTML = '<div class="vacio">' + (busca ? 'No se encontró "' + esc(q) + '".<br><button id="pRapida" style="margin-top:.8em">Venta rápida sin producto</button>' : 'Aún no hay productos.' + (esAdmin() ? '<br><button id="pAgregar" class="pri" style="margin-top:.8em">＋ Agregar productos</button>' : ' Pide a un administrador que los agregue.')) + '</div>';
     if ($('pRapida')) $('pRapida').onclick = () => ventaLibre(q.trim());
     if ($('pAgregar')) $('pAgregar').onclick = () => editarProducto(null);
     return;
   }
   const inv = tieneInventario();
-  $('zProductos').innerHTML = lista.map(p => {
-    const bajo = Number(p.stock) <= Number(p.min || 0);
-    return '<button class="prod" data-id="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b><span class="pre">' + plata(p.pre) + (decimal(p.uni) ? ' / ' + (p.uni === 'kilo' ? 'kg' : 'L') : '') + '</span>' +
-      '<span class="st' + (bajo && inv ? ' bajo' : '') + '">' + [inv ? 'Stock ' + num(p.stock) : '', p.marca ? esc(p.marca) : ''].filter(Boolean).join(' · ') + '</span></button>';
-  }).join('');
+  const agrupar = !busca && !fam && listaFams().length > 1;
+  let html = '', grupo = null;
+  for (const p of lista) {
+    if (agrupar && famClave(p) !== grupo) {
+      grupo = famClave(p);
+      const f = listaFams().find(x => x.clave === grupo);
+      html += '<div class="grupo"><span>' + esc(f.nom) + '</span><small>' + f.n + '</small></div>';
+    }
+    html += tarjetaProducto(p, inv, busca && todas);
+  }
+  $('zProductos').innerHTML = html;
   $('zProductos').querySelectorAll('.prod').forEach(el => el.onclick = () => agregarProducto(productos.p[el.dataset.id]));
 }
 
@@ -738,7 +804,7 @@ $('q').addEventListener('keydown', ev => {
   ev.preventDefault();
   const q = $('q').value.trim(); if (!q) return;
   if (codigoLeido(q)) return;
-  const r = buscarProductos(q);
+  const r = productosVisibles(q).lista;
   if (r.length === 1) { agregarProducto(r[0]); limpiarBusqueda(); }
 });
 function limpiarBusqueda() { $('q').value = ''; pintarProductos(); enfocar(); }
@@ -1460,7 +1526,7 @@ function abrirProductos(q) {
     $('gpLista').innerHTML = l.length ? l.map(p => '<button data-gp="' + esc(p.id) + '"><span>' + esc(p.nom) + '<br><small class="mut">' +
       [p.cod ? 'Código ' + esc(p.cod) : 'sin código', p.marca ? esc(p.marca) : '', p.fam ? esc(p.fam) : '', p.exento ? 'Exento de IVA' : ''].filter(Boolean).join(' · ') + '</small></span><b>' +
       plata(p.pre) + (decimal(p.uni) ? ' / ' + (p.uni === 'kilo' ? 'kg' : 'L') : '') + '</b></button>').join('') +
-      (l.length === 80 ? '<p class="mut" style="font-size:.85em">Se muestran 80 de ' + total + '. Busca para encontrar el resto.</p>' : '')
+      (l.length >= 80 && l.length < total ? '<p class="mut" style="font-size:.85em">Se muestran ' + l.length + ' de ' + total + '. Busca para encontrar el resto.</p>' : '')
       : '<div class="vacio">' + (total ? 'Ninguno coincide.' : 'Aún no hay productos.') + '</div>';
     $('gpLista').querySelectorAll('[data-gp]').forEach(b => b.onclick = () => editarProducto(productos.p[b.dataset.gp], () => abrirProductos($('gpQ') ? $('gpQ').value : q)));
   };
