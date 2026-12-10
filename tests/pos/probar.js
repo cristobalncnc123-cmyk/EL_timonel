@@ -71,7 +71,7 @@ async function conectar(page, S) {
       if (b.password === S.clave) return json({ code: 422, error_code: 'same_password', msg: 'New password should be different from the old password.' }, 422);
       S.clave = b.password; return json({ email: 'negocio@prueba.cl' });
     }
-    if (ruta === '/auth/v1/logout') { S.salidas = (S.salidas || 0) + 1; return json(null, 204); }
+    if (ruta === '/auth/v1/logout') { S.salidas = (S.salidas || 0) + 1; S.logouts = (S.logouts || []).concat([url.search]); return json(null, 204); }
     if (req.headers()['authorization'] !== 'Bearer at-ok') return json({ message: 'JWT expired' }, 401);
     const cuerpo = req.postData() ? JSON.parse(req.postData()) : null;
     if (ruta === '/rest/v1/negocios' && m === 'PATCH') {
@@ -198,7 +198,7 @@ async function pruebaPC(browser) {
   // PIN
   await pin(page, 'Cristobal', '9999');
   await page.waitForFunction(() => document.getElementById('pinAviso').textContent);
-  ok((await texto(page, '#pinAviso')) === 'PIN incorrecto', 'PIN incorrecto: avisa y no entra');
+  ok((await texto(page, '#pinAviso')).startsWith('PIN incorrecto'), 'PIN incorrecto: avisa y no entra');
   await page.click('#pinVolver'); await pin(page, 'Cristobal', '1234');
   await page.waitForSelector('#pVenta:not(.oculto)');
   ok(true, 'PIN correcto (mismo cálculo que la app de inventario): entra a la caja');
@@ -1125,10 +1125,41 @@ async function pruebaUsuarios(browser) {
   await ctx.close();
 }
 
+async function pruebaSeguridad(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  const errores = []; page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page);
+  // Límite de intentos del PIN
+  for (let i = 1; i <= 4; i++) { await pin(page, 'Ana', '0000'); await page.click('#pinVolver'); }
+  await pin(page, 'Ana', '0000');
+  ok((await texto(page, '#pinAviso')).includes('espera'), 'PIN: al 5º intento malo pide esperar');
+  await page.click('#pinVolver'); await pin(page, 'Ana', '5555');
+  ok((await texto(page, '#pinAviso')).includes('Demasiados intentos') && !(await visible(page, '#pVenta')), 'PIN: mientras espera, ni el PIN correcto entra');
+  await page.reload(); await page.waitForSelector('#pPin:not(.oculto)');
+  await pin(page, 'Ana', '5555');
+  ok((await texto(page, '#pinAviso')).includes('Demasiados intentos'), 'PIN: recargar la página no borra la espera');
+  await page.evaluate(() => { const k = Object.keys(localStorage).find(x => x.endsWith('.pinf.v1')); const f = JSON.parse(localStorage.getItem(k)); f.hasta = Date.now() - 1; localStorage.setItem(k, JSON.stringify(f)); });
+  await page.click('#pinVolver'); await pin(page, 'Ana', '5555');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(await page.evaluate(() => !Object.keys(localStorage).some(x => x.endsWith('.pinf.v1'))), 'PIN: pasada la espera entra con el PIN correcto y se reinicia el contador');
+  await page.click('#hMenu');
+  ok(!(await page.locator('#mTodos').count()), 'un vendedor no ve "Cerrar sesión en todos los equipos"');
+  await page.click('#mUsuario'); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.click('#hMenu'); await page.click('#mTodos'); await page.click('#cfSi');
+  await page.waitForSelector('#pLogin:not(.oculto)');
+  const salidas = S.logouts || [];
+  ok(salidas.some(q => q.includes('scope=global')) && (await texto(page, '#lAviso')).includes('todos los equipos'), 'cerrar en todos: pide a Supabase cerrar todas las sesiones y vuelve al ingreso');
+  ok(!errores.length, 'seguridad: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

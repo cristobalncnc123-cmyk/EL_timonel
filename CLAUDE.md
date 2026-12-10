@@ -122,6 +122,12 @@ Requisitos en Supabase: la URL de la Caja en Authentication → URL Configuratio
 El correo de fábrica de Supabase SOLO envía a miembros del equipo de la organización (error
 `email_address_not_authorized`): para clientes reales hace falta SMTP propio (Authentication → SMTP).
 
+## Seguridad
+- PIN: tras 5 fallos hay que esperar 30 s, el doble cada vez (máx. 5 min), guardado en `pos.pinf.v1` / `guias.pinf.v1`
+  (`esperaPin()`, `probarPin`). El primer administrador también usa PIN de 4 números.
+- Menú (admin) → "🔐 Cerrar sesión en todos los equipos" (`cerrarTodos`): `POST /auth/v1/logout?scope=global`.
+- `guia_tipo_txt`, `guia_unidades`, `guia_rut_norm` con `search_path` fijo (aviso del linter de Supabase).
+
 ## Reglas
 - No borres ni cambies los `debug.keystore`. No guardes secretos (contraseña del negocio, `service_role`).
 - Después de cualquier cambio: corre todas las suites de pruebas y agrega pruebas nuevas.

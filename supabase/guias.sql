@@ -230,7 +230,7 @@ returns void language sql security definer set search_path = public as $$
 $$;
 
 create or replace function public.guia_tipo_txt(p_tipo text) returns text
-language sql immutable as $$
+language sql immutable set search_path = '' as $$
   select case p_tipo when 'consignacion' then 'Consignación' else 'Guía de Despacho' end
 $$;
 
@@ -266,7 +266,7 @@ end $$;
 
 -- Unidades por producto del inventario que movió (o movería) una lista de ítems.
 create or replace function public.guia_unidades(p_items jsonb) returns jsonb
-language sql immutable as $$
+language sql immutable set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('pid', pid, 'unidades', u, 'pre', pre)), '[]'::jsonb)
   from (
     select x->>'pid' pid, sum((x->>'cant')::numeric * coalesce((x->>'pack')::int, 1)) u,
@@ -569,7 +569,7 @@ end $$;
 -- ---------------------------------------------------------------------
 
 create or replace function public.guia_rut_norm(p text) returns text
-language sql immutable as $$ select lower(regexp_replace(coalesce(p, ''), '[^0-9kK]', '', 'g')) $$;
+language sql immutable set search_path = '' as $$ select lower(regexp_replace(coalesce(p, ''), '[^0-9kK]', '', 'g')) $$;
 
 create or replace function public.guia_cliente(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$

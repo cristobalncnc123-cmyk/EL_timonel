@@ -298,7 +298,7 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.6';
+const VERSION = '1.7';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
@@ -537,6 +537,18 @@ function mostrarNuevaClave(tk) {
 $('bloqueoReintentar').onclick = () => iniciar();
 $('bloqueoSalir').onclick = () => salirCuenta();
 
+// Cierra la sesión de la cuenta del negocio en TODOS los equipos (Supabase revoca todas las sesiones).
+function cerrarTodos() {
+  confirmar('Se cerrará la sesión de la cuenta del negocio en TODOS los equipos (celulares, tablets y PC), también en este. ' +
+    'Después cada equipo tendrá que volver a entrar con el correo y la clave. Úsalo si se perdió o robaron un equipo; ' +
+    'si alguien más pudo ver la clave, cámbiala también.', 'Cerrar en todos', async () => {
+    try {
+      const r = await pedir(SB_URL + '/auth/v1/logout?scope=global', { method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + await token() } });
+      if (!r.ok && r.status !== 401 && r.status !== 403) throw new Error('El servidor respondió ' + r.status);
+    } catch (e) { return toast('No se pudo cerrar en todos los equipos: ' + e.message); }
+    salirCuenta('Listo: se cerró la sesión en todos los equipos. Vuelve a entrar con el correo y la clave.');
+  });
+}
 function salirCuenta(msg) {
   for (const k of [K.ses, K.neg, K.prod, K.bot, K.us, K.usr]) localStorage.removeItem(k);
   ses = null; tok = null; negocio = null; productos = { cur: 0, p: {} }; botones = []; usuarios = []; usuario = null;
@@ -621,20 +633,33 @@ document.addEventListener('keydown', ev => {
 });
 $('pinOk').onclick = () => probarPin();
 $('pinVolver').onclick = () => mostrarPin();
+// Límite de intentos: tras 5 PIN malos hay que esperar (30 s, y el doble cada vez, hasta 5 min). Sobrevive a recargar.
+const K_PINF = 'pos.pinf.v1';
+function esperaPin() { const f = leer(K_PINF, null); return f && f.hasta > Date.now() ? Math.ceil((f.hasta - Date.now()) / 1000) : 0; }
 async function probarPin() {
   if (!pinUsr || !pinTxt) return;
+  const seg = esperaPin();
+  if (seg) { pinTxt = ''; pintarPuntos(); $('pinAviso').textContent = 'Demasiados intentos. Espera ' + seg + ' s.'; return; }
   if (await sha256(pinUsr.id + ':' + pinTxt) === pinUsr.h) {
+    localStorage.removeItem(K_PINF);
     usuario = { id: pinUsr.id, nom: pinUsr.nom, rol: pinUsr.rol }; guardar(K.usr, usuario);
     pinTxt = ''; pantalla('pVenta');
-  } else { pinTxt = ''; pintarPuntos(); $('pinAviso').textContent = 'PIN incorrecto'; if (navigator.vibrate) navigator.vibrate(150); }
+  } else {
+    const f = leer(K_PINF, { n: 0, hasta: 0 }); f.n++;
+    if (f.n >= 5) f.hasta = Date.now() + Math.min(30000 * Math.pow(2, f.n - 5), 300000);
+    guardar(K_PINF, f);
+    pinTxt = ''; pintarPuntos();
+    $('pinAviso').textContent = f.n >= 5 ? 'PIN incorrecto. Demasiados intentos: espera ' + esperaPin() + ' s.' : 'PIN incorrecto (' + (5 - f.n) + ' intento' + (5 - f.n === 1 ? '' : 's') + ' más antes de esperar)';
+    if (navigator.vibrate) navigator.vibrate(150);
+  }
 }
 function crearPrimerAdmin() {
-  ventana('<h2>Primer administrador</h2><label>Nombre</label><input id="nNom" autocomplete="off"><label>PIN (4 a 8 números)</label><input id="nPin" inputmode="numeric" type="password"><label>Repite el PIN</label><input id="nPin2" inputmode="numeric" type="password"><div class="aviso" id="nAviso"></div>' +
+  ventana('<h2>Primer administrador</h2><label>Nombre</label><input id="nNom" autocomplete="off"><label>PIN (4 números)</label><input id="nPin" inputmode="numeric" type="password" maxlength="4"><label>Repite el PIN</label><input id="nPin2" inputmode="numeric" type="password"><div class="aviso" id="nAviso"></div>' +
     '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="nOk">Crear</button></div>');
   $('nOk').onclick = async () => {
     const nom = $('nNom').value.trim(), pin = $('nPin').value;
     if (!nom) return $('nAviso').textContent = 'Escribe un nombre';
-    if (!/^\d{4,8}$/.test(pin)) return $('nAviso').textContent = 'El PIN debe tener de 4 a 8 números';
+    if (!/^\d{4}$/.test(pin)) return $('nAviso').textContent = 'El PIN debe tener 4 números';
     if (pin !== $('nPin2').value) return $('nAviso').textContent = 'Los PIN no coinciden';
     const id = uuid();
     try {
@@ -1748,7 +1773,7 @@ $('hMenu').onclick = () => {
     '<button id="mActualizar">🔄 Actualizar productos</button>' +
     '<button id="mTema">🌓 Tema claro / oscuro</button>' +
     '<button id="mUsuario">👤 Cambiar usuario</button>' +
-    (esAdmin() ? '<button id="mSalir" class="peligro">Cerrar sesión de la cuenta</button>' : '') +
+    (esAdmin() ? '<button id="mTodos" class="peligro">🔐 Cerrar sesión en todos los equipos</button><button id="mSalir" class="peligro">Cerrar sesión de la cuenta</button>' : '') +
     '</div><p class="mut" style="font-size:.85em">' + esc(ses && ses.email) + ' · versión ' + VERSION + '</p><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
   $('mVentas').onclick = () => abrirVentas();
   $('mCierre').onclick = () => abrirCierre();
@@ -1759,6 +1784,7 @@ $('hMenu').onclick = () => {
   $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); cargarDatos(true).then(() => toast('Productos al día')).catch(e => toast(e.message)); };
   $('mTema').onclick = () => { guardar(K.tema, document.documentElement.dataset.tema === 'oscuro' ? 'claro' : 'oscuro'); aplicarTema(); };
   $('mUsuario').onclick = () => { cerrarVentana(); usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
+  if ($('mTodos')) $('mTodos').onclick = cerrarTodos;
   if ($('mSalir')) $('mSalir').onclick = () => confirmar('Se cerrará la sesión de la cuenta del negocio en este equipo. Las ventas por enviar se conservan.', 'Cerrar sesión', () => salirCuenta());
 };
 $('hUsuario').onclick = () => $('hMenu').onclick();

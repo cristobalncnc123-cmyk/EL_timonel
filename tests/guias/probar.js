@@ -89,6 +89,7 @@ async function conectar(page, S) {
     const req = route.request(), url = new URL(req.url()), ruta = url.pathname, m = req.method(), q = k => url.searchParams.get(k);
     const json = (d, st) => route.fulfill({ status: st || 200, contentType: 'application/json', body: d == null ? '' : JSON.stringify(d) });
     if (S.caido) return route.abort('internetdisconnected');
+    if (ruta === '/auth/v1/logout') { S.salidas = (S.salidas || []).concat([url.search]); return json(null, 204); }
     if (ruta === '/auth/v1/token') {
       const b = JSON.parse(req.postData() || '{}');
       if (url.searchParams.get('grant_type') === 'password' && (b.email !== 'negocio@prueba.cl' || b.password !== S.clave))
@@ -687,6 +688,37 @@ async function pruebaUsuarios(browser) {
   await ctx.close();
 }
 
+async function pruebaSeguridad(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  const errores = []; page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page);
+  // Límite de intentos del PIN
+  for (let i = 1; i <= 4; i++) { await pin(page, 'Herbet', '0000'); await page.click('#pinVolver'); }
+  await pin(page, 'Herbet', '0000');
+  ok((await texto(page, '#pinAviso')).includes('espera'), 'PIN: al 5º intento malo pide esperar');
+  await page.click('#pinVolver'); await pin(page, 'Herbet', '5555');
+  ok((await texto(page, '#pinAviso')).includes('Demasiados intentos') && !(await visible(page, '#pApp')), 'PIN: mientras espera, ni el PIN correcto entra');
+  await page.reload(); await page.waitForSelector('#pPin:not(.oculto)');
+  await pin(page, 'Herbet', '5555');
+  ok((await texto(page, '#pinAviso')).includes('Demasiados intentos'), 'PIN: recargar la página no borra la espera');
+  await page.evaluate(() => { const k = Object.keys(localStorage).find(x => x.endsWith('.pinf.v1')); const f = JSON.parse(localStorage.getItem(k)); f.hasta = Date.now() - 1; localStorage.setItem(k, JSON.stringify(f)); });
+  await page.click('#pinVolver'); await pin(page, 'Herbet', '5555');
+  await page.waitForSelector('#pApp:not(.oculto)');
+  ok(await page.evaluate(() => !Object.keys(localStorage).some(x => x.endsWith('.pinf.v1'))), 'PIN: pasada la espera entra con el PIN correcto y se reinicia el contador');
+  await page.click('#hMenu');
+  ok(!(await page.locator('#mTodos').count()), 'un vendedor no ve "Cerrar sesión en todos los equipos"');
+  await page.click('#mUsuario'); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pApp:not(.oculto)');
+  await page.click('#hMenu'); await page.click('#mTodos'); await page.click('#cfSi');
+  await page.waitForSelector('#pLogin:not(.oculto)');
+  const salidas = S.salidas || [];
+  ok(salidas.some(q => q.includes('scope=global')) && (await texto(page, '#lAviso')).includes('todos los equipos'), 'cerrar en todos: pide a Supabase cerrar todas las sesiones y vuelve al ingreso');
+  ok(!errores.length, 'seguridad: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
@@ -694,6 +726,7 @@ async function pruebaUsuarios(browser) {
     await pruebaSinLicencia(browser);
     await pruebaSinInventario(browser);
     await pruebaUsuarios(browser);
+    await pruebaSeguridad(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');
