@@ -51,6 +51,7 @@ al hacer push a main; pruebas: `node tests/probar.js`). Ver su CLAUDE.md.
 - El stock lo descuenta la base: `pos_cobrar` (idempotente por id de venta), `pos_anular`, `pos_resumen`.
 - Cierre de caja: `pos_cierres`, `ventas.cierre_id`/`anul_cierre_id`, `pos_caja(p_caja)`, `pos_cerrar(p)`.
 - `producto_codigos` (negocio_id, cod): otros códigos de un producto con `pre` y `cant` (unidades que descuenta); `pos_cobrar` usa `pack`.
+  `pos_codigo_guardar` acepta licencia de Caja o de Inventario (la app de Inventario también los lee y los gestiona).
 - Varias cajas: `pos_cajas` (solo lectura; se escribe con `pos_caja_guardar`, admin). `ventas.caja`, `ventas.anul_caja`
   (donde se anuló: de ahí sale la devolución), `pos_cierres.caja`/`caja_nom`. La caja `'principal'` (se muestra "Caja 1")
   tiene las ventas antiguas y las de apps que no envían caja. Cada caja tiene su turno y cierre; `pos_caja` devuelve

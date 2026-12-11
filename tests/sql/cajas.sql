@@ -156,3 +156,24 @@ select prueba.ok((select pid from producto_codigos where cod = '7801610000021') 
 select prueba.como('k2@prueba.cl');
 select prueba.ok((select count(*) from producto_codigos) = 0, 'códigos: otro negocio no los ve');
 reset role;
+
+-- 9. Otros códigos con solo Inventario (sin Caja) y sin ninguna de las dos
+reset role;
+insert into auth.users (email) values ('inv@prueba.cl'), ('gui@prueba.cl');
+select admin_alta_negocio('Solo Bodega', 'inv@prueba.cl', array['inventario']);
+select admin_alta_negocio('Solo Guías', 'gui@prueba.cl', array['guias']);
+insert into usuarios (negocio_id, id, nom, rol, h, u) values
+  ((select id from negocios where nombre = 'Solo Bodega'), 'bod', 'Bodeguero', 'admin', pin_hash('bod', '1111'), 1),
+  ((select id from negocios where nombre = 'Solo Guías'), 'gad', 'Guía Admin', 'admin', pin_hash('gad', '2222'), 1);
+insert into productos (negocio_id, id, nom, pre, stock, u)
+values ((select id from negocios where nombre = 'Solo Bodega'), 'arroz', 'Arroz 1 kg', 1500, 10, 1),
+       ((select id from negocios where nombre = 'Solo Guías'), 'agua', 'Agua 1,5 L', 800, 10, 1);
+set role authenticated; select prueba.como('inv@prueba.cl');
+select usuario_entrar('bod', '1111')->>'pase' as pb \gset
+select pos_codigo_guardar(jsonb_build_object('us', 'bod', 'pase', :'pb', 'cod', '17800000000011', 'pid', 'arroz', 'nom', 'Saco x10', 'pre', 14000, 'cant', 10));
+select prueba.ok((select cant from producto_codigos where cod = '17800000000011') = 10, 'códigos: con solo Inventario también se pueden agregar');
+select prueba.como('gui@prueba.cl');
+select usuario_entrar('gad', '2222')->>'pase' as pg \gset
+select prueba.falla($$select pos_codigo_guardar(jsonb_build_object('us', 'gad', 'pase', '$$ || :'pg' || $$', 'cod', '111', 'pid', 'agua', 'pre', 1))$$,
+                    'códigos: sin Caja ni Inventario no se pueden agregar', 'activos');
+reset role;

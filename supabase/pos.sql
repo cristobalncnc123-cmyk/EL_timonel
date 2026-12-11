@@ -644,7 +644,7 @@ end $$;
 --  Un producto (un solo stock) puede tener más códigos de barras, cada uno con su precio y las
 --  unidades que descuenta. Ej.: Coca-Cola 3L (7801610…, $2.690, 1 u.) + código del paquete
 --  (7801610…, $15.900, 6 u.). La Caja los lee como cualquier código; pos_cobrar descuenta cant × pack.
---  Se escriben solo con pos_codigo_guardar (administrador).
+--  Se escriben solo con pos_codigo_guardar (administrador; con licencia de Caja o de Inventario).
 -- ---------------------------------------------------------------------
 create table if not exists public.producto_codigos (
   negocio_id text not null references public.negocios(id) default public.mi_negocio(),
@@ -683,8 +683,8 @@ begin
   if v_neg is null then
     raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
   end if;
-  if not public.tiene_modulo('pos') then
-    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  if not (public.tiene_modulo('pos') or public.tiene_modulo('inventario')) then
+    raise exception 'Ni la Caja ni el Inventario están activos para este negocio.' using errcode = '42501';
   end if;
   perform public.pase_exigir(p->>'us', p->>'pase', true);
   if v_cod is null or length(v_cod) > 40 then
