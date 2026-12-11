@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "caja-web",
+  "description": "La Caja web (GitHub Pages) puede imprimir, abrir el cajón, pasar a pantalla completa e iniciar con Windows.",
+  "windows": ["main"],
+  "local": true,
+  "remote": { "urls": ["https://cristobalncnc123-cmyk.github.io/EL_timonel/pos/*"] },
+  "permissions": [
+    "core:default",
+    "autostart:allow-enable",
+    "autostart:allow-disable",
+    "autostart:allow-is-enabled",
+    "allow-impresoras",
+    "allow-imprimir",
+    "allow-pantalla-completa"
+  ]
+}

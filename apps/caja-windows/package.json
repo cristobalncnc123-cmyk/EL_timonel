@@ -1,0 +1,11 @@
+{
+  "name": "caja-windows",
+  "private": true,
+  "description": "El Timonel · Caja para Windows (Tauri)",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

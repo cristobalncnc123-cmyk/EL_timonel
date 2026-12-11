@@ -826,6 +826,169 @@ async function pruebaOtrosCodigos(browser) {
   await ctx.close();
 }
 
+// App de Windows (Tauri) simulada: window.__TAURI__.core.invoke registra lo que se pide
+async function pruebaWindows(browser) {
+  const S = nuevoServidor();
+  S.guiaPrecios = [{ lista: 'mayorista', cod: '6000', pid: 'p1', pack: 6, pre: 10740 }];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.addInitScript(() => {
+    window.__inv = [];
+    window.__TAURI__ = { core: { invoke: async (cmd, args) => {
+      window.__inv.push({ cmd, args: args || {} });
+      if (cmd === 'impresoras') return { lista: ['Microsoft Print to PDF', 'XP-80C'], defecto: 'Microsoft Print to PDF' };
+      if (cmd === 'plugin:autostart|is_enabled') return false;
+      if (cmd === 'imprimir' && window.__falla) throw 'No se pudo abrir la impresora "XP-80C"';
+      return null;
+    } } };
+  });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  const inv = () => page.evaluate(() => window.__inv.slice());
+  const bytes = b64 => Buffer.from(b64, 'base64');
+  // Menú y ajustes
+  await page.click('#hMenu');
+  ok(await page.isVisible('#mImpresora') && await page.isVisible('#mCajon'), 'Windows: el menú muestra "Impresora y cajón" y "Abrir cajón"');
+  await page.click('#mImpresora'); await page.waitForFunction(() => document.querySelectorAll('#iNom option').length > 2);
+  ok((await page.inputValue('#iNom')) === 'XP-80C' && (await texto(page, '#iNom')).includes('(predeterminada)'), 'ajustes: lista las impresoras de Windows y sugiere la térmica (XP-80C)');
+  await foto(page, 'windows-impresora');
+  await page.click('#iProbar'); await page.waitForFunction(() => window.__inv.some(i => i.cmd === 'imprimir'));
+  let im = (await inv()).filter(i => i.cmd === 'imprimir');
+  let b = bytes(im[0].args.datos);
+  ok(im[0].args.impresora === 'XP-80C' && b[0] === 0x1b && b[1] === 0x40, 'probar impresión: va directo a la XP-80C empezando con ESC @');
+  const iv = b.indexOf(Buffer.from([0x1d, 0x76, 0x30, 0x00]));
+  ok(iv > 0 && b[iv + 4] === 72 && b[iv + 5] === 0, 'ticket: imagen ESC/POS de 576 puntos (72 bytes por línea)');
+  ok(b.slice(-7).equals(Buffer.from([0x1b, 0x64, 0x04, 0x1d, 0x56, 0x42, 0x00])), 'ticket: termina avanzando el papel y cortando');
+  ok(b.slice(iv + 8, iv + 8 + 72 * 128).some(x => x !== 0), 'ticket: la imagen tiene texto (puntos negros)');
+  ok(!b.includes(Buffer.from([0x1b, 0x70])), 'probar impresión: no abre el cajón');
+  if (FOTOS) { // lo que saldría en el papel: se vuelve a dibujar la imagen ESC/POS
+    const url = await page.evaluate(b64 => {
+      const b = Uint8Array.from(atob(b64), c => c.charCodeAt(0)), filas = [];
+      for (let i = 0; i < b.length - 7; i++) if (b[i] === 0x1d && b[i + 1] === 0x76 && b[i + 2] === 0x30) {
+        const w = b[i + 4] + b[i + 5] * 256, h = b[i + 6] + b[i + 7] * 256;
+        for (let y = 0; y < h; y++) filas.push(b.subarray(i + 8 + y * w, i + 8 + (y + 1) * w)); i += 8 + w * h - 1;
+      }
+      const c = document.createElement('canvas'); c.width = 576; c.height = filas.length;
+      const x = c.getContext('2d'), d = x.createImageData(576, filas.length);
+      filas.forEach((f, y) => { for (let px = 0; px < 576; px++) { const on = f[px >> 3] & (0x80 >> (px & 7)), k = (y * 576 + px) * 4; d.data[k] = d.data[k + 1] = d.data[k + 2] = on ? 0 : 255; d.data[k + 3] = 255; } });
+      x.putImageData(d, 0, 0); return c.toDataURL();
+    }, im[0].args.datos);
+    fs.writeFileSync(path.join(__dirname, 'capturas', 'windows-papel-prueba.png'), Buffer.from(url.split(',')[1], 'base64'));
+  }
+  await page.click('#iCajonP'); await page.waitForFunction(() => window.__inv.filter(i => i.cmd === 'imprimir').length === 2);
+  im = (await inv()).filter(i => i.cmd === 'imprimir');
+  ok(bytes(im[1].args.datos).equals(Buffer.from([0x1b, 0x40, 0x1b, 0x70, 0x00, 0x19, 0xfa])), 'probar cajón: envía solo la orden de abrir el cajón (ESC p)');
+  ok(!(await page.evaluate(() => localStorage.getItem('pos.imp.v1'))), 'probar no guarda los ajustes hasta tocar Guardar');
+  await page.check('#iInicio'); await page.check('#iCompleta'); await page.click('#iGuardar');
+  const cmds = (await inv()).map(i => i.cmd);
+  ok(cmds.includes('plugin:autostart|enable') && (await inv()).some(i => i.cmd === 'pantalla_completa' && i.args.si === true), 'guardar: activa "abrir al prender el PC" y la pantalla completa');
+  ok(JSON.parse(await page.evaluate(() => localStorage.getItem('pos.imp.v1'))).nom === 'XP-80C', 'guardar: la impresora queda guardada en este equipo');
+  // Cobro en efectivo: abre el cajón al tiro y luego imprime el ticket con número
+  await page.evaluate(() => { window.__inv = []; });
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod-pack');
+  await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForFunction(() => window.__inv.filter(i => i.cmd === 'imprimir').length >= 2);
+  im = (await inv()).filter(i => i.cmd === 'imprimir');
+  ok(bytes(im[0].args.datos).equals(Buffer.from([0x1b, 0x40, 0x1b, 0x70, 0x00, 0x19, 0xfa])), 'efectivo: primero abre el cajón');
+  ok(bytes(im[1].args.datos).includes(Buffer.from([0x1d, 0x76, 0x30, 0x00])) && im.length === 2, 'efectivo: después imprime el ticket (una sola vez)');
+  if (FOTOS) fs.writeFileSync(path.join(__dirname, 'capturas', 'windows-ticket.b64'), im[1].args.datos);
+  ok(await page.evaluate(() => productos.p.p1.stock === 4), 'pack: en pantalla el stock baja 6 (10 → 4), igual que en la base');
+  await page.evaluate(() => cerrarVentana());
+  // Débito: no abre el cajón, sí imprime
+  await page.evaluate(() => { window.__inv = []; });
+  await page.fill('#q', 'galletas'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('[data-m="debito"]'); await page.click('#cOk');
+  await page.waitForFunction(() => window.__inv.some(i => i.cmd === 'imprimir'));
+  await page.waitForTimeout(300);
+  im = (await inv()).filter(i => i.cmd === 'imprimir');
+  ok(im.length === 1 && !bytes(im[0].args.datos).includes(Buffer.from([0x1b, 0x70])), 'débito: imprime el ticket sin abrir el cajón');
+  // Reimprimir desde el comprobante
+  await page.click('#tImprimir'); await page.waitForFunction(() => window.__inv.filter(i => i.cmd === 'imprimir').length === 2);
+  ok(true, 'el botón Imprimir del comprobante imprime directo');
+  await page.evaluate(() => cerrarVentana());
+  // Sin internet: imprime igual (sin número), y no lo repite al volver
+  await page.evaluate(() => { window.__inv = []; });
+  S.caido = true;
+  await page.fill('#q', 'galletas'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('[data-m="debito"]'); await page.click('#cOk');
+  await page.waitForFunction(() => window.__inv.some(i => i.cmd === 'imprimir'), null, { timeout: 15000 });
+  S.caido = false; await page.evaluate(() => enviarCola()); await page.waitForTimeout(400);
+  ok((await inv()).filter(i => i.cmd === 'imprimir').length === 1, 'sin internet: imprime igual y al volver no lo repite');
+  await page.evaluate(() => cerrarVentana());
+  // Impresora con problemas: avisa y la venta queda igual
+  await page.evaluate(() => { window.__inv = []; window.__falla = true; });
+  await page.fill('#q', 'galletas'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('[data-m="debito"]'); await page.click('#cOk');
+  await page.waitForFunction(() => /No se imprimió/.test(document.getElementById('toast').textContent));
+  ok(S.ventas.length >= 4, 'impresora apagada: avisa "No se imprimió" y la venta queda registrada');
+  await page.evaluate(() => { window.__falla = false; cerrarVentana(); });
+  // Sin "imprimir al cobrar": no imprime
+  await page.evaluate(() => { window.__inv = []; localStorage.setItem('pos.imp.v1', JSON.stringify({ nom: 'XP-80C', auto: false, cajon: false })); });
+  await page.fill('#q', 'galletas'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cOk'); await page.waitForSelector('#tNueva');
+  await page.waitForTimeout(500);
+  ok(!(await inv()).some(i => i.cmd === 'imprimir'), 'sin "imprimir al cobrar" ni cajón: no envía nada a la impresora');
+  await page.evaluate(() => cerrarVentana());
+  // Cierre de caja: Imprimir va directo
+  await page.evaluate(() => { window.__inv = []; });
+  await page.click('#hMenu'); await page.click('#mCierre'); await page.waitForSelector('#kCont');
+  await page.fill('#kCont', '0'); await page.fill('#kDeja', '0'); await page.click('#kOk');
+  await page.waitForSelector('#kImprimir');
+  await page.click('#kImprimir'); await page.waitForFunction(() => window.__inv.some(i => i.cmd === 'imprimir'));
+  ok(true, 'cierre: Imprimir va directo a la impresora');
+  ok(errores.length === 0, 'Windows: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+  // En el navegador (sin app de Windows) el menú no muestra estas opciones
+  const S2 = nuevoServidor();
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page2 = await ctx2.newPage();
+  await conectar(page2, S2); await page2.goto(URL_APP);
+  await ingresar(page2); await pin(page2, 'Cristobal', '1234'); await page2.waitForSelector('#pVenta:not(.oculto)');
+  await page2.click('#hMenu');
+  ok(!(await page2.isVisible('#mImpresora')), 'navegador: el menú no muestra "Impresora y cajón"');
+  await ctx2.close();
+}
+
+// Versión web sin internet: el trabajador (pos/sw.js) entrega la última copia guardada.
+async function pruebaSinInternet(browser) {
+  const http = require('http');
+  const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+  const srv = http.createServer((q, r) => {
+    let f = decodeURIComponent(q.url.split('?')[0]).replace(/^\/pos\//, '');
+    if (!f || f.endsWith('/')) f += 'index.html';
+    const ruta = path.join(RAIZ, 'pos', f);
+    if (!ruta.startsWith(path.join(RAIZ, 'pos')) || !fs.existsSync(ruta)) { r.writeHead(404); return r.end(); }
+    r.writeHead(200, { 'Content-Type': tipos[path.extname(ruta)] || 'application/octet-stream' }); r.end(fs.readFileSync(ruta));
+  });
+  await new Promise(res => srv.listen(0, '127.0.0.1', res));
+  const base = 'http://127.0.0.1:' + srv.address().port + '/pos/';
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const errores = []; page.on('pageerror', e => errores.push(e.message));
+  await ctx.route(SB + '/**', r => r.abort());
+  // file:// (pruebas, APK): no se registra
+  const p0 = await ctx.newPage(); await p0.goto(URL_APP);
+  ok(!(await p0.evaluate(() => navigator.serviceWorker && navigator.serviceWorker.controller)), 'sin internet: en file:// no se instala el trabajador');
+  await p0.close();
+  await page.goto(base);
+  // en http://127.0.0.1 la página no lo registra (solo https); se registra a mano para probarlo
+  ok(!(await page.evaluate(() => navigator.serviceWorker.getRegistrations().then(l => l.length))), 'sin internet: solo se registra en https');
+  await page.evaluate(() => navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready));
+  await page.reload(); await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.waitForTimeout(300);
+  await ctx.setOffline(true);
+  await page.reload();
+  await page.waitForSelector('#pLogin:not(.oculto), #pVenta:not(.oculto)', { timeout: 8000 }).catch(() => {});
+  const ver = await page.evaluate(() => typeof VERSION === 'string' ? VERSION : '');
+  ok(/^1\.\d+$/.test(ver), 'sin internet: la Caja abre con la copia guardada (versión ' + ver + ')');
+  ok(await page.evaluate(() => fetch('zxing.min.js').then(r => r.ok).catch(() => false)), 'sin internet: el lector (zxing) también queda guardado');
+  ok(await page.evaluate(() => fetch('https://gljfxzqadxgyqexvbtcz.supabase.co/rest/v1/x').then(() => false).catch(() => true)), 'sin internet: Supabase no se sirve desde la copia');
+  await ctx.setOffline(false);
+  ok(!errores.length, 'sin internet: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close(); srv.close();
+}
+
 // Sin familias: no se muestran los botones
 async function pruebaSinFamilias(browser) {
   const S = nuevoServidor();
@@ -1465,7 +1628,7 @@ async function pruebaSeguridad(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-pantalla-completa"
+description = "Enables the pantalla_completa command without any pre-configured scope."
+commands.allow = ["pantalla_completa"]
+
+[[permission]]
+identifier = "deny-pantalla-completa"
+description = "Denies the pantalla_completa command without any pre-configured scope."
+commands.deny = ["pantalla_completa"]

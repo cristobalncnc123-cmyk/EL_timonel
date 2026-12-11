@@ -318,10 +318,10 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.12';
+const VERSION = '1.13';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
-            caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1' };
+            caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
 const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro' };
 
@@ -1136,6 +1136,11 @@ function cobrar(medio, recibido, descuento, nota, aut) {
   if (descuento && aut) { venta.desc_aut = aut.id; venta.desc_aut_nom = aut.nom; }
   if (nota) venta.nota = nota;
   const reg = { venta, estado: 'pendiente', res: null, err: null, t: Date.now(), total: totalCarro() - descuento, uni: carro.map(i => i.uni) };
+  const ai = ajustesImp();
+  if (escritorio() && ai.nom) {
+    if (ai.cajon && medio === 'efectivo') abrirCajon(true);
+    if (ai.auto) reg.imp = 1;                 // se imprime cuando la base da el número (o al quedar sin internet)
+  }
   cola.push(reg); guardar(K.cola, cola);
   carro = []; guardarCarro(); $('carro').classList.remove('abierto');
   verComprobante(reg);
@@ -1151,7 +1156,7 @@ async function enviarCola() {
       try {
         const r = await rpc('pos_cobrar', { p: reg.venta });
         reg.estado = 'ok'; reg.res = r; reg.err = null;
-        for (const it of reg.venta.items) if (it.pid && productos.p[it.pid] && r.inv) productos.p[it.pid].stock = Number(productos.p[it.pid].stock) - it.cant;
+        for (const it of reg.venta.items) if (it.pid && productos.p[it.pid] && r.inv) productos.p[it.pid].stock = Number(productos.p[it.pid].stock) - it.cant * (it.pack || 1);
         guardar(K.prod, productos);
         if (r.alertas && r.alertas.length) toast('Poco stock: ' + [...new Map(r.alertas.map(a => [a.pid, a])).values()].map(a => (productos.p[a.pid] || a).nom + ' (' + num(a.stock) + ')').join(', '), 5000);
       } catch (e) {
@@ -1165,6 +1170,7 @@ async function enviarCola() {
     const ok = cola.filter(v => v.estado === 'ok');
     cola = cola.filter(v => v.estado !== 'ok').concat(ok.slice(-50));
     guardar(K.cola, cola); enviando = false;
+    imprimirPendientes();
     estadoNube(!cola.some(v => v.estado === 'pendiente' && v.err)); pintarAvisoStock();
     if (!$('pVenta').classList.contains('oculto')) pintarProductos();
     if (comprobanteAbierto) verComprobante(comprobanteAbierto);
@@ -1235,7 +1241,7 @@ function verComprobante(reg) {
   $('tNueva').onclick = () => { comprobanteAbierto = null; cerrarVentana(); enfocar(); };
   if ($('tImagen')) $('tImagen').onclick = e => compartirComprobante(v, 'png', e.currentTarget);
   if ($('tPDF')) $('tPDF').onclick = e => compartirComprobante(v, 'pdf', e.currentTarget);
-  if ($('tImprimir')) $('tImprimir').onclick = () => imprimir(v);
+  if ($('tImprimir')) $('tImprimir').onclick = e => imprimir(v, e.currentTarget);
   if ($('tRecuperar')) $('tRecuperar').onclick = () => {
     carro = reg.venta.items.map((i, n) => Object.assign({ k: uuid(), uni: (reg.uni && reg.uni[n]) || 'unidad' }, i));
     cola = cola.filter(x => x !== reg); guardar(K.cola, cola); guardarCarro(); comprobanteAbierto = null; cerrarVentana();
@@ -1243,7 +1249,8 @@ function verComprobante(reg) {
 }
 // Imprimir (PC o navegador) en papel térmico de 80 mm: el logo va en blanco y negro puro (la impresora convierte
 // los grises en puntos). El comprobante empieza arriba de la hoja; el largo lo da el papel de la impresora.
-async function imprimir(v) {
+async function imprimir(v, boton) {
+  if (escritorio() && ajustesImp().nom) return imprimirDirecto(ticketFilas(v), { boton });
   const z = $('impresion');
   z.innerHTML = ticketHTML(v);
   const img = z.querySelector('img.logo');
@@ -1269,6 +1276,112 @@ async function logoBN() {
   logoBNCache = { src, url: c.toDataURL('image/png') };
   return logoBNCache.url;
 }
+// ---------- Caja para Windows (app de escritorio): impresión directa ESC/POS y cajón ----------
+// La app de Windows (apps/caja-windows, Tauri) abre esta misma página y le da window.__TAURI__.
+// El ticket se dibuja igual que el PNG (filasCanvas) a 576 puntos de ancho (80 mm, 203 ppp), se pasa a blanco y negro
+// y va como imagen ESC/POS (GS v 0) directo a la impresora, con corte. El cajón (conectado a la impresora) se abre
+// con ESC p. Ajustes por equipo en pos.imp.v1: { nom: impresora, auto: imprimir al cobrar, cajon: abrir al cobrar en efectivo }.
+const escritorio = () => !!(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
+const invocar = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
+function ajustesImp() { return Object.assign({ nom: '', auto: true, cajon: true }, leer(K.imp, {})); }
+const ESCPOS = { inicio: [0x1b, 0x40], cajon: [0x1b, 0x70, 0x00, 0x19, 0xfa], avance: [0x1b, 0x64, 0x04], corte: [0x1d, 0x56, 0x42, 0x00] };
+const ANCHO_PUNTOS = 576;
+// Imagen → bytes ESC/POS (GS v 0) en franjas de 128 líneas (algunas impresoras no aceptan imágenes muy altas de una vez).
+function rasterEscPos(cv) {
+  const w = cv.width, h = cv.height, bpr = Math.ceil(w / 8), d = cv.getContext('2d').getImageData(0, 0, w, h).data, out = [];
+  for (let y0 = 0; y0 < h; y0 += 128) {
+    const hh = Math.min(128, h - y0);
+    out.push(0x1d, 0x76, 0x30, 0x00, bpr & 255, bpr >> 8, hh & 255, hh >> 8);
+    for (let y = y0; y < y0 + hh; y++) {
+      for (let bx = 0; bx < bpr; bx++) {
+        let b = 0;
+        for (let k = 0; k < 8; k++) {
+          const x = bx * 8 + k;
+          if (x < w) {
+            const i = (y * w + x) * 4, lum = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+            if (d[i + 3] > 0 && lum < 160) b |= 0x80 >> k;
+          }
+        }
+        out.push(b);
+      }
+    }
+  }
+  return out;
+}
+function bytesTicket(F, conCajon) {
+  const cv = filasCanvas(F, ANCHO_PUNTOS / 360);
+  return new Uint8Array([].concat(ESCPOS.inicio, conCajon ? ESCPOS.cajon : [], rasterEscPos(cv), ESCPOS.avance, ESCPOS.corte));
+}
+async function enviarImpresora(bytes) {
+  const ai = ajustesImp();
+  if (!ai.nom) throw new Error('Elige la impresora en Menú → 🖨 Impresora y cajón.');
+  await invocar('imprimir', { impresora: ai.nom, datos: aBase64(bytes) });
+}
+async function imprimirDirecto(F, o) {
+  o = o || {};
+  const b = o.boton, txt = b && b.textContent;
+  if (b) { b.disabled = true; b.textContent = 'Imprimiendo…'; }
+  try { await logoPromesa(); await enviarImpresora(bytesTicket(F, o.cajon)); if (o.aviso !== false) toast('🖨 Impreso'); return true; }
+  catch (e) { toast('⚠ No se imprimió: ' + (e && e.message || e), 5000); return false; }
+  finally { if (b) { b.disabled = false; b.textContent = txt; } }
+}
+async function abrirCajon(callado) {
+  try { await enviarImpresora(new Uint8Array([].concat(ESCPOS.inicio, ESCPOS.cajon))); if (!callado) toast('💰 Cajón abierto'); }
+  catch (e) { toast('⚠ No se abrió el cajón: ' + (e && e.message || e), 5000); }
+}
+// Ventas cobradas con "imprimir al cobrar": se imprimen cuando la base da el número, o ya si quedaron sin internet.
+let imprimiendo = false;
+async function imprimirPendientes() {
+  if (imprimiendo || !escritorio()) return;
+  imprimiendo = true;
+  try {
+    for (const reg of cola.filter(r => r.imp && (r.estado !== 'pendiente' || r.err))) {
+      reg.imp = 0; guardar(K.cola, cola);
+      if (reg.estado === 'rechazada') continue;
+      await imprimirDirecto(ticketFilas(datosDeReg(reg)), { aviso: false });
+    }
+  } finally { imprimiendo = false; }
+}
+async function abrirImpresora() {
+  if (!esAdmin()) return toast('Solo un administrador puede cambiar la impresora');
+  const ai = ajustesImp();
+  ventana('<h2>🖨 Impresora y cajón</h2><p class="mut" style="margin-top:0">Se guarda solo en este equipo (' + esc(cajaAct().nom) + ').</p>' +
+    '<label>Impresora del ticket</label><select id="iNom"><option value="">Cargando…</option></select>' +
+    '<label class="check"><input type="checkbox" id="iAuto"' + (ai.auto ? ' checked' : '') + '> Imprimir el ticket al cobrar</label>' +
+    '<label class="check"><input type="checkbox" id="iCajon"' + (ai.cajon ? ' checked' : '') + '> Abrir el cajón al cobrar en efectivo</label>' +
+    '<label class="check"><input type="checkbox" id="iInicio"> Abrir la Caja al prender el computador</label>' +
+    '<label class="check"><input type="checkbox" id="iCompleta"' + (leer('pos.completa.v1', false) ? ' checked' : '') + '> Pantalla completa (sin bordes de ventana)</label>' +
+    '<div class="aviso" id="iAv"></div>' +
+    '<div class="botones"><button id="iProbar">🧾 Probar impresión</button><button id="iCajonP">💰 Probar cajón</button></div>' +
+    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="iGuardar">Guardar</button></div>');
+  try {
+    const r = await invocar('impresoras');
+    const lista = (r && r.lista) || [], sel = ai.nom || '';
+    const ops = lista.slice(); if (sel && !ops.includes(sel)) ops.unshift(sel);
+    $('iNom').innerHTML = '<option value="">— Sin impresora (usar la ventana de imprimir) —</option>' +
+      ops.map(n => '<option value="' + esc(n) + '">' + esc(n) + (n === r.defecto ? ' (predeterminada)' : '') + (lista.includes(n) ? '' : ' (no conectada)') + '</option>').join('');
+    $('iNom').value = sel || (lista.find(n => /xp|pos|80|term/i.test(n)) || '');
+  } catch (e) { $('iNom').innerHTML = '<option value="">No se pudo leer la lista</option>'; $('iAv').textContent = String(e && e.message || e); }
+  try { $('iInicio').checked = !!(await invocar('plugin:autostart|is_enabled')); } catch (e) { $('iInicio').disabled = true; }
+  const tomar = () => ({ nom: $('iNom').value, auto: $('iAuto').checked, cajon: $('iCajon').checked });
+  const conTemporal = async f => { const ant = leer(K.imp, null); guardar(K.imp, tomar()); try { await f(); } finally { if (ant) guardar(K.imp, ant); else localStorage.removeItem(K.imp); } };
+  $('iProbar').onclick = e => conTemporal(() => imprimirDirecto(filasPrueba(), { boton: e.currentTarget }));
+  $('iCajonP').onclick = () => conTemporal(() => abrirCajon());
+  $('iGuardar').onclick = async () => {
+    guardar(K.imp, tomar());
+    try { await invocar($('iInicio').checked ? 'plugin:autostart|enable' : 'plugin:autostart|disable'); } catch (e) { /* sin permiso: se ignora */ }
+    const completa = $('iCompleta').checked; guardar('pos.completa.v1', completa);
+    try { await invocar('pantalla_completa', { si: completa }); } catch (e) { /* idem */ }
+    toast('✔ Guardado'); cerrarVentana();
+  };
+}
+function filasPrueba() {
+  const n = (negocio && negocio.negocio) || {}, ai = $('iNom') ? $('iNom').value : ajustesImp().nom;
+  return [{ k: 'c', s: n.nombre || 'El Timonel', neg: 1, g: 1.3 }, { k: 'c', s: 'Prueba de impresión', g: 1 }, { k: 'hr' },
+          { k: 'l', a: 'Caja', b: cajaAct().nom }, { k: 'l', a: 'Impresora', b: ai }, { k: 'l', a: 'Fecha', b: new Date().toLocaleString('es-CL') },
+          { k: 'box', a: 'TOTAL', b: plata(12345) }, { k: 'c', s: 'Si se lee bien y cortó el papel, está listo.', m: 1, g: 0.9 }];
+}
+
 // ---------- comprobante como imagen (PNG) o PDF, con el mismo diseño ----------
 // IVA (19 %) incluido en los precios. Lo exento (p. ej. cigarros) no lleva IVA.
 // La base guarda la parte exenta de cada venta (ventas.exento); si aún no llega, se calcula igual que la base:
@@ -1934,7 +2047,10 @@ function verCierre(c, recien) {
   if ($('kVolver')) $('kVolver').onclick = () => abrirCierres();
   $('kImagen').onclick = e => compartirFilas(F, base, 'png', e.currentTarget);
   $('kPDF').onclick = e => compartirFilas(F, base, 'pdf', e.currentTarget);
-  if ($('kImprimir')) $('kImprimir').onclick = () => { $('impresion').innerHTML = filasHTML(F); window.print(); };
+  if ($('kImprimir')) $('kImprimir').onclick = e => {
+    if (escritorio() && ajustesImp().nom) return imprimirDirecto(F, { boton: e.currentTarget });
+    $('impresion').innerHTML = filasHTML(F); window.print();
+  };
 }
 async function abrirCierres(todas) {
   const cja = cajaAct();
@@ -2117,6 +2233,7 @@ $('hMenu').onclick = () => {
     '<button id="mVentas">🧾 Ventas del día</button>' +
     '<button id="mCierre">🔒 Cierre de caja · ' + esc(cajaAct().nom) + '</button>' +
     (esAdmin() ? '<button id="mCajas">🖥 Cajas (este equipo: ' + esc(cajaAct().nom) + ')</button>' : '') +
+    (esAdmin() && escritorio() ? '<button id="mImpresora">🖨 Impresora y cajón</button><button id="mCajon">💰 Abrir cajón</button>' : '') +
     (esAdmin() ? '<button id="mUsuarios">👥 Usuarios (vendedores y roles)</button><button id="mProductos">📦 Productos (agregar, editar, borrar)</button><button id="mBotones">⚡ Botones rápidos</button><button id="mNegocio">🏪 Datos del comprobante</button>' : '') +
     '<button id="mActualizar">🔄 Actualizar productos</button>' +
     '<button id="mTema">🌓 Tema claro / oscuro</button>' +
@@ -2126,6 +2243,8 @@ $('hMenu').onclick = () => {
   $('mVentas').onclick = () => abrirVentas();
   $('mCierre').onclick = () => abrirCierre();
   if ($('mCajas')) $('mCajas').onclick = abrirCajas;
+  if ($('mImpresora')) $('mImpresora').onclick = abrirImpresora;
+  if ($('mCajon')) $('mCajon').onclick = () => { cerrarVentana(); abrirCajon(); };
   if ($('mBotones')) $('mBotones').onclick = abrirBotones;
   if ($('mProductos')) $('mProductos').onclick = () => abrirProductos();
   if ($('mUsuarios')) $('mUsuarios').onclick = abrirUsuarios;
@@ -2350,6 +2469,9 @@ $('escZoom').onclick = async () => {
 window.addEventListener('online', () => { enviarCola(); cargarDatos().catch(() => {}); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ses) { enviarCola(); cargarDatos().catch(() => {}); } });
 setInterval(() => { if (ses && !document.hidden) { enviarCola(); cargarDatos().catch(() => {}); } }, 30000);
+// Versión web (PC y programa de Windows): abre sin internet con la última copia guardada (pos/sw.js).
+if (location.protocol === 'https:' && !nativo() && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (escritorio() && leer('pos.completa.v1', false)) invocar('pantalla_completa', { si: true }).catch(() => {});
 
 // Pistola USB / Bluetooth: si escriben un código y Enter fuera del buscador, también se agrega
 let bufer = '', buferT = 0;

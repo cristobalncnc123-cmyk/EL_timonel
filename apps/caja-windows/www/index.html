@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>El Timonel · Caja</title>
+<style>
+  html,body{margin:0;height:100%;font-family:system-ui,"Segoe UI",Roboto,Arial,sans-serif;background:#0b0d16;color:#eceefa}
+  body{display:flex;align-items:center;justify-content:center;text-align:center}
+  .c{max-width:420px;padding:2em}
+  svg{width:84px;height:84px;color:#8b93fa;animation:g 6s linear infinite}
+  @keyframes g{to{transform:rotate(360deg)}}
+  h1{font-size:1.5em;margin:.6em 0 .2em}
+  p{color:#9aa1bf;line-height:1.45}
+  button{margin-top:1em;font:inherit;font-weight:600;padding:.8em 1.6em;border-radius:12px;border:0;background:#8b93fa;color:#0b0d16;cursor:pointer}
+  .oculto{display:none}
+</style>
+</head>
+<body>
+<div class="c">
+  <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" aria-hidden="true">
+    <circle cx="50" cy="50" r="26"/><circle cx="50" cy="50" r="8"/>
+    <path d="M50 6v18M50 76v18M6 50h18M76 50h18M19 19l13 13M68 68l13 13M81 19L68 32M32 68L19 81"/>
+  </svg>
+  <h1>El Timonel · Caja</h1>
+  <p id="msg">Abriendo la Caja…</p>
+  <button id="otra" class="oculto">Reintentar</button>
+</div>
+<script>
+// La Caja vive en la web (se actualiza sola). La primera vez necesita internet; después abre aunque no haya
+// (la Caja web se guarda en el equipo).
+var CAJA = 'https://cristobalncnc123-cmyk.github.io/EL_timonel/pos/';
+function ir() { localStorage.setItem('caja.abierta', '1'); location.replace(CAJA); }
+function probar() {
+  document.getElementById('msg').textContent = 'Abriendo la Caja…';
+  document.getElementById('otra').classList.add('oculto');
+  var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 8000);
+  fetch(CAJA, { mode: 'no-cors', cache: 'no-store', signal: ctl.signal })
+    .then(function () { clearTimeout(t); ir(); })
+    .catch(function () {
+      clearTimeout(t);
+      if (localStorage.getItem('caja.abierta')) return ir();   // ya se abrió antes: funciona sin internet
+      document.getElementById('msg').textContent = 'La primera vez la Caja necesita internet. Revisa la conexión del equipo y toca Reintentar.';
+      document.getElementById('otra').classList.remove('oculto');
+    });
+}
+document.getElementById('otra').onclick = probar;
+probar();
+</script>
+</body>
+</html>

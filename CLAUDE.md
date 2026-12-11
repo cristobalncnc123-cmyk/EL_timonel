@@ -21,6 +21,12 @@ pos/                 app de Caja (una página, sin dependencias). También es la
 apps/pos/            envoltorio Android (Capacitor 7). El workflow copia pos/ a www/.
                      debug.keystore = firma fija de la Caja (no cambiar ni borrar)
 .github/workflows/caja.yml   compila el APK (artefacto "caja-apk")
+apps/caja-windows/    programa para Windows (Tauri 2, app.eltimonel.caja): www/index.html abre la Caja web
+                     (GitHub Pages) y src-tauri/ da impresión directa (impresora.rs, winspool RAW), pantalla completa,
+                     inicio con Windows (autostart) y una sola ventana. Se actualiza solo (carga la web).
+.github/workflows/caja-windows.yml  compila el instalador NSIS en windows-latest (artefacto "caja-windows")
+pos/sw.js            trabajador de la versión web: abre la Caja sin internet (primero red, si no la copia guardada;
+                     solo archivos de pos/, nunca Supabase). Se registra solo en https y fuera del APK.
 admin/               panel de administración (solo web, no va en el APK): dar de alta clientes,
                      licencias, contraseñas, borrar clientes de prueba (no los 🔒 protegidos).
                      https://cristobalncnc123-cmyk.github.io/EL_timonel/admin/
@@ -124,6 +130,15 @@ Imprimir (solo PC/navegador) para térmica de 80 mm (XP-80, 72 mm imprimibles): 
 navegador), `#impresion` de 68 mm todo en negro puro (sin grises ni fondos), logo convertido a blanco y negro (`logoBN`),
 sin tamaño de hoja fijo (Chrome con impresora real usa el papel del driver y centraría la página si pide otro).
 Para que no sobre papel: en la XP-80 (Windows) papel de rollo "80 x 3276 mm", márgenes Ninguno, sin encabezados.
+
+Programa de Windows (`escritorio()` = existe `window.__TAURI__`; `invocar(cmd, args)`): Menú (admin) → "🖨 Impresora y cajón"
+(`abrirImpresora`, guardado por equipo en `pos.imp.v1` = `{nom, auto, cajon}`; además "Abrir con Windows" y pantalla completa
+`pos.completa.v1`) y "💰 Abrir cajón". Con impresora elegida, el ticket y el cierre se dibujan con `filasCanvas` a 576 puntos y
+se envían como ESC/POS raster (`bytesTicket`: ESC @, cajón ESC p, GS v 0 en bandas, avance, corte) por el comando `imprimir`.
+Al cobrar en efectivo abre el cajón; con "imprimir al cobrar" la venta lleva `imp` y se imprime una vez cuando queda registrada
+o en cola (`imprimirPendientes`). Sin el programa (navegador) todo sigue con la ventana de imprimir de siempre.
+Comandos Rust: `impresoras` → {lista, defecto}, `imprimir(impresora, datos base64)`, `pantalla_completa(si)`; permisos en
+`src-tauri/capabilities/caja.json` (solo la URL de la Caja web). Compilar/verificar aquí: `cargo check --target x86_64-pc-windows-msvc`.
 
 ## Guías (guias/index.html)
 Mismo ingreso que la Caja (cuenta del negocio → usuario con PIN; claves `guias.*` en localStorage) y licencia `guias`.
