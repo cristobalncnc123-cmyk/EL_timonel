@@ -832,7 +832,7 @@ async function pruebaWindows(browser) {
   S.guiaPrecios = [{ lista: 'mayorista', cod: '6000', pid: 'p1', pack: 6, pre: 10740 }];
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   await ctx.addInitScript(() => {
-    window.__inv = [];
+    window.__inv = []; window.__dialogo = 0; window.print = () => { window.__dialogo++; };
     window.__TAURI__ = { core: { invoke: async (cmd, args) => {
       window.__inv.push({ cmd, args: args || {} });
       if (cmd === 'impresoras') return { lista: ['Microsoft Print to PDF', 'XP-80C'], defecto: 'Microsoft Print to PDF' };
@@ -847,6 +847,16 @@ async function pruebaWindows(browser) {
   await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
   const inv = () => page.evaluate(() => window.__inv.slice());
   const bytes = b64 => Buffer.from(b64, 'base64');
+  // Sin configurar nada: busca sola la térmica (no el PDF predeterminado) y nunca abre la ventana de imprimir
+  await page.fill('#q', 'galletas'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForFunction(() => window.__inv.filter(i => i.cmd === 'imprimir').length >= 2);
+  let im0 = (await inv()).filter(i => i.cmd === 'imprimir');
+  ok(im0.every(i => i.args.impresora === 'XP-80C') && bytes(im0[0].args.datos).includes(Buffer.from([0x1b, 0x70])) && im0.length === 2,
+    'sin configurar: abre el cajón e imprime solo en la térmica XP-80C (no en el PDF predeterminado)');
+  await page.click('#tImprimir'); await page.waitForFunction(() => window.__inv.filter(i => i.cmd === 'imprimir').length === 3);
+  ok((await page.evaluate(() => window.__dialogo)) === 0, 'sin configurar: Imprimir va directo, sin la ventana de imprimir de Windows');
+  await page.evaluate(() => { cerrarVentana(); window.__inv = []; });
   // Menú y ajustes
   await page.click('#hMenu');
   ok(await page.isVisible('#mImpresora') && await page.isVisible('#mCajon'), 'Windows: el menú muestra "Impresora y cajón" y "Abrir cajón"');
@@ -939,6 +949,26 @@ async function pruebaWindows(browser) {
   ok(true, 'cierre: Imprimir va directo a la impresora');
   ok(errores.length === 0, 'Windows: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();
+  // Solo hay impresoras PDF: avisa y tampoco abre la ventana de imprimir (también con __TAURI_INTERNALS__ sin __TAURI__)
+  const S3 = nuevoServidor();
+  const ctx3 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx3.addInitScript(() => {
+    window.__inv = []; window.__dialogo = 0; window.print = () => { window.__dialogo++; };
+    window.__TAURI_INTERNALS__ = { invoke: async (cmd, args) => {
+      window.__inv.push({ cmd, args: args || {} });
+      if (cmd === 'impresoras') return { lista: ['Microsoft Print to PDF', 'Microsoft XPS Document Writer'], defecto: 'Microsoft Print to PDF' };
+      return null;
+    } };
+  });
+  const page3 = await ctx3.newPage();
+  await conectar(page3, S3); await page3.goto(URL_APP);
+  await ingresar(page3); await pin(page3, 'Cristobal', '1234'); await page3.waitForSelector('#pVenta:not(.oculto)');
+  await page3.fill('#q', 'galletas'); await page3.click('#zProductos .prod');
+  await page3.click('#bCobrar'); await page3.click('[data-m="debito"]'); await page3.click('#cOk');
+  await page3.waitForFunction(() => /No encontré la impresora/.test(document.getElementById('toast').textContent));
+  ok(!(await page3.evaluate(() => window.__inv.some(i => i.cmd === 'imprimir'))) && (await page3.evaluate(() => window.__dialogo)) === 0,
+    'solo impresoras PDF: avisa "No encontré la impresora", no manda nada al PDF ni abre la ventana de imprimir');
+  await ctx3.close();
   // En el navegador (sin app de Windows) el menú no muestra estas opciones
   const S2 = nuevoServidor();
   const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });

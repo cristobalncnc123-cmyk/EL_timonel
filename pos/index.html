@@ -318,7 +318,7 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.13';
+const VERSION = '1.14';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1' };
@@ -1137,7 +1137,7 @@ function cobrar(medio, recibido, descuento, nota, aut) {
   if (nota) venta.nota = nota;
   const reg = { venta, estado: 'pendiente', res: null, err: null, t: Date.now(), total: totalCarro() - descuento, uni: carro.map(i => i.uni) };
   const ai = ajustesImp();
-  if (escritorio() && ai.nom) {
+  if (escritorio()) {
     if (ai.cajon && medio === 'efectivo') abrirCajon(true);
     if (ai.auto) reg.imp = 1;                 // se imprime cuando la base da el número (o al quedar sin internet)
   }
@@ -1250,7 +1250,7 @@ function verComprobante(reg) {
 // Imprimir (PC o navegador) en papel térmico de 80 mm: el logo va en blanco y negro puro (la impresora convierte
 // los grises en puntos). El comprobante empieza arriba de la hoja; el largo lo da el papel de la impresora.
 async function imprimir(v, boton) {
-  if (escritorio() && ajustesImp().nom) return imprimirDirecto(ticketFilas(v), { boton });
+  if (escritorio()) return imprimirDirecto(ticketFilas(v), { boton });   // programa de Windows: nunca la ventana de imprimir
   const z = $('impresion');
   z.innerHTML = ticketHTML(v);
   const img = z.querySelector('img.logo');
@@ -1281,8 +1281,22 @@ async function logoBN() {
 // El ticket se dibuja igual que el PNG (filasCanvas) a 576 puntos de ancho (80 mm, 203 ppp), se pasa a blanco y negro
 // y va como imagen ESC/POS (GS v 0) directo a la impresora, con corte. El cajón (conectado a la impresora) se abre
 // con ESC p. Ajustes por equipo en pos.imp.v1: { nom: impresora, auto: imprimir al cobrar, cajon: abrir al cobrar en efectivo }.
-const escritorio = () => !!(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
-const invocar = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
+// Sin impresora elegida se usa sola la térmica (nombre con XP, POS, 80, térmica…) o la predeterminada (nunca PDF/XPS/Fax).
+const tauriInvoke = () => (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) || (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke);
+const escritorio = () => !!tauriInvoke();
+const invocar = (cmd, args) => tauriInvoke()(cmd, args);
+const IMP_TERMICA = /xp|pos|80|term|ticket|receipt|recibo/i, IMP_NO = /pdf|xps|onenote|fax|document/i;
+let impAuto = '';
+async function nombreImpresora() {
+  const ai = ajustesImp();
+  if (ai.nom) return ai.nom;
+  if (!impAuto) {
+    const r = await invocar('impresoras'), l = ((r && r.lista) || []).filter(n => !IMP_NO.test(n));
+    impAuto = l.find(n => IMP_TERMICA.test(n)) || (r && r.defecto && !IMP_NO.test(r.defecto) ? r.defecto : '') || (l.length === 1 ? l[0] : '');
+  }
+  if (!impAuto) throw new Error('No encontré la impresora de tickets. Un administrador puede elegirla en Menú → 🖨 Impresora y cajón.');
+  return impAuto;
+}
 function ajustesImp() { return Object.assign({ nom: '', auto: true, cajon: true }, leer(K.imp, {})); }
 const ESCPOS = { inicio: [0x1b, 0x40], cajon: [0x1b, 0x70, 0x00, 0x19, 0xfa], avance: [0x1b, 0x64, 0x04], corte: [0x1d, 0x56, 0x42, 0x00] };
 const ANCHO_PUNTOS = 576;
@@ -1313,16 +1327,14 @@ function bytesTicket(F, conCajon) {
   return new Uint8Array([].concat(ESCPOS.inicio, conCajon ? ESCPOS.cajon : [], rasterEscPos(cv), ESCPOS.avance, ESCPOS.corte));
 }
 async function enviarImpresora(bytes) {
-  const ai = ajustesImp();
-  if (!ai.nom) throw new Error('Elige la impresora en Menú → 🖨 Impresora y cajón.');
-  await invocar('imprimir', { impresora: ai.nom, datos: aBase64(bytes) });
+  await invocar('imprimir', { impresora: await nombreImpresora(), datos: aBase64(bytes) });
 }
 async function imprimirDirecto(F, o) {
   o = o || {};
   const b = o.boton, txt = b && b.textContent;
   if (b) { b.disabled = true; b.textContent = 'Imprimiendo…'; }
   try { await logoPromesa(); await enviarImpresora(bytesTicket(F, o.cajon)); if (o.aviso !== false) toast('🖨 Impreso'); return true; }
-  catch (e) { toast('⚠ No se imprimió: ' + (e && e.message || e), 5000); return false; }
+  catch (e) { impAuto = ''; toast('⚠ No se imprimió: ' + (e && e.message || e), 6000); return false; }
   finally { if (b) { b.disabled = false; b.textContent = txt; } }
 }
 async function abrirCajon(callado) {
@@ -1358,7 +1370,7 @@ async function abrirImpresora() {
     const r = await invocar('impresoras');
     const lista = (r && r.lista) || [], sel = ai.nom || '';
     const ops = lista.slice(); if (sel && !ops.includes(sel)) ops.unshift(sel);
-    $('iNom').innerHTML = '<option value="">— Sin impresora (usar la ventana de imprimir) —</option>' +
+    $('iNom').innerHTML = '<option value="">— Automática (la térmica que encuentre) —</option>' +
       ops.map(n => '<option value="' + esc(n) + '">' + esc(n) + (n === r.defecto ? ' (predeterminada)' : '') + (lista.includes(n) ? '' : ' (no conectada)') + '</option>').join('');
     $('iNom').value = sel || (lista.find(n => /xp|pos|80|term/i.test(n)) || '');
   } catch (e) { $('iNom').innerHTML = '<option value="">No se pudo leer la lista</option>'; $('iAv').textContent = String(e && e.message || e); }
@@ -1368,7 +1380,7 @@ async function abrirImpresora() {
   $('iProbar').onclick = e => conTemporal(() => imprimirDirecto(filasPrueba(), { boton: e.currentTarget }));
   $('iCajonP').onclick = () => conTemporal(() => abrirCajon());
   $('iGuardar').onclick = async () => {
-    guardar(K.imp, tomar());
+    guardar(K.imp, tomar()); impAuto = '';
     try { await invocar($('iInicio').checked ? 'plugin:autostart|enable' : 'plugin:autostart|disable'); } catch (e) { /* sin permiso: se ignora */ }
     const completa = $('iCompleta').checked; guardar('pos.completa.v1', completa);
     try { await invocar('pantalla_completa', { si: completa }); } catch (e) { /* idem */ }
@@ -2048,7 +2060,7 @@ function verCierre(c, recien) {
   $('kImagen').onclick = e => compartirFilas(F, base, 'png', e.currentTarget);
   $('kPDF').onclick = e => compartirFilas(F, base, 'pdf', e.currentTarget);
   if ($('kImprimir')) $('kImprimir').onclick = e => {
-    if (escritorio() && ajustesImp().nom) return imprimirDirecto(F, { boton: e.currentTarget });
+    if (escritorio()) return imprimirDirecto(F, { boton: e.currentTarget });
     $('impresion').innerHTML = filasHTML(F); window.print();
   };
 }

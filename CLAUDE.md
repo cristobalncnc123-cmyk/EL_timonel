@@ -131,12 +131,14 @@ navegador), `#impresion` de 68 mm todo en negro puro (sin grises ni fondos), log
 sin tamaño de hoja fijo (Chrome con impresora real usa el papel del driver y centraría la página si pide otro).
 Para que no sobre papel: en la XP-80 (Windows) papel de rollo "80 x 3276 mm", márgenes Ninguno, sin encabezados.
 
-Programa de Windows (`escritorio()` = existe `window.__TAURI__`; `invocar(cmd, args)`): Menú (admin) → "🖨 Impresora y cajón"
+Programa de Windows (`escritorio()` = existe `window.__TAURI__` o `__TAURI_INTERNALS__`; `invocar(cmd, args)`): Menú (admin) → "🖨 Impresora y cajón"
 (`abrirImpresora`, guardado por equipo en `pos.imp.v1` = `{nom, auto, cajon}`; además "Abrir con Windows" y pantalla completa
 `pos.completa.v1`) y "💰 Abrir cajón". Con impresora elegida, el ticket y el cierre se dibujan con `filasCanvas` a 576 puntos y
 se envían como ESC/POS raster (`bytesTicket`: ESC @, cajón ESC p, GS v 0 en bandas, avance, corte) por el comando `imprimir`.
 Al cobrar en efectivo abre el cajón; con "imprimir al cobrar" la venta lleva `imp` y se imprime una vez cuando queda registrada
-o en cola (`imprimirPendientes`). Sin el programa (navegador) todo sigue con la ventana de imprimir de siempre.
+o en cola (`imprimirPendientes`). En el programa NUNCA se abre la ventana de imprimir: sin impresora elegida (`nom` vacío =
+"Automática") `nombreImpresora()` usa la térmica (XP/POS/80/térmica…) o la predeterminada, nunca PDF/XPS/Fax; si no hay, avisa.
+Sin el programa (navegador) todo sigue con la ventana de imprimir de siempre.
 Comandos Rust: `impresoras` → {lista, defecto}, `imprimir(impresora, datos base64)`, `pantalla_completa(si)`; permisos en
 `src-tauri/capabilities/caja.json` (solo la URL de la Caja web). Compilar/verificar aquí: `cargo check --target x86_64-pc-windows-msvc`.
 
