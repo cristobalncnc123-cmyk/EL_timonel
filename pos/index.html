@@ -63,6 +63,12 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
   border-top:0;border-radius:0;background:var(--card2,var(--card))}
 .prod-pack:last-child{border-bottom-left-radius:12px;border-bottom-right-radius:12px}
 .prod-pack b{color:var(--acc);font-weight:700}
+.otros-cod{margin-top:.9em;padding-top:.6em;border-top:1px solid var(--bd)}
+.cod-fila{display:flex;width:100%;justify-content:space-between;align-items:center;gap:.6em;text-align:left;margin-bottom:.4em;min-height:46px}
+div.cod-fila{padding:.5em 1em;border:1px dashed var(--bd);border-radius:12px}
+.cod-fila span{display:flex;flex-direction:column}.cod-fila small{color:var(--mut);font-size:.85em}
+.caja-form{margin-top:.5em;padding:.7em;border-radius:12px;background:var(--card2)}
+.caja-form .fila>div{flex:1}
 .prod b{font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .prod .pre{color:var(--acc);font-weight:700}
 .prod .st{font-size:.8em;color:var(--mut)}
@@ -312,10 +318,10 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.11';
+const VERSION = '1.12';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
-            caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1' };
+            caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
 const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro' };
 
@@ -381,7 +387,8 @@ let usuarios = leer(K.us, []);
 let usuario = leer(K.usr, null);       // { id, nom, rol }
 let carro = leer(K.carro, []);         // [{ k, pid, cod, nom, pre, cant, uni }]
 let cola = leer(K.cola, []);           // ventas por enviar [{ venta, estado, res, err, t }]
-let packs = leer(K.packs, []);         // precios de pack de las Guías enlazados a un producto [{ pid, pack, pre, lista }]
+let packs = leer(K.packs, []);         // precios de las Guías enlazados a un producto [{ cod, pid, pack, pre, lista }]
+let codigos = leer(K.codigos, []);     // otros códigos de un producto [{ cod, pid, nom, pre, cant }]
 let cajas = leer(K.cajas, []);         // cajas del negocio [{ id, nom, del }] (la principal solo si se renombró)
 let usuariosDeNube = false;            // true cuando la lista de usuarios vino de la nube en esta sesión
 
@@ -567,8 +574,8 @@ function cerrarTodos() {
   });
 }
 function salirCuenta(msg) {
-  for (const k of [K.ses, K.neg, K.prod, K.bot, K.us, K.usr, K.packs]) localStorage.removeItem(k);
-  packs = [];
+  for (const k of [K.ses, K.neg, K.prod, K.bot, K.us, K.usr, K.packs, K.codigos]) localStorage.removeItem(k);
+  packs = []; codigos = [];
   ses = null; tok = null; negocio = null; productos = { cur: 0, p: {} }; botones = []; usuarios = []; usuario = null;
   pantalla('pLogin'); $('lAviso').classList.remove('bien'); if (msg) $('lAviso').textContent = msg;
 }
@@ -595,10 +602,16 @@ async function cargarDatos(todo) {
     catch (e) { /* base aún sin cajas: se usa la principal */ }
     // Precios de pack de las Guías (enlazados a un producto): también se venden en la Caja
     try {
-      packs = (await api('guia_precios?select=lista,pid,pack,pre&pid=not.is.null&pack=gt.1&del=is.false&pre=gt.0'))
-        .map(f => ({ pid: f.pid, pack: Number(f.pack), pre: Number(f.pre), lista: f.lista }));
+      packs = (await api('guia_precios?select=lista,cod,pid,pack,pre&pid=not.is.null&del=is.false&pre=gt.0&lista=in.(mayorista,oferta,consignacion)'))
+        .map(f => ({ cod: f.cod, pid: f.pid, pack: Number(f.pack) || 1, pre: Number(f.pre), lista: f.lista }));
       guardar(K.packs, packs);
     } catch (e) { /* sin módulo de guías: no hay packs */ }
+    // Otros códigos de un producto (los agrega un admin en 📦 Productos)
+    try {
+      codigos = (await api('producto_codigos?select=cod,pid,nom,pre,cant&del=is.false'))
+        .map(f => ({ cod: f.cod, pid: f.pid, nom: f.nom || '', pre: Number(f.pre), cant: Number(f.cant) || 1 }));
+      guardar(K.codigos, codigos);
+    } catch (e) { /* base aún sin otros códigos */ }
     if (usuario && !usuarios.some(u => u.id === usuario.id && !u.del)) { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); }
     estadoNube(true);
     if (!$('pVenta').classList.contains('oculto')) { pintarRapidos(); pintarProductos(); pintarAvisoStock(); }
@@ -780,20 +793,47 @@ function pintarFams() {
   const b = z.querySelector('.sel'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
-// Packs de un producto (de los precios de las Guías): uno por tamaño; si se repite, gana la lista mayorista.
+// Presentaciones de un producto que se venden por otro precio y descuentan varias unidades del mismo stock:
+//  - otros códigos del producto (producto_codigos, los agrega un admin en la Caja), y
+//  - precios de las Guías enlazados al producto (mayorista, oferta, consignación).
+const NOM_LISTA = { mayorista: 'pack', oferta: 'oferta', consignacion: 'consignación' };
 const ORDEN_LISTA = { mayorista: 0, oferta: 1, consignacion: 2 };
+function opcionCodigo(c, p) {
+  return { cod: c.cod, pid: p.id, pre: c.pre, pack: c.cant, otro: true,
+           nom: p.nom + (c.nom ? ' (' + c.nom + ')' : c.cant > 1 ? ' (x' + c.cant + ')' : '') };
+}
+function opcionGuia(k, p) {
+  return { cod: k.cod, pid: p.id, pre: k.pre, pack: k.pack, lista: k.lista,
+           nom: p.nom + ' (' + NOM_LISTA[k.lista] + (k.pack > 1 ? ' x' + k.pack : '') + ')' };
+}
+// Botones de pack bajo la tarjeta: uno por tamaño; gana el código propio de la Caja y luego la lista mayorista.
 function packsDe(pid) {
+  const p = productos.p[pid]; if (!p) return [];
   const m = new Map();
+  for (const c of codigos) if (c.pid === pid && c.cant > 1 && !m.has(c.cant)) m.set(c.cant, opcionCodigo(c, p));
   for (const k of packs) {
     if (k.pid !== pid || !(k.pack > 1) || !(k.pre > 0) || !(k.lista in ORDEN_LISTA)) continue;
     const a = m.get(k.pack);
-    if (!a || ORDEN_LISTA[k.lista] < ORDEN_LISTA[a.lista]) m.set(k.pack, k);
+    if (!a || (!a.otro && ORDEN_LISTA[k.lista] < ORDEN_LISTA[a.lista])) m.set(k.pack, opcionGuia(k, p));
   }
   return [...m.values()].sort((a, b) => a.pack - b.pack);
 }
+// Un código que no es el principal de un producto: otro código de la Caja o un código de las Guías (6000, 6290…).
+function codigoExtra(cod) {
+  cod = String(cod).trim();
+  const c = codigos.find(x => String(x.cod).trim() === cod && productos.p[x.pid]);
+  if (c) return opcionCodigo(c, productos.p[c.pid]);
+  const k = packs.filter(x => String(x.cod).trim() === cod && productos.p[x.pid] && x.lista in ORDEN_LISTA)
+                 .sort((a, b) => ORDEN_LISTA[a.lista] - ORDEN_LISTA[b.lista])[0];
+  return k ? opcionGuia(k, productos.p[k.pid]) : null;
+}
+function agregarOpcion(o) {
+  const p = productos.p[o.pid]; if (!p) return;
+  agregarItem(Object.assign({ pid: p.id, cod: o.otro ? o.cod : p.cod || null, nom: o.nom, pre: o.pre, uni: 'unidad', exento: !!p.exento, cant: 1 },
+                            o.pack > 1 ? { pack: o.pack } : {}));
+}
 function agregarPack(p, pack) {
-  const k = packsDe(p.id).find(x => x.pack === pack); if (!k) return;
-  agregarItem({ pid: p.id, cod: p.cod || null, nom: p.nom + ' (pack x' + k.pack + ')', pre: k.pre, uni: 'unidad', exento: !!p.exento, pack: k.pack, cant: 1 });
+  const o = packsDe(p.id).find(x => x.pack === pack); if (o) agregarOpcion(o);
 }
 
 function tarjetaProducto(p, inv, verFam) {
@@ -852,6 +892,8 @@ function codigoLeido(cod) {
   cod = String(cod).trim(); if (!cod) return false;
   const p = buscarCodigo(cod);
   if (p) { agregarProducto(p); limpiarBusqueda(); pitido(); return true; }
+  const o = codigoExtra(cod);
+  if (o) { agregarOpcion(o); limpiarBusqueda(); pitido(); return true; }
   if (/^\d{6,14}$/.test(cod)) {
     toast('El código ' + cod + ' no está en el inventario');
     if (navigator.vibrate) navigator.vibrate([80, 60, 80]);
@@ -1111,7 +1153,7 @@ async function enviarCola() {
         reg.estado = 'ok'; reg.res = r; reg.err = null;
         for (const it of reg.venta.items) if (it.pid && productos.p[it.pid] && r.inv) productos.p[it.pid].stock = Number(productos.p[it.pid].stock) - it.cant;
         guardar(K.prod, productos);
-        if (r.alertas && r.alertas.length) toast('Poco stock: ' + r.alertas.map(a => a.nom + ' (' + num(a.stock) + ')').join(', '), 5000);
+        if (r.alertas && r.alertas.length) toast('Poco stock: ' + [...new Map(r.alertas.map(a => [a.pid, a])).values()].map(a => (productos.p[a.pid] || a).nom + ' (' + num(a.stock) + ')').join(', '), 5000);
       } catch (e) {
         if (e instanceof ErrorRed) { reg.err = e.message; break; }        // sin internet: se reintenta después
         if (e instanceof ErrorSesion) { reg.err = e.message; break; }
@@ -1588,6 +1630,17 @@ function editarProducto(p, volver) {
     '<label>Familia (opcional)</label><input id="gFam" list="gFams" autocomplete="off" value="' + esc(p.fam || '') + '" placeholder="Ej.: Bebidas"><datalist id="gFams">' + fams.map(f => '<option value="' + esc(f) + '">').join('') + '</datalist>' +
     '<label>Marca (opcional)</label><input id="gMarca" autocomplete="off" value="' + esc(p.marca || '') + '">' +
     '<label class="check"><input type="checkbox" id="gExento"' + (p.exento ? ' checked' : '') + '> Exento de IVA (p. ej. cigarros)</label>' +
+    (nuevo ? '' : '<div class="otros-cod"><label>Otros códigos de este producto</label>' +
+      '<p class="mut" style="font-size:.85em;margin:.1em 0 .4em">Otro código de barras (paquete, caja de la distribuidora…) con su precio: descuenta de este mismo stock.</p>' +
+      '<div id="gCods"></div><button id="gxAbrir" style="width:100%">＋ Agregar otro código</button>' +
+      '<div id="gxForm" class="oculto caja-form">' +
+        '<label>Código</label><div class="fila"><input id="gxCod" autocomplete="off" placeholder="Escanea o escribe"><button id="gxCam" title="Escanear con la cámara" style="flex:none">📷</button></div>' +
+        '<label>Descripción (opcional)</label><input id="gxNom" autocomplete="off" maxlength="60" placeholder="Ej.: Pack x6">' +
+        '<div class="fila"><div><label>Precio</label><input id="gxPre" inputmode="numeric" autocomplete="off"></div>' +
+        '<div><label>Descuenta (unidades)</label><input id="gxCant" inputmode="numeric" autocomplete="off" value="1"></div></div>' +
+        '<div class="aviso" id="gxAviso"></div>' +
+        '<div class="botones"><button class="peligro oculto" id="gxQuitar">Quitar</button><button id="gxCancelar">Cancelar</button><button class="pri" id="gxGuardar">Guardar código</button></div>' +
+      '</div></div>') +
     (!nuevo && inv ? '<p class="mut" style="font-size:.9em">Stock actual: <b>' + num(p.stock) + '</b>. El stock se ingresa en la app de inventario.</p>' : '') +
     '<div class="aviso" id="gAviso"></div><div class="botones">' + (nuevo ? '' : '<button class="peligro" id="gBorrar">Borrar</button>') +
     '<button id="gVolver">Volver</button><button class="pri" id="gGuardar">Guardar</button></div>');
@@ -1603,11 +1656,13 @@ function editarProducto(p, volver) {
     abrirEscaner();
   };
   const revisarCodigo = () => {
-    const c = $('gCod').value.trim(), otro = c && buscarCodigo(c);
+    const c = $('gCod').value.trim(), cx = c && codigos.find(x => x.cod === c && x.pid !== p.id && productos.p[x.pid]);
+    const otro = c && (buscarCodigo(c) || (cx && productos.p[cx.pid]));
     $('gAviso').textContent = otro && otro.id !== p.id ? 'Ojo: el código ' + c + ' ya es de "' + otro.nom + '".' : '';
     return otro && otro.id !== p.id ? otro : null;
   };
   $('gCod').onchange = revisarCodigo;
+  if (!nuevo) otrosCodigos(p);
   if (!nuevo) $('gBorrar').onclick = () => {
     ventana('<h2>¿Borrar producto?</h2><p>"' + esc(p.nom) + '" deja de aparecer en la Caja' + (inv ? ' y en el inventario' : '') + '. Las ventas ya hechas no cambian.</p>' +
       '<div class="aviso" id="gbAviso"></div><div class="botones"><button id="gbNo">Cancelar</button><button class="pri peligro" id="gbSi">Borrar</button></div>');
@@ -1640,6 +1695,65 @@ function editarProducto(p, volver) {
     } catch (e) { $('gAviso').textContent = errorProducto(e); $('gGuardar').disabled = false; $('gGuardar').textContent = 'Guardar'; }
   };
 }
+// Otros códigos del producto (dentro del editor): lista, agregar, cambiar y quitar sin perder lo escrito arriba.
+function otrosCodigos(p) {
+  let edit = null;   // código que se está cambiando (null = nuevo)
+  const pintar = () => {
+    const mios = codigos.filter(c => c.pid === p.id).sort((a, b) => a.cant - b.cant || String(a.cod).localeCompare(b.cod));
+    const guias = packs.filter(k => k.pid === p.id && k.lista in ORDEN_LISTA).sort((a, b) => ORDEN_LISTA[a.lista] - ORDEN_LISTA[b.lista] || a.pack - b.pack);
+    $('gCods').innerHTML = mios.map(c => '<button class="cod-fila" data-cx="' + esc(c.cod) + '"><span><b>' + esc(c.cod) + '</b><small>' +
+        [c.nom ? esc(c.nom) : '', 'descuenta ' + num(c.cant)].filter(Boolean).join(' · ') + '</small></span><b>' + plata(c.pre) + '</b></button>').join('') +
+      guias.map(k => '<div class="cod-fila guia"><span><b>' + esc(k.cod) + '</b><small>Guías · ' + NOM_LISTA[k.lista] + (k.pack > 1 ? ' x' + k.pack : '') +
+        ' · descuenta ' + num(k.pack) + '</small></span><b>' + plata(k.pre) + '</b></div>').join('');
+    $('gCods').querySelectorAll('[data-cx]').forEach(b => b.onclick = () => abrir(codigos.find(c => c.cod === b.dataset.cx)));
+  };
+  const abrir = c => {
+    edit = c || null;
+    $('gxCod').value = c ? c.cod : ''; $('gxNom').value = c ? c.nom : ''; $('gxPre').value = c ? c.pre : '';
+    $('gxCant').value = c ? c.cant : 1; $('gxAviso').textContent = '';
+    $('gxQuitar').classList.toggle('oculto', !c); $('gxForm').classList.remove('oculto'); $('gxAbrir').classList.add('oculto');
+    $(c ? 'gxPre' : 'gxCod').focus();
+  };
+  const cerrar = () => { edit = null; $('gxForm').classList.add('oculto'); $('gxAbrir').classList.remove('oculto'); };
+  const enviar = async d => {
+    try { return await rpc('pos_codigo_guardar', { p: Object.assign({ us: usuario && usuario.id }, d) }); }
+    catch (e) { $('gxAviso').textContent = errorProducto(e); return null; }
+  };
+  $('gxAbrir').onclick = () => abrir(null);
+  $('gxCancelar').onclick = cerrar;
+  $('gxCod').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); $('gxNom').focus(); } };
+  ['gxNom', 'gxPre', 'gxCant'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); $('gxGuardar').click(); } });
+  $('gxCam').onclick = () => { escDestino = cod => { $('gxCod').value = cod; $('gxNom').focus(); }; abrirEscaner(); };
+  $('gxGuardar').onclick = async () => {
+    const d = { cod: $('gxCod').value.trim(), pid: p.id, nom: $('gxNom').value.trim(), pre: leerNum($('gxPre').value), cant: leerNum($('gxCant').value) };
+    if (!d.cod) return $('gxAviso').textContent = 'Escanea o escribe el código';
+    const dueño = buscarCodigo(d.cod);
+    if (dueño || d.cod === $('gCod').value.trim()) return $('gxAviso').textContent = 'Ese código ya es el código principal de "' + (dueño ? dueño.nom : p.nom) + '".';
+    const otro = codigos.find(c => c.cod === d.cod && c.pid !== p.id && productos.p[c.pid]);
+    if (otro) return $('gxAviso').textContent = 'Ese código ya está en "' + productos.p[otro.pid].nom + '".';
+    if (d.pre == null || d.pre < 0) return $('gxAviso').textContent = 'Escribe el precio';
+    if (!d.cant || d.cant < 1 || d.cant !== Math.floor(d.cant)) return $('gxAviso').textContent = 'Las unidades que descuenta deben ser un número entero (1 o más)';
+    $('gxGuardar').disabled = true;
+    const r = await enviar(d);
+    if (r && edit && edit.cod !== d.cod) await enviar({ cod: edit.cod, del: true });   // cambió el código: se quita el anterior
+    $('gxGuardar').disabled = false;
+    if (!r) return;
+    codigos = codigos.filter(c => c.cod !== d.cod && !(edit && c.cod === edit.cod));
+    codigos.push({ cod: r.cod, pid: r.pid, nom: r.nom || '', pre: Number(r.pre), cant: Number(r.cant) || 1 });
+    guardar(K.codigos, codigos); pintarProductos(); toast('✔ Código ' + d.cod + ' guardado'); cerrar(); pintar();
+  };
+  $('gxQuitar').onclick = async () => {
+    if (!edit) return;
+    $('gxQuitar').disabled = true;
+    const r = await enviar({ cod: edit.cod, del: true });
+    $('gxQuitar').disabled = false;
+    if (!r) return;
+    codigos = codigos.filter(c => c.cod !== edit.cod);
+    guardar(K.codigos, codigos); pintarProductos(); toast('🗑 Código ' + r.cod + ' quitado'); cerrar(); pintar();
+  };
+  pintar();
+}
+
 // Cambia solo los campos dados (nunca el stock: ese lo mueven las ventas y el inventario)
 async function guardarProducto(id, cambios) {
   // u siempre mayor que el guardado (si el reloj del equipo va atrasado, la base rechazaría el cambio)
@@ -2110,6 +2224,12 @@ function lecturaAceptada(cod, fmt) {
   if (p) {
     agregarProducto(p); limpiarBusqueda(); pitido();
     $('escMsg').textContent = '✔ ' + p.nom + ' — muestra el siguiente código o toca Listo';
+    return;
+  }
+  const o = codigoExtra(cod);
+  if (o) {
+    agregarOpcion(o); limpiarBusqueda(); pitido();
+    $('escMsg').textContent = '✔ ' + o.nom + ' — muestra el siguiente código o toca Listo';
     return;
   }
   // No está en el inventario: se cierra la cámara y se ofrece la venta rápida con ese código

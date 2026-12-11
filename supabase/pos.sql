@@ -639,6 +639,93 @@ begin
   return to_jsonb(v_r);
 end $$;
 
+-- ---------------------------------------------------------------------
+-- OTROS CÓDIGOS DE UN PRODUCTO (Caja)
+--  Un producto (un solo stock) puede tener más códigos de barras, cada uno con su precio y las
+--  unidades que descuenta. Ej.: Coca-Cola 3L (7801610…, $2.690, 1 u.) + código del paquete
+--  (7801610…, $15.900, 6 u.). La Caja los lee como cualquier código; pos_cobrar descuenta cant × pack.
+--  Se escriben solo con pos_codigo_guardar (administrador).
+-- ---------------------------------------------------------------------
+create table if not exists public.producto_codigos (
+  negocio_id text not null references public.negocios(id) default public.mi_negocio(),
+  cod        text not null,
+  pid        text not null,
+  nom        text,                                  -- descripción opcional (ej.: "Pack x6")
+  pre        numeric(14, 0) not null default 0,
+  cant       int not null default 1 check (cant between 1 and 100000),   -- unidades que descuenta
+  del        boolean not null default false,
+  u          bigint not null default 0,
+  srv        bigint not null default 0,
+  primary key (negocio_id, cod)
+);
+alter table public.producto_codigos enable row level security;
+drop policy if exists codigo_ver on public.producto_codigos;
+create policy codigo_ver on public.producto_codigos for select to authenticated using (negocio_id = public.mi_negocio());
+revoke all on public.producto_codigos from anon, authenticated;
+grant select on public.producto_codigos to authenticated;
+
+--   select pos_codigo_guardar('{"us":"u1","pase":"…","cod":"7801610000021","pid":"p1","nom":"Pack x6","pre":15900,"cant":6}');
+--   select pos_codigo_guardar('{"us":"u1","pase":"…","cod":"7801610000021","del":true}');   -- quita
+create or replace function public.pos_codigo_guardar(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg  text := public.mi_negocio();
+  v_cod  text := nullif(trim(p->>'cod'), '');
+  v_pid  text := nullif(trim(p->>'pid'), '');
+  v_nom  text := left(nullif(trim(p->>'nom'), ''), 60);
+  v_pre  numeric := round(nullif(p->>'pre', '')::numeric);
+  v_cant int := coalesce(nullif(p->>'cant', '')::int, 1);
+  v_del  boolean := coalesce((p->>'del')::boolean, false);
+  v_ant  public.producto_codigos;
+  v_otro text;
+  v_r    public.producto_codigos;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  if not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  perform public.pase_exigir(p->>'us', p->>'pase', true);
+  if v_cod is null or length(v_cod) > 40 then
+    raise exception 'Escribe o escanea el código (máximo 40 caracteres).' using errcode = '22023';
+  end if;
+  select * into v_ant from public.producto_codigos where negocio_id = v_neg and cod = v_cod;
+  if v_del then
+    if v_ant.cod is null then
+      raise exception 'Ese código no existe.' using errcode = '22023';
+    end if;
+    update public.producto_codigos set del = true, u = greatest(u + 1, public.ahora_ms()), srv = public.ahora_ms()
+     where negocio_id = v_neg and cod = v_cod returning * into v_r;
+    return to_jsonb(v_r);
+  end if;
+  if v_pid is null or not exists (select 1 from public.productos where negocio_id = v_neg and id = v_pid and not coalesce(del, false)) then
+    raise exception 'El producto no existe.' using errcode = '22023';
+  end if;
+  if v_pre is null or v_pre < 0 then
+    raise exception 'Indica el precio de este código.' using errcode = '22023';
+  end if;
+  if v_cant < 1 or v_cant > 100000 then
+    raise exception 'Las unidades que descuenta deben ser 1 o más.' using errcode = '22023';
+  end if;
+  select nom into v_otro from public.productos
+   where negocio_id = v_neg and cod = v_cod and not coalesce(del, false) limit 1;
+  if v_otro is not null then
+    raise exception 'Ese código ya es el código principal de "%".', v_otro using errcode = '23505';
+  end if;
+  if v_ant.cod is not null and not v_ant.del and v_ant.pid <> v_pid then
+    select nom into v_otro from public.productos where negocio_id = v_neg and id = v_ant.pid;
+    raise exception 'Ese código ya está en "%".', coalesce(v_otro, 'otro producto') using errcode = '23505';
+  end if;
+  insert into public.producto_codigos as t (negocio_id, cod, pid, nom, pre, cant, del, u, srv)
+  values (v_neg, v_cod, v_pid, v_nom, v_pre, v_cant, false, public.ahora_ms(), public.ahora_ms())
+  on conflict (negocio_id, cod) do update
+    set pid = excluded.pid, nom = excluded.nom, pre = excluded.pre, cant = excluded.cant, del = false,
+        u = greatest(t.u + 1, excluded.u), srv = excluded.srv
+  returning * into v_r;
+  return to_jsonb(v_r);
+end $$;
+
 create or replace function public.pos_cerrar(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -730,9 +817,9 @@ revoke all on function public.siguiente_numero(text, text),
   from public, anon, authenticated;
 revoke all on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text, text),
                        public.pos_resumen(date, date), public.pos_caja(text), public.pos_cerrar(jsonb),
-                       public.pos_caja_guardar(jsonb) from public, anon;
+                       public.pos_caja_guardar(jsonb), public.pos_codigo_guardar(jsonb) from public, anon;
 grant execute on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text, text),
                           public.pos_resumen(date, date), public.pos_caja(text), public.pos_cerrar(jsonb),
-                          public.pos_caja_guardar(jsonb) to authenticated;
+                          public.pos_caja_guardar(jsonb), public.pos_codigo_guardar(jsonb) to authenticated;
 
 commit;

@@ -138,6 +138,19 @@ async function conectar(page, S) {
     const nomCaja = id => ((S.cajas || []).find(c => c.id === id) || {}).nom || (id === 'principal' ? 'Caja 1' : id);
     if (ruta === '/rest/v1/pos_cajas') return json(S.cajas || []);
     if (ruta === '/rest/v1/guia_precios') { S.consultasPrecios = (S.consultasPrecios || 0) + 1; return S.guiaPrecios ? json(S.guiaPrecios) : route.fulfill({ status: 404, contentType: 'application/json', body: '{"message":"no existe"}' }); }
+    if (ruta === '/rest/v1/producto_codigos') return S.codigos ? json(S.codigos.filter(c => !c.del)) : json({ message: 'no existe' }, 404);
+    if (ruta === '/rest/v1/rpc/pos_codigo_guardar') {
+      const p = cuerpo.p; S.codigos = S.codigos || []; S.codigosGuardados = (S.codigosGuardados || []).concat([p]);
+      if (!S.usuarios.some(u => u.id === p.us && u.rol === 'admin')) return json({ code: '42501', message: 'Solo un administrador puede hacer esto.' }, 403);
+      let c = S.codigos.find(x => x.cod === p.cod);
+      if (p.del) { if (!c) return json({ code: '22023', message: 'Ese código no existe.' }, 400); c.del = true; return json(Object.assign({}, c)); }
+      const dueño = S.productos.find(x => x.cod === p.cod && !x.del);
+      if (dueño) return json({ code: '23505', message: 'Ese código ya es el código principal de "' + dueño.nom + '".' }, 409);
+      if (c && !c.del && c.pid !== p.pid) return json({ code: '23505', message: 'Ese código ya está en otro producto.' }, 409);
+      if (!c) { c = { cod: p.cod }; S.codigos.push(c); }
+      Object.assign(c, { pid: p.pid, nom: p.nom || null, pre: p.pre, cant: p.cant || 1, del: false });
+      return json(Object.assign({}, c));
+    }
     if (ruta === '/rest/v1/rpc/pos_caja_guardar') {
       const p = cuerpo.p; S.cajasGuardadas = (S.cajasGuardadas || []).concat([p]); S.cajas = S.cajas || [];
       if (!S.usuarios.some(u => u.id === p.us && u.rol === 'admin')) return json({ code: '42501', message: 'Solo un administrador puede hacer esto.' }, 403);
@@ -751,6 +764,66 @@ async function pruebaPacks(browser) {
   ok(S2.consultasPrecios > 0 && (await page2.locator('#zProductos .prod-pack').count()) === 0 && (await page2.locator('#zProductos .prod').count()) === 3 && err2.length === 0,
      'packs: sin precios de guías la Caja funciona igual (sin botones de pack)');
   await ctx2.close();
+}
+
+async function pruebaOtrosCodigos(browser) {
+  const S = nuevoServidor();
+  S.codigos = [{ cod: '7801234567906', pid: 'p1', nom: 'Pack x6', pre: 9990, cant: 6, del: false },
+               { cod: '7801234567913', pid: 'p1', nom: '', pre: 1800, cant: 1, del: false }];
+  S.guiaPrecios = [
+    { lista: 'mayorista', cod: '6000', pid: 'p1', pack: 6, pre: 10740 },
+    { lista: 'oferta', cod: '6290', pid: 'p1', pack: 6, pre: 9500 },
+    { lista: 'consignacion', cod: '6653', pid: 'p1', pack: 12, pre: 22000 }
+  ];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  const pk = await page.locator('#zProductos .prod-pack').allInnerTexts();
+  ok(pk.length === 2 && pk[0].includes('9.990') && pk[1].includes('Pack x12'), 'códigos: el pack x6 de la Caja ($9.990) manda sobre el de Guías; x12 viene de Guías: ' + pk.join(' | '));
+  // Escanear (pistola: código + Enter) los distintos códigos del mismo producto
+  for (const c of ['7801234567906', '7801234567913', '6290', '6000']) { await page.fill('#q', c); await page.press('#q', 'Enter'); }
+  const carro = await page.evaluate(() => carro.map(i => i.nom + '|' + i.pre + '|' + (i.pack || 1)));
+  ok(carro.join(',') === 'Bebida Cola 1,5 L (Pack x6)|9990|6,Bebida Cola 1,5 L|1800|1,Bebida Cola 1,5 L (oferta x6)|9500|6,Bebida Cola 1,5 L (pack x6)|10740|6',
+     'códigos: cada código entra con su precio y sus unidades: ' + carro.join(','));
+  await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForFunction(() => cola.every(v => v.estado !== 'pendiente'));
+  ok(S.productos.find(x => x.id === 'p1').stock === 10 - (6 + 1 + 6 + 6), 'códigos: todos descuentan del mismo producto (6 + 1 + 6 + 6 = 19 unidades)');
+  const aviso = await page.evaluate(() => [...document.querySelectorAll('.toast, #toast')].map(e => e.textContent).join(' '));
+  ok(!aviso.includes('Poco stock') || (aviso.match(/Bebida Cola/g) || []).length === 1, 'códigos: el aviso de poco stock nombra el producto una sola vez: ' + aviso);
+  const it = S.ventas.slice(-1)[0].p.items;
+  ok(it[0].cod === '7801234567906' && it[2].cod === '7801234567890', 'códigos: la línea guarda el código leído (o el del producto si viene de Guías)');
+  await page.evaluate(() => cerrarVentana());
+  // Editor: agregar, cambiar y quitar otro código
+  await page.click('#hMenu'); await page.click('#mProductos'); await page.fill('#gpQ', 'bebida'); await page.click('[data-gp="p1"]');
+  const lista = await texto(page, '#gCods');
+  ok(lista.includes('7801234567906') && lista.includes('Pack x6') && lista.includes('6000') && lista.includes('Guías · oferta x6'), 'editor: muestra los otros códigos y los de Guías');
+  await foto(page, 'otros-codigos');
+  await page.fill('#gNom', 'Bebida Cola 1,5 L (editado)');
+  await page.click('#gxAbrir'); await page.fill('#gxCod', '7801234567890'); await page.fill('#gxPre', '100'); await page.click('#gxGuardar');
+  ok((await texto(page, '#gxAviso')).includes('código principal'), 'editor: no deja usar el código principal');
+  await page.fill('#gxCod', '7809876543210'); await page.click('#gxGuardar');
+  ok((await texto(page, '#gxAviso')).includes('Galletas'), 'editor: no deja usar el código de otro producto');
+  await page.fill('#gxCod', '17801234567897'); await page.fill('#gxNom', 'Caja x24'); await page.fill('#gxPre', '35000'); await page.fill('#gxCant', '24');
+  await page.click('#gxGuardar');
+  await page.waitForFunction(() => document.getElementById('gxForm').classList.contains('oculto'));
+  ok(S.codigos.some(c => c.cod === '17801234567897' && c.pid === 'p1' && c.cant === 24 && c.pre === 35000 && c.nom === 'Caja x24') &&
+     S.codigosGuardados.slice(-1)[0].us === 'adm1', 'editor: guarda el código nuevo en la base (admin, descuenta 24)');
+  ok((await page.inputValue('#gNom')) === 'Bebida Cola 1,5 L (editado)', 'editor: lo escrito arriba no se pierde al agregar un código');
+  await page.click('[data-cx="7801234567913"]'); await page.fill('#gxPre', '1850'); await page.click('#gxGuardar');
+  await page.waitForFunction(() => document.getElementById('gxForm').classList.contains('oculto'));
+  ok(S.codigos.find(c => c.cod === '7801234567913').pre === 1850, 'editor: cambia el precio de un código');
+  await page.click('[data-cx="7801234567906"]'); await page.click('#gxQuitar');
+  await page.waitForFunction(() => !document.querySelector('[data-cx="7801234567906"]'));
+  ok(S.codigos.find(c => c.cod === '7801234567906').del === true, 'editor: quita un código');
+  await page.click('#gVolver'); await page.evaluate(() => cerrarVentana());
+  await page.fill('#q', '17801234567897'); await page.press('#q', 'Enter');
+  ok(await page.evaluate(() => carro.some(i => i.pack === 24 && i.pre === 35000)), 'códigos: el código recién agregado ya se puede vender');
+  await page.fill('#q', '7801234567906'); await page.press('#q', 'Enter');
+  ok(!(await page.evaluate(() => carro.some(i => i.cod === '7801234567906'))), 'códigos: el código quitado ya no se vende como pack');
+  ok(errores.length === 0, 'códigos: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
 }
 
 // Sin familias: no se muestran los botones
@@ -1392,7 +1465,7 @@ async function pruebaSeguridad(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

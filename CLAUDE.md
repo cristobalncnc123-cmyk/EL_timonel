@@ -50,6 +50,7 @@ al hacer push a main; pruebas: `node tests/probar.js`). Ver su CLAUDE.md.
 - `srv`, `u`, `t` en **milisegundos** (bigint), salvo `ventas.t` (fecha). Gana el `u` más reciente (`tm_sello`).
 - El stock lo descuenta la base: `pos_cobrar` (idempotente por id de venta), `pos_anular`, `pos_resumen`.
 - Cierre de caja: `pos_cierres`, `ventas.cierre_id`/`anul_cierre_id`, `pos_caja(p_caja)`, `pos_cerrar(p)`.
+- `producto_codigos` (negocio_id, cod): otros códigos de un producto con `pre` y `cant` (unidades que descuenta); `pos_cobrar` usa `pack`.
 - Varias cajas: `pos_cajas` (solo lectura; se escribe con `pos_caja_guardar`, admin). `ventas.caja`, `ventas.anul_caja`
   (donde se anuló: de ahí sale la devolución), `pos_cierres.caja`/`caja_nom`. La caja `'principal'` (se muestra "Caja 1")
   tiene las ventas antiguas y las de apps que no envían caja. Cada caja tiene su turno y cierre; `pos_caja` devuelve
@@ -90,6 +91,13 @@ Packs: los precios de las Guías con `pid` (producto enlazado), `pack` > 1 y lis
 a `pos.packs.v1` (`packs`, `packsDe(pid)`: uno por tamaño, gana mayorista) y salen bajo la tarjeta del producto
 (`.prod-caja` > `.prod` + `.prod-pack`). `agregarPack` agrega "Nombre (pack xN)" al precio del pack con `pack: N`;
 `pos_cobrar` descuenta `cant × pack` del stock y guarda `venta_items.pack`; `pos_anular` lo devuelve.
+Otros códigos: un producto (un solo stock) puede tener más códigos con su precio y unidades que descuenta: tabla
+`producto_codigos` (solo lectura; se escribe con `pos_codigo_guardar`, admin; no acepta el código principal de un producto ni
+uno que ya está en otro) → `pos.codigos.v1` (`codigos`). Además se leen los códigos de las Guías enlazados (`packs`, con `cod`).
+`codigoExtra(cod)` (después de `buscarCodigo`; pistola, buscador + Enter y cámara) → `agregarOpcion` (`pack` = unidades).
+Prioridad: código principal > otro código de la Caja > código de Guías (mayorista > oferta > consignación). Los botones de pack
+(`packsDe`) usan primero los códigos de la Caja con más de 1 unidad. En el editor del producto, sección "Otros códigos"
+(`otrosCodigos`, formulario `#gxForm` dentro del mismo editor; muestra también los de Guías, solo lectura).
 IVA: en 📦 Productos la casilla "Exento de IVA" (`#gExento`). El ticket marca los exentos con "(E)" y muestra Afecto,
 Exento, Neto e IVA 19 % (incluido) (`partirIVA`, `ivaVenta`); el cierre y Ventas del día muestran el desglose
 (`ivaResumenHTML`). Guías e Inventario no usan el IVA exento por ahora.

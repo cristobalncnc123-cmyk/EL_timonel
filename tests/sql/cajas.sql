@@ -106,7 +106,7 @@ select pos_cobrar('{"id":"iva3","caja":"k2","items":[{"pid":"cig","pre":4000,"ca
 select prueba.ok((select exento from ventas where id = 'iva3') = 4300,
                  'IVA: manda el producto (no la app); en venta rápida sin producto se usa lo que envía la app');
 select prueba.ok((pos_caja('k2')->'abierta'->>'exento')::numeric = 4000 + 3600 + 4300, 'IVA: el turno suma lo exento de la caja');
-select prueba.ok((pos_resumen(current_date)->>'exento')::numeric >= 11900, 'IVA: el informe del día trae lo exento');
+select prueba.ok((pos_resumen((now() at time zone 'America/Santiago')::date)->>'exento')::numeric >= 11900, 'IVA: el informe del día trae lo exento');
 reset role;
 
 -- 7. Pack (precio de pack de las Guías en la Caja): descuenta cant × pack del stock y la anulación lo devuelve
@@ -123,4 +123,36 @@ select pos_anular('pk1', 'adm', 'Prueba pack', :'pa', 'k2');
 select prueba.ok((select stock from productos where id = 'coca') = 20, 'pack: al anular vuelven las 13 unidades al stock');
 select prueba.falla($$select pos_cobrar('{"id":"pk2","items":[{"pid":"coca","pre":1,"cant":1,"pack":0}]}')$$,
                     'pack: no acepta un pack de 0 unidades', 'pack');
+reset role;
+
+-- 8. Otros códigos de un producto (mismo stock, otro precio y otras unidades)
+reset role;
+update productos set cod = '7801610000014', u = u + 1000 where id = 'coca';
+set role authenticated; select prueba.como('k@prueba.cl');
+select pos_codigo_guardar(jsonb_build_object('us', 'adm', 'pase', :'pa', 'cod', '7801610000021', 'pid', 'coca', 'nom', 'Pack x6', 'pre', 15900, 'cant', 6));
+select prueba.ok((select pid || ':' || pre || ':' || cant from producto_codigos where cod = '7801610000021') = 'coca:15900:6',
+                 'códigos: el admin agrega al producto un código de pack ($15.900, descuenta 6)');
+select prueba.falla($$select pos_codigo_guardar(jsonb_build_object('us', 'ven', 'pase', '$$ || :'pv' || $$', 'cod', '111', 'pid', 'coca', 'pre', 1))$$,
+                    'códigos: un vendedor no puede agregar códigos');
+select prueba.falla($$select pos_codigo_guardar(jsonb_build_object('us', 'adm', 'pase', '$$ || :'pa' || $$', 'cod', '7801610000014', 'pid', 'beb', 'pre', 1))$$,
+                    'códigos: no se puede usar el código principal de otro producto', 'código principal');
+select prueba.falla($$select pos_codigo_guardar(jsonb_build_object('us', 'adm', 'pase', '$$ || :'pa' || $$', 'cod', '7801610000021', 'pid', 'beb', 'pre', 1))$$,
+                    'códigos: un código no puede estar en dos productos', 'ya está en');
+select prueba.falla($$select pos_codigo_guardar(jsonb_build_object('us', 'adm', 'pase', '$$ || :'pa' || $$', 'cod', '999', 'pid', 'coca', 'pre', 1, 'cant', 0))$$,
+                    'códigos: las unidades deben ser 1 o más');
+select prueba.falla($$select pos_codigo_guardar(jsonb_build_object('us', 'adm', 'pase', '$$ || :'pa' || $$', 'cod', '999', 'pid', 'no-existe', 'pre', 1))$$,
+                    'códigos: el producto debe existir', 'no existe');
+select prueba.falla($$insert into producto_codigos (cod, pid, pre) values ('x', 'coca', 1)$$, 'códigos: la app no puede escribir la tabla directo');
+-- Vender con el código del pack descuenta 6 del mismo stock
+select stock as st0 from productos where id = 'coca' \gset
+select pos_cobrar('{"id":"cx1","caja":"k2","items":[{"pid":"coca","cod":"7801610000021","nom":"Coca-Cola 3L (Pack x6)","pre":15900,"cant":1,"pack":6}]}');
+select prueba.ok((select stock from productos where id = 'coca') = :st0 - 6, 'códigos: vender el código del pack descuenta 6 del mismo producto');
+select pos_codigo_guardar(jsonb_build_object('us', 'adm', 'pase', :'pa', 'cod', '7801610000021', 'pid', 'coca', 'nom', 'Pack x6', 'pre', 16500, 'cant', 6));
+select prueba.ok((select pre from producto_codigos where cod = '7801610000021') = 16500, 'códigos: se puede cambiar el precio');
+select pos_codigo_guardar(jsonb_build_object('us', 'adm', 'pase', :'pa', 'cod', '7801610000021', 'del', true));
+select prueba.ok((select del from producto_codigos where cod = '7801610000021'), 'códigos: se puede quitar');
+select pos_codigo_guardar(jsonb_build_object('us', 'adm', 'pase', :'pa', 'cod', '7801610000021', 'pid', 'beb', 'pre', 900, 'cant', 1));
+select prueba.ok((select pid from producto_codigos where cod = '7801610000021') = 'beb', 'códigos: un código quitado se puede usar en otro producto');
+select prueba.como('k2@prueba.cl');
+select prueba.ok((select count(*) from producto_codigos) = 0, 'códigos: otro negocio no los ve');
 reset role;
