@@ -166,7 +166,9 @@ def main():
     prods = []
     for cod, p in inv.items():
         pu = next((x[4] for x in precios if x[0] == 'mayorista' and x[1] == cod and x[4] is not None), None)
-        prods.append((p['pid'], cod, p['nom'], pu or 0, p['stock'], p['min']))
+        # El código principal de un producto es su código de barras: el código de 4 números de la guía queda solo como
+        # código de las Guías (enlazado por pid, descuenta su pack). El código de barras se asigna después escaneándolo.
+        prods.append((p['pid'], cod if len(cod) >= 8 else '', p['nom'], pu or 0, p['stock'], p['min']))
     lote('productos', ['id', 'cod', 'nom', 'pre', 'stock', 'min'], prods,
          "on conflict (id) do update set nom = excluded.nom, stock = excluded.stock, min = excluded.min, "
          "u = greatest(productos.u + 1, excluded.u), del = false",

@@ -869,6 +869,65 @@ async function pruebaOtrosCodigos(browser) {
   await ctx.close();
 }
 
+// El código principal es el código de barras; los códigos de las Guías (4 números) solo como otros códigos
+async function pruebaCodigoBarras(browser) {
+  const S = nuevoServidor();
+  S.productos.push({ id: 'px', cod: '6000', nom: 'Coca-Cola 3L', fam: 'Bebidas', uni: 'unidad', pre: 2800, stock: 30, min: 0, del: false, srv: 1010 });
+  S.guiaPrecios = [{ lista: 'mayorista', cod: '6000', pid: 'px', pack: 6, pre: 15000 }, { lista: 'oferta', cod: '6290', pid: 'px', pack: 6, pre: 14000 }];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  // Producto nuevo: no acepta un código corto ni uno de las Guías como principal
+  await page.click('#hMenu'); await page.click('#mProductos'); await page.click('#gpNuevo');
+  await page.fill('#gCod', '1234'); await page.fill('#gNom', 'Algo'); await page.fill('#gPre', '500'); await page.click('#gGuardar');
+  ok((await texto(page, '#gAviso')).includes('código de barras') && (await texto(page, '#gAviso')).includes('Otros códigos') && !S.creado,
+     'código principal: no acepta un código corto (1234) y dice que va en "Otros códigos"');
+  await page.fill('#gCod', '6290'); await page.click('#gGuardar');
+  ok((await texto(page, '#gAviso')).includes('código de las Guías') && !S.creado, 'código principal: no acepta un código de las Guías (6290)');
+  await page.click('#gVolver');
+  // Producto antiguo con el código de la guía como principal: se puede cambiar el precio sin tocar el código
+  await page.fill('#gpQ', 'coca'); await page.click('[data-gp="px"]');
+  await page.fill('#gPre', '2900'); await page.click('#gGuardar'); await page.waitForSelector('#gpNuevo');
+  ok(S.productos.find(p => p.id === 'px').pre === 2900, 'código principal: un producto antiguo (6000) igual se puede editar si no se cambia el código');
+  await page.fill('#gpQ', 'galletas'); await page.click('[data-gp="p2"]');
+  await page.fill('#gCod', '6000'); await page.click('#gGuardar');
+  ok((await texto(page, '#gAviso')).includes('código de las Guías') && S.productos.find(p => p.id === 'p2').cod === '7809876543210', 'código principal: no deja cambiar un código de barras por uno de las Guías');
+  await page.click('#gVolver');
+  await page.fill('#gpQ', 'coca'); await page.click('[data-gp="px"]');
+  await page.fill('#gCod', ''); await page.click('#gGuardar'); await page.waitForSelector('#gpNuevo');
+  const px = S.productos.find(p => p.id === 'px');
+  ok(px.cod === '' && px.pre === 2900, 'código principal: sin código de barras sí se guarda (queda para asignarlo después)');
+  await page.keyboard.press('Escape');
+  // El código de la guía sigue funcionando: descuenta el pack del producto
+  await page.fill('#q', '6000'); await page.press('#q', 'Enter');
+  ok(await page.evaluate(() => carro.some(i => i.pid === 'px' && i.pack === 6 && i.pre === 15000)), 'código de guía: 6000 entra como pack x6 del producto');
+  await page.click('#cVaciar'); if (await page.locator('.ventana .pri').count()) await page.click('.ventana .pri');
+  // Código de barras desconocido: asignarlo al producto que no tiene
+  await page.fill('#q', '7801610001196'); await page.press('#q', 'Enter');
+  ok(await visible(page, '#vAsignar'), 'código nuevo: ofrece "Es un producto que ya existe (sin código de barras)"');
+  await page.click('#vAsignar');
+  const op = await texto(page, '#acL');
+  ok(op.includes('Coca-Cola 3L') && op.includes('Queso Gauda') && !op.includes('Bebida Cola'), 'asignar: lista solo los productos sin código de barras: ' + op);
+  await page.fill('#acQ', 'coca');
+  ok((await page.locator('#acL [data-ac]').count()) === 1, 'asignar: busca por nombre');
+  await foto(page, 'asignar-codigo');
+  await page.click('#acL [data-ac="px"]');
+  await page.waitForFunction(() => document.getElementById('ventana').classList.contains('oculto'));
+  ok(S.productos.find(p => p.id === 'px').cod === '7801610001196', 'asignar: el código de barras queda como principal en la nube');
+  ok(await page.evaluate(() => carro.some(i => i.pid === 'px' && !i.pack && i.pre === 2900)), 'asignar: el producto entra al carro (una unidad)');
+  await page.fill('#q', '7801610001196'); await page.press('#q', 'Enter');
+  ok(await page.evaluate(() => carro.find(i => i.pid === 'px' && !i.pack).cant === 2), 'asignar: la próxima vez el código ya se reconoce');
+  // Un código corto desconocido no se puede guardar como producto
+  await page.fill('#q', '123456'); await page.press('#q', 'Enter');
+  ok(await visible(page, '#vPre') && !(await page.locator('#vGuardar').count()) && !(await page.locator('#vAsignar').count()),
+     'código corto desconocido: venta rápida, sin crear producto con ese código');
+  await page.evaluate(() => cerrarVentana());
+  ok(errores.length === 0, 'código de barras: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 // App de Windows (Tauri) simulada: window.__TAURI__.core.invoke registra lo que se pide
 async function pruebaWindows(browser) {
   const S = nuevoServidor();
@@ -1895,7 +1954,7 @@ async function pruebaSeguridad(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

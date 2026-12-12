@@ -122,6 +122,11 @@ Prioridad: código principal > otro código de la Caja > código de Guías (mayo
 IVA: en 📦 Productos la casilla "Exento de IVA" (`#gExento`). El ticket marca los exentos con "(E)" y muestra Afecto,
 Exento, Neto e IVA 19 % (incluido) (`partirIVA`, `ivaVenta`); el cierre y Ventas del día muestran el desglose
 (`ivaResumenHTML`). Guías e Inventario no usan el IVA exento por ahora.
+Código principal = código de barras (`errorCodigoPrincipal`): 8 a 14 caracteres y que no sea un código de las Guías. Los códigos
+cortos (los de 4 números de las Guías, internos) van como otros códigos y descuentan su pack. Un código antiguo sin cambios se respeta
+al editar. Productos sin código de barras (`sinCodigoBarras`: vacío o corto): al leer un código de barras desconocido, un admin puede
+asignarlo a uno de ellos (Venta rápida → "🔗 Es un producto que ya existe", `asignarCodigo`, PATCH `cod`) y entra al carro.
+`herramientas/importar_guias_planilla.py` ya no usa el código de la guía como código principal.
 Venta rápida de un código desconocido: un admin puede guardarlo como producto (`productos.origen = 'caja'`,
 stock 0). Aviso "📦 N sin stock" (encabezado, comprobante y cierre): productos `origen='caja'` sin stock
 o con stock negativo; salen solos al ingresarles stock en el inventario (solo con licencia de inventario).
