@@ -86,6 +86,11 @@ EAN/UPC, 2 lecturas iguales (3 en Code128/39/ITF-14) y no repite si el código s
 (compartir como imagen PNG o PDF de 80 mm dibujados en canvas, mismo diseño que en pantalla; en la app
 Android con los complementos Filesystem + Share; en PC se descarga; imprimir solo en PC), cola de ventas sin internet, ventas del día, anulación (admin) y cierre de caja por turno
 (`pos_caja`/`pos_cerrar`, cuadre de efectivo, comprobante del cierre e historial).
+Inicio (`pInicio`, `pintarInicio`): después del PIN y al reabrir la app (si el carro tiene productos va directo a la venta) se ven
+botones grandes como en Guías: 🛒 Vender (o "Seguir con la venta"), Ventas del día, Cierre, Stock por completar (si hay); admin:
+Productos, Usuarios, Botones rápidos, Cajas, Datos del comprobante y, en Windows, Impresora y cajón / Abrir cajón; Cambiar de usuario.
+🏠 (`hInicio`) y Menú → Inicio vuelven; desde el Inicio el Menú ofrece Vender. La pistola en el Inicio pasa a la venta con el código.
+Pruebas: el ayudante `pin()` entra a Vender y `recargarVenta()` recarga y entra; `pruebaInicio` prueba el Inicio.
 Cajas: cada equipo es una caja (`pos.caja.v1`, `cajaAct()`; sin elegir = principal "Caja 1"), se ve en el encabezado.
 Menú → 🖥 Cajas (admin, `abrirCajas`): agregar, renombrar, quitar y "Usar en este equipo". La venta (`caja`), la anulación
 (`p_caja`) y el cierre van con la caja del equipo; el cierre muestra por vendedor y (admin) las otras cajas; cierres

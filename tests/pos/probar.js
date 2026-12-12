@@ -198,6 +198,16 @@ async function pin(page, nombre, clave) {
   await page.click('#pinUsuarios button:has-text("' + nombre + '")');
   for (const d of clave) await page.click('#pinTeclas button[data-k="' + d + '"]');
   await page.click('#pinOk');
+  // Después del PIN se abre el Inicio: para las pruebas de venta se entra a "Vender" (pruebaInicio prueba el Inicio)
+  await page.waitForFunction(() => !document.getElementById('pInicio').classList.contains('oculto') || document.getElementById('pinAviso').textContent.trim(), null, { timeout: 8000 }).catch(() => {});
+  if (await page.isVisible('#pInicio')) await page.click('#iVender');
+}
+
+// Recargar la app con el usuario guardado: se abre el Inicio (o la venta si había productos en el carro); entra a Vender.
+async function recargarVenta(page) {
+  await page.reload(); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)', { timeout: 15000 });
+  if (await page.isVisible('#pInicio')) await page.click('#iVender');
+  await page.waitForSelector('#pVenta:not(.oculto)');
 }
 
 // Revisa que unos bytes sean un PNG / PDF bien formados.
@@ -362,7 +372,7 @@ async function pruebaPC(browser) {
   await page.keyboard.press('Escape');
 
   // Reabrir la app: sigue con la sesión y el usuario
-  await page.reload(); await page.waitForSelector('#pVenta:not(.oculto)');
+  await recargarVenta(page);
   ok((await texto(page, '#hUsuario')) === 'Ana', 'al reabrir sigue la misma sesión y usuario');
   ok((await page.locator('#items .item').count()) === 1, 'al reabrir conserva el carro');
 
@@ -623,7 +633,7 @@ async function pruebaCajas(browser) {
   await page.evaluate(() => cerrarVentana());
 
   // El vendedor no ve el menú de cajas; el equipo recuerda su caja al recargar
-  await page.reload(); await page.waitForSelector('#pVenta:not(.oculto)');
+  await recargarVenta(page);
   ok((await texto(page, '#hNeg')).includes('Caja 2'), 'al recargar, el equipo sigue siendo la Caja 2');
   await page.click('#hMenu'); await page.click('#mUsuario'); await pin(page, 'Ana', '5555'); await page.waitForSelector('#pVenta:not(.oculto)');
   await page.click('#hMenu');
@@ -712,7 +722,7 @@ async function pruebaFamilias(browser) {
   await page.click('#zFams button[data-f="-"]');
   ok((await page.locator('#zProductos .prod').count()) === 1 && (await texto(page, '#zProductos')).includes('Bolsa'), 'familias: "Sin familia" muestra los productos sin familia');
   // se recuerda en este equipo
-  await page.reload(); await page.waitForSelector('#pVenta:not(.oculto)', { timeout: 15000 }).catch(() => {});
+  await recargarVenta(page).catch(() => {});
   if (await page.isVisible('#pVenta')) {
     ok((await page.getAttribute('#zFams button.sel', 'data-f')) === '-', 'familias: la familia elegida se recuerda en el equipo');
   } else {
@@ -1029,6 +1039,69 @@ async function pruebaSinInternet(browser) {
   await ctx.setOffline(false);
   ok(!errores.length, 'sin internet: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close(); srv.close();
+}
+
+// Inicio: botones grandes después del PIN
+async function pruebaInicio(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  await page.click('#pinUsuarios button:has-text("Cristobal")');
+  for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk');
+  await page.waitForSelector('#pInicio:not(.oculto)');
+  ok((await texto(page, '#iHola')).includes('Hola, Cristobal') && (await texto(page, '#iNeg')).includes('El Timonel · Caja 1'), 'inicio: después del PIN saluda con el nombre, la fecha y la caja');
+  const ids = await page.evaluate(() => [...document.querySelectorAll('#iBotones button')].map(b => b.id));
+  ok(['iVender', 'iVentas', 'iCierre', 'iProductos', 'iUsuarios', 'iBotonesR', 'iCajas', 'iNegocio', 'iUsuario'].every(i => ids.includes(i)) && !ids.includes('iImpresora'),
+    'inicio (admin): Vender, Ventas del día, Cierre, Productos, Usuarios, Botones, Cajas, Datos y Cambiar usuario (sin impresora en el navegador)');
+  await foto(page, 'inicio');
+  // Ventas del día se abre encima y al cerrar sigue en el Inicio
+  await page.click('#iVentas'); await page.waitForSelector('#ventana:not(.oculto)');
+  await page.evaluate(() => cerrarVentana());
+  ok(await page.isVisible('#pInicio'), 'inicio: Ventas del día se abre y al cerrar vuelve al Inicio');
+  // Menú desde el Inicio: ofrece Vender
+  await page.click('#iMenu'); ok(await page.isVisible('#mVender') && !(await page.isVisible('#mInicio')), 'inicio: el menú ofrece "Vender"');
+  await page.click('#mVender'); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(true, 'inicio: Menú → Vender abre la venta');
+  await page.click('#zProductos .prod >> nth=0');
+  await page.click('#hInicio'); await page.waitForSelector('#pInicio:not(.oculto)');
+  ok((await texto(page, '#iVender')).includes('Seguir con la venta') && (await texto(page, '#iVender')).includes('1 producto en la venta'), 'inicio: con productos en el carro dice "Seguir con la venta (1 producto)"');
+  // Recargar con un carro a medias: sigue directo en la venta
+  await page.reload(); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)');
+  ok(await page.isVisible('#pVenta'), 'inicio: al reabrir con una venta a medias sigue en la venta');
+  await page.click('#cVaciar'); if (await page.isVisible('#cfSi')) await page.click('#cfSi');
+  await page.click('#hMenu'); ok(await page.isVisible('#mInicio'), 'venta: el menú ofrece "Inicio"');
+  await page.click('#mInicio'); await page.waitForSelector('#pInicio:not(.oculto)');
+  // Pistola en el Inicio: el código pasa a la venta y se agrega
+  await page.keyboard.type('7809876543210'); await page.keyboard.press('Enter');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.waitForFunction(() => carro.some(i => i.pid === 'p2')).catch(() => {});
+  ok(await page.evaluate(() => carro.some(i => i.pid === 'p2')), 'inicio: escanear con la pistola en el Inicio abre la venta y agrega el producto');
+  await page.click('#cVaciar'); if (await page.isVisible('#cfSi')) await page.click('#cfSi');
+  // Recargar con el carro vacío: abre el Inicio
+  await page.reload(); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)');
+  ok(await page.isVisible('#pInicio'), 'inicio: al reabrir la app (sin venta a medias) se abre el Inicio');
+  // Vendedor: sin botones de administrador
+  await page.click('#iUsuario'); await page.click('#pinUsuarios button:has-text("Ana")');
+  for (const d of '5555') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  const ids2 = await page.evaluate(() => [...document.querySelectorAll('#iBotones button')].map(b => b.id));
+  ok(ids2.includes('iVender') && ids2.includes('iCierre') && !ids2.some(i => ['iProductos', 'iUsuarios', 'iCajas', 'iNegocio', 'iBotonesR'].includes(i)),
+    'inicio (vendedor): solo Vender, Ventas, Cierre y Cambiar usuario');
+  ok(errores.length === 0, 'inicio: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+  // Programa de Windows (admin): también Impresora y cajón
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx2.addInitScript(() => { window.__TAURI__ = { core: { invoke: async () => null } }; });
+  const p2 = await ctx2.newPage();
+  await conectar(p2, nuevoServidor()); await p2.goto(URL_APP); await ingresar(p2);
+  await p2.click('#pinUsuarios button:has-text("Cristobal")');
+  for (const d of '1234') await p2.click('#pinTeclas button[data-k="' + d + '"]');
+  await p2.click('#pinOk'); await p2.waitForSelector('#pInicio:not(.oculto)');
+  ok(await p2.isVisible('#iImpresora') && await p2.isVisible('#iCajon'), 'inicio (Windows, admin): botones Impresora y cajón y Abrir cajón');
+  await ctx2.close();
 }
 
 // Sin familias: no se muestran los botones
@@ -1529,9 +1602,9 @@ async function pruebaDatosComprobante(browser) {
   ok(S.negocio.nombre === 'Comercial Prueba' && S.negocio.rut === '77.130.858-9' && S.negocio.pie === '¡Gracias!' && (await texto(page, '#toast')).includes('guardados'),
      'datos del comprobante: se guardan en la base y lo confirma');
   // Al recargar la app (o instalar una versión nueva) siguen ahí, porque vienen de la base
-  await page.reload(); await page.waitForSelector('#pVenta:not(.oculto)');
+  await recargarVenta(page);
   ok((await texto(page, '#hNeg')).includes('Comercial Prueba'), 'datos del comprobante: siguen después de recargar la app');
-  await page.evaluate(() => localStorage.removeItem('pos.neg.v1')); await page.reload(); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.evaluate(() => localStorage.removeItem('pos.neg.v1')); await recargarVenta(page);
   ok((await texto(page, '#hNeg')).includes('Comercial Prueba'), 'datos del comprobante: siguen aunque se borren los datos guardados en el equipo');
   ok(errores.length === 0, 'datos del comprobante: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();
@@ -1670,7 +1743,7 @@ async function pruebaSeguridad(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

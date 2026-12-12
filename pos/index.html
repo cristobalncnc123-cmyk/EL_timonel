@@ -45,6 +45,19 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 .teclado button{font-size:1.4em;min-height:60px}
 .puntos{display:flex;justify-content:center;gap:.6em;margin:.8em 0;min-height:18px}
 .puntos i{width:14px;height:14px;border-radius:50%;background:var(--acc)}
+/* Inicio (después del PIN): botones grandes */
+#pInicio{display:flex;flex-direction:column;min-height:100%}
+.ini-cuerpo{flex:1;width:100%;max-width:980px;margin:0 auto;padding:1em}
+.hola{margin:.2em 0 .9em}.hola b{font-size:1.35em;display:block}.hola span{color:var(--mut)}
+.inicio{display:grid;grid-template-columns:repeat(2,1fr);gap:.7em}
+.inicio button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35em;min-height:112px;padding:.8em .5em;border-radius:16px;font-size:1.02em;font-weight:600;text-align:center;line-height:1.2}
+.inicio button .i{font-size:2em;line-height:1}
+.inicio button small{font-weight:400;font-size:.8em;color:var(--mut)}
+.inicio button.grande{grid-column:1/-1;min-height:140px;background:var(--acc);color:var(--acc-tx);border-color:var(--acc);font-size:1.3em}
+.inicio button.grande small{color:var(--acc-tx);opacity:.85}
+.inicio button.aviso-i{border-color:var(--mal)}
+@media(min-width:700px){.inicio{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:1100px){.inicio{grid-template-columns:repeat(4,1fr)}}
 /* Venta */
 #pVenta{display:flex;flex-direction:column;height:100%}
 .venta{flex:1;display:flex;min-height:0}
@@ -261,10 +274,21 @@ html.cam-nativo #vid{visibility:hidden}
   </div>
 </section>
 
-<!-- 3. Venta -->
-<section id="pVenta" class="oculto">
+<!-- 3. Inicio: botones grandes -->
+<section id="pInicio" class="oculto">
   <header>
     <svg class="timon"><use href="#wheel"/></svg>
+    <h1 id="iNeg">El Timonel · Caja</h1>
+    <span id="iNube" class="mut"></span>
+    <button id="iMenu" aria-label="Menú">☰</button>
+  </header>
+  <div class="ini-cuerpo"><div id="iHola" class="hola"></div><div id="iBotones" class="inicio"></div></div>
+</section>
+
+<!-- 4. Venta -->
+<section id="pVenta" class="oculto">
+  <header>
+    <button id="hInicio" aria-label="Inicio" title="Inicio">🏠</button>
     <h1 id="hNeg">El Timonel · Caja</h1>
     <span id="hNube" class="mut" title="Estado de la conexión"></span>
     <button id="hStock" class="oculto" title="Productos que necesitan stock en el inventario"></button>
@@ -318,7 +342,7 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.15';
+const VERSION = '1.16';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1' };
@@ -446,8 +470,9 @@ const rpc = (fn, args) => api('rpc/' + fn, { method: 'POST', body: args || {} })
 
 // ---------- pantallas ----------
 function pantalla(id) {
-  for (const p of ['pLogin', 'pNueva', 'pPin', 'pBloqueo', 'pVenta']) $(p).classList.toggle('oculto', p !== id);
+  for (const p of ['pLogin', 'pNueva', 'pPin', 'pBloqueo', 'pInicio', 'pVenta']) $(p).classList.toggle('oculto', p !== id);
   if (id === 'pVenta') { pintarTodo(); enfocar(); }
+  if (id === 'pInicio') pintarInicio();
 }
 function enfocar() { if (matchMedia('(pointer:fine)').matches && !$('ventana').offsetParent) $('q').focus(); }
 
@@ -466,7 +491,7 @@ async function iniciar() {
   // Sin usuarios guardados (primera vez en este equipo) hay que esperar a la nube antes de pedir el PIN
   if (!usuarios.length) { try { await cargarDatos(true); } catch (e) { if (!(e instanceof ErrorRed)) return bloqueo(e.message); } }
   else cargarDatos(true).catch(() => {});
-  if (usuario && usuarios.some(u => u.id === usuario.id && !u.del)) pantalla('pVenta');
+  if (usuario && usuarios.some(u => u.id === usuario.id && !u.del)) pantalla(carro.length ? 'pVenta' : 'pInicio');   // con una venta a medias sigue en ella
   else mostrarPin();
 }
 
@@ -615,6 +640,7 @@ async function cargarDatos(todo) {
     if (usuario && !usuarios.some(u => u.id === usuario.id && !u.del)) { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); }
     estadoNube(true);
     if (!$('pVenta').classList.contains('oculto')) { pintarRapidos(); pintarProductos(); pintarAvisoStock(); }
+    if (!$('pInicio').classList.contains('oculto')) pintarInicio();
   } catch (e) {
     estadoNube(false, e);
     if (e instanceof ErrorSesion) salirCuenta(e.message);
@@ -626,6 +652,7 @@ function estadoNube(ok, e) {
   const pend = cola.filter(v => v.estado !== 'ok').length;
   $('hNube').textContent = (ok ? '' : '⚠ sin conexión') + (pend ? ' · ' + pend + ' por enviar' : '');
   if (!ok && e && !(e instanceof ErrorRed)) $('hNube').textContent = '⚠ ' + e.message;
+  $('iNube').textContent = $('hNube').textContent;
 }
 
 // ---------- quién atiende (PIN) ----------
@@ -682,7 +709,7 @@ async function probarPin() {
   if (await sha256(pinUsr.id + ':' + pinTxt) === pinUsr.h) {
     localStorage.removeItem(K_PINF);
     usuario = { id: pinUsr.id, nom: pinUsr.nom, rol: pinUsr.rol }; guardar(K.usr, usuario);
-    pinTxt = ''; pantalla('pVenta');
+    pinTxt = ''; pantalla('pInicio');
   } else {
     const f = leer(K_PINF, { n: 0, hasta: 0 }); f.n++;
     if (f.n >= 5) f.hasta = Date.now() + Math.min(30000 * Math.pow(2, f.n - 5), 300000);
@@ -1640,7 +1667,7 @@ async function abrirVentas(dia) {
       rpc('pos_resumen', { p_desde: dia }),
       api('ventas?select=id,numero,t,total,descuento,exento,desc_aut_nom,nota,medio,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
     ]);
-    if ($('dDia').value !== dia) return;
+    if (!$('dDia') || $('dDia').value !== dia) return;   // se cerró la ventana o se cambió el día
     html += '<div class="resumen"><div><span class="mut">Total vendido</span><b>' + plata(res.total) + '</b></div><div><span class="mut">Ventas</span><b>' + res.ventas + '</b></div>' +
       Object.keys(res.por_medio).map(k => '<div><span class="mut">' + (MEDIOS[k] || k) + '</span><b>' + plata(res.por_medio[k].total) + '</b></div>').join('') +
       (res.anuladas ? '<div><span class="mut">Anuladas</span><b>' + res.anuladas + ' (' + plata(res.anulado_total) + ')</b></div>' : '') + '</div>' +
@@ -1651,8 +1678,10 @@ async function abrirVentas(dia) {
     $('dCuerpo').className = ''; $('dCuerpo').innerHTML = html;
     $('dCuerpo').querySelectorAll('[data-id]').forEach(b => b.onclick = () => verVenta(ventas.find(v => v.id === b.dataset.id), dia));
   } catch (e) {
+    if (!$('dCuerpo')) return;
     $('dCuerpo').className = ''; $('dCuerpo').innerHTML = html + '<div class="estado mal">' + esc(e.message) + '</div>';
   }
+  if (!$('dCuerpo')) return;
   $('dCuerpo').querySelectorAll('[data-pend]').forEach(b => b.onclick = () => verComprobante(cola.find(r => r.venta.id === b.dataset.pend)));
 }
 function verVenta(v, dia) {
@@ -2241,9 +2270,44 @@ async function accionUsuario(a, id) {
   }
 }
 
+// ---------- inicio (botones grandes después del PIN) ----------
+function pintarInicio() {
+  const adm = esAdmin(), n = negocio && negocio.negocio, enCarro = carro.reduce((t, i) => t + 1, 0);
+  const pend = cola.filter(v => v.estado !== 'ok').length, sinStock = stockPendiente().length;
+  $('iNeg').textContent = ((n && n.nombre) || 'El Timonel') + ' · ' + cajaAct().nom;
+  $('iHola').innerHTML = '<b>Hola, ' + esc(usuario ? usuario.nom : '') + '</b><span>' +
+    esc(new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())) +
+    ' · ' + esc(cajaAct().nom) + '</span>';
+  const b = (id, i, t, sub, cls) => '<button id="' + id + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="i">' + i + '</span>' + t + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</button>';
+  $('iBotones').innerHTML =
+    b('iVender', '🛒', enCarro ? 'Seguir con la venta' : 'Vender', enCarro ? enCarro + (enCarro === 1 ? ' producto en la venta' : ' productos en la venta') : 'Escanea o busca un producto', 'grande') +
+    b('iVentas', '🧾', 'Ventas del día', pend ? pend + ' por enviar' : '') +
+    b('iCierre', '🔒', 'Cierre de caja', cajaAct().nom) +
+    (sinStock ? b('iStock', '📦', 'Stock por completar', sinStock + (sinStock === 1 ? ' producto' : ' productos'), 'aviso-i') : '') +
+    (adm ? b('iProductos', '📦', 'Productos', 'Agregar, editar, precios') + b('iUsuarios', '👥', 'Usuarios', 'Vendedores y PIN') +
+      b('iBotonesR', '⚡', 'Botones rápidos') + b('iCajas', '🖥', 'Cajas', 'Este equipo: ' + cajaAct().nom) +
+      b('iNegocio', '🏪', 'Datos del comprobante', 'Logo, RUT, dirección') : '') +
+    (adm && escritorio() ? b('iImpresora', '🖨', 'Impresora y cajón') + b('iCajon', '💰', 'Abrir cajón') : '') +
+    b('iUsuario', '👤', 'Cambiar de usuario', usuario ? usuario.nom : '');
+  $('iVender').onclick = () => pantalla('pVenta');
+  $('iVentas').onclick = () => abrirVentas();
+  $('iCierre').onclick = () => abrirCierre();
+  const si = (id, f) => { if ($(id)) $(id).onclick = f; };
+  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iUsuarios', abrirUsuarios); si('iBotonesR', abrirBotones);
+  si('iCajas', abrirCajas); si('iNegocio', abrirNegocio); si('iImpresora', abrirImpresora); si('iCajon', () => abrirCajon());
+  $('iUsuario').onclick = () => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
+}
+$('iMenu').onclick = () => $('hMenu').onclick();
+$('hInicio').onclick = () => { $('carro').classList.remove('abierto'); pantalla('pInicio'); };
+// Al cerrar una ventana abierta desde el Inicio (cajas, productos…), el Inicio se vuelve a pintar con lo nuevo.
+new MutationObserver(() => { if ($('ventana').classList.contains('oculto') && !$('pInicio').classList.contains('oculto')) pintarInicio(); })
+  .observe($('ventana'), { attributes: true, attributeFilter: ['class'] });
+
 // ---------- menú ----------
 $('hMenu').onclick = () => {
+  const enInicio = !$('pInicio').classList.contains('oculto');
   ventana('<h2>Menú</h2><div class="menu">' +
+    (enInicio ? '<button id="mVender">🛒 Vender</button>' : '<button id="mInicio">🏠 Inicio</button>') +
     '<button id="mVentas">🧾 Ventas del día</button>' +
     '<button id="mCierre">🔒 Cierre de caja · ' + esc(cajaAct().nom) + '</button>' +
     (esAdmin() ? '<button id="mCajas">🖥 Cajas (este equipo: ' + esc(cajaAct().nom) + ')</button>' : '') +
@@ -2254,6 +2318,8 @@ $('hMenu').onclick = () => {
     '<button id="mUsuario">👤 Cambiar usuario</button>' +
     (esAdmin() ? '<button id="mTodos" class="peligro">🔐 Cerrar sesión en todos los equipos</button><button id="mSalir" class="peligro">Cerrar sesión de la cuenta</button>' : '') +
     '</div><p class="mut" style="font-size:.85em">' + esc(ses && ses.email) + ' · versión ' + VERSION + '</p><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
+  if ($('mInicio')) $('mInicio').onclick = () => { cerrarVentana(); $('hInicio').onclick(); };
+  if ($('mVender')) $('mVender').onclick = () => { cerrarVentana(); pantalla('pVenta'); };
   $('mVentas').onclick = () => abrirVentas();
   $('mCierre').onclick = () => abrirCierre();
   if ($('mCajas')) $('mCajas').onclick = abrirCajas;
@@ -2490,6 +2556,11 @@ if (escritorio() && leer('pos.completa.v1', false)) invocar('pantalla_completa',
 // Pistola USB / Bluetooth: si escriben un código y Enter fuera del buscador, también se agrega
 let bufer = '', buferT = 0;
 document.addEventListener('keydown', ev => {
+  // En el Inicio: al escanear o escribir, pasa a Vender con lo escrito en el buscador
+  if (!$('pInicio').classList.contains('oculto') && $('ventana').classList.contains('oculto') && ev.key.length === 1 && !ev.ctrlKey && !ev.altKey && !ev.metaKey &&
+      !(document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))) {
+    ev.preventDefault(); pantalla('pVenta'); $('q').focus(); $('q').value = ev.key; $('q').dispatchEvent(new Event('input')); return;
+  }
   if ($('pVenta').classList.contains('oculto') || !$('ventana').classList.contains('oculto')) return;
   if (document.activeElement && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
   const ahora = Date.now(); if (ahora - buferT > 100) bufer = ''; buferT = ahora;
