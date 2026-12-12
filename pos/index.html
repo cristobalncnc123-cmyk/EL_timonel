@@ -318,7 +318,7 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.14';
+const VERSION = '1.15';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1' };
@@ -1287,6 +1287,8 @@ const escritorio = () => !!tauriInvoke();
 const invocar = (cmd, args) => tauriInvoke()(cmd, args);
 const IMP_TERMICA = /xp|pos|80|term|ticket|receipt|recibo/i, IMP_NO = /pdf|xps|onenote|fax|document/i;
 let impAuto = '';
+// Mensaje claro si el programa de Windows instalado es antiguo y no deja usar la impresora.
+const errImp = e => { const m = String(e && e.message || e); return /not allowed|ACL/i.test(m) ? 'este programa de Windows es antiguo: instala el instalador nuevo de la Caja.' : m; };
 async function nombreImpresora() {
   const ai = ajustesImp();
   if (ai.nom) return ai.nom;
@@ -1334,12 +1336,12 @@ async function imprimirDirecto(F, o) {
   const b = o.boton, txt = b && b.textContent;
   if (b) { b.disabled = true; b.textContent = 'Imprimiendo…'; }
   try { await logoPromesa(); await enviarImpresora(bytesTicket(F, o.cajon)); if (o.aviso !== false) toast('🖨 Impreso'); return true; }
-  catch (e) { impAuto = ''; toast('⚠ No se imprimió: ' + (e && e.message || e), 6000); return false; }
+  catch (e) { impAuto = ''; toast('⚠ No se imprimió: ' + errImp(e), 6000); return false; }
   finally { if (b) { b.disabled = false; b.textContent = txt; } }
 }
 async function abrirCajon(callado) {
   try { await enviarImpresora(new Uint8Array([].concat(ESCPOS.inicio, ESCPOS.cajon))); if (!callado) toast('💰 Cajón abierto'); }
-  catch (e) { toast('⚠ No se abrió el cajón: ' + (e && e.message || e), 5000); }
+  catch (e) { toast('⚠ No se abrió el cajón: ' + errImp(e), 6000); }
 }
 // Ventas cobradas con "imprimir al cobrar": se imprimen cuando la base da el número, o ya si quedaron sin internet.
 let imprimiendo = false;
@@ -1373,7 +1375,7 @@ async function abrirImpresora() {
     $('iNom').innerHTML = '<option value="">— Automática (la térmica que encuentre) —</option>' +
       ops.map(n => '<option value="' + esc(n) + '">' + esc(n) + (n === r.defecto ? ' (predeterminada)' : '') + (lista.includes(n) ? '' : ' (no conectada)') + '</option>').join('');
     $('iNom').value = sel || (lista.find(n => /xp|pos|80|term/i.test(n)) || '');
-  } catch (e) { $('iNom').innerHTML = '<option value="">No se pudo leer la lista</option>'; $('iAv').textContent = String(e && e.message || e); }
+  } catch (e) { $('iNom').innerHTML = '<option value="">No se pudo leer la lista</option>'; $('iAv').textContent = 'No se pudo leer: ' + errImp(e); }
   try { $('iInicio').checked = !!(await invocar('plugin:autostart|is_enabled')); } catch (e) { $('iInicio').disabled = true; }
   const tomar = () => ({ nom: $('iNom').value, auto: $('iAuto').checked, cajon: $('iCajon').checked });
   const conTemporal = async f => { const ant = leer(K.imp, null); guardar(K.imp, tomar()); try { await f(); } finally { if (ant) guardar(K.imp, ant); else localStorage.removeItem(K.imp); } };

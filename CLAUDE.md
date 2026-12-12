@@ -140,7 +140,9 @@ o en cola (`imprimirPendientes`). En el programa NUNCA se abre la ventana de imp
 "Automática") `nombreImpresora()` usa la térmica (XP/POS/80/térmica…) o la predeterminada, nunca PDF/XPS/Fax; si no hay, avisa.
 Sin el programa (navegador) todo sigue con la ventana de imprimir de siempre.
 Comandos Rust: `impresoras` → {lista, defecto}, `imprimir(impresora, datos base64)`, `pantalla_completa(si)`; permisos en
-`src-tauri/capabilities/caja.json` (solo la URL de la Caja web). Compilar/verificar aquí: `cargo check --target x86_64-pc-windows-msvc`.
+`src-tauri/capabilities/caja.json`: `remote.urls` debe ser el ORIGEN (`https://cristobalncnc123-cmyk.github.io/*`), porque Tauri
+revisa el encabezado Origin, sin la ruta (con `/EL_timonel/pos/*` todo da "not allowed by ACL"; lo verifica tests/pos). Cambiar
+algo de src-tauri exige reinstalar el programa en cada PC; `errImp` avisa en español si el instalado es antiguo. Compilar/verificar aquí: `cargo check --target x86_64-pc-windows-msvc`.
 
 ## Guías (guias/index.html)
 Mismo ingreso que la Caja (cuenta del negocio → usuario con PIN; claves `guias.*` en localStorage) y licencia `guias`.

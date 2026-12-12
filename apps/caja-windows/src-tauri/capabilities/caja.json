@@ -4,7 +4,7 @@
   "description": "La Caja web (GitHub Pages) puede imprimir, abrir el cajón, pasar a pantalla completa e iniciar con Windows.",
   "windows": ["main"],
   "local": true,
-  "remote": { "urls": ["https://cristobalncnc123-cmyk.github.io/EL_timonel/pos/*"] },
+  "remote": { "urls": ["https://cristobalncnc123-cmyk.github.io/*"] },
   "permissions": [
     "core:default",
     "autostart:allow-enable",

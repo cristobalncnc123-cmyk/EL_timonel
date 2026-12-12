@@ -847,6 +847,13 @@ async function pruebaWindows(browser) {
   await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
   const inv = () => page.evaluate(() => window.__inv.slice());
   const bytes = b64 => Buffer.from(b64, 'base64');
+  // Permisos del programa: Tauri revisa el ORIGEN de la página (encabezado Origin, sin la ruta /EL_timonel/pos/)
+  const capa = JSON.parse(fs.readFileSync(path.join(RAIZ, 'apps/caja-windows/src-tauri/capabilities/caja.json'), 'utf8'));
+  const inicio = fs.readFileSync(path.join(RAIZ, 'apps/caja-windows/www/index.html'), 'utf8');
+  const cajaUrl = (inicio.match(/var CAJA = '([^']+)'/) || [])[1];
+  ok(cajaUrl && await page.evaluate(([urls, origen]) => urls.some(u => new URLPattern(u).test(origen)), [capa.remote.urls, new URL(cajaUrl).origin + '/']),
+    'programa: el permiso de la Caja web coincide con el origen que revisa Tauri (' + (cajaUrl && new URL(cajaUrl).origin) + ')');
+  ok(['allow-impresoras', 'allow-imprimir', 'allow-pantalla-completa', 'autostart:allow-is-enabled'].every(x => capa.permissions.includes(x)), 'programa: tiene permiso para impresoras, imprimir, pantalla completa e inicio');
   // Sin configurar nada: busca sola la térmica (no el PDF predeterminado) y nunca abre la ventana de imprimir
   await page.fill('#q', 'galletas'); await page.click('#zProductos .prod');
   await page.click('#bCobrar'); await page.click('#cOk');
@@ -961,6 +968,7 @@ async function pruebaWindows(browser) {
     } };
   });
   const page3 = await ctx3.newPage();
+  await page3.addInitScript(() => { const v = window.__TAURI_INTERNALS__.invoke; window.__TAURI_INTERNALS__.invoke = (c, a) => window.__acl && c === 'impresoras' ? Promise.reject('Command impresoras not allowed by ACL') : v(c, a); });
   await conectar(page3, S3); await page3.goto(URL_APP);
   await ingresar(page3); await pin(page3, 'Cristobal', '1234'); await page3.waitForSelector('#pVenta:not(.oculto)');
   await page3.fill('#q', 'galletas'); await page3.click('#zProductos .prod');
@@ -968,6 +976,10 @@ async function pruebaWindows(browser) {
   await page3.waitForFunction(() => /No encontré la impresora/.test(document.getElementById('toast').textContent));
   ok(!(await page3.evaluate(() => window.__inv.some(i => i.cmd === 'imprimir'))) && (await page3.evaluate(() => window.__dialogo)) === 0,
     'solo impresoras PDF: avisa "No encontré la impresora", no manda nada al PDF ni abre la ventana de imprimir');
+  await page3.evaluate(() => { cerrarVentana(); window.__acl = true; });
+  await page3.click('#hMenu'); await page3.click('#mImpresora');
+  await page3.waitForFunction(() => /instalador nuevo/.test(document.getElementById('iAv').textContent));
+  ok(true, 'programa antiguo sin permiso: avisa en español que hay que instalar el instalador nuevo');
   await ctx3.close();
   // En el navegador (sin app de Windows) el menú no muestra estas opciones
   const S2 = nuevoServidor();
