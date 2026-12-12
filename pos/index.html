@@ -343,7 +343,7 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.17';
+const VERSION = '1.18';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1',
@@ -2311,8 +2311,10 @@ function abrirMov(tipo, motivo) {
   const id = uuid(), admins = usuarios.filter(u => !u.del && u.rol === 'admin');
   let aut = esAdmin() ? { id: usuario.id, nom: usuario.nom } : null, autSel = admins.length === 1 ? admins[0].id : null, autFallas = 0, autEspera = 0;
   const provs = leer(K.prov, []);
+  let hay = null, sinRed = false;   // efectivo que hay en la caja (null = aún no se sabe)
   ventana('<h2>' + (egreso ? '💸 Egreso de efectivo' : '💵 Ingreso de efectivo') + '</h2><p class="mut" style="margin-top:0">' + esc(cajaAct().nom) +
     ' · ' + esc(usuario ? usuario.nom : '') + '</p>' +
+    (egreso ? '<div class="estado" id="mvHay">Revisando el efectivo de la caja…</div>' : '') +
     (egreso ? '<div class="seg" id="mvMot"><button data-v="proveedor">🚚 Pago a proveedor</button><button data-v="retiro">🏦 Retiro de caja</button></div>' : '') +
     '<div id="mvProvZ"><label for="mvProv">Proveedor</label><input id="mvProv" list="mvProvL" autocomplete="off" maxlength="80" placeholder="Ej.: Distribuidora Sur">' +
     '<datalist id="mvProvL">' + provs.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist></div>' +
@@ -2328,6 +2330,10 @@ function abrirMov(tipo, motivo) {
     if ($('mvMot')) $('mvMot').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.v === motivo));
     $('mvProvZ').classList.toggle('oculto', motivo !== 'proveedor');
     const m = leerNum($('mvMonto').value);
+    if (egreso && hay != null) {
+      $('mvHay').className = 'estado' + (m > hay ? ' mal' : '');
+      $('mvHay').innerHTML = '💰 Efectivo en la caja: <b>' + plata(hay) + '</b>' + (m > hay ? '<br>No alcanza: no puedes sacar más de lo que hay.' : '');
+    }
     $('mvOk').textContent = 'Registrar ' + (egreso ? (motivo === 'retiro' ? 'retiro' : 'pago') : 'ingreso') + (m > 0 ? ' ' + plata(m) : '');
     $('mvAutListo').classList.toggle('oculto', !(motivo === 'retiro' && aut && !esAdmin()));
     $('mvAutListo').textContent = aut ? '✓ Retiro autorizado por ' + aut.nom : '';
@@ -2360,6 +2366,10 @@ function abrirMov(tipo, motivo) {
     $('mvAv').textContent = '';
     if (!(monto > 0)) { $('mvAv').textContent = 'Escribe el monto.'; return $('mvMonto').focus(); }
     if (motivo === 'proveedor' && !prov) { $('mvAv').textContent = 'Escribe a qué proveedor se le pagó.'; return $('mvProv').focus(); }
+    if (egreso && hay != null && monto > hay) {
+      $('mvAv').textContent = 'No hay suficiente efectivo en la caja: hay ' + plata(hay) + '. Si hay más plata, registra primero un ingreso de efectivo.';
+      return $('mvMonto').focus();
+    }
     if (motivo === 'retiro' && !aut) return pedirAut();
     const p = { id, caja: cajaAct().id, tipo, motivo, monto: Math.round(monto), nota: $('mvNota').value.trim(), us: usuario && usuario.id,
       us_nom: usuario && usuario.nom, t: Date.now() };
@@ -2370,6 +2380,7 @@ function abrirMov(tipo, motivo) {
     try { await rpc('pos_caja_mov', { p }); }
     catch (e) {
       if (!(e instanceof ErrorRed)) { $('mvAv').textContent = 'No se registró: ' + e.message; $('mvOk').disabled = false; return; }
+      p.sin_red = true;   // sin internet: la base lo acepta aunque no pueda revisar el efectivo (la plata ya salió)
       movCola.push({ p }); guardar(K.movs, movCola); enCola = true;
     }
     if (prov) guardar(K.prov, [prov].concat(provs.filter(x => norm(x) !== norm(prov))).slice(0, 40));
@@ -2382,6 +2393,18 @@ function abrirMov(tipo, motivo) {
     }
   };
   pintar(); $(motivo === 'proveedor' ? 'mvProv' : 'mvMonto').focus();
+  if (egreso) efectivoEnCaja().then(h => { hay = h; if ($('mvHay')) pintar(); }).catch(e => {
+    sinRed = true;
+    if ($('mvHay')) $('mvHay').textContent = e instanceof ErrorRed ? '⚠ Sin internet: no se puede revisar el efectivo de la caja.' : '⚠ No se pudo revisar el efectivo: ' + e.message;
+  });
+}
+// Efectivo que hay ahora en la caja de este equipo: lo que dice la base (en_caja) + lo que aún no se envía desde este
+// equipo (ventas en efectivo e ingresos/egresos en cola).
+async function efectivoEnCaja() {
+  const cja = cajaAct().id, cj = await rpc('pos_caja', { p_caja: cja });
+  const ventas = cola.filter(r => r.estado === 'pendiente' && (r.venta.caja || 'principal') === cja && r.venta.medio === 'efectivo').reduce((a, r) => a + Number(r.total || 0), 0);
+  const movs = movCola.filter(m => (m.p.caja || 'principal') === cja).reduce((a, m) => a + (m.p.tipo === 'ingreso' ? 1 : -1) * m.p.monto, 0);
+  return Number(cj.en_caja != null ? cj.en_caja : 0) + ventas + movs;
 }
 let enviandoMovs = false;
 async function enviarMovs() {

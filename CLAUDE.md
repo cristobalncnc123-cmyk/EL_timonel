@@ -95,7 +95,9 @@ Pruebas: el ayudante `pin()` entra a Vender y `recargarVenta()` recarga y entra;
 Ingresos y egresos de efectivo (`abrirMov(tipo)`, tabla `caja_movs`, `pos_caja_mov` idempotente por id): ingreso (sencillo, aporte),
 egreso = pago a proveedor (pide proveedor; se recuerdan en `pos.prov.v1`) o retiro de caja (si lo hace un vendedor, lo autoriza un
 admin con su PIN, como los descuentos: `aut`/`aut_nom`). Sin internet quedan en `movCola` (`pos.movs.v1`) y `enviarMovs` los manda con
-la cola. En Windows abre el cajón y el egreso imprime un comprobante para firmar (`movFilas`). El cierre suma ingresos y resta egresos
+la cola. Un egreso no puede sacar más efectivo del que hay (`pos_caja_efectivo` = deja del último cierre + ventas en efectivo −
+devoluciones + ingresos − egresos; `pos_caja` lo da como `en_caja`; la ventana lo muestra con `efectivoEnCaja()`, que suma lo que está en
+cola). Sin internet se acepta igual con `sin_red` (la plata ya salió). Anular un ingreso no puede dejar la caja bajo $0. En Windows abre el cajón y el egreso imprime un comprobante para firmar (`movFilas`). El cierre suma ingresos y resta egresos
 al efectivo esperado (`pos_caja_datos`: ingresos, egresos, proveedores, retiros, movs; `pos_cierres.ingresos/egresos`), los lista
 (`movsHTML`; admin anula con `pos_caja_mov_anular` mientras el turno siga abierto) y salen en el comprobante del cierre.
 Cajas: cada equipo es una caja (`pos.caja.v1`, `cajaAct()`; sin elegir = principal "Caja 1"), se ve en el encabezado.

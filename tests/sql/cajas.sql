@@ -224,3 +224,32 @@ select prueba.ok((pos_caja('k9')->'abierta'->>'ingresos')::numeric = 0, 'movimie
 select prueba.como('k2@prueba.cl');
 select prueba.ok((select count(*) from caja_movs) = 0, 'movimientos: otro negocio no los ve');
 reset role;
+
+-- 11. No sale más efectivo del que hay en la caja
+set role authenticated; select prueba.como('k@prueba.cl');
+select prueba.ok(pesos(1234567) = '$1.234.567' and pesos(0) = '$0', 'pesos: $1.234.567');
+select prueba.falla($$select pos_caja_mov('{"id":"e1","caja":"k8","motivo":"proveedor","monto":100000,"proveedor":"San Francisco","us":"adm"}')$$,
+                    'efectivo: sin plata en la caja no se paga a un proveedor', 'No hay suficiente efectivo en la caja: hay $0');
+select prueba.falla($$select pos_caja_mov('{"id":"e1","caja":"k8","motivo":"retiro","monto":1,"us":"adm"}')$$,
+                    'efectivo: sin plata en la caja no se retira', 'suficiente efectivo');
+select pos_caja_mov('{"id":"e2","caja":"k8","motivo":"ingreso","monto":10000,"us":"adm"}');
+select pos_cobrar('{"id":"e3","caja":"k8","us":"ven","items":[{"nom":"X","pre":5000,"cant":1}]}');
+select pos_cobrar('{"id":"e4","caja":"k8","us":"ven","medio":"debito","items":[{"nom":"Y","pre":9000,"cant":1}]}');
+select prueba.ok((pos_caja('k8')->>'en_caja')::numeric = 15000, 'efectivo: en caja = ingreso 10.000 + venta en efectivo 5.000 (el débito no cuenta)');
+select prueba.falla($$select pos_caja_mov('{"id":"e5","caja":"k8","motivo":"proveedor","monto":15001,"proveedor":"P","us":"adm"}')$$,
+                    'efectivo: no se saca ni un peso más de lo que hay', 'hay $15.000');
+select pos_caja_mov('{"id":"e5","caja":"k8","motivo":"proveedor","monto":15000,"proveedor":"P","us":"adm"}');
+select prueba.ok((pos_caja('k8')->>'en_caja')::numeric = 0, 'efectivo: se puede sacar justo lo que hay');
+select prueba.falla($$select pos_caja_mov_anular(jsonb_build_object('id', 'e2', 'us', 'adm', 'pase', '$$ || :'pa' || $$'))$$,
+                    'efectivo: no se anula un ingreso si la caja quedaría bajo cero', 'menos de $0');
+select pos_caja_mov('{"id":"e6","caja":"k8","motivo":"retiro","monto":3000,"us":"adm","sin_red":true}');
+select prueba.ok((select count(*) from caja_movs where id = 'e6') = 1, 'efectivo: lo registrado sin internet se acepta igual (la plata ya salió)');
+select pos_cerrar('{"id":"z8","caja":"k8","fondo":0,"contado":0,"deja":0,"us":"adm"}');
+select pos_cerrar('{"id":"z9b","caja":"k9","fondo":0,"contado":0,"deja":0,"us":"adm"}');
+-- lo que se deja al cerrar es el fondo del turno siguiente
+select pos_cobrar('{"id":"e7","caja":"k7","us":"ven","items":[{"nom":"Z","pre":8000,"cant":1}]}');
+select pos_cerrar('{"id":"z7","caja":"k7","fondo":0,"contado":8000,"deja":5000,"us":"adm"}');
+select prueba.ok((pos_caja('k7')->>'en_caja')::numeric = 5000, 'efectivo: el turno nuevo parte con lo que se dejó en el cierre');
+select prueba.falla($$select pos_caja_mov('{"id":"e8","caja":"k7","motivo":"retiro","monto":6000,"us":"adm"}')$$,
+                    'efectivo: no se retira más que lo que se dejó', 'hay $5.000');
+reset role;

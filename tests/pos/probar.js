@@ -163,11 +163,18 @@ async function conectar(page, S) {
     const conMovs = (d, l) => Object.assign(d, { ingresos: l.filter(m => m.tipo === 'ingreso').reduce((a, m) => a + m.monto, 0),
       egresos: l.filter(m => m.tipo === 'egreso').reduce((a, m) => a + m.monto, 0), proveedores: l.filter(m => m.motivo === 'proveedor').reduce((a, m) => a + m.monto, 0),
       retiros: l.filter(m => m.motivo === 'retiro').reduce((a, m) => a + m.monto, 0), movs: l.map(m => Object.assign({}, m)) });
+    const enCaja = caja => { const u = S.cierres.filter(c => (c.caja || 'principal') === caja).slice(-1)[0];
+      const d = conMovs(turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === caja)), movsDe(caja));
+      return (u ? u.deja : 0) + d.efectivo + d.ingresos - d.egresos; };
     if (ruta === '/rest/v1/rpc/pos_caja_mov') {
       const p = cuerpo.p; S.movs = S.movs || []; S.movLlamadas = (S.movLlamadas || 0) + 1;
       const ya = S.movs.find(m => m.id === p.id); if (ya) return json(Object.assign({}, ya, { repetido: true }));
       if (!(p.monto > 0)) return json({ code: '22023', message: 'Indica un monto mayor que cero.' }, 400);
       if (p.motivo === 'proveedor' && !p.proveedor) return json({ code: '22023', message: 'Indica a qué proveedor se le pagó.' }, 400);
+      if (p.motivo !== 'ingreso' && !p.sin_red) {
+        const hay = enCaja(p.caja || 'principal');
+        if (p.monto > hay) return json({ code: '22023', message: 'No hay suficiente efectivo en la caja: hay $' + hay.toLocaleString('es-CL') + '.' }, 400);
+      }
       let aut = null;
       if (p.motivo === 'retiro') {
         aut = S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.aut || p.us));
@@ -187,7 +194,7 @@ async function conectar(page, S) {
       const caja = cuerpo && cuerpo.p_caja || 'principal'; S.cajaPedida = caja;
       const u = S.cierres.filter(c => (c.caja || 'principal') === caja).slice(-1)[0];
       const ids = ['principal'].concat((S.cajas || []).filter(c => !c.del).map(c => c.id));
-      return json({ caja, nom: nomCaja(caja), abierta: conMovs(turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === caja)), movsDe(caja)),
+      return json({ caja, nom: nomCaja(caja), en_caja: enCaja(caja), abierta: conMovs(turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === caja)), movsDe(caja)),
                     ultimo: u ? { numero: u.numero, hasta: u.hasta, deja: u.deja } : null,
                     cajas: ids.map(id => ({ id, nom: nomCaja(id), abierta: turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === id)) })) });
     }
@@ -1165,6 +1172,16 @@ async function pruebaMovimientos(browser) {
   ok(S.movs[1].motivo === 'proveedor' && S.movs[1].proveedor === 'Distribuidora Sur' && S.movs[1].tipo === 'egreso', 'egreso: pago a proveedor registrado');
   await page.click('#iEgreso'); await page.waitForSelector('#mvProvL', { state: 'attached' });
   ok((await page.evaluate(() => [...document.querySelectorAll('#mvProvL option')].map(o => o.value))).includes('Distribuidora Sur'), 'egreso: recuerda los proveedores para elegirlos rápido');
+  // No se saca más de lo que hay (hay 10.000 − 3.000 = 7.000)
+  await page.click('#mvMot button[data-v="retiro"]');
+  await page.waitForFunction(() => /Efectivo en la caja/.test(document.getElementById('mvHay').textContent));
+  ok((await texto(page, '#mvHay')).includes('$7.000'), 'egreso: muestra el efectivo que hay en la caja ($7.000)');
+  await page.fill('#mvMonto', '7001');
+  ok((await texto(page, '#mvHay')).includes('No alcanza'), 'egreso: avisa al escribir un monto mayor al que hay');
+  const antes = S.movLlamadas; await page.click('#mvOk');
+  ok((await texto(page, '#mvAv')).includes('No hay suficiente efectivo en la caja: hay $7.000') && S.movLlamadas === antes, 'egreso: no deja registrar más de lo que hay (ni lo envía)');
+  await page.evaluate(() => cerrarVentana());
+  await page.click('#iEgreso'); await page.waitForSelector('#mvMot');
   // Retiro del administrador: no pide PIN
   await page.click('#mvMot button[data-v="retiro"]');
   ok(!(await page.isVisible('#mvProv')), 'retiro: no pide proveedor');
@@ -1222,11 +1239,20 @@ async function pruebaMovimientos(browser) {
   await conectar(p2, S2); await p2.goto(URL_APP); await ingresar(p2);
   await p2.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await p2.click('#pinTeclas button[data-k="' + d + '"]'); await p2.click('#pinOk');
   await p2.waitForSelector('#pInicio:not(.oculto)');
-  await p2.click('#iEgreso'); await p2.fill('#mvProv', 'Agua Sur'); await p2.fill('#mvMonto', '4500'); await p2.click('#mvOk');
+  await p2.click('#iIngreso'); await p2.fill('#mvMonto', '5000'); await p2.click('#mvOk'); await p2.waitForSelector('#ventana.oculto', { state: 'attached' });
+  await p2.evaluate(() => { window.__inv = []; });
+  await p2.click('#iEgreso'); await p2.waitForFunction(() => /Efectivo en la caja/.test(document.getElementById('mvHay').textContent)); await p2.fill('#mvProv', 'Agua Sur'); await p2.fill('#mvMonto', '4500'); await p2.click('#mvOk');
   await p2.waitForFunction(() => window.__inv.filter(i => i.cmd === 'imprimir').length >= 2);
   const im = await p2.evaluate(() => window.__inv.filter(i => i.cmd === 'imprimir').map(i => i.args.datos));
   ok(Buffer.from(im[0], 'base64').equals(Buffer.from([0x1b, 0x40, 0x1b, 0x70, 0x00, 0x19, 0xfa])) && Buffer.from(im[1], 'base64').includes(Buffer.from([0x1d, 0x76, 0x30, 0x00])),
     'Windows: el egreso abre el cajón e imprime el comprobante para firmar');
+  // Sin internet no se puede revisar el efectivo: se registra igual (la plata ya salió) y la base lo acepta al volver
+  S2.caido = true;
+  await p2.click('#iEgreso'); await p2.waitForFunction(() => /Sin internet/.test(document.getElementById('mvHay').textContent));
+  await p2.fill('#mvProv', 'Gas'); await p2.fill('#mvMonto', '99000'); await p2.click('#mvOk'); await p2.waitForSelector('#ventana.oculto', { state: 'attached' });
+  ok(await p2.evaluate(() => movCola.length === 1 && movCola[0].p.sin_red === true), 'sin internet: el egreso queda en cola marcado "sin revisar"');
+  S2.caido = false; await p2.evaluate(() => enviarCola()); await p2.waitForFunction(() => movCola.length === 0);
+  ok(S2.movs.some(m => m.monto === 99000), 'sin internet: al volver, la base lo acepta');
   await ctx2.close();
 }
 

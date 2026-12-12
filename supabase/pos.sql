@@ -613,6 +613,15 @@ language sql stable security definer set search_path = public as $$
   )
 $$;
 
+-- Efectivo que debería haber ahora en la caja (turno abierto): lo que se dejó en el último cierre + ventas en efectivo
+-- − devoluciones en efectivo + ingresos − egresos. Uso interno (pos_caja, pos_caja_mov, pos_caja_mov_anular).
+create or replace function public.pos_caja_efectivo(p_neg text, p_caja text) returns numeric
+language sql stable security definer set search_path = public as $$
+  select coalesce((select deja from public.pos_cierres where negocio_id = p_neg and caja = p_caja order by numero desc limit 1), 0)
+       + (d->>'efectivo')::numeric - (d->>'devoluciones_efectivo')::numeric + (d->>'ingresos')::numeric - (d->>'egresos')::numeric
+    from (select public.pos_caja_datos(p_neg, p_caja, null) d) x
+$$;
+
 drop function if exists public.pos_caja();
 create or replace function public.pos_caja(p_caja text default null) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -629,6 +638,7 @@ begin
     'caja',    v_caja,
     'nom',     public.pos_caja_nom(v_neg, v_caja),
     'abierta', public.pos_caja_datos(v_neg, v_caja, null),
+    'en_caja', public.pos_caja_efectivo(v_neg, v_caja),
     'ultimo',  case when v_u.id is null then null
                     else jsonb_build_object('numero', v_u.numero, 'hasta', v_u.hasta, 'deja', v_u.deja) end,
     -- todas las cajas (para el resumen del administrador): turno abierto de cada una
@@ -861,6 +871,12 @@ end $$;
 --   select pos_caja_mov('{"id":"…","caja":"principal","tipo":"egreso","motivo":"proveedor","monto":25000,
 --                         "proveedor":"Distribuidora X","us":"u2","us_nom":"Ana"}');
 --   Retiro de caja: lo autoriza un administrador ("aut"/"aut_pase"; si el que lo hace es admin, él mismo).
+-- $12.345 (pesos chilenos) para los mensajes
+create or replace function public.pesos(n numeric) returns text
+language sql immutable set search_path = public as $$
+  select case when n < 0 then '-' else '' end || '$' || replace(to_char(abs(round(n)), 'FM999,999,999,990'), ',', '.')
+$$;
+
 create or replace function public.pos_caja_mov(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -875,6 +891,7 @@ declare
   v_aut_nom text;
   v_pu     record;
   v_r      public.caja_movs;
+  v_hay    numeric;
 begin
   if v_neg is null then
     raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
@@ -925,6 +942,16 @@ begin
       raise exception 'Un retiro de caja necesita la autorización de un administrador.' using errcode = '42501';
     end if;
   end if;
+  -- No puede salir más efectivo del que hay en la caja (un egreso a la vez por caja).
+  -- "sin_red": la app lo registró sin internet (no pudo revisar); se acepta igual, porque la plata ya salió.
+  if v_tipo = 'egreso' then
+    perform pg_advisory_xact_lock(hashtext('pos_cierre:' || v_neg || ':' || v_caja));
+    v_hay := public.pos_caja_efectivo(v_neg, v_caja);
+    if v_monto > v_hay and not coalesce((p->>'sin_red')::boolean, false) then
+      raise exception 'No hay suficiente efectivo en la caja: hay % y quieres sacar %. Si hay más plata, registra primero un ingreso de efectivo.',
+        public.pesos(v_hay), public.pesos(v_monto) using errcode = '22023';
+    end if;
+  end if;
   insert into public.caja_movs (id, negocio_id, caja, tipo, motivo, monto, proveedor, nota, us, us_nom, aut, aut_nom, t, srv)
   values (v_id, v_neg, v_caja, v_tipo, v_motivo, v_monto, case when v_motivo = 'proveedor' then v_prov end,
           left(nullif(trim(p->>'nota'), ''), 200), nullif(p->>'us', ''), nullif(p->>'us_nom', ''), v_aut, v_aut_nom,
@@ -956,6 +983,13 @@ begin
   if v_m.cierre_id is not null then
     raise exception 'Ese movimiento ya está en un cierre de caja: no se puede anular.' using errcode = '22023';
   end if;
+  -- Anular un ingreso no puede dejar la caja con menos de cero (ese efectivo ya se usó)
+  if not v_m.anulado and v_m.tipo = 'ingreso' then
+    perform pg_advisory_xact_lock(hashtext('pos_cierre:' || v_neg || ':' || v_m.caja));
+    if public.pos_caja_efectivo(v_neg, v_m.caja) - v_m.monto < 0 then
+      raise exception 'No se puede anular: sin ese ingreso la caja quedaría con menos de $0 (ya salió plata con él).' using errcode = '22023';
+    end if;
+  end if;
   if not v_m.anulado then
     select nom into v_nom from public.usuarios where negocio_id = v_neg and id = p->>'us';
     update public.caja_movs set anulado = true, anul_t = now(), anul_us_nom = coalesce(v_nom, nullif(p->>'us_nom', '')), srv = public.ahora_ms()
@@ -970,7 +1004,8 @@ end $$;
 
 revoke all on function public.siguiente_numero(text, text),
                        public.inv_movimiento(text, text, text, text, numeric, text, numeric, text, text, text),
-                       public.pos_caja_datos(text, text, text), public.pos_caja_nom(text, text)
+                       public.pos_caja_datos(text, text, text), public.pos_caja_nom(text, text),
+                       public.pos_caja_efectivo(text, text)
   from public, anon, authenticated;
 revoke all on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text, text),
                        public.pos_resumen(date, date), public.pos_caja(text), public.pos_cerrar(jsonb),
