@@ -177,3 +177,50 @@ select usuario_entrar('gad', '2222')->>'pase' as pg \gset
 select prueba.falla($$select pos_codigo_guardar(jsonb_build_object('us', 'gad', 'pase', '$$ || :'pg' || $$', 'cod', '111', 'pid', 'agua', 'pre', 1))$$,
                     'códigos: sin Caja ni Inventario no se pueden agregar', 'activos');
 reset role;
+
+-- 10. Ingresos y egresos de efectivo (pago a proveedor, retiro con autorización de admin, ingreso)
+set role authenticated; select prueba.como('k@prueba.cl');
+select pos_caja_mov('{"id":"m1","caja":"k9","motivo":"ingreso","monto":10000,"nota":"Sencillo","us":"ven","us_nom":"Vero Vende"}');
+select prueba.ok((select tipo from caja_movs where id = 'm1') = 'ingreso', 'movimientos: un vendedor registra un ingreso de efectivo');
+select prueba.falla($$select pos_caja_mov('{"id":"m2","caja":"k9","motivo":"proveedor","monto":3000,"us":"ven"}')$$,
+                    'movimientos: el pago a proveedor pide el proveedor', 'proveedor');
+select pos_caja_mov('{"id":"m2","caja":"k9","motivo":"proveedor","monto":3000,"proveedor":"Distribuidora Sur","us":"ven","us_nom":"Vero Vende"}');
+select prueba.ok((select tipo || ':' || proveedor from caja_movs where id = 'm2') = 'egreso:Distribuidora Sur', 'movimientos: pago a proveedor = egreso con su proveedor');
+select prueba.falla($$select pos_caja_mov('{"id":"m3","caja":"k9","motivo":"retiro","monto":2000,"us":"ven"}')$$,
+                    'movimientos: un vendedor no retira sin autorización', 'autorización');
+select prueba.falla($$select pos_caja_mov('{"id":"m3","caja":"k9","motivo":"retiro","monto":2000,"us":"ven","aut":"pep"}')$$,
+                    'movimientos: otro vendedor no puede autorizar un retiro', 'autorización');
+select pos_caja_mov('{"id":"m3","caja":"k9","motivo":"retiro","monto":2000,"us":"ven","us_nom":"Vero Vende","aut":"adm"}');
+select prueba.ok((select aut_nom from caja_movs where id = 'm3') = 'Ana Admin', 'movimientos: retiro autorizado por un administrador');
+select pos_caja_mov(jsonb_build_object('id', 'm4', 'caja', 'k9', 'motivo', 'retiro', 'monto', 1000, 'us', 'ven', 'aut_pase', :'pa'));
+select prueba.ok((select aut from caja_movs where id = 'm4') = 'adm', 'movimientos: retiro autorizado con el pase del administrador');
+select prueba.ok((pos_caja_mov('{"id":"m1","caja":"k9","motivo":"ingreso","monto":99,"us":"ven"}')->>'repetido')::boolean
+                 and (select count(*) from caja_movs where id = 'm1') = 1 and (select monto from caja_movs where id = 'm1') = 10000,
+                 'movimientos: reenviar el mismo id no lo duplica ni lo cambia');
+select prueba.falla($$select pos_caja_mov('{"id":"m5","caja":"k9","motivo":"ingreso","monto":0,"us":"ven"}')$$,
+                    'movimientos: el monto debe ser mayor que cero', 'mayor que cero');
+select prueba.falla($$insert into caja_movs (id, negocio_id, tipo, motivo, monto) values ('mx', mi_negocio(), 'ingreso', 'ingreso', 1)$$,
+                    'movimientos: no se escriben directo', 'permission denied');
+select prueba.ok((pos_caja('k9')->'abierta'->>'ingresos')::numeric = 10000 and (pos_caja('k9')->'abierta'->>'egresos')::numeric = 6000
+                 and jsonb_array_length(pos_caja('k9')->'abierta'->'movs') = 4 and (pos_caja('k9')->'abierta'->>'proveedores')::numeric = 3000,
+                 'movimientos: el turno suma ingresos $10.000 y egresos $6.000 (proveedor $3.000)');
+select prueba.ok(exists (select 1 from jsonb_array_elements(pos_caja()->'cajas') x where x->>'id' = 'k9'),
+                 'movimientos: una caja con solo movimientos aparece en el resumen del admin');
+select prueba.falla($$select pos_caja_mov_anular('{"id":"m4","us":"ven"}')$$, 'movimientos: un vendedor no anula', 'administrador');
+select pos_caja_mov_anular(jsonb_build_object('id', 'm4', 'us', 'adm', 'pase', :'pa'));
+select prueba.ok((select anulado from caja_movs where id = 'm4') and (pos_caja('k9')->'abierta'->>'egresos')::numeric = 5000,
+                 'movimientos: el admin anula uno y deja de contar');
+select pos_cobrar('{"id":"a9","caja":"k9","us":"ven","us_nom":"Vero Vende","items":[{"nom":"E","pre":4000,"cant":1}]}');
+select pos_cerrar('{"id":"z9","caja":"k9","fondo":1000,"contado":10000,"us":"ven","us_nom":"Vero Vende"}') as z9 \gset
+select prueba.ok((:'z9'::jsonb->>'esperado')::numeric = 10000 and (:'z9'::jsonb->>'diferencia')::numeric = 0
+                 and (:'z9'::jsonb->>'ingresos')::numeric = 10000 and (:'z9'::jsonb->>'egresos')::numeric = 5000,
+                 'movimientos: cierre = fondo 1.000 + ventas 4.000 + ingresos 10.000 − egresos 5.000 = 10.000 (cuadra)');
+select prueba.ok((select count(*) from caja_movs where caja = 'k9' and cierre_id = 'z9') = 4
+                 and jsonb_array_length(:'z9'::jsonb->'detalle'->'movs') = 3,
+                 'movimientos: quedan en el cierre (el detalle lista los 3 vigentes)');
+select prueba.falla($$select pos_caja_mov_anular(jsonb_build_object('id', 'm1', 'us', 'adm'))$$,
+                    'movimientos: no se anula uno de un turno ya cerrado', 'cierre');
+select prueba.ok((pos_caja('k9')->'abierta'->>'ingresos')::numeric = 0, 'movimientos: el turno nuevo parte sin ingresos ni egresos');
+select prueba.como('k2@prueba.cl');
+select prueba.ok((select count(*) from caja_movs) = 0, 'movimientos: otro negocio no los ve');
+reset role;

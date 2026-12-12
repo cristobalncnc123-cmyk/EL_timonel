@@ -158,21 +158,47 @@ async function conectar(page, S) {
       if (p.nom) c.nom = p.nom; if (p.del) c.del = true; if (!S.cajas.includes(c)) S.cajas.push(c);
       return json(Object.assign({}, c));
     }
+    // Ingresos y egresos de efectivo
+    const movsDe = (caja, cierre) => (S.movs || []).filter(m => !m.anulado && (cierre ? m.cierre === cierre : !m.cierre && (m.caja || 'principal') === caja));
+    const conMovs = (d, l) => Object.assign(d, { ingresos: l.filter(m => m.tipo === 'ingreso').reduce((a, m) => a + m.monto, 0),
+      egresos: l.filter(m => m.tipo === 'egreso').reduce((a, m) => a + m.monto, 0), proveedores: l.filter(m => m.motivo === 'proveedor').reduce((a, m) => a + m.monto, 0),
+      retiros: l.filter(m => m.motivo === 'retiro').reduce((a, m) => a + m.monto, 0), movs: l.map(m => Object.assign({}, m)) });
+    if (ruta === '/rest/v1/rpc/pos_caja_mov') {
+      const p = cuerpo.p; S.movs = S.movs || []; S.movLlamadas = (S.movLlamadas || 0) + 1;
+      const ya = S.movs.find(m => m.id === p.id); if (ya) return json(Object.assign({}, ya, { repetido: true }));
+      if (!(p.monto > 0)) return json({ code: '22023', message: 'Indica un monto mayor que cero.' }, 400);
+      if (p.motivo === 'proveedor' && !p.proveedor) return json({ code: '22023', message: 'Indica a qué proveedor se le pagó.' }, 400);
+      let aut = null;
+      if (p.motivo === 'retiro') {
+        aut = S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.aut || p.us));
+        if (!aut) return json({ code: '42501', message: 'Un retiro de caja necesita la autorización de un administrador.' }, 403);
+      }
+      const m = { id: p.id, caja: p.caja || 'principal', tipo: p.motivo === 'ingreso' ? 'ingreso' : 'egreso', motivo: p.motivo, monto: p.monto,
+                  proveedor: p.proveedor || null, nota: p.nota || null, us: p.us, us_nom: p.us_nom, aut: aut ? aut.id : null, aut_nom: aut ? aut.nom : null,
+                  t: new Date(p.t || Date.now()).toISOString(), anulado: false };
+      S.movs.push(m); return json(Object.assign({}, m, { repetido: false }));
+    }
+    if (ruta === '/rest/v1/rpc/pos_caja_mov_anular') {
+      const p = cuerpo.p;
+      if (!S.usuarios.some(u => u.id === p.us && u.rol === 'admin')) return json({ code: '42501', message: 'Solo un administrador puede hacer esto.' }, 403);
+      const m = (S.movs || []).find(x => x.id === p.id); m.anulado = true; return json(Object.assign({}, m));
+    }
     if (ruta === '/rest/v1/rpc/pos_caja') {
       const caja = cuerpo && cuerpo.p_caja || 'principal'; S.cajaPedida = caja;
       const u = S.cierres.filter(c => (c.caja || 'principal') === caja).slice(-1)[0];
       const ids = ['principal'].concat((S.cajas || []).filter(c => !c.del).map(c => c.id));
-      return json({ caja, nom: nomCaja(caja), abierta: turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === caja)),
+      return json({ caja, nom: nomCaja(caja), abierta: conMovs(turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === caja)), movsDe(caja)),
                     ultimo: u ? { numero: u.numero, hasta: u.hasta, deja: u.deja } : null,
                     cajas: ids.map(id => ({ id, nom: nomCaja(id), abierta: turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === id)) })) });
     }
     if (ruta === '/rest/v1/rpc/pos_cerrar') {
       const p = cuerpo.p; let c = S.cierres.find(x => x.id === p.id), repetido = !!c;
       if (!c) {
-        const caja = p.caja || 'principal', ab = S.ventas.filter(v => !v.cierre && cajaDe(v) === caja), d = turnoSimulado(ab), esp = p.fondo + d.efectivo;
-        ab.forEach(v => { v.cierre = p.id; });
+        const caja = p.caja || 'principal', ab = S.ventas.filter(v => !v.cierre && cajaDe(v) === caja), lm = movsDe(caja);
+        const d = conMovs(turnoSimulado(ab), lm), esp = p.fondo + d.efectivo + d.ingresos - d.egresos;
+        ab.forEach(v => { v.cierre = p.id; }); (S.movs || []).filter(m => !m.cierre && (m.caja || 'principal') === caja).forEach(m => { m.cierre = p.id; });
         c = { id: p.id, numero: S.cierres.length + 1, desde: d.desde, hasta: new Date().toISOString(), ventas: d.ventas, total: d.total,
-              efectivo: d.efectivo, devol_efectivo: 0, fondo: p.fondo, esperado: esp, contado: p.contado, diferencia: p.contado - esp,
+              efectivo: d.efectivo, devol_efectivo: 0, ingresos: d.ingresos, egresos: d.egresos, fondo: p.fondo, esperado: esp, contado: p.contado, diferencia: p.contado - esp,
               deja: p.deja, us: p.us, us_nom: p.us_nom, nota: p.nota || null, detalle: d, caja, caja_nom: nomCaja(caja) };
         S.cierres.push(c); S.llamadasCierre = (S.llamadasCierre || 0) + 1;
         if (S.cortarCierre) { S.cortarCierre = false; return route.abort('connectionreset'); } // se guardó, pero la respuesta no llegó
@@ -1054,8 +1080,8 @@ async function pruebaInicio(browser) {
   await page.waitForSelector('#pInicio:not(.oculto)');
   ok((await texto(page, '#iHola')).includes('Hola, Cristobal') && (await texto(page, '#iNeg')).includes('El Timonel · Caja 1'), 'inicio: después del PIN saluda con el nombre, la fecha y la caja');
   const ids = await page.evaluate(() => [...document.querySelectorAll('#iBotones button')].map(b => b.id));
-  ok(['iVender', 'iVentas', 'iCierre', 'iProductos', 'iUsuarios', 'iBotonesR', 'iCajas', 'iNegocio', 'iUsuario'].every(i => ids.includes(i)) && !ids.includes('iImpresora'),
-    'inicio (admin): Vender, Ventas del día, Cierre, Productos, Usuarios, Botones, Cajas, Datos y Cambiar usuario (sin impresora en el navegador)');
+  ok(['iVender', 'iIngreso', 'iEgreso', 'iVentas', 'iCierre', 'iProductos', 'iUsuario'].every(i => ids.includes(i)) && !ids.some(i => ['iUsuarios', 'iCajas', 'iNegocio', 'iImpresora'].includes(i)),
+    'inicio (admin): Vender, Ingreso, Egreso, Ventas del día, Cierre, Productos y Cambiar usuario (la configuración va en el Menú)');
   await foto(page, 'inicio');
   // Ventas del día se abre encima y al cerrar sigue en el Inicio
   await page.click('#iVentas'); await page.waitForSelector('#ventana:not(.oculto)');
@@ -1088,8 +1114,8 @@ async function pruebaInicio(browser) {
   for (const d of '5555') await page.click('#pinTeclas button[data-k="' + d + '"]');
   await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
   const ids2 = await page.evaluate(() => [...document.querySelectorAll('#iBotones button')].map(b => b.id));
-  ok(ids2.includes('iVender') && ids2.includes('iCierre') && !ids2.some(i => ['iProductos', 'iUsuarios', 'iCajas', 'iNegocio', 'iBotonesR'].includes(i)),
-    'inicio (vendedor): solo Vender, Ventas, Cierre y Cambiar usuario');
+  ok(['iVender', 'iIngreso', 'iEgreso', 'iCierre'].every(i => ids2.includes(i)) && !ids2.includes('iProductos'),
+    'inicio (vendedor): Vender, Ingreso, Egreso, Ventas, Cierre y Cambiar usuario (sin Productos)');
   ok(errores.length === 0, 'inicio: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();
   // Programa de Windows (admin): también Impresora y cajón
@@ -1100,7 +1126,107 @@ async function pruebaInicio(browser) {
   await p2.click('#pinUsuarios button:has-text("Cristobal")');
   for (const d of '1234') await p2.click('#pinTeclas button[data-k="' + d + '"]');
   await p2.click('#pinOk'); await p2.waitForSelector('#pInicio:not(.oculto)');
-  ok(await p2.isVisible('#iImpresora') && await p2.isVisible('#iCajon'), 'inicio (Windows, admin): botones Impresora y cajón y Abrir cajón');
+  await p2.click('#iMenu');
+  ok(await p2.isVisible('#mImpresora') && await p2.isVisible('#mCajon') && await p2.isVisible('#mUsuarios') && await p2.isVisible('#mNegocio'),
+    'menú (Windows, admin): Usuarios, Datos del comprobante, Impresora y cajón, Abrir cajón');
+  await ctx2.close();
+}
+
+// Ingresos y egresos de efectivo (proveedor, retiro con autorización, ingreso) y su efecto en el cierre
+async function pruebaMovimientos(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  const entrar = async (nom, clave) => {
+    await page.click('#pinUsuarios button:has-text("' + nom + '")');
+    for (const d of clave) await page.click('#pinTeclas button[data-k="' + d + '"]');
+    await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  };
+  const toastTxt = () => page.evaluate(() => document.getElementById('toast').textContent);
+  await entrar('Cristobal', '1234');
+  // Ingreso
+  await page.click('#iIngreso'); await page.waitForSelector('#mvMonto');
+  ok(!(await page.isVisible('#mvProv')) && !(await page.isVisible('#mvMot')), 'ingreso: solo pide monto y nota');
+  await page.click('#mvOk'); ok((await texto(page, '#mvAv')).includes('monto'), 'ingreso: sin monto avisa');
+  await page.fill('#mvMonto', '10000'); await page.fill('#mvNota', 'Sencillo');
+  ok((await texto(page, '#mvOk')).includes('$10.000'), 'ingreso: el botón muestra el monto');
+  await page.click('#mvOk'); await page.waitForSelector('#ventana.oculto', { state: 'attached' });
+  ok(S.movs.length === 1 && S.movs[0].tipo === 'ingreso' && S.movs[0].monto === 10000 && S.movs[0].nota === 'Sencillo' && S.movs[0].us === 'adm1',
+    'ingreso: se registra en la base con monto, nota y quién');
+  ok((await toastTxt()).includes('Ingreso de efectivo de $10.000 registrado'), 'ingreso: confirma con un aviso');
+  // Egreso a proveedor
+  await page.click('#iEgreso'); await page.waitForSelector('#mvMot');
+  ok(await page.isVisible('#mvProv'), 'egreso: parte en "Pago a proveedor" y pide el proveedor');
+  await page.fill('#mvMonto', '3000'); await page.click('#mvOk');
+  ok((await texto(page, '#mvAv')).includes('proveedor'), 'egreso: sin proveedor avisa');
+  await page.fill('#mvProv', 'Distribuidora Sur'); await page.click('#mvOk'); await page.waitForSelector('#ventana.oculto', { state: 'attached' });
+  ok(S.movs[1].motivo === 'proveedor' && S.movs[1].proveedor === 'Distribuidora Sur' && S.movs[1].tipo === 'egreso', 'egreso: pago a proveedor registrado');
+  await page.click('#iEgreso'); await page.waitForSelector('#mvProvL', { state: 'attached' });
+  ok((await page.evaluate(() => [...document.querySelectorAll('#mvProvL option')].map(o => o.value))).includes('Distribuidora Sur'), 'egreso: recuerda los proveedores para elegirlos rápido');
+  // Retiro del administrador: no pide PIN
+  await page.click('#mvMot button[data-v="retiro"]');
+  ok(!(await page.isVisible('#mvProv')), 'retiro: no pide proveedor');
+  await page.fill('#mvMonto', '2000'); await page.click('#mvOk'); await page.waitForSelector('#ventana.oculto', { state: 'attached' });
+  ok(S.movs[2].motivo === 'retiro' && S.movs[2].aut === 'adm1', 'retiro del administrador: queda autorizado por él mismo, sin pedir PIN');
+  // Vendedora: retiro con PIN del administrador
+  await page.click('#iUsuario'); await entrar('Ana', '5555');
+  await page.click('#iEgreso'); await page.waitForSelector('#mvMot');
+  await page.click('#mvMot button[data-v="retiro"]'); await page.fill('#mvMonto', '1000'); await page.click('#mvOk');
+  ok(await page.isVisible('#mvAut') && S.movs.length === 3, 'retiro de vendedora: pide la autorización de un administrador');
+  await page.fill('#mvAutPin', '9999'); await page.click('#mvAutOk');
+  ok((await texto(page, '#mvAv')).includes('PIN incorrecto') && S.movs.length === 3, 'retiro: con PIN malo no se registra');
+  await page.fill('#mvAutPin', '1234'); await page.click('#mvAutOk'); await page.waitForSelector('#ventana.oculto', { state: 'attached' });
+  ok(S.movs[3].motivo === 'retiro' && S.movs[3].us === 'emp1' && S.movs[3].aut === 'adm1' && S.movs[3].aut_nom === 'Cristobal',
+    'retiro: con el PIN del administrador se registra (hizo Ana, autorizó Cristobal)');
+  // Sin internet: queda en cola y se envía después
+  S.caido = true;
+  await page.click('#iIngreso'); await page.fill('#mvMonto', '500'); await page.click('#mvOk'); await page.waitForSelector('#ventana.oculto', { state: 'attached' });
+  ok((await page.evaluate(() => movCola.length)) === 1 && (await toastTxt()).includes('sin internet'), 'sin internet: el ingreso queda guardado para enviarlo después');
+  ok((await texto(page, '#iEgreso')).includes('1 por enviar'), 'sin internet: el Inicio muestra cuántos faltan por enviar');
+  S.caido = false; await page.evaluate(() => enviarCola());
+  await page.waitForFunction(() => movCola.length === 0);
+  ok(S.movs.length === 5 && S.movs[4].monto === 500, 'al volver internet se envía (una sola vez)');
+  // Venta en efectivo y cierre
+  await page.click('#iVender'); await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cOk'); await page.waitForSelector('#tNueva'); await page.evaluate(() => cerrarVentana());
+  await page.click('#hMenu'); ok(await page.isVisible('#mIngreso') && await page.isVisible('#mEgreso'), 'menú: también tiene Ingreso y Egreso');
+  await page.click('#mCierre'); await page.waitForSelector('#kCont');
+  const cuadre = await texto(page, '#kCuadre');
+  ok(cuadre.includes('+ ingresos $10.500') && cuadre.includes('− egresos $6.000') && cuadre.includes('debería haber $6.490'),
+    'cierre: fondo 0 + ventas 1.990 + ingresos 10.500 − egresos 6.000 = $6.490');
+  ok((await page.locator('#kCuerpo .item.mov').count()) === 5 && !(await page.isVisible('[data-anmov]')), 'cierre: lista los 5 movimientos (la vendedora no los puede anular)');
+  await page.evaluate(() => cerrarVentana());
+  // El administrador anula un retiro mal ingresado
+  await page.click('#hInicio'); await page.click('#iUsuario'); await entrar('Cristobal', '1234');
+  await page.click('#iCierre'); await page.waitForSelector('[data-anmov]');
+  await foto(page, 'cierre-movimientos');
+  await page.click('[data-anmov="' + S.movs[3].id + '"]'); await page.click('#cfSi');
+  await page.waitForFunction(() => /debería haber \$7\.490/.test(document.getElementById('kCuadre') && document.getElementById('kCuadre').textContent));
+  ok(S.movs[3].anulado, 'cierre: el administrador anula un movimiento y el cuadre se recalcula ($7.490)');
+  await page.fill('#kCont', '7490'); await page.fill('#kDeja', '0');
+  ok((await texto(page, '#kCuadre')).includes('Cuadra'), 'cierre: contando $7.490 cuadra');
+  await page.click('#kOk'); await page.waitForSelector('#kImprimir');
+  const tk = await texto(page, '#ventana');
+  ok(tk.includes('Ingresos de efectivo') && tk.includes('Pagos a proveedores') && tk.includes('Retiros de caja') && tk.includes('Distribuidora Sur') && tk.includes('INGRESOS Y EGRESOS'),
+    'comprobante del cierre: muestra ingresos, pagos a proveedores, retiros y el detalle');
+  ok(S.cierres[0].diferencia === 0 && S.cierres[0].ingresos === 10500 && S.cierres[0].egresos === 5000, 'cierre: guarda ingresos y egresos y cuadra');
+  ok(errores.length === 0, 'movimientos: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+  // Programa de Windows: el egreso abre el cajón e imprime el comprobante para firmar
+  const S2 = nuevoServidor();
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx2.addInitScript(() => { window.__inv = []; window.__TAURI__ = { core: { invoke: async (cmd, args) => { window.__inv.push({ cmd, args }); return cmd === 'impresoras' ? { lista: ['XP-80C'], defecto: 'XP-80C' } : null; } } }; });
+  const p2 = await ctx2.newPage();
+  await conectar(p2, S2); await p2.goto(URL_APP); await ingresar(p2);
+  await p2.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await p2.click('#pinTeclas button[data-k="' + d + '"]'); await p2.click('#pinOk');
+  await p2.waitForSelector('#pInicio:not(.oculto)');
+  await p2.click('#iEgreso'); await p2.fill('#mvProv', 'Agua Sur'); await p2.fill('#mvMonto', '4500'); await p2.click('#mvOk');
+  await p2.waitForFunction(() => window.__inv.filter(i => i.cmd === 'imprimir').length >= 2);
+  const im = await p2.evaluate(() => window.__inv.filter(i => i.cmd === 'imprimir').map(i => i.args.datos));
+  ok(Buffer.from(im[0], 'base64').equals(Buffer.from([0x1b, 0x40, 0x1b, 0x70, 0x00, 0x19, 0xfa])) && Buffer.from(im[1], 'base64').includes(Buffer.from([0x1d, 0x76, 0x30, 0x00])),
+    'Windows: el egreso abre el cajón e imprime el comprobante para firmar');
   await ctx2.close();
 }
 
@@ -1743,7 +1869,7 @@ async function pruebaSeguridad(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

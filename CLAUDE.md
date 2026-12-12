@@ -87,10 +87,17 @@ EAN/UPC, 2 lecturas iguales (3 en Code128/39/ITF-14) y no repite si el código s
 Android con los complementos Filesystem + Share; en PC se descarga; imprimir solo en PC), cola de ventas sin internet, ventas del día, anulación (admin) y cierre de caja por turno
 (`pos_caja`/`pos_cerrar`, cuadre de efectivo, comprobante del cierre e historial).
 Inicio (`pInicio`, `pintarInicio`): después del PIN y al reabrir la app (si el carro tiene productos va directo a la venta) se ven
-botones grandes como en Guías: 🛒 Vender (o "Seguir con la venta"), Ventas del día, Cierre, Stock por completar (si hay); admin:
-Productos, Usuarios, Botones rápidos, Cajas, Datos del comprobante y, en Windows, Impresora y cajón / Abrir cajón; Cambiar de usuario.
+botones grandes (solo lo del día a día): 🛒 Vender (o "Seguir con la venta"), 💵 Ingreso, 💸 Egreso, Ventas del día, Cierre,
+Productos (admin), Stock por completar (si hay), Cambiar de usuario. La configuración (Usuarios, Cajas, Botones rápidos, Impresora y
+cajón, Abrir cajón, Datos del comprobante, cerrar sesión) va en el Menú ☰ bajo "Administración".
 🏠 (`hInicio`) y Menú → Inicio vuelven; desde el Inicio el Menú ofrece Vender. La pistola en el Inicio pasa a la venta con el código.
 Pruebas: el ayudante `pin()` entra a Vender y `recargarVenta()` recarga y entra; `pruebaInicio` prueba el Inicio.
+Ingresos y egresos de efectivo (`abrirMov(tipo)`, tabla `caja_movs`, `pos_caja_mov` idempotente por id): ingreso (sencillo, aporte),
+egreso = pago a proveedor (pide proveedor; se recuerdan en `pos.prov.v1`) o retiro de caja (si lo hace un vendedor, lo autoriza un
+admin con su PIN, como los descuentos: `aut`/`aut_nom`). Sin internet quedan en `movCola` (`pos.movs.v1`) y `enviarMovs` los manda con
+la cola. En Windows abre el cajón y el egreso imprime un comprobante para firmar (`movFilas`). El cierre suma ingresos y resta egresos
+al efectivo esperado (`pos_caja_datos`: ingresos, egresos, proveedores, retiros, movs; `pos_cierres.ingresos/egresos`), los lista
+(`movsHTML`; admin anula con `pos_caja_mov_anular` mientras el turno siga abierto) y salen en el comprobante del cierre.
 Cajas: cada equipo es una caja (`pos.caja.v1`, `cajaAct()`; sin elegir = principal "Caja 1"), se ve en el encabezado.
 Menú → 🖥 Cajas (admin, `abrirCajas`): agregar, renombrar, quitar y "Usar en este equipo". La venta (`caja`), la anulación
 (`p_caja`) y el cierre van con la caja del equipo; el cierre muestra por vendedor y (admin) las otras cajas; cierres

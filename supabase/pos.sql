@@ -510,6 +510,39 @@ update public.ventas set anul_caja = caja where estado = 'anulada' and anul_caja
 create index if not exists ventas_turno_caja on public.ventas (negocio_id, caja) where cierre_id is null;
 create index if not exists cierres_caja      on public.pos_cierres (negocio_id, caja, numero);
 
+-- Ingresos y egresos de efectivo de una caja (fuera de las ventas): pago a proveedor, retiro de caja,
+-- ingreso de efectivo (sencillo, aporte…). Suman o restan al efectivo esperado del cierre del turno.
+-- Se escriben solo con pos_caja_mov (y se anulan con pos_caja_mov_anular, admin, mientras el turno siga abierto).
+create table if not exists public.caja_movs (
+  id         text primary key,                    -- UUID creado en el equipo: reintentar no duplica
+  negocio_id text not null references public.negocios(id),
+  caja       text not null default 'principal',
+  tipo       text not null check (tipo in ('ingreso', 'egreso')),
+  motivo     text not null check (motivo in ('ingreso', 'proveedor', 'retiro', 'otro')),
+  monto      numeric(14, 0) not null check (monto > 0),
+  proveedor  text,
+  nota       text,
+  us         text,
+  us_nom     text,
+  aut        text,                                 -- administrador que autorizó (retiros)
+  aut_nom    text,
+  t          timestamptz not null default now(),
+  cierre_id  text references public.pos_cierres(id),
+  anulado    boolean not null default false,
+  anul_us_nom text,
+  anul_t     timestamptz,
+  srv        bigint not null default 0
+);
+create index if not exists caja_movs_abiertos on public.caja_movs (negocio_id, caja) where cierre_id is null;
+create index if not exists caja_movs_cierre   on public.caja_movs (cierre_id);
+alter table public.caja_movs enable row level security;
+drop policy if exists caja_mov_ver on public.caja_movs;
+create policy caja_mov_ver on public.caja_movs for select to authenticated using (negocio_id = public.mi_negocio());
+revoke all on public.caja_movs from anon, authenticated;
+grant select on public.caja_movs to authenticated;
+alter table public.pos_cierres add column if not exists ingresos numeric(14, 2) not null default 0;
+alter table public.pos_cierres add column if not exists egresos  numeric(14, 2) not null default 0;
+
 create table if not exists public.pos_cajas (
   negocio_id text not null default public.mi_negocio() references public.negocios(id),
   id         text not null,
@@ -544,6 +577,10 @@ language sql stable security definer set search_path = public as $$
     select * from public.ventas
      where negocio_id = p_neg and cierre_id is not distinct from p_cierre and (p_cierre is not null or caja = p_caja)
   ), ok as (select * from v where estado = 'ok'),
+  m as (    -- ingresos y egresos de efectivo del turno (sin los anulados)
+    select * from public.caja_movs
+     where negocio_id = p_neg and not anulado and cierre_id is not distinct from p_cierre and (p_cierre is not null or caja = p_caja)
+  ),
   dev as (  -- anuladas en esta caja, pero vendidas en un turno ya cerrado
     select * from public.ventas
      where negocio_id = p_neg and estado = 'anulada' and cierre_id is not null
@@ -551,7 +588,7 @@ language sql stable security definer set search_path = public as $$
        and (p_cierre is not null or coalesce(anul_caja, caja) = p_caja)
   )
   select jsonb_build_object(
-    'desde',         least((select min(t) from v), (select min(anul_t) from dev)),
+    'desde',         least((select min(t) from v), (select min(anul_t) from dev), (select min(t) from m)),
     'ventas',        (select count(*) from ok),
     'total',         (select coalesce(sum(total), 0) from ok),
     'exento',        (select coalesce(sum(exento), 0) from ok),
@@ -563,6 +600,13 @@ language sql stable security definer set search_path = public as $$
     'devoluciones',          (select count(*) from dev),
     'devoluciones_total',    (select coalesce(sum(total), 0) from dev),
     'devoluciones_efectivo', (select coalesce(sum(total), 0) from dev where medio = 'efectivo'),
+    'ingresos',      (select coalesce(sum(monto), 0) from m where tipo = 'ingreso'),
+    'egresos',       (select coalesce(sum(monto), 0) from m where tipo = 'egreso'),
+    'proveedores',   (select coalesce(sum(monto), 0) from m where motivo = 'proveedor'),
+    'retiros',       (select coalesce(sum(monto), 0) from m where motivo = 'retiro'),
+    'movs',          coalesce((select jsonb_agg(jsonb_build_object('id', id, 'tipo', tipo, 'motivo', motivo, 'monto', monto,
+                                 'proveedor', proveedor, 'nota', nota, 'us_nom', us_nom, 'aut_nom', aut_nom, 't', t) order by t)
+                                 from m), '[]'::jsonb),
     'por_vendedor',  coalesce((select jsonb_agg(jsonb_build_object('nom', n, 'ventas', c, 'total', s) order by s desc)
                                  from (select coalesce(nullif(us_nom, ''), 'Sin nombre') n, count(*) c, sum(total) s
                                          from ok group by 1) x), '[]'::jsonb)
@@ -593,7 +637,8 @@ begin
                                           order by c.id <> 'principal', public.pos_caja_nom(v_neg, c.id)), '[]'::jsonb)
                   from (select 'principal' id
                         union select id from public.pos_cajas where negocio_id = v_neg and not del
-                        union select distinct caja from public.ventas where negocio_id = v_neg and cierre_id is null) c));
+                        union select distinct caja from public.ventas where negocio_id = v_neg and cierre_id is null
+                        union select distinct caja from public.caja_movs where negocio_id = v_neg and cierre_id is null) c));
 end $$;
 
 -- Crear, renombrar o quitar una caja (solo administrador).
@@ -620,7 +665,8 @@ begin
     if v_id = 'principal' then
       raise exception 'La Caja 1 no se puede quitar (puedes cambiarle el nombre).' using errcode = '22023';
     end if;
-    if exists (select 1 from public.ventas where negocio_id = v_neg and caja = v_id and cierre_id is null) then
+    if exists (select 1 from public.ventas where negocio_id = v_neg and caja = v_id and cierre_id is null)
+       or exists (select 1 from public.caja_movs where negocio_id = v_neg and caja = v_id and cierre_id is null and not anulado) then
       raise exception 'Esa caja tiene un turno abierto: ciérrala antes de quitarla.' using errcode = '22023';
     end if;
   else
@@ -786,9 +832,11 @@ begin
   update public.ventas set cierre_id = v_id where negocio_id = v_neg and caja = v_caja and cierre_id is null;
   update public.ventas set anul_cierre_id = v_id
    where negocio_id = v_neg and estado = 'anulada' and anul_cierre_id is null and coalesce(anul_caja, caja) = v_caja;
+  update public.caja_movs set cierre_id = v_id where negocio_id = v_neg and caja = v_caja and cierre_id is null;
 
   v_d   := public.pos_caja_datos(v_neg, v_caja, v_id);
-  v_esp := v_fondo + (v_d->>'efectivo')::numeric - (v_d->>'devoluciones_efectivo')::numeric;
+  v_esp := v_fondo + (v_d->>'efectivo')::numeric - (v_d->>'devoluciones_efectivo')::numeric
+         + (v_d->>'ingresos')::numeric - (v_d->>'egresos')::numeric;
 
   update public.pos_cierres
      set desde          = coalesce((v_d->>'desde')::timestamptz, v_ant, now()),
@@ -797,6 +845,8 @@ begin
          total          = (v_d->>'total')::numeric,
          efectivo       = (v_d->>'efectivo')::numeric,
          devol_efectivo = (v_d->>'devoluciones_efectivo')::numeric,
+         ingresos       = (v_d->>'ingresos')::numeric,
+         egresos        = (v_d->>'egresos')::numeric,
          esperado       = v_esp,
          diferencia     = v_contado - v_esp,
          detalle        = v_d,
@@ -805,6 +855,113 @@ begin
   returning * into v_c;
 
   return to_jsonb(v_c) || '{"repetido": false}'::jsonb;
+end $$;
+
+-- Registrar un ingreso o egreso de efectivo (cualquier usuario de la Caja).
+--   select pos_caja_mov('{"id":"…","caja":"principal","tipo":"egreso","motivo":"proveedor","monto":25000,
+--                         "proveedor":"Distribuidora X","us":"u2","us_nom":"Ana"}');
+--   Retiro de caja: lo autoriza un administrador ("aut"/"aut_pase"; si el que lo hace es admin, él mismo).
+create or replace function public.pos_caja_mov(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg    text := public.mi_negocio();
+  v_id     text := nullif(trim(p->>'id'), '');
+  v_motivo text := coalesce(nullif(trim(p->>'motivo'), ''), '');
+  v_tipo   text;
+  v_monto  numeric := round(nullif(p->>'monto', '')::numeric);
+  v_prov   text := left(nullif(trim(p->>'proveedor'), ''), 80);
+  v_caja   text := left(coalesce(nullif(trim(p->>'caja'), ''), 'principal'), 40);
+  v_aut    text;
+  v_aut_nom text;
+  v_pu     record;
+  v_r      public.caja_movs;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  if not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  if v_id is null then
+    raise exception 'Falta el id del movimiento.' using errcode = '22023';
+  end if;
+  -- Reintento (se cortó internet): devuelve el mismo movimiento
+  select * into v_r from public.caja_movs where id = v_id;
+  if found then
+    if v_r.negocio_id <> v_neg then
+      raise exception 'Ese id de movimiento ya existe.' using errcode = '22023';
+    end if;
+    return to_jsonb(v_r) || '{"repetido": true}'::jsonb;
+  end if;
+  if nullif(p->>'pase', '') is not null or coalesce((select estricto from public.seguridad_ajustes where id = 1), false) then
+    perform public.pase_exigir(p->>'us', p->>'pase', false);
+  end if;
+  v_tipo := case v_motivo when 'ingreso' then 'ingreso' when 'proveedor' then 'egreso' when 'retiro' then 'egreso'
+                          when 'otro' then case when p->>'tipo' = 'ingreso' then 'ingreso' else 'egreso' end end;
+  if v_tipo is null then
+    raise exception 'Tipo de movimiento no válido.' using errcode = '22023';
+  end if;
+  if v_monto is null or v_monto <= 0 then
+    raise exception 'Indica un monto mayor que cero.' using errcode = '22023';
+  end if;
+  if v_monto > 100000000 then
+    raise exception 'El monto es demasiado alto.' using errcode = '22023';
+  end if;
+  if v_motivo = 'proveedor' and v_prov is null then
+    raise exception 'Indica a qué proveedor se le pagó.' using errcode = '22023';
+  end if;
+  if v_motivo = 'retiro' then
+    -- Igual que la autorización de descuentos: pase del admin (comprobado en el servidor) o, en modo
+    -- transición, el id del admin que manda la app (o el mismo usuario si es admin).
+    if nullif(p->>'aut_pase', '') is not null then
+      v_pu := public.pase_usuario(p->>'aut_pase');
+      if v_pu.id is not null and v_pu.rol = 'admin' then v_aut := v_pu.id; v_aut_nom := v_pu.nom; end if;
+    elsif not coalesce((select estricto from public.seguridad_ajustes where id = 1), false) then
+      select id, nom into v_aut, v_aut_nom from public.usuarios
+       where negocio_id = v_neg and rol = 'admin' and not coalesce(del, false)
+         and id = coalesce(nullif(p->>'aut', ''), p->>'us');
+    end if;
+    if v_aut is null then
+      raise exception 'Un retiro de caja necesita la autorización de un administrador.' using errcode = '42501';
+    end if;
+  end if;
+  insert into public.caja_movs (id, negocio_id, caja, tipo, motivo, monto, proveedor, nota, us, us_nom, aut, aut_nom, t, srv)
+  values (v_id, v_neg, v_caja, v_tipo, v_motivo, v_monto, case when v_motivo = 'proveedor' then v_prov end,
+          left(nullif(trim(p->>'nota'), ''), 200), nullif(p->>'us', ''), nullif(p->>'us_nom', ''), v_aut, v_aut_nom,
+          coalesce(to_timestamp(nullif(p->>'t', '')::bigint / 1000.0), now()), public.ahora_ms())
+  returning * into v_r;
+  return to_jsonb(v_r) || '{"repetido": false}'::jsonb;
+end $$;
+
+-- Anular un ingreso o egreso mal ingresado (solo administrador, y solo mientras su turno siga abierto).
+--   select pos_caja_mov_anular('{"id":"…","us":"u1","us_nom":"Cristobal","pase":"…"}');
+create or replace function public.pos_caja_mov_anular(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg text := public.mi_negocio();
+  v_m   public.caja_movs;
+  v_nom text;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  if not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  perform public.pase_exigir(p->>'us', p->>'pase', true);
+  select * into v_m from public.caja_movs where negocio_id = v_neg and id = p->>'id' for update;
+  if v_m.id is null then
+    raise exception 'Ese movimiento no existe.' using errcode = '22023';
+  end if;
+  if v_m.cierre_id is not null then
+    raise exception 'Ese movimiento ya está en un cierre de caja: no se puede anular.' using errcode = '22023';
+  end if;
+  if not v_m.anulado then
+    select nom into v_nom from public.usuarios where negocio_id = v_neg and id = p->>'us';
+    update public.caja_movs set anulado = true, anul_t = now(), anul_us_nom = coalesce(v_nom, nullif(p->>'us_nom', '')), srv = public.ahora_ms()
+     where id = v_m.id returning * into v_m;
+  end if;
+  return to_jsonb(v_m);
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -817,9 +974,11 @@ revoke all on function public.siguiente_numero(text, text),
   from public, anon, authenticated;
 revoke all on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text, text),
                        public.pos_resumen(date, date), public.pos_caja(text), public.pos_cerrar(jsonb),
-                       public.pos_caja_guardar(jsonb), public.pos_codigo_guardar(jsonb) from public, anon;
+                       public.pos_caja_guardar(jsonb), public.pos_codigo_guardar(jsonb),
+                       public.pos_caja_mov(jsonb), public.pos_caja_mov_anular(jsonb) from public, anon;
 grant execute on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text, text),
                           public.pos_resumen(date, date), public.pos_caja(text), public.pos_cerrar(jsonb),
-                          public.pos_caja_guardar(jsonb), public.pos_codigo_guardar(jsonb) to authenticated;
+                          public.pos_caja_guardar(jsonb), public.pos_codigo_guardar(jsonb),
+                          public.pos_caja_mov(jsonb), public.pos_caja_mov_anular(jsonb) to authenticated;
 
 commit;
