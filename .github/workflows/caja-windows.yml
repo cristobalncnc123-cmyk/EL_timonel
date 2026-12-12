@@ -45,7 +45,10 @@ jobs:
           grep '"version"' src-tauri/tauri.conf.json
 
       - name: Compilar el instalador
-        run: npx tauri build
+        shell: bash
+        run: |
+          rm -rf src-tauri/target/release/bundle   # el caché trae instaladores de ejecuciones anteriores
+          npx tauri build
 
       - name: Preparar descarga
         shell: bash
