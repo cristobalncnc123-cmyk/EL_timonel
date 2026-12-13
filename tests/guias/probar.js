@@ -102,10 +102,54 @@ async function conectar(page, S) {
     const fn = ruta.startsWith('/rest/v1/rpc/') ? ruta.slice(13) : null;
     if (fn) { S.llamadas[fn] = (S.llamadas[fn] || []).concat([cuerpo]); }
     const p = cuerpo && cuerpo.p;
-    const quien = () => S.usuarios.find(x => x.id === p.us);
+    // Seguridad (seguridad.sql): PIN en el servidor → pase; S.estricto = etapa 4 (sin pase no se acepta)
+    S.pases = S.pases || {};
+    const dePase = pase => pase && S.pases[pase] ? S.usuarios.find(u => u.id === S.pases[pase] && !u.del) || null : null;
+    const prohibido = msg => { throw { st: 403, d: { code: '42501', message: msg } }; };
+    const exigir = (us, pase, admin) => {   // como pase_exigir
+      let u;
+      if (pase) { u = dePase(pase) || prohibido('Tu ingreso venció: vuelve a entrar con tu PIN.'); if (us && u.id !== us) prohibido('El usuario no coincide con su PIN: vuelve a entrar.'); }
+      else { if (S.estricto) prohibido('Vuelve a entrar con tu PIN (si sigue pasando, actualiza la app).'); u = S.usuarios.find(x => x.id === us && !x.del) || prohibido('Usuario no válido.'); }
+      if (admin && u.rol !== 'admin') prohibido('Solo un administrador puede hacer esto.');
+      return u;
+    };
+    const quien = () => { S.pasesRecibidos = (S.pasesRecibidos || []).concat([p.pase || null]); return exigir(p.us, p.pase, false); };
+    const malo = (msg, st) => { throw { st: st || 400, d: { code: '22023', message: msg } }; };
     try {
+      if (fn === 'usuario_entrar') {
+        const u = S.usuarios.find(x => x.id === cuerpo.p_us && !x.del && ['admin', 'empleado'].includes(x.rol));
+        if (!u) return json({ ok: false, error: 'Ese usuario ya no existe. Actualiza la lista.' });
+        S.fallos = S.fallos || {};
+        if ((S.fallos[u.id] || 0) >= 5) return json({ ok: false, espera: 30, error: 'Demasiados intentos. Espera 30 s.' });
+        if (sha(u.id + ':' + cuerpo.p_pin) !== u.h) {
+          S.fallos[u.id] = (S.fallos[u.id] || 0) + 1;
+          return json(S.fallos[u.id] >= 5 ? { ok: false, espera: 30, error: 'PIN incorrecto. Demasiados intentos: espera 30 s.' } : { ok: false, quedan: 5 - S.fallos[u.id], error: 'PIN incorrecto.' });
+        }
+        S.fallos[u.id] = 0;
+        const pase = 'pase-' + u.id + '-' + (Object.keys(S.pases).length + 1); S.pases[pase] = u.id;
+        return json({ ok: true, pase, expira: Date.now() + 7 * 864e5, usuario: { id: u.id, nom: u.nom, rol: u.rol } });
+      }
+      if (fn === 'usuario_lista') return json(S.usuarios.map(u => ({ id: u.id, nom: u.nom, rol: u.rol, del: !!u.del, u: u.u || 0 })));
+      if (fn === 'usuario_guardar') {
+        const vivos = S.usuarios.filter(u => !u.del && ['admin', 'empleado'].includes(u.rol));
+        let yo = null;
+        if (vivos.length) yo = exigir(p.us, p.pase, true);
+        else if (p.rol !== 'admin' || !p.pin) malo('El primer usuario debe ser un administrador con PIN.');
+        const id = p.id || 'u' + Date.now(), prev = S.usuarios.find(u => u.id === id), rolAntes = prev && prev.rol;
+        if (p.pin && !/^\d{4}$/.test(p.pin)) malo('El PIN debe tener 4 números.');
+        if (!prev && !p.pin) malo('Falta el PIN.');
+        const nom = p.nom || (prev && prev.nom);
+        if (!p.del && vivos.some(u => u.id !== id && u.nom.toLowerCase() === String(nom).toLowerCase())) malo('Ya existe un usuario con ese nombre.', 409);
+        if (p.del && yo && yo.id === id) malo('No puedes quitarte a ti mismo.');
+        if (prev && prev.rol === 'admin' && (p.del || p.rol !== 'admin') && !vivos.some(u => u.id !== id && u.rol === 'admin')) malo('Debe quedar al menos un administrador.');
+        const fila = { id, nom, rol: p.rol || rolAntes, h: p.pin ? sha(id + ':' + p.pin) : prev.h, del: !!p.del, u: Math.max(Date.now(), ((prev && prev.u) || 0) + 1) };
+        S.subidasUs = (S.subidasUs || []).concat([Object.assign({ pase: p.pase || null }, fila)]);
+        if (prev) Object.assign(prev, fila); else S.usuarios.push(fila);
+        if (prev && (!yo || yo.id !== id) && (p.del || p.pin || fila.rol !== rolAntes)) for (const k of Object.keys(S.pases)) if (S.pases[k] === id) delete S.pases[k];
+        return json({ id, nom: fila.nom, rol: fila.rol, del: fila.del, u: fila.u });
+      }
       if (fn === 'mi_sesion') return json({ negocio: S.negocio, modulos: S.modulos });
-      if (fn === 'guia_guardar') return json(guardarGuia(S, p));
+      if (fn === 'guia_guardar') { quien(); return json(guardarGuia(S, p)); }
       if (fn === 'guia_anular') {
         if (quien().rol !== 'admin') return json({ code: '42501', message: 'Solo un administrador puede anular guías.' }, 403);
         const g = S.guias.find(x => x.id === p.id); g.estado = 'anulada'; g.anul_mot = p.mot || null; g.anul_us_nom = quien().nom; g.anul_t = new Date().toISOString();
@@ -147,7 +191,7 @@ async function conectar(page, S) {
                               { nom: 'Fanta; "light"', unidades: 12, codigos: '102', detalle: [{ pack: 6, cant: 2 }] }] });
       }
     } catch (e) { if (e && e.d) return json(e.d, e.st); throw e; }
-    if (ruta === '/rest/v1/usuarios' && m === 'GET') return json(S.usuarios);
+    if (ruta === '/rest/v1/usuarios' && m === 'GET') return S.sinHuella ? json({ code: '42501', message: 'permission denied for table usuarios' }, 403) : json(S.usuarios);
     if (ruta === '/rest/v1/usuarios' && m === 'POST') {
       for (const f of [].concat(cuerpo)) {
         S.subidasUs = (S.subidasUs || []).concat([f]);
@@ -193,6 +237,8 @@ async function pin(page, nombre, clave) {
   await page.click('#pinUsuarios button:has-text("' + nombre + '")');
   for (const d of clave) await page.click('#pinTeclas button[data-k="' + d + '"]');
   await page.click('#pinOk');
+  // El PIN se comprueba en el servidor: espera la respuesta
+  await page.waitForFunction(() => document.getElementById('pPin').classList.contains('oculto') || (document.getElementById('pinAviso').textContent.trim() && document.getElementById('pinAviso').textContent.trim() !== 'Comprobando…'), null, { timeout: 8000 }).catch(() => {});
 }
 async function agregar(page, buscar, cant) {
   await page.fill('#nQ', buscar); await page.press('#nQ', 'Enter');
@@ -714,6 +760,8 @@ async function pruebaSeguridad(browser) {
   await page.reload(); await page.waitForSelector('#pPin:not(.oculto)');
   await pin(page, 'Herbet', '5555');
   ok((await texto(page, '#pinAviso')).includes('Demasiados intentos'), 'PIN: recargar la página no borra la espera');
+  ok((S.fallos || {}).ven1 === 5, 'PIN: los intentos los cuenta el servidor');
+  S.fallos = {};   // pasó la espera en el servidor
   await page.evaluate(() => { const k = Object.keys(localStorage).find(x => x.endsWith('.pinf.v1')); const f = JSON.parse(localStorage.getItem(k)); f.hasta = Date.now() - 1; localStorage.setItem(k, JSON.stringify(f)); });
   await page.click('#pinVolver'); await pin(page, 'Herbet', '5555');
   await page.waitForSelector('#pApp:not(.oculto)');
@@ -730,6 +778,52 @@ async function pruebaSeguridad(browser) {
   await ctx.close();
 }
 
+// Etapa 3 de seguridad: PIN comprobado en el servidor y pase en cada acción (S.estricto: la base no acepta nada sin pase)
+async function pruebaPinServidor(browser) {
+  const S = nuevoServidor(); S.estricto = true;
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  const errores = []; page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '0000');
+  ok((await texto(page, '#pinAviso')).includes('Quedan 4') && S.fallos.adm1 === 1, 'PIN seguro: el servidor comprueba el PIN y cuenta el intento');
+  await page.click('#pinVolver'); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pApp:not(.oculto)');
+  ok(await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('guias.pases.v1')); return !!(p.adm1 && p.adm1.pase); }), 'PIN seguro: guarda el pase del servidor');
+  await page.click('#iNueva');
+  await page.click('#nDoc button[data-v="Factura"]');
+  await page.click('#nElegir'); await page.fill('#ecQ', 'pepe'); await page.click('#ecLista button');
+  await page.click('#nListas button[data-v="mayorista"]');
+  await agregar(page, '101', 1);
+  await page.click('#nGuardar'); await page.waitForSelector('#gAnular');
+  ok(S.guias.length === 1 && S.pases[S.pasesRecibidos.slice(-1)[0]] === 'adm1', 'modo estricto: la guía se guarda con el pase');
+  await page.click('#gAnular'); await page.fill('#anMot', 'Prueba'); await page.click('#anOk');
+  await page.waitForFunction(() => document.querySelector('.ventana .estado.mal'));
+  ok(S.guias[0].estado === 'anulada' && S.pases[S.llamadas.guia_anular[0].p.pase] === 'adm1', 'modo estricto: anular va con el pase del administrador');
+  await page.evaluate(() => cerrarVentana());
+  await page.click('#hMenu'); await page.click('#mUsuarios'); await page.waitForSelector('#usL');
+  await page.fill('#usNom', 'Pedro'); await page.fill('#usPin', '2468'); await page.fill('#usPin2', '2468'); await page.click('#usCrear');
+  await page.waitForFunction(() => document.querySelector('#usL') && document.querySelector('#usL').textContent.includes('Pedro'));
+  const pe = S.usuarios.find(u => u.nom === 'Pedro');
+  ok(pe && pe.h === sha(pe.id + ':2468') && S.pases[S.subidasUs.slice(-1)[0].pase] === 'adm1', 'modo estricto: crear usuario con usuario_guardar y el pase del administrador');
+  await page.evaluate(() => cerrarVentana());
+  await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('guias.pases.v1')); p.adm1.expira = Date.now() - 1000; localStorage.setItem('guias.pases.v1', JSON.stringify(p)); });
+  await page.reload(); await page.waitForSelector('#pPin:not(.oculto)');
+  ok(true, 'pase vencido: al abrir Guías pide el PIN otra vez');
+  ok(!errores.length, 'PIN seguro: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+  // Base sin la huella del PIN (etapa 4): lista con usuario_lista; sin internet solo entra quien ya entró en el equipo
+  const S2 = nuevoServidor(); S2.sinHuella = true;
+  const c2 = await browser.newContext(); const p2 = await c2.newPage();
+  await conectar(p2, S2); await p2.goto(URL_APP);
+  await ingresar(p2); await pin(p2, 'Cristobal', '1234'); await p2.waitForSelector('#pApp:not(.oculto)');
+  ok(await p2.evaluate(() => usuarios.length > 0 && !usuarios.some(u => u.h)), 'sin huella: la lista viene sin la huella del PIN');
+  S2.caido = true;
+  await p2.click('#hMenu'); await p2.click('#mUsuario'); await pin(p2, 'Herbet', '5555');
+  ok((await texto(p2, '#pinAviso')).includes('todavía no ha entrado'), 'sin huella y sin internet: quien nunca entró debe conectarse');
+  await p2.click('#pinVolver'); await pin(p2, 'Cristobal', '1234'); await p2.waitForSelector('#pApp:not(.oculto)');
+  ok(true, 'sin huella y sin internet: quien ya entró en el equipo puede entrar');
+  await c2.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
@@ -737,6 +831,7 @@ async function pruebaSeguridad(browser) {
     await pruebaSinLicencia(browser);
     await pruebaSinInventario(browser);
     await pruebaUsuarios(browser);
+    await pruebaPinServidor(browser);
     await pruebaSeguridad(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();

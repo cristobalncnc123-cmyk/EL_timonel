@@ -201,7 +201,13 @@ El correo de fábrica de Supabase SOLO envía a miembros del equipo de la organi
   "pase" de 7 días (solo se guarda su sha256); `pase_exigir` lo pide en pos_anular (siempre admin), pos_cerrar, pos_cobrar
   (`desc_aut_pase`) y las funciones de Guías (`p->>'pase'`). Usuarios: `usuario_guardar`, `usuario_lista` (sin `h`),
   `usuario_codigo_nuevo`, `usuario_recuperar`. Modo transición: `seguridad_ajustes.estricto = false` (sin pase se acepta el id).
-  Etapa 3 pendiente: que las apps usen el pase. Etapa 4: `estricto = true`, ocultar `h` y no dejar escribir `usuarios` directo.
+  Etapa 3 (hecha: Caja 1.20, Guías 1.7, Inventario): el PIN se comprueba con `usuario_entrar` (`pinServidor`); el pase se guarda por
+  usuario (`pos.pases.v1` / `guias.pases.v1` / `inventario.pases.v1`, `paseDe(id)`) y va en cada acción (Caja: `conPase` en anular,
+  cerrar, movimientos, cajas, códigos; `desc_aut_pase`/`aut_pase` en autorizaciones con `autorizar()`; Guías: `rpc()` lo agrega solo a
+  `p.us`). Usuarios con `usuario_guardar` (ya no se escribe la tabla). Sin internet se entra comparando con `h` o `pinLoc`
+  (`*.pinloc.v1`: huella del último PIN correcto en el equipo). Sin pase vigente, al abrir la Caja/Guías se pide el PIN. Si la tabla
+  `usuarios` no deja leer `h`, se usa `usuario_lista`. Pruebas: `pruebaPinServidor` (Supabase simulado con `S.estricto`/`S.sinHuella`).
+  Etapa 4 (cuando todos los equipos estén actualizados): `estricto = true`, ocultar `h` y no dejar escribir `usuarios` directo.
 
 ## Reglas
 - No borres ni cambies los `debug.keystore`. No guardes secretos (contraseña del negocio, `service_role`).

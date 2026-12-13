@@ -343,11 +343,11 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.19';
+const VERSION = '1.20';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1',
-            movs: 'pos.movs.v1', prov: 'pos.prov.v1' };
+            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
 const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro' };
 
@@ -418,6 +418,8 @@ let packs = leer(K.packs, []);         // precios de las Guías enlazados a un p
 let codigos = leer(K.codigos, []);     // otros códigos de un producto [{ cod, pid, nom, pre, cant }]
 let cajas = leer(K.cajas, []);         // cajas del negocio [{ id, nom, del }] (la principal solo si se renombró)
 let usuariosDeNube = false;            // true cuando la lista de usuarios vino de la nube en esta sesión
+let pases = leer(K.pases, {});         // { idUsuario: { pase, expira } } que entrega usuario_entrar (PIN comprobado en el servidor)
+let pinLoc = leer(K.pinloc, {});       // { idUsuario: sha256("id:pin") } del último PIN correcto: sirve para entrar sin internet
 
 // ---------- Supabase (sin librerías) ----------
 class ErrorRed extends Error {}
@@ -494,7 +496,8 @@ async function iniciar() {
   // Sin usuarios guardados (primera vez en este equipo) hay que esperar a la nube antes de pedir el PIN
   if (!usuarios.length) { try { await cargarDatos(true); } catch (e) { if (!(e instanceof ErrorRed)) return bloqueo(e.message); } }
   else cargarDatos(true).catch(() => {});
-  if (usuario && usuarios.some(u => u.id === usuario.id && !u.del)) pantalla(carro.length ? 'pVenta' : 'pInicio');   // con una venta a medias sigue en ella
+  // Sin pase vigente (venció a los 7 días, o se entró sin internet) se vuelve a pedir el PIN
+  if (usuario && usuarios.some(u => u.id === usuario.id && !u.del) && paseDe(usuario.id)) pantalla(carro.length ? 'pVenta' : 'pInicio');   // con una venta a medias sigue en ella
   else mostrarPin();
 }
 
@@ -602,8 +605,8 @@ function cerrarTodos() {
   });
 }
 function salirCuenta(msg) {
-  for (const k of [K.ses, K.neg, K.prod, K.bot, K.us, K.usr, K.packs, K.codigos]) localStorage.removeItem(k);
-  packs = []; codigos = [];
+  for (const k of [K.ses, K.neg, K.prod, K.bot, K.us, K.usr, K.packs, K.codigos, K.pases, K.pinloc]) localStorage.removeItem(k);
+  packs = []; codigos = []; pases = {}; pinLoc = {};
   ses = null; tok = null; negocio = null; productos = { cur: 0, p: {} }; botones = []; usuarios = []; usuario = null;
   pantalla('pLogin'); $('lAviso').classList.remove('bien'); if (msg) $('lAviso').textContent = msg;
 }
@@ -622,7 +625,11 @@ async function cargarDatos(todo) {
       seguir = filas.length === 1000;
     }
     guardar(K.prod, productos);
-    usuarios = (await api('usuarios?select=id,nom,rol,h,del&order=nom.asc')).filter(u => u.id !== '__rec' && u.rol !== 'rec');
+    // Cuando la base ya no entregue la huella del PIN (etapa 4 de seguridad) se usa usuario_lista; sin internet se entra con pinLoc
+    let us;
+    try { us = await api('usuarios?select=id,nom,rol,h,del&order=nom.asc'); }
+    catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; us = await rpc('usuario_lista'); }
+    usuarios = us.filter(u => u.id !== '__rec' && u.rol !== 'rec');
     guardar(K.us, usuarios); usuariosDeNube = true;
     botones = await api('pos_botones?select=*&del=eq.false&order=orden.asc,nom.asc');
     guardar(K.bot, botones);
@@ -705,19 +712,60 @@ $('pinVolver').onclick = () => mostrarPin();
 // Límite de intentos: tras 5 PIN malos hay que esperar (30 s, y el doble cada vez, hasta 5 min). Sobrevive a recargar.
 const K_PINF = 'pos.pinf.v1';
 function esperaPin() { const f = leer(K_PINF, null); return f && f.hasta > Date.now() ? Math.ceil((f.hasta - Date.now()) / 1000) : 0; }
+// El PIN se comprueba en el servidor (seguridad.sql: usuario_entrar, con su propio límite de intentos) y entrega un "pase"
+// de 7 días que va en las acciones (anular, cerrar, movimientos, autorizaciones…). Sin internet se compara aquí con la huella
+// guardada (sin pase: lo que se haga queda en la cola y se envía después).
+// Devuelve { ok: true, pase } | { ok: false, error } | null (sin internet o base sin la función: comparar aquí).
+async function pinServidor(id, pin) {
+  try {
+    const r = await rpc('usuario_entrar', { p_us: id, p_pin: pin });
+    if (r && r.ok) {
+      pases[id] = { pase: r.pase, expira: Number(r.expira) || Date.now() + 7 * 864e5 }; guardar(K.pases, pases);
+      pinLoc[id] = await sha256(id + ':' + pin); guardar(K.pinloc, pinLoc);
+    }
+    return r || { ok: false, error: 'No se pudo comprobar el PIN.' };
+  } catch (e) {
+    if (e instanceof ErrorRed || e instanceof ErrorSesion || e.codigo === 'PGRST202' || e.estado === 404) return null;
+    return { ok: false, error: e.message };
+  }
+}
+// Agrega el pase del usuario que hace la acción (p.us) si hay uno vigente
+const conPase = p => { const x = paseDe(p.us); return x ? Object.assign({}, p, { pase: x }) : p; };
+const paseDe = id => { const p = id && pases[id]; return p && p.expira > Date.now() + 60000 ? p.pase : ''; };
+const huellaDe = u => u.h || pinLoc[u.id] || '';
+async function pinLocalOk(u, pin) { const h = huellaDe(u); return !!h && await sha256(u.id + ':' + pin) === h; }
+// Un administrador autoriza con su PIN (descuento, retiro): { id, nom, pase } o { error }
+async function autorizar(a, pin) {
+  if (!pin) return { error: 'Escribe el PIN' };
+  const r = await pinServidor(a.id, pin);
+  if (r && r.ok) return { id: a.id, nom: a.nom, pase: r.pase };
+  if (r) return { error: r.espera ? r.error : /PIN incorrecto/.test(r.error || 'PIN incorrecto') ? 'PIN incorrecto' : r.error };
+  return await pinLocalOk(a, pin) ? { id: a.id, nom: a.nom, pase: paseDe(a.id) } : { error: 'PIN incorrecto' };
+}
+let pinOcupado = false;
 async function probarPin() {
-  if (!pinUsr || !pinTxt) return;
+  if (!pinUsr || !pinTxt || pinOcupado) return;
   const seg = esperaPin();
   if (seg) { pinTxt = ''; pintarPuntos(); $('pinAviso').textContent = 'Demasiados intentos. Espera ' + seg + ' s.'; return; }
-  if (await sha256(pinUsr.id + ':' + pinTxt) === pinUsr.h) {
+  const pin = pinTxt; pinOcupado = true; $('pinAviso').textContent = 'Comprobando…';
+  let r;
+  try { r = await pinServidor(pinUsr.id, pin); } finally { pinOcupado = false; }
+  pinTxt = ''; pintarPuntos();
+  if (r && !r.ok) {   // el servidor lleva la cuenta de intentos
+    if (r.espera > 0) guardar(K_PINF, { n: 5, hasta: Date.now() + r.espera * 1000 });   // también aquí (sobrevive a recargar)
+    $('pinAviso').textContent = (r.error || 'PIN incorrecto.') + (r.quedan > 0 ? ' Quedan ' + r.quedan + ' intento' + (r.quedan === 1 ? '' : 's') + ' antes de esperar.' : '');
+    if (navigator.vibrate) navigator.vibrate(150);
+    return;
+  }
+  if (!r && !huellaDe(pinUsr)) { $('pinAviso').textContent = 'Sin internet: ' + pinUsr.nom + ' todavía no ha entrado en este equipo. Conéctate a internet para entrar.'; return; }
+  if (r || await pinLocalOk(pinUsr, pin)) {
     localStorage.removeItem(K_PINF);
     usuario = { id: pinUsr.id, nom: pinUsr.nom, rol: pinUsr.rol }; guardar(K.usr, usuario);
-    pinTxt = ''; pantalla('pInicio');
+    pantalla('pInicio');
   } else {
     const f = leer(K_PINF, { n: 0, hasta: 0 }); f.n++;
     if (f.n >= 5) f.hasta = Date.now() + Math.min(30000 * Math.pow(2, f.n - 5), 300000);
     guardar(K_PINF, f);
-    pinTxt = ''; pintarPuntos();
     $('pinAviso').textContent = f.n >= 5 ? 'PIN incorrecto. Demasiados intentos: espera ' + esperaPin() + ' s.' : 'PIN incorrecto (' + (5 - f.n) + ' intento' + (5 - f.n === 1 ? '' : 's') + ' más antes de esperar)';
     if (navigator.vibrate) navigator.vibrate(150);
   }
@@ -732,7 +780,7 @@ function crearPrimerAdmin() {
     if (pin !== $('nPin2').value) return $('nAviso').textContent = 'Los PIN no coinciden';
     const id = uuid();
     try {
-      await api('usuarios', { method: 'POST', body: { id, nom, rol: 'admin', h: await sha256(id + ':' + pin), u: Date.now(), del: false } });
+      await rpc('usuario_guardar', { p: { id, nom, rol: 'admin', pin } });
       cerrarVentana(); await cargarDatos(true); mostrarPin();
     } catch (e) { $('nAviso').textContent = e.message; }
   };
@@ -1157,13 +1205,14 @@ function abrirCobro() {
     const a = admins.find(u => u.id === autSel);
     if (!a) return $('cAviso').textContent = 'Elige el administrador que autoriza';
     const pin = $('cAutPin').value; $('cAutPin').value = '';
-    if (pin && await sha256(a.id + ':' + pin) === a.h) {
-      autFallas = 0; aut = { id: a.id, nom: a.nom, desc }; totales();
+    $('cAutOk').disabled = true; const x = await autorizar(a, pin); $('cAutOk').disabled = false;
+    if (x.id) {
+      autFallas = 0; aut = { id: a.id, nom: a.nom, desc, pase: x.pase }; totales();
       $('cOk').click();
     } else {
       autFallas++; if (navigator.vibrate) navigator.vibrate(150);
       if (autFallas >= 3) { autFallas = 0; autEspera = Date.now() + 30000; $('cAviso').textContent = 'PIN incorrecto. Espera 30 segundos.'; }
-      else $('cAviso').textContent = 'PIN incorrecto';
+      else $('cAviso').textContent = x.error;
       $('cAutPin').focus();
     }
   };
@@ -1208,6 +1257,8 @@ function cobrar(medio, recibido, descuento, nota, aut) {
   };
   if (descuento) venta.descuento = descuento;
   if (descuento && aut) { venta.desc_aut = aut.id; venta.desc_aut_nom = aut.nom; }
+  const dPase = aut ? aut.pase : esAdmin() ? paseDe(usuario.id) : '';   // el servidor solo confía en el pase de un admin
+  if (descuento && dPase) venta.desc_aut_pase = dPase;
   if (nota) venta.nota = nota;
   const reg = { venta, estado: 'pendiente', res: null, err: null, t: Date.now(), total: totalCarro() - descuento, uni: carro.map(i => i.uni) };
   const ai = ajustesImp();
@@ -1749,7 +1800,7 @@ function verVenta(v, dia) {
     $('aSi').onclick = async () => {
       const mot = $('aMot').value.trim(); if (!mot) return $('aAv').textContent = 'Escribe el motivo';
       $('aSi').disabled = true;
-      try { await rpc('pos_anular', { p_id: v.id, p_us: usuario.id, p_mot: mot + ' (' + usuario.nom + ')', p_caja: cajaAct().id }); toast('Venta N° ' + v.numero + ' anulada'); cargarDatos().catch(() => {}); abrirVentas(dia); }
+      try { await rpc('pos_anular', { p_id: v.id, p_us: usuario.id, p_mot: mot + ' (' + usuario.nom + ')', p_caja: cajaAct().id, p_pase: paseDe(usuario.id) || null }); toast('Venta N° ' + v.numero + ' anulada'); cargarDatos().catch(() => {}); abrirVentas(dia); }
       catch (e) { $('aAv').textContent = e.message; $('aSi').disabled = false; }
     };
   };
@@ -1921,7 +1972,7 @@ function otrosCodigos(p) {
   };
   const cerrar = () => { edit = null; $('gxForm').classList.add('oculto'); $('gxAbrir').classList.remove('oculto'); };
   const enviar = async d => {
-    try { return await rpc('pos_codigo_guardar', { p: Object.assign({ us: usuario && usuario.id }, d) }); }
+    try { return await rpc('pos_codigo_guardar', { p: conPase(Object.assign({ us: usuario && usuario.id }, d)) }); }
     catch (e) { $('gxAviso').textContent = errorProducto(e); return null; }
   };
   $('gxAbrir').onclick = () => abrir(null);
@@ -2139,7 +2190,7 @@ async function abrirCierre() {
   };
   ['kFondo', 'kCont', 'kDeja'].forEach(k => $(k).oninput = calc); calc();
   $('kCuerpo').querySelectorAll('[data-anmov]').forEach(b => b.onclick = () => confirmar('¿Anular este movimiento? Dejará de contar en el cierre.', 'Anular', async () => {
-    try { await rpc('pos_caja_mov_anular', { p: { id: b.dataset.anmov, us: usuario && usuario.id, us_nom: usuario && usuario.nom } }); toast('Movimiento anulado'); }
+    try { await rpc('pos_caja_mov_anular', { p: conPase({ id: b.dataset.anmov, us: usuario && usuario.id, us_nom: usuario && usuario.nom }) }); toast('Movimiento anulado'); }
     catch (e) { toast('No se anuló: ' + e.message, 5000); }
     abrirCierre();
   }));
@@ -2152,8 +2203,8 @@ async function abrirCierre() {
     if ((d || 0) > c) { $('kAv').textContent = 'No puedes dejar en la caja más de lo que contaste.'; return; }
     $('kOk').disabled = true; $('kOk').textContent = 'Cerrando…';
     try {
-      const r = await rpc('pos_cerrar', { p: { id, caja: cja.id, fondo: f || 0, contado: c, deja: d || 0, nota: $('kNota').value.trim(),
-        us: usuario && usuario.id, us_nom: usuario && usuario.nom } });
+      const r = await rpc('pos_cerrar', { p: conPase({ id, caja: cja.id, fondo: f || 0, contado: c, deja: d || 0, nota: $('kNota').value.trim(),
+        us: usuario && usuario.id, us_nom: usuario && usuario.nom }) });
       verCierre(r, true);
     } catch (e) { $('kAv').textContent = e.message; $('kOk').disabled = false; $('kOk').textContent = 'Cerrar caja'; }
   };
@@ -2213,7 +2264,7 @@ function abrirCajas() {
 }
 async function guardarCaja(d, ok) {
   try {
-    const r = await rpc('pos_caja_guardar', { p: Object.assign({ us: usuario && usuario.id }, d) });
+    const r = await rpc('pos_caja_guardar', { p: conPase(Object.assign({ us: usuario && usuario.id }, d)) });
     const i = cajas.findIndex(c => c.id === r.id); if (i >= 0) cajas[i] = r; else cajas.push(r);
     guardar(K.cajas, cajas); pintarCabecera(); toast(ok); return r;
   } catch (e) { if ($('cjAv')) $('cjAv').textContent = 'No se guardó: ' + e.message; else toast('No se guardó: ' + e.message); return null; }
@@ -2259,9 +2310,11 @@ const rolTxt = r => r === 'admin' ? 'Administrador' : 'Vendedor';
 // El PIN es de 4 números (el Inventario solo acepta 4). h = sha256("id:pin").
 const vivosUs = () => usuarios.filter(u => !u.del && (u.rol === 'admin' || u.rol === 'empleado'));
 const nAdmins = () => vivosUs().filter(u => u.rol === 'admin').length;
-async function subirUsuario(u) {
-  const d = { id: u.id, nom: u.nom, rol: u.rol, h: u.h, del: !!u.del, u: Math.max(Date.now(), (Number(u.u) || 0) + 1) };
-  await api('usuarios?on_conflict=negocio_id,id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: [d] });
+// Se guardan con usuario_guardar (seguridad.sql): el servidor exige el pase de un administrador y convierte el PIN.
+async function subirUsuario(u, pin) {
+  const r = await rpc('usuario_guardar', { p: conPase({ us: usuario && usuario.id, id: u.id, nom: u.nom, rol: u.rol, del: !!u.del, pin: pin || null }) });
+  const d = { id: r.id, nom: r.nom, rol: r.rol, del: !!r.del, u: r.u };
+  if (pin) { d.h = await sha256(d.id + ':' + pin); if (pinLoc[d.id]) { pinLoc[d.id] = d.h; guardar(K.pinloc, pinLoc); } }
   const i = usuarios.findIndex(x => x.id === d.id);
   if (i >= 0) usuarios[i] = Object.assign({}, usuarios[i], d); else usuarios.push(d);
   usuarios.sort((a, b) => a.nom.localeCompare(b.nom, 'es')); guardar(K.us, usuarios);
@@ -2288,7 +2341,7 @@ function abrirUsuarios() {
     const id = uuid();
     $('usCrear').disabled = true;
     try {
-      await subirUsuario({ id, nom, rol, h: await sha256(id + ':' + pin), del: false, u: 0 });
+      await subirUsuario({ id, nom, rol, del: false }, pin);
       $('usNom').value = $('usPin').value = $('usPin2').value = ''; $('usAv').textContent = '';
       pintarUsuarios(); toast('✔ ' + nom + ' creado como ' + rolTxt(rol).toLowerCase());
     } catch (e) { $('usAv').textContent = 'No se creó: ' + e.message; }
@@ -2308,8 +2361,8 @@ function pintarUsuarios() {
 async function accionUsuario(a, id) {
   const u = usuarios.find(x => x.id === id); if (!u) return;
   const av = t => { $('usAv').textContent = t; };
-  const guardarU = async (cambios, ok) => {
-    try { await subirUsuario(Object.assign({}, u, cambios)); toast(ok); }
+  const guardarU = async (cambios, ok, pin) => {
+    try { await subirUsuario(Object.assign({}, u, cambios), pin); toast(ok); }
     catch (e) { toast('No se guardó: ' + e.message); }
     abrirUsuarios();
   };
@@ -2342,7 +2395,7 @@ async function accionUsuario(a, id) {
       const pin = $('uePin').value.trim();
       if (!/^\d{4}$/.test(pin)) return $('ueAv').textContent = 'El PIN debe tener 4 números.';
       if (pin !== $('uePin2').value.trim()) return $('ueAv').textContent = 'Los PIN no coinciden.';
-      guardarU({ h: await sha256(u.id + ':' + pin) }, '✔ PIN de ' + u.nom + ' cambiado');
+      guardarU({}, '✔ PIN de ' + u.nom + ' cambiado', pin);
     };
   }
 }
@@ -2398,11 +2451,12 @@ function abrirMov(tipo, motivo) {
     const a = admins.find(u => u.id === autSel);
     if (!a) return $('mvAv').textContent = 'Elige el administrador que autoriza';
     const pin = $('mvAutPin').value; $('mvAutPin').value = '';
-    if (pin && await sha256(a.id + ':' + pin) === a.h) { autFallas = 0; aut = { id: a.id, nom: a.nom }; $('mvAv').textContent = ''; pintar(); $('mvOk').click(); }
+    $('mvAutOk').disabled = true; const x = await autorizar(a, pin); $('mvAutOk').disabled = false;
+    if (x.id) { autFallas = 0; aut = { id: a.id, nom: a.nom, pase: x.pase }; $('mvAv').textContent = ''; pintar(); $('mvOk').click(); }
     else {
       autFallas++;
       if (autFallas >= 3) { autFallas = 0; autEspera = Date.now() + 30000; $('mvAv').textContent = 'PIN incorrecto. Espera 30 segundos.'; }
-      else $('mvAv').textContent = 'PIN incorrecto';
+      else $('mvAv').textContent = x.error;
       $('mvAutPin').focus();
     }
   };
@@ -2420,10 +2474,10 @@ function abrirMov(tipo, motivo) {
     const p = { id, caja: cajaAct().id, tipo, motivo, monto: Math.round(monto), nota: $('mvNota').value.trim(), us: usuario && usuario.id,
       us_nom: usuario && usuario.nom, t: Date.now() };
     if (motivo === 'proveedor') p.proveedor = prov;
-    if (motivo === 'retiro') { p.aut = aut.id; p.aut_nom = aut.nom; }
+    if (motivo === 'retiro') { p.aut = aut.id; p.aut_nom = aut.nom; const ap = aut.pase || paseDe(aut.id); if (ap) p.aut_pase = ap; }
     $('mvOk').disabled = true;
     let enCola = false;
-    try { await rpc('pos_caja_mov', { p }); }
+    try { await rpc('pos_caja_mov', { p: conPase(p) }); }
     catch (e) {
       if (!(e instanceof ErrorRed)) { $('mvAv').textContent = 'No se registró: ' + e.message; $('mvOk').disabled = false; return; }
       p.sin_red = true;   // sin internet: la base lo acepta aunque no pueda revisar el efectivo (la plata ya salió)
@@ -2457,7 +2511,7 @@ async function enviarMovs() {
   if (enviandoMovs || !movCola.length) return; enviandoMovs = true;
   try {
     for (const m of movCola.slice()) {
-      try { await rpc('pos_caja_mov', { p: m.p }); movCola = movCola.filter(x => x !== m); }
+      try { await rpc('pos_caja_mov', { p: conPase(m.p) }); movCola = movCola.filter(x => x !== m); }
       catch (e) {
         if (e instanceof ErrorRed || e instanceof ErrorSesion) break;
         movCola = movCola.filter(x => x !== m); toast('⚠ La base rechazó un ' + (MOTIVOS[m.p.motivo] || 'movimiento').toLowerCase() + ': ' + e.message, 6000);

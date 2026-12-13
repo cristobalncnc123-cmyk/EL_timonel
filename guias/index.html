@@ -235,9 +235,10 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.6';
+const VERSION = '1.7';
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
-            cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1' };
+            cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1',
+            pases: 'guias.pases.v1', pinloc: 'guias.pinloc.v1' };
 const LISTAS = { mayorista: 'Mayorista', oferta: 'Oferta', consignacion: 'Consignación', retorno: 'Retorno' };
 const TIPOS = { despacho: 'Guía de Despacho', consignacion: 'Consignación' };
 const LISTAS_DE = { despacho: ['mayorista', 'oferta', 'retorno'], consignacion: ['consignacion', 'retorno'] };
@@ -308,6 +309,8 @@ let prods = leer(K.prod, {});          // productos del inventario { id: { id, c
 let bor = leer(K.bor, null) || nuevoBorrador();   // guía que se está armando
 let tab = leer(K.tab, 'nueva');
 let usuariosDeNube = false;
+let pases = leer(K.pases, {});         // { idUsuario: { pase, expira } } que entrega usuario_entrar (PIN comprobado en el servidor)
+let pinLoc = leer(K.pinloc, {});       // { idUsuario: sha256("id:pin") } del último PIN correcto: sirve para entrar sin internet
 let hist = null;                       // historial cargado (300 últimas)
 const esAdmin = () => !!(usuario && usuario.rol === 'admin');
 const tieneInv = () => !!(negocio && (negocio.modulos || []).includes('inventario'));
@@ -365,7 +368,11 @@ async function api(ruta, op) {
     return d;
   }
 }
-const rpc = (fn, args) => api('rpc/' + fn, { method: 'POST', body: args || {} });
+// Las funciones de Guías reciben p = { us, … }: se agrega el pase de ese usuario (seguridad.sql: pase_exigir)
+const rpc = (fn, args) => {
+  if (args && args.p && args.p.us && !args.p.pase) { const x = paseDe(args.p.us); if (x) args = Object.assign({}, args, { p: Object.assign({}, args.p, { pase: x }) }); }
+  return api('rpc/' + fn, { method: 'POST', body: args || {} });
+};
 
 // ---------- pantallas ----------
 function pantalla(id) {
@@ -387,7 +394,8 @@ async function iniciar() {
   if (negocio && !(negocio.modulos || []).includes('guias')) return bloqueo('La licencia de Guías no está activa para este negocio. Contacta a El Timonel para activarla.');
   if (!usuarios.length) { try { await cargarDatos(); } catch (e) { if (!(e instanceof ErrorRed)) return bloqueo(e.message); } }
   else cargarDatos().catch(() => {});
-  if (usuario && usuarios.some(u => u.id === usuario.id && !u.del)) pantalla('pApp');
+  // Sin pase vigente (venció a los 7 días, o se entró sin internet) se vuelve a pedir el PIN
+  if (usuario && usuarios.some(u => u.id === usuario.id && !u.del) && paseDe(usuario.id)) pantalla('pApp');
   else mostrarPin();
 }
 
@@ -495,7 +503,8 @@ function cerrarTodos() {
   });
 }
 function salirCuenta(msg) {
-  for (const k of [K.ses, K.neg, K.us, K.usr, K.pre, K.cli, K.cfg, K.prod]) localStorage.removeItem(k);
+  for (const k of [K.ses, K.neg, K.us, K.usr, K.pre, K.cli, K.cfg, K.prod, K.pases, K.pinloc]) localStorage.removeItem(k);
+  pases = {}; pinLoc = {};
   ses = null; tok = null; negocio = null; usuarios = []; usuario = null; precios = []; clientes = []; cfg = null; prods = {}; hist = null;
   pantalla('pLogin'); $('lAviso').classList.remove('bien'); if (msg) $('lAviso').textContent = msg;
 }
@@ -514,7 +523,11 @@ function cargarDatos() {
   if (cargando || !ses) return cargando || Promise.resolve();
   cargando = (async () => {
     try {
-      usuarios = (await api('usuarios?select=id,nom,rol,h,del&order=nom.asc')).filter(u => u.id !== '__rec' && u.rol !== 'rec');
+      // Cuando la base ya no entregue la huella del PIN (etapa 4 de seguridad) se usa usuario_lista; sin internet se entra con pinLoc
+      let us;
+      try { us = await api('usuarios?select=id,nom,rol,h,del&order=nom.asc'); }
+      catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; us = await rpc('usuario_lista'); }
+      usuarios = us.filter(u => u.id !== '__rec' && u.rol !== 'rec');
       guardar(K.us, usuarios); usuariosDeNube = true;
       precios = await todas('guia_precios?select=lista,cod,nom,pre,pu,pack,pid&del=eq.false&order=cod.asc,lista.asc');
       guardar(K.pre, precios);
@@ -589,19 +602,49 @@ $('pinVolver').onclick = () => mostrarPin();
 // Límite de intentos: tras 5 PIN malos hay que esperar (30 s, y el doble cada vez, hasta 5 min). Sobrevive a recargar.
 const K_PINF = 'guias.pinf.v1';
 function esperaPin() { const f = leer(K_PINF, null); return f && f.hasta > Date.now() ? Math.ceil((f.hasta - Date.now()) / 1000) : 0; }
+// El PIN se comprueba en el servidor (seguridad.sql: usuario_entrar, con su propio límite de intentos) y entrega un "pase"
+// de 7 días que va en cada acción. Sin internet se compara aquí con la huella guardada.
+// Devuelve { ok: true, pase } | { ok: false, error } | null (sin internet o base sin la función: comparar aquí).
+async function pinServidor(id, pin) {
+  try {
+    const r = await rpc('usuario_entrar', { p_us: id, p_pin: pin });
+    if (r && r.ok) {
+      pases[id] = { pase: r.pase, expira: Number(r.expira) || Date.now() + 7 * 864e5 }; guardar(K.pases, pases);
+      pinLoc[id] = await sha256(id + ':' + pin); guardar(K.pinloc, pinLoc);
+    }
+    return r || { ok: false, error: 'No se pudo comprobar el PIN.' };
+  } catch (e) {
+    if (e instanceof ErrorRed || e instanceof ErrorSesion || e.codigo === 'PGRST202' || e.estado === 404) return null;
+    return { ok: false, error: e.message };
+  }
+}
+function paseDe(id) { const p = id && pases[id]; return p && p.expira > Date.now() + 60000 ? p.pase : ''; }
+const huellaDe = u => u.h || pinLoc[u.id] || '';
+async function pinLocalOk(u, pin) { const h = huellaDe(u); return !!h && await sha256(u.id + ':' + pin) === h; }
+let pinOcupado = false;
 async function probarPin() {
-  if (!pinUsr || !pinTxt) return;
+  if (!pinUsr || !pinTxt || pinOcupado) return;
   const seg = esperaPin();
   if (seg) { pinTxt = ''; pintarPuntos(); $('pinAviso').textContent = 'Demasiados intentos. Espera ' + seg + ' s.'; return; }
-  if (await sha256(pinUsr.id + ':' + pinTxt) === pinUsr.h) {
+  const pin = pinTxt; pinOcupado = true; $('pinAviso').textContent = 'Comprobando…';
+  let r;
+  try { r = await pinServidor(pinUsr.id, pin); } finally { pinOcupado = false; }
+  pinTxt = ''; pintarPuntos();
+  if (r && !r.ok) {   // el servidor lleva la cuenta de intentos
+    if (r.espera > 0) guardar(K_PINF, { n: 5, hasta: Date.now() + r.espera * 1000 });   // también aquí (sobrevive a recargar)
+    $('pinAviso').textContent = (r.error || 'PIN incorrecto.') + (r.quedan > 0 ? ' Quedan ' + r.quedan + ' intento' + (r.quedan === 1 ? '' : 's') + ' antes de esperar.' : '');
+    if (navigator.vibrate) navigator.vibrate(150);
+    return;
+  }
+  if (!r && !huellaDe(pinUsr)) { $('pinAviso').textContent = 'Sin internet: ' + pinUsr.nom + ' todavía no ha entrado en este equipo. Conéctate a internet para entrar.'; return; }
+  if (r || await pinLocalOk(pinUsr, pin)) {
     localStorage.removeItem(K_PINF);
     usuario = { id: pinUsr.id, nom: pinUsr.nom, rol: pinUsr.rol }; guardar(K.usr, usuario);
-    pinTxt = ''; hist = null; pantalla('pApp');
+    hist = null; pantalla('pApp');
   } else {
     const f = leer(K_PINF, { n: 0, hasta: 0 }); f.n++;
     if (f.n >= 5) f.hasta = Date.now() + Math.min(30000 * Math.pow(2, f.n - 5), 300000);
     guardar(K_PINF, f);
-    pinTxt = ''; pintarPuntos();
     $('pinAviso').textContent = f.n >= 5 ? 'PIN incorrecto. Demasiados intentos: espera ' + esperaPin() + ' s.' : 'PIN incorrecto (' + (5 - f.n) + ' intento' + (5 - f.n === 1 ? '' : 's') + ' más antes de esperar)';
     if (navigator.vibrate) navigator.vibrate(150);
   }
@@ -616,7 +659,7 @@ function crearPrimerAdmin() {
     if (pin !== $('nPin2').value) return $('nAviso').textContent = 'Los PIN no coinciden';
     const id = uuid();
     try {
-      await api('usuarios', { method: 'POST', body: { id, nom, rol: 'admin', h: await sha256(id + ':' + pin), u: Date.now(), del: false } });
+      await rpc('usuario_guardar', { p: { id, nom, rol: 'admin', pin } });
       cerrarVentana(); await cargarDatos(true); mostrarPin();
     } catch (e) { $('nAviso').textContent = e.message; }
   };
@@ -1706,9 +1749,11 @@ function abrirCatalogo() {
 // El PIN es de 4 números (el Inventario solo acepta 4). h = sha256("id:pin").
 const vivosUs = () => usuarios.filter(u => !u.del && (u.rol === 'admin' || u.rol === 'empleado'));
 const nAdmins = () => vivosUs().filter(u => u.rol === 'admin').length;
-async function subirUsuario(u) {
-  const d = { id: u.id, nom: u.nom, rol: u.rol, h: u.h, del: !!u.del, u: Math.max(Date.now(), (Number(u.u) || 0) + 1) };
-  await api('usuarios?on_conflict=negocio_id,id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: [d] });
+// Se guardan con usuario_guardar (seguridad.sql): el servidor exige el pase de un administrador y convierte el PIN.
+async function subirUsuario(u, pin) {
+  const r = await rpc('usuario_guardar', { p: { us: usuario && usuario.id, id: u.id, nom: u.nom, rol: u.rol, del: !!u.del, pin: pin || null } });
+  const d = { id: r.id, nom: r.nom, rol: r.rol, del: !!r.del, u: r.u };
+  if (pin) { d.h = await sha256(d.id + ':' + pin); if (pinLoc[d.id]) { pinLoc[d.id] = d.h; guardar(K.pinloc, pinLoc); } }
   const i = usuarios.findIndex(x => x.id === d.id);
   if (i >= 0) usuarios[i] = Object.assign({}, usuarios[i], d); else usuarios.push(d);
   usuarios.sort((a, b) => a.nom.localeCompare(b.nom, 'es')); guardar(K.us, usuarios);
@@ -1736,7 +1781,7 @@ function abrirUsuarios() {
     const id = uuid();
     $('usCrear').disabled = true;
     try {
-      await subirUsuario({ id, nom, rol, h: await sha256(id + ':' + pin), del: false, u: 0 });
+      await subirUsuario({ id, nom, rol, del: false }, pin);
       $('usNom').value = $('usPin').value = $('usPin2').value = ''; $('usAv').textContent = '';
       pintarUsuarios(); toast('✔ ' + nom + ' creado como ' + rolTxt(rol).toLowerCase());
     } catch (e) { $('usAv').textContent = 'No se creó: ' + errTxt(e); }
@@ -1756,8 +1801,8 @@ function pintarUsuarios() {
 async function accionUsuario(a, id) {
   const u = usuarios.find(x => x.id === id); if (!u) return;
   const av = t => { $('usAv').textContent = t; };
-  const guardarU = async (cambios, ok) => {
-    try { await subirUsuario(Object.assign({}, u, cambios)); toast(ok); }
+  const guardarU = async (cambios, ok, pin) => {
+    try { await subirUsuario(Object.assign({}, u, cambios), pin); toast(ok); }
     catch (e) { toast('No se guardó: ' + errTxt(e)); }
     abrirUsuarios();
   };
@@ -1790,7 +1835,7 @@ async function accionUsuario(a, id) {
       const pin = $('uePin').value.trim();
       if (!/^\d{4}$/.test(pin)) return $('ueAv').textContent = 'El PIN debe tener 4 números.';
       if (pin !== $('uePin2').value.trim()) return $('ueAv').textContent = 'Los PIN no coinciden.';
-      guardarU({ h: await sha256(u.id + ':' + pin) }, '✔ PIN de ' + u.nom + ' cambiado');
+      guardarU({}, '✔ PIN de ' + u.nom + ' cambiado', pin);
     };
   }
 }

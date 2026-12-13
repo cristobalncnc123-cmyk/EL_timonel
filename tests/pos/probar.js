@@ -82,6 +82,57 @@ async function conectar(page, S) {
       Object.assign(S.negocio, cuerpo); S.patchesNegocio = (S.patchesNegocio || 0) + 1;
       return (req.headers()['prefer'] || '').includes('return=representation') ? json([S.negocio]) : json(null, 204);
     }
+    // Seguridad (seguridad.sql): el PIN se comprueba aquí y entrega un pase; S.estricto = etapa 4 (sin pase no se acepta)
+    S.pases = S.pases || {};
+    const dePase = pase => pase && S.pases[pase] ? S.usuarios.find(u => u.id === S.pases[pase] && !u.del) || null : null;
+    const quien = (us, pase, admin) => {   // [usuario, error] como pase_exigir
+      let u;
+      if (pase) {
+        u = dePase(pase); if (!u) return [null, 'Tu ingreso venció: vuelve a entrar con tu PIN.'];
+        if (us && u.id !== us) return [null, 'El usuario no coincide con su PIN: vuelve a entrar.'];
+      } else {
+        if (S.estricto) return [null, 'Vuelve a entrar con tu PIN (si sigue pasando, actualiza la app).'];
+        u = S.usuarios.find(x => x.id === us && !x.del); if (!u) return [null, 'Usuario no válido: vuelve a ingresar con tu PIN.'];
+      }
+      if (admin && u.rol !== 'admin') return [null, 'Solo un administrador puede hacer esto.'];
+      return [u, null];
+    };
+    const prohibido = msg => json({ code: '42501', message: msg }, 403);
+    const malo = (msg, st) => json({ code: '22023', message: msg }, st || 400);
+    if (ruta === '/rest/v1/rpc/usuario_entrar') {
+      S.entradas = (S.entradas || []).concat([cuerpo.p_us]);
+      if (S.sinSeguridad) return json({ code: 'PGRST202', message: 'Could not find the function public.usuario_entrar' }, 404);
+      const u = S.usuarios.find(x => x.id === cuerpo.p_us && !x.del && ['admin', 'empleado'].includes(x.rol));
+      if (!u) return json({ ok: false, error: 'Ese usuario ya no existe. Actualiza la lista.' });
+      S.fallos = S.fallos || {};
+      if ((S.fallos[u.id] || 0) >= 5) return json({ ok: false, espera: 30, error: 'Demasiados intentos. Espera 30 s.' });
+      if (sha(u.id + ':' + cuerpo.p_pin) !== u.h) {
+        S.fallos[u.id] = (S.fallos[u.id] || 0) + 1;
+        return json(S.fallos[u.id] >= 5 ? { ok: false, espera: 30, error: 'PIN incorrecto. Demasiados intentos: espera 30 s.' } : { ok: false, quedan: 5 - S.fallos[u.id], error: 'PIN incorrecto.' });
+      }
+      S.fallos[u.id] = 0;
+      const pase = 'pase-' + u.id + '-' + (Object.keys(S.pases).length + 1); S.pases[pase] = u.id;
+      return json({ ok: true, pase, expira: Date.now() + 7 * 864e5, usuario: { id: u.id, nom: u.nom, rol: u.rol } });
+    }
+    if (ruta === '/rest/v1/rpc/usuario_lista') { S.listas = (S.listas || 0) + 1; return json(S.usuarios.map(u => ({ id: u.id, nom: u.nom, rol: u.rol, del: !!u.del, u: u.u || 0 }))); }
+    if (ruta === '/rest/v1/rpc/usuario_guardar') {
+      const p = cuerpo.p, vivos = S.usuarios.filter(u => !u.del && ['admin', 'empleado'].includes(u.rol));
+      let yo = null;
+      if (vivos.length) { const [u, err] = quien(p.us, p.pase, true); if (err) return prohibido(err); yo = u; }
+      else if (p.rol !== 'admin' || !p.pin) return malo('El primer usuario debe ser un administrador con PIN.');
+      const id = p.id || 'u' + Date.now(), prev = S.usuarios.find(u => u.id === id), rolAntes = prev && prev.rol;
+      if (p.pin && !/^\d{4}$/.test(p.pin)) return malo('El PIN debe tener 4 números.');
+      if (!prev && !p.pin) return malo('Falta el PIN.');
+      const nom = p.nom || (prev && prev.nom);
+      if (!p.del && vivos.some(u => u.id !== id && u.nom.toLowerCase() === String(nom).toLowerCase())) return malo('Ya existe un usuario con ese nombre.', 409);
+      if (p.del && yo && yo.id === id) return malo('No puedes quitarte a ti mismo.');
+      if (prev && prev.rol === 'admin' && (p.del || p.rol !== 'admin') && !vivos.some(u => u.id !== id && u.rol === 'admin')) return malo('Debe quedar al menos un administrador.');
+      const fila = { id, nom, rol: p.rol || rolAntes, h: p.pin ? sha(id + ':' + p.pin) : prev.h, del: !!p.del, u: Math.max(Date.now(), ((prev && prev.u) || 0) + 1) };
+      S.subidasUs = (S.subidasUs || []).concat([Object.assign({ pase: p.pase || null }, fila)]);
+      if (prev) Object.assign(prev, fila); else S.usuarios.push(fila);
+      if (prev && (!yo || yo.id !== id) && (p.del || p.pin || fila.rol !== rolAntes)) for (const k of Object.keys(S.pases)) if (S.pases[k] === id) delete S.pases[k];
+      return json({ id, nom: fila.nom, rol: fila.rol, del: fila.del, u: fila.u });
+    }
     if (ruta === '/rest/v1/rpc/mi_sesion') return json({ negocio: S.negocio, modulos: S.sinInventario ? ['pos'] : S.licenciaPos ? ['inventario', 'pos'] : ['inventario'] });
     if (ruta === '/rest/v1/productos' && m === 'POST') {
       const fila = Object.assign({}, cuerpo, { srv: Math.max(...S.productos.map(p => p.srv)) + 1 });
@@ -96,7 +147,7 @@ async function conectar(page, S) {
       return json([pr]);
     }
     if (ruta === '/rest/v1/productos') { const desde = Number((url.searchParams.get('srv') || 'gt.0').slice(3)); return json(S.productos.filter(p => p.srv > desde)); }
-    if (ruta === '/rest/v1/usuarios' && m === 'GET') return json(S.usuarios);
+    if (ruta === '/rest/v1/usuarios' && m === 'GET') return S.sinHuella ? prohibido('permission denied for table usuarios') : json(S.usuarios);
     if (ruta === '/rest/v1/usuarios' && m === 'POST') {
       for (const f of [].concat(cuerpo)) {
         S.subidasUs = (S.subidasUs || []).concat([f]);
@@ -120,7 +171,9 @@ async function conectar(page, S) {
       if (desc < 0 || total < 0) return json({ code: '22023', message: 'El descuento es mayor que el total.' }, 400);
       const alertas = [];
       for (const i of p.items) { const pr = S.productos.find(x => x.id === i.pid); if (pr) { pr.stock -= i.cant * (i.pack || 1); if (pr.stock <= pr.min) alertas.push({ pid: pr.id, nom: pr.nom, stock: pr.stock, min: pr.min }); } }
-      const ad = desc ? S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.desc_aut || p.us)) : null;
+      let ad = null;
+      if (desc && p.desc_aut_pase) { const u = dePase(p.desc_aut_pase); ad = u && u.rol === 'admin' ? u : null; }
+      else if (desc && !S.estricto) ad = S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.desc_aut || p.us)) || null;
       const sub = i => Math.round(i.pre * i.cant), bruto = p.items.reduce((a, i) => a + sub(i), 0);
       const exs = p.items.filter(i => { const pr = S.productos.find(x => x.id === i.pid); return pr ? !!pr.exento : !!i.exento; }).reduce((a, i) => a + sub(i), 0);
       const res = { exento: bruto > 0 ? Math.round(exs * total / bruto) : 0, id: p.id, numero: ++S.num, total, descuento: desc, desc_aut_nom: ad ? ad.nom : null, vuelto: p.recibido != null ? p.recibido - total : null, t: new Date().toISOString(), inv: true, repetida: false, alertas };
@@ -141,7 +194,7 @@ async function conectar(page, S) {
     if (ruta === '/rest/v1/producto_codigos') return S.codigos ? json(S.codigos.filter(c => !c.del)) : json({ message: 'no existe' }, 404);
     if (ruta === '/rest/v1/rpc/pos_codigo_guardar') {
       const p = cuerpo.p; S.codigos = S.codigos || []; S.codigosGuardados = (S.codigosGuardados || []).concat([p]);
-      if (!S.usuarios.some(u => u.id === p.us && u.rol === 'admin')) return json({ code: '42501', message: 'Solo un administrador puede hacer esto.' }, 403);
+      { const [, err] = quien(p.us, p.pase, true); if (err) return prohibido(err); }
       let c = S.codigos.find(x => x.cod === p.cod);
       if (p.del) { if (!c) return json({ code: '22023', message: 'Ese código no existe.' }, 400); c.del = true; return json(Object.assign({}, c)); }
       const dueño = S.productos.find(x => x.cod === p.cod && !x.del);
@@ -153,7 +206,7 @@ async function conectar(page, S) {
     }
     if (ruta === '/rest/v1/rpc/pos_caja_guardar') {
       const p = cuerpo.p; S.cajasGuardadas = (S.cajasGuardadas || []).concat([p]); S.cajas = S.cajas || [];
-      if (!S.usuarios.some(u => u.id === p.us && u.rol === 'admin')) return json({ code: '42501', message: 'Solo un administrador puede hacer esto.' }, 403);
+      { const [, err] = quien(p.us, p.pase, true); if (err) return prohibido(err); }
       const id = p.id || 'caja' + (S.cajas.length + 1), c = S.cajas.find(x => x.id === id) || { id, nom: nomCaja(id), del: false };
       if (p.nom) c.nom = p.nom; if (p.del) c.del = true; if (!S.cajas.includes(c)) S.cajas.push(c);
       return json(Object.assign({}, c));
@@ -169,6 +222,8 @@ async function conectar(page, S) {
     if (ruta === '/rest/v1/rpc/pos_caja_mov') {
       const p = cuerpo.p; S.movs = S.movs || []; S.movLlamadas = (S.movLlamadas || 0) + 1;
       const ya = S.movs.find(m => m.id === p.id); if (ya) return json(Object.assign({}, ya, { repetido: true }));
+      S.movsRecibidos = (S.movsRecibidos || []).concat([p]);
+      if (p.pase || S.estricto) { const [, err] = quien(p.us, p.pase, false); if (err) return prohibido(err); }
       if (!(p.monto > 0)) return json({ code: '22023', message: 'Indica un monto mayor que cero.' }, 400);
       if (p.motivo === 'proveedor' && !p.proveedor) return json({ code: '22023', message: 'Indica a qué proveedor se le pagó.' }, 400);
       if (p.motivo !== 'ingreso' && !p.sin_red) {
@@ -177,7 +232,8 @@ async function conectar(page, S) {
       }
       let aut = null;
       if (p.motivo === 'retiro') {
-        aut = S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.aut || p.us));
+        if (p.aut_pase) { const u = dePase(p.aut_pase); aut = u && u.rol === 'admin' ? u : null; }
+        else if (!S.estricto) aut = S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.aut || p.us));
         if (!aut) return json({ code: '42501', message: 'Un retiro de caja necesita la autorización de un administrador.' }, 403);
       }
       const m = { id: p.id, caja: p.caja || 'principal', tipo: p.motivo === 'ingreso' ? 'ingreso' : 'egreso', motivo: p.motivo, monto: p.monto,
@@ -187,7 +243,7 @@ async function conectar(page, S) {
     }
     if (ruta === '/rest/v1/rpc/pos_caja_mov_anular') {
       const p = cuerpo.p;
-      if (!S.usuarios.some(u => u.id === p.us && u.rol === 'admin')) return json({ code: '42501', message: 'Solo un administrador puede hacer esto.' }, 403);
+      { const [, err] = quien(p.us, p.pase, true); if (err) return prohibido(err); }
       const m = (S.movs || []).find(x => x.id === p.id); m.anulado = true; return json(Object.assign({}, m));
     }
     if (ruta === '/rest/v1/rpc/pos_caja') {
@@ -200,6 +256,7 @@ async function conectar(page, S) {
     }
     if (ruta === '/rest/v1/rpc/pos_cerrar') {
       const p = cuerpo.p; let c = S.cierres.find(x => x.id === p.id), repetido = !!c;
+      if (!c && (p.pase || S.estricto)) { const [, err] = quien(p.us, p.pase, false); if (err) return prohibido(err); }
       if (!c) {
         const caja = p.caja || 'principal', ab = S.ventas.filter(v => !v.cierre && cajaDe(v) === caja), lm = movsDe(caja);
         const d = conMovs(turnoSimulado(ab), lm), esp = p.fondo + d.efectivo + d.ingresos - d.egresos;
@@ -213,7 +270,7 @@ async function conectar(page, S) {
       return json(Object.assign({}, c, { repetido }));
     }
     if (ruta === '/rest/v1/pos_cierres') { const f = (url.searchParams.get('caja') || '').replace('eq.', ''); S.filtroCierres = f; return json(S.cierres.filter(c => !f || (c.caja || 'principal') === f).slice().reverse()); }
-    if (ruta === '/rest/v1/rpc/pos_anular') { const v = S.ventas.find(x => x.id === cuerpo.p_id); v.estado = 'anulada'; S.anulada = cuerpo; return json({ estado: 'anulada' }); }
+    if (ruta === '/rest/v1/rpc/pos_anular') { const [, err] = quien(cuerpo.p_us, cuerpo.p_pase, true); if (err) return prohibido(err); const v = S.ventas.find(x => x.id === cuerpo.p_id); v.estado = 'anulada'; S.anulada = cuerpo; return json({ estado: 'anulada' }); }
     return json({ message: 'ruta no simulada: ' + m + ' ' + ruta }, 404);
   });
 }
@@ -232,11 +289,14 @@ async function pin(page, nombre, clave) {
   for (const d of clave) await page.click('#pinTeclas button[data-k="' + d + '"]');
   await page.click('#pinOk');
   // Después del PIN se abre el Inicio: para las pruebas de venta se entra a "Vender" (pruebaInicio prueba el Inicio)
-  await page.waitForFunction(() => !document.getElementById('pInicio').classList.contains('oculto') || document.getElementById('pinAviso').textContent.trim(), null, { timeout: 8000 }).catch(() => {});
+  await page.waitForFunction(() => { const a = document.getElementById('pinAviso').textContent.trim();
+    return !document.getElementById('pInicio').classList.contains('oculto') || (a && a !== 'Comprobando…'); }, null, { timeout: 8000 }).catch(() => {});
   if (await page.isVisible('#pInicio')) await page.click('#iVender');
 }
 
 // Recargar la app con el usuario guardado: se abre el Inicio (o la venta si había productos en el carro); entra a Vender.
+// Autorizar con el PIN de un administrador: espera la respuesta del servidor (el botón se desactiva mientras tanto)
+async function clicAut(page, sel) { await page.click(sel); await page.waitForFunction(s => !document.querySelector(s) || !document.querySelector(s).disabled, sel); }
 async function recargarVenta(page) {
   await page.reload(); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)', { timeout: 15000 });
   if (await page.isVisible('#pInicio')) await page.click('#iVender');
@@ -1251,9 +1311,9 @@ async function pruebaMovimientos(browser) {
   await page.click('#iEgreso'); await page.waitForSelector('#mvMot');
   await page.click('#mvMot button[data-v="retiro"]'); await page.fill('#mvMonto', '1000'); await page.click('#mvOk');
   ok(await page.isVisible('#mvAut') && S.movs.length === 3, 'retiro de vendedora: pide la autorización de un administrador');
-  await page.fill('#mvAutPin', '9999'); await page.click('#mvAutOk');
+  await page.fill('#mvAutPin', '9999'); await clicAut(page, '#mvAutOk');
   ok((await texto(page, '#mvAv')).includes('PIN incorrecto') && S.movs.length === 3, 'retiro: con PIN malo no se registra');
-  await page.fill('#mvAutPin', '1234'); await page.click('#mvAutOk'); await page.waitForSelector('#ventana.oculto', { state: 'attached' });
+  await page.fill('#mvAutPin', '1234'); await clicAut(page, '#mvAutOk'); await page.waitForSelector('#ventana.oculto', { state: 'attached' });
   ok(S.movs[3].motivo === 'retiro' && S.movs[3].us === 'emp1' && S.movs[3].aut === 'adm1' && S.movs[3].aut_nom === 'Cristobal',
     'retiro: con el PIN del administrador se registra (hizo Ana, autorizó Cristobal)');
   // Sin internet: queda en cola y se envía después
@@ -1603,15 +1663,15 @@ async function pruebaDescuentoAutorizado(browser) {
      'descuento vendedora: no cobra y pide la autorización de un administrador');
   ok((await texto(page, '#cAutQuien')).includes('Cristobal') && (await texto(page, '#cAutQuien')).includes('Rosa') && !(await texto(page, '#cAutQuien')).includes('Ana'),
      'descuento vendedora: ofrece solo a los administradores');
-  await page.fill('#cAutPin', '9999'); await page.click('#cAutOk');
+  await page.fill('#cAutPin', '9999'); await clicAut(page, '#cAutOk');
   ok((await texto(page, '#cAviso')).includes('Elige'), 'descuento vendedora: con dos administradores hay que elegir quién autoriza');
-  await page.click('[data-aut="adm1"]'); await page.fill('#cAutPin', '0000'); await page.click('#cAutOk');
+  await page.click('[data-aut="adm1"]'); await page.fill('#cAutPin', '0000'); await clicAut(page, '#cAutOk');
   ok((await texto(page, '#cAviso')) === 'PIN incorrecto' && S.llamadasCobro === 0, 'descuento vendedora: PIN incorrecto no autoriza');
-  await page.fill('#cAutPin', '1111'); await page.click('#cAutOk'); await page.fill('#cAutPin', '2222'); await page.click('#cAutOk');
+  await page.fill('#cAutPin', '1111'); await clicAut(page, '#cAutOk'); await page.fill('#cAutPin', '2222'); await clicAut(page, '#cAutOk');
   ok((await texto(page, '#cAviso')).includes('Espera 30'), 'descuento vendedora: después de 3 intentos hay que esperar');
   await page.evaluate(() => { Date._n = Date.now; Date.now = () => Date._n() + 31000; });
   await foto(page, 'descuento-autorizar');
-  await page.fill('#cAutPin', '1234'); await page.click('#cAutOk');
+  await page.fill('#cAutPin', '1234'); await clicAut(page, '#cAutOk');
   await page.waitForSelector('#tNueva');
   await page.evaluate(() => { Date.now = Date._n; });
   const vp = S.ventas[0].p;
@@ -1621,7 +1681,7 @@ async function pruebaDescuentoAutorizado(browser) {
   // Cambiar el monto después de autorizar pide autorizar de nuevo
   await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
   await page.click('#bCobrar'); await page.click('#cExtra'); await page.fill('#cDesc', '100'); await page.click('[data-m="debito"]'); await page.click('#cOk');
-  await page.click('[data-aut="adm2"]'); await page.fill('#cAutPin', '9999'); await page.click('#cAutOk');
+  await page.click('[data-aut="adm2"]'); await page.fill('#cAutPin', '9999'); await clicAut(page, '#cAutOk');
   await page.waitForSelector('#tNueva');
   ok(S.ventas[1].p.desc_aut === 'adm2', 'descuento vendedora: autoriza la otra administradora (Rosa)');
   await page.click('#tNueva');
@@ -1630,7 +1690,7 @@ async function pruebaDescuentoAutorizado(browser) {
   await page.click('[data-aut="adm2"]'); await page.fill('#cAutPin', '9999');
   await page.fill('#cDesc', '50'); await page.click('#cOk');
   ok(S.llamadasCobro === 2 && (await texto(page, '#cAviso')).includes('autorización'), 'descuento vendedora: si cambia el monto antes de autorizar vuelve a pedir el PIN');
-  await page.fill('#cAutPin', '9999'); await page.click('#cAutOk'); await page.waitForSelector('#tNueva');
+  await page.fill('#cAutPin', '9999'); await clicAut(page, '#cAutOk'); await page.waitForSelector('#tNueva');
   ok(S.ventas[2].p.descuento === 50 && S.ventas[2].p.desc_aut === 'adm2', 'descuento vendedora: autoriza el monto final ($50)');
   await page.click('#tNueva');
   // Sin descuento no pide nada
@@ -1935,6 +1995,8 @@ async function pruebaSeguridad(browser) {
   await page.reload(); await page.waitForSelector('#pPin:not(.oculto)');
   await pin(page, 'Ana', '5555');
   ok((await texto(page, '#pinAviso')).includes('Demasiados intentos'), 'PIN: recargar la página no borra la espera');
+  ok((S.fallos || {}).emp1 === 5, 'PIN: los intentos los cuenta el servidor');
+  S.fallos = {};   // pasó la espera en el servidor
   await page.evaluate(() => { const k = Object.keys(localStorage).find(x => x.endsWith('.pinf.v1')); const f = JSON.parse(localStorage.getItem(k)); f.hasta = Date.now() - 1; localStorage.setItem(k, JSON.stringify(f)); });
   await page.click('#pinVolver'); await pin(page, 'Ana', '5555');
   await page.waitForSelector('#pVenta:not(.oculto)');
@@ -1951,10 +2013,91 @@ async function pruebaSeguridad(browser) {
   await ctx.close();
 }
 
+// Etapa 3 de seguridad: el PIN se comprueba en el servidor y el pase va en cada acción. S.estricto = la base ya no acepta nada sin pase.
+async function pruebaPinServidor(browser) {
+  const S = nuevoServidor(); S.estricto = true;
+  S.usuarios.push({ id: 'adm2', nom: 'Rosa', rol: 'admin', h: sha('adm2:4321'), del: false });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }); const page = await ctx.newPage();
+  const errores = []; page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '0000');
+  ok((await texto(page, '#pinAviso')).includes('PIN incorrecto') && (await texto(page, '#pinAviso')).includes('Quedan 4') && S.fallos.adm1 === 1,
+     'PIN seguro: el servidor comprueba el PIN y cuenta el intento');
+  await page.click('#pinVolver'); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  const pases = await page.evaluate(() => JSON.parse(localStorage.getItem('pos.pases.v1')));
+  ok(pases.adm1 && S.pases[pases.adm1.pase] === 'adm1', 'PIN seguro: al entrar guarda el pase que entrega el servidor');
+  // Venta y anulación (la base exige el pase de un administrador)
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod'); await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForSelector('#tNueva'); await page.click('#tNueva');
+  await page.click('#hMenu'); await page.click('#mVentas'); await page.waitForSelector('.lista-ventas [data-id]');
+  await page.locator('.lista-ventas [data-id]').first().click();
+  await page.click('#vAnular'); await page.fill('#aMot', 'Prueba'); await page.click('#aSi');
+  await page.waitForFunction(() => document.querySelector('.ventana h2') && document.querySelector('.ventana h2').textContent.includes('Ventas del día'));
+  ok(S.anulada && S.pases[S.anulada.p_pase] === 'adm1' && S.ventas[0].estado === 'anulada', 'modo estricto: anular envía el pase del administrador y la base lo acepta');
+  await page.evaluate(() => cerrarVentana());
+  // Usuarios: se guardan con usuario_guardar y el pase del administrador
+  await page.click('#hMenu'); await page.click('#mUsuarios'); await page.waitForSelector('#usL');
+  await page.fill('#usNom', 'Pedro'); await page.fill('#usPin', '2468'); await page.fill('#usPin2', '2468'); await page.click('#usCrear');
+  await page.waitForFunction(() => document.querySelector('#usL') && document.querySelector('#usL').textContent.includes('Pedro'));
+  const pe = S.usuarios.find(u => u.nom === 'Pedro'), sub = S.subidasUs.slice(-1)[0];
+  ok(pe && pe.h === sha(pe.id + ':2468') && S.pases[sub.pase] === 'adm1', 'modo estricto: crear un usuario usa usuario_guardar con el pase (el servidor convierte el PIN)');
+  await page.evaluate(() => cerrarVentana());
+  // Vendedora: descuento y retiro autorizados con el PIN de un administrador (comprobado en el servidor)
+  await page.click('#hMenu'); await page.click('#mUsuario'); await pin(page, 'Ana', '5555'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cExtra'); await page.fill('#cDesc', '190'); await page.click('[data-m="efectivo"]'); await page.click('#cOk');
+  await page.click('[data-aut="adm2"]'); await page.fill('#cAutPin', '4321'); await clicAut(page, '#cAutOk');
+  await page.waitForSelector('#tNueva');
+  const v = S.ventas.slice(-1)[0];
+  ok(S.pases[v.p.desc_aut_pase] === 'adm2' && v.res.desc_aut_nom === 'Rosa', 'modo estricto: el descuento va con el pase de Rosa y queda autorizado por ella');
+  await page.click('#tNueva');
+  await page.click('#hInicio'); await page.click('#iEgreso'); await page.waitForSelector('#mvMot');
+  await page.click('#mvMot button[data-v="retiro"]'); await page.fill('#mvMonto', '500'); await page.click('#mvOk');
+  await page.click('[data-aut="adm1"]'); await page.fill('#mvAutPin', '1234'); await clicAut(page, '#mvAutOk');
+  await page.waitForSelector('#ventana.oculto', { state: 'attached' });
+  const mv = S.movsRecibidos.slice(-1)[0];
+  ok(S.movs.length === 1 && S.movs[0].aut === 'adm1' && S.pases[mv.aut_pase] === 'adm1' && S.pases[mv.pase] === 'emp1', 'modo estricto: el retiro va con el pase de Ana y el del administrador que autorizó');
+  // Cierre de caja con el pase de la vendedora
+  await page.click('#iCierre'); await page.waitForSelector('#kFondo');
+  await page.fill('#kCont', '1300'); await page.click('#kOk'); await page.waitForSelector('#kImprimir');
+  ok(S.cierres.length === 1 && S.cierres[0].us === 'emp1', 'modo estricto: el cierre de caja se acepta con el pase');
+  await page.evaluate(() => cerrarVentana());
+  // Pase vencido: al abrir la app pide el PIN de nuevo
+  await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('pos.pases.v1')); p.emp1.expira = Date.now() - 1000; localStorage.setItem('pos.pases.v1', JSON.stringify(p)); });
+  await page.reload(); await page.waitForSelector('#pPin:not(.oculto)');
+  ok(true, 'pase vencido: al abrir la Caja pide el PIN otra vez');
+  // Sin internet: entra comparando el PIN en el equipo
+  S.caido = true;
+  await pin(page, 'Ana', '5555'); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)');
+  ok(true, 'sin internet: entra con el PIN guardado en el equipo');
+  S.caido = false;
+  ok(!errores.length, 'PIN seguro: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+
+  // Base que ya no entrega la huella del PIN (etapa 4): lista con usuario_lista y sin internet solo entra quien ya entró en el equipo
+  const S2 = nuevoServidor(); S2.sinHuella = true; S2.estricto = true;
+  const c2 = await browser.newContext({ viewport: { width: 1280, height: 900 } }); const p2 = await c2.newPage();
+  const e2 = []; p2.on('pageerror', e => e2.push(e.message));
+  await conectar(p2, S2); await p2.goto(URL_APP);
+  await ingresar(p2);
+  ok(S2.listas > 0 && (await texto(p2, '#pinUsuarios')).includes('Ana'), 'sin huella: la lista de usuarios viene de usuario_lista');
+  await pin(p2, 'Cristobal', '1234'); await p2.waitForSelector('#pVenta:not(.oculto)');
+  ok(await p2.evaluate(() => !usuarios.some(u => u.h)), 'sin huella: el equipo no recibe la huella del PIN de nadie');
+  S2.caido = true;
+  await p2.click('#hMenu'); await p2.click('#mUsuario'); await pin(p2, 'Ana', '5555');
+  ok((await texto(p2, '#pinAviso')).includes('todavía no ha entrado en este equipo'), 'sin huella y sin internet: quien nunca entró en este equipo debe conectarse');
+  await p2.click('#pinVolver'); await pin(p2, 'Cristobal', '9999');
+  ok((await texto(p2, '#pinAviso')).includes('PIN incorrecto'), 'sin huella y sin internet: un PIN malo no entra');
+  await p2.click('#pinVolver'); await pin(p2, 'Cristobal', '1234'); await p2.waitForSelector('#pVenta:not(.oculto)');
+  ok(true, 'sin huella y sin internet: quien ya entró en el equipo puede entrar');
+  ok(!e2.length, 'sin huella: sin errores de JavaScript' + (e2.length ? ': ' + e2.join(' | ') : ''));
+  await c2.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));
