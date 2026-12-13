@@ -189,8 +189,8 @@ Los datos del emisor (cliente) viven en la base (`guia_config`), nunca en el có
 `#access_token=…&type=recovery` → pantalla `pNueva` → `PUT /auth/v1/user {password}` → vuelve al ingreso.
 En la app Android el enlace se abre en el navegador; después se entra en la app con la clave nueva.
 Requisitos en Supabase: la URL de la Caja en Authentication → URL Configuration (Site URL / Redirect URLs).
-El correo de fábrica de Supabase SOLO envía a miembros del equipo de la organización (error
-`email_address_not_authorized`): para clientes reales hace falta SMTP propio (Authentication → SMTP).
+SMTP propio configurado con Brevo (`smtp-relay.brevo.com:587`, en Authentication → Emails → SMTP Settings; la clave
+solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave funciona (probado por el usuario, 2026-12-13).
 
 ## Seguridad
 - PIN: tras 5 fallos hay que esperar 30 s, el doble cada vez (máx. 5 min), guardado en `pos.pinf.v1` / `guias.pinf.v1`
