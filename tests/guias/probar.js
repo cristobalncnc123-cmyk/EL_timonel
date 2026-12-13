@@ -516,6 +516,39 @@ async function prueba(browser) {
   await page.waitForFunction(() => !document.getElementById('fpOk'));
   ok(S.precios.find(x => x.cod === 'O9').pre === 15990, 'precio nuevo directo (sin unitario)');
 
+  // Enlazar precios con productos del inventario
+  ok((await texto(page, '#prSin')).includes('Sin enlazar (3)'), 'enlazar: cuenta los precios sin producto (sin contar Retorno)');
+  ok((await texto(page, '#prAuto')).includes('(1)'), 'enlazar: propone 1 automático (mismo código y pack que uno enlazado)');
+  await page.click('#prSin');
+  ok((await page.locator('#prL button').count()) === 3 && (await texto(page, '#prCuenta')).includes('sin enlazar'), 'filtro "Sin enlazar" muestra solo esos');
+  await page.click('#prAuto');
+  ok((await texto(page, '#eaL')).includes('Coca Cola 1,5 L x6 oferta') && (await texto(page, '#eaL')).includes('Coca Cola 1,5 L'), 'automático: muestra el código y el producto');
+  await foto(page, '7-enlazar-auto');
+  await page.click('#eaOk'); await page.waitForFunction(() => !document.getElementById('eaOk'));
+  const of = S.precios.find(x => x.lista === 'oferta' && x.cod === '101');
+  ok(of.pid === 'pc' && of.pre === 8000 && of.pu === null && of.pack === 6, 'automático: enlaza sin cambiar el precio ni el pack');
+  ok((await texto(page, '#prSin')).includes('Sin enlazar (2)') && (await page.locator('#prAuto.oculto').count()) === 1, 'después quedan 2 sin enlazar y no hay más automáticos');
+  await page.click('#prL button:has-text("consignación")');
+  ok((await visible(page, '#fpSug')) && (await texto(page, '#fpSug')).includes('Coca Cola 1,5 L'), 'sugiere el producto por el nombre');
+  await foto(page, '8-enlazar-sugerencia');
+  await page.fill('#fpPidQ', 'fanta');
+  ok((await page.locator('#fpPid option').count()) === 2 && (await page.inputValue('#fpPid')) === 'pf', 'buscar producto: filtra la lista y elige el único que coincide');
+  await page.click('#fpSug');
+  ok((await page.inputValue('#fpPid')) === 'pc', 'tocar la sugerencia elige el producto');
+  await page.click('#fpOk'); await page.waitForFunction(() => !document.getElementById('fpOk'));
+  ok(S.precios.find(x => x.cod === 'C1').pid === 'pc', 'se guarda el enlace');
+  await page.click('#prSin');
+  await page.click('#prNuevo'); await page.selectOption('#fpLista', 'oferta'); await page.fill('#fpCod', '202'); await page.fill('#fpNom', 'Fanta 1,5 L x6');
+  await page.fill('#fpPack', '6'); await page.uncheck('#fpUnit'); await page.fill('#fpPre', '8.000'); await page.click('#fpOk');
+  await page.waitForFunction(() => !document.getElementById('fpOk'));
+  await page.fill('#prQ', '102'); await page.click('#prL button:has-text("Mayorista")');
+  ok((await visible(page, '#fpOtrasZ')) && (await texto(page, '#fpOtrasTxt')).includes('202'), 'ofrece enlazar el mismo producto en las otras listas (mismo nombre)');
+  const antes = S.llamadas.guia_lista.length;
+  await page.click('#fpOk'); await page.waitForFunction(() => !document.getElementById('fpOk'));
+  ok(S.precios.find(x => x.lista === 'oferta' && x.cod === '202').pid === 'pf' && S.llamadas.guia_lista.length === antes + 2, 'al guardar enlaza también la otra lista');
+  ok((await texto(page, '#toast')).includes('enlazado en 1 más'), 'avisa cuántos más enlazó');
+  await page.fill('#prQ', '');
+
   // Informe
   await page.click('#tabs button[data-t="informe"]');
   await page.fill('#ifDesde', '2026-01-01'); await page.fill('#ifHasta', '2026-12-09'); await page.click('#ifVer');

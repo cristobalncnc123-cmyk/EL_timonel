@@ -183,6 +183,11 @@ En el pie, a la izquierda de los totales y sobre la firma, el catálogo (`guia_c
 modo bytes, corrección M, versiones 1–40; `dibujarQR`) con el enlace en letra chica. La prueba lo compara cuadro por cuadro
 con el generador de ZXing (`pos/zxing.min.js`) y lo lee desde la hoja dibujada.
 Los datos del emisor (cliente) viven en la base (`guia_config`), nunca en el código.
+Enlazar precios con el inventario (Precios, admin con licencia de inventario; Guías 1.8): filtro "Sin enlazar (N)" (`pSin`; no cuenta
+Retorno), "🔗 Enlazar automáticamente" (`propuestasEnlace`: precios sin `pid` cuyo hermano —mismo código o `claveNom` (nombre sin
+oferta/consignación/signos) y mismo pack— ya está enlazado a un solo producto; se confirman con casillas). En el editor: buscador
+`#fpPidQ` sobre `#fpPid`, sugerencia `#fpSug` (`sugerirProducto`: ≥2 palabras en común, sin empate) y casilla `#fpOtras` que enlaza
+también los hermanos (`hermanos`) con `enlazarPrecio` (guia_lista con el mismo precio y `confirmar`).
 
 ## Olvidé la contraseña (Caja e Inventario; la página de cambio es la web de la Caja)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con

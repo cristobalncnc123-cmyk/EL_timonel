@@ -235,7 +235,7 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.7';
+const VERSION = '1.8';
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
             cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1',
             pases: 'guias.pases.v1', pinloc: 'guias.pinloc.v1' };
@@ -1502,20 +1502,65 @@ async function compartirBlob(hacer, nombre, titulo, boton) {
 }
 
 // ---------- listas de precios ----------
-let pLista = 'todas';
+let pLista = 'todas', pSin = false;
+// Enlazar precios con productos del inventario. "Clave" del nombre: sin tildes, sin las palabras de la lista
+// (oferta, consignación…) ni signos, para reconocer el mismo producto en las otras listas.
+const enlazable = p => p.lista !== 'retorno';
+const claveNom = s => norm(s).replace(/\b(oferta|ofertas|consignacion|consig|promo|promocion)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+function hermanos(p, pack) {
+  const k = claveNom(p.nom);
+  return precios.filter(x => enlazable(x) && !(x.lista === p.lista && x.cod === p.cod) && Number(x.pack || 1) === Number(pack || 1) &&
+    (x.cod === p.cod || (k && claveNom(x.nom) === k)));
+}
+function palabras(s) { return norm(s).replace(/(\d),(\d)/g, '$1.$2').split(/[^a-z0-9.]+/).filter(w => w.length > 1 || /\d/.test(w)); }
+function sugerirProducto(p) {
+  const pw = new Set(palabras(p.nom)); let mejor = null, pts = 0, empate = false;
+  for (const x of Object.values(prods)) {
+    const n = palabras(x.nom).filter(w => pw.has(w)).length;
+    if (n > pts) { mejor = x; pts = n; empate = false; } else if (n && n === pts) empate = true;
+  }
+  return pts >= 2 && !empate ? mejor : null;
+}
+// Propuestas para "Enlazar automáticamente": precios sin enlazar cuyo mismo producto (mismo código o nombre y
+// mismo pack) ya está enlazado en otra lista.
+function propuestasEnlace() {
+  const r = [];
+  for (const p of precios) {
+    if (p.pid || !enlazable(p)) continue;
+    const pids = [...new Set(hermanos(p, p.pack).filter(x => x.pid && prods[x.pid]).map(x => x.pid))];
+    if (pids.length === 1) r.push({ p, pid: pids[0] });
+  }
+  return r;
+}
+async function enlazarPrecio(x, pid) {
+  const d = { us: usuario.id, lista: x.lista, cod: x.cod, nom: x.nom, pack: Number(x.pack) || 1, pid: pid || '', confirmar: true };
+  if (x.pu != null) d.pu = Number(x.pu); else d.pre = Number(x.pre);
+  const r = await rpc('guia_lista', { p: d });
+  const f = { lista: r.lista, cod: r.cod, nom: r.nom, pre: Number(r.pre), pu: r.pu == null ? null : Number(r.pu), pack: r.pack, pid: r.pid };
+  const i = precios.findIndex(y => y.lista === r.lista && y.cod === r.cod);
+  if (i >= 0) precios[i] = f; else precios.push(f);
+}
 function verPrecios() {
-  const adm = esAdmin();
+  const adm = esAdmin(), inv = adm && tieneInv();
   $('vista').innerHTML = '<div class="filtros"><input id="prQ" placeholder="Buscar por código o nombre…" autocomplete="off">' +
     (adm ? '<button class="pri" id="prNuevo" style="flex:0 0 auto">＋ Producto</button>' : '') + '</div>' +
     '<div class="seg chico" id="prListas" style="margin-top:.6em"></div>' +
+    (inv ? '<div class="filtros" style="margin-top:.5em"><button id="prSin" style="flex:0 0 auto"></button><button id="prAuto" style="flex:0 0 auto" class="oculto"></button></div>' : '') +
     (adm ? '' : '<p class="mut" style="font-size:.88em">Solo un administrador puede cambiar precios.</p>') +
     '<div class="titulo" id="prCuenta"></div><div id="prL" class="lista"></div>';
   $('prListas').innerHTML = ['todas'].concat(Object.keys(LISTAS)).map(l => '<button data-v="' + l + '"' + (pLista === l ? ' class="sel"' : '') + '>' + (l === 'todas' ? 'Todas' : esc(LISTAS[l])) + '</button>').join('');
   $('prListas').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; pLista = b.dataset.v; $('prListas').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); pintar(); };
   const pintar = () => {
     const q = norm($('prQ').value.trim()), pal = q.split(/\s+/).filter(Boolean);
-    const r = precios.filter(p => (pLista === 'todas' || p.lista === pLista) && (!q || norm(p.cod) === q || pal.every(w => norm(p.nom + ' ' + p.cod).includes(w))));
-    $('prCuenta').textContent = r.length + ' precio' + (r.length === 1 ? '' : 's');
+    const sin = inv && pSin;
+    const r = precios.filter(p => (pLista === 'todas' || p.lista === pLista) && (!sin || (!p.pid && enlazable(p))) &&
+      (!q || norm(p.cod) === q || pal.every(w => norm(p.nom + ' ' + p.cod).includes(w))));
+    $('prCuenta').textContent = r.length + ' precio' + (r.length === 1 ? '' : 's') + (sin ? ' sin enlazar' : '');
+    if (inv) {
+      const nSin = precios.filter(p => !p.pid && enlazable(p)).length, prop = propuestasEnlace().length;
+      $('prSin').textContent = (pSin ? '✔ ' : '') + 'Sin enlazar (' + nSin + ')'; $('prSin').classList.toggle('pri', pSin);
+      $('prAuto').textContent = '🔗 Enlazar automáticamente (' + prop + ')'; $('prAuto').classList.toggle('oculto', !prop);
+    }
     $('prL').innerHTML = r.length ? r.slice(0, 400).map((p, i) => '<button data-i="' + i + '"><span><b>' + esc(p.nom) + '</b><small>' + esc(p.cod) + ' ' + etq(p.lista) +
       (p.pu != null && Number(p.pack) > 1 ? ' · ' + plata(p.pu) + ' × ' + p.pack : Number(p.pack) > 1 ? ' · pack ' + p.pack : '') + (p.pid ? ' · 📦 ' + esc((prods[p.pid] || {}).nom || 'inventario') : '') + '</small></span><span class="der">' + plata(p.pre) + '</span></button>').join('') +
       (r.length > 400 ? '<div class="vacio">Hay ' + (r.length - 400) + ' más: escribe para buscar.</div>' : '')
@@ -1524,6 +1569,31 @@ function verPrecios() {
   };
   $('prQ').oninput = pintar; pintar();
   if ($('prNuevo')) $('prNuevo').onclick = () => formPrecio(null);
+  if ($('prSin')) $('prSin').onclick = () => { pSin = !pSin; pintar(); };
+  if ($('prAuto')) $('prAuto').onclick = enlazarAuto;
+}
+function enlazarAuto() {
+  const prop = propuestasEnlace();
+  if (!prop.length) { toast('No hay precios para enlazar automáticamente.'); return; }
+  ventana('<h2>Enlazar automáticamente</h2><p class="mut">Estos códigos son el mismo producto (mismo código o nombre y mismo pack) que otro que ya está enlazado. ' +
+    'Desmarca los que no correspondan.</p><div class="lista" id="eaL">' + prop.map((x, i) =>
+      '<label class="check"><input type="checkbox" data-i="' + i + '" checked> <span><b>' + esc(x.p.cod) + ' ' + esc(x.p.nom) + '</b> ' + etq(x.p.lista) +
+      '<br><small>→ 📦 ' + esc(prods[x.pid].nom) + (Number(x.p.pack) > 1 ? ' (pack ' + x.p.pack + ')' : '') + '</small></span></label>').join('') + '</div>' +
+    '<div class="aviso" id="eaAv"></div><div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="eaOk">Enlazar ' + prop.length + '</button></div>');
+  const marcados = () => [...document.querySelectorAll('#eaL input:checked')].map(c => prop[c.dataset.i]);
+  $('eaL').onchange = () => { $('eaOk').textContent = 'Enlazar ' + marcados().length; };
+  $('eaOk').onclick = async () => {
+    const m = marcados(); if (!m.length) { cerrarVentana(); return; }
+    $('eaOk').disabled = true; let n = 0;
+    try {
+      for (const x of m) { $('eaAv').textContent = 'Enlazando ' + (n + 1) + ' de ' + m.length + '…'; await enlazarPrecio(x.p, x.pid); n++; }
+      guardar(K.pre, precios); cerrarVentana(); toast('✔ ' + n + ' precio' + (n === 1 ? '' : 's') + ' enlazado' + (n === 1 ? '' : 's'));
+    } catch (e) {
+      guardar(K.pre, precios); $('eaOk').disabled = false;
+      $('eaAv').textContent = (n ? 'Se enlazaron ' + n + '. ' : '') + 'No se pudo seguir: ' + errTxt(e);
+    }
+    if (tab === 'precios') verPrecios();
+  };
 }
 function formPrecio(p) {
   const nuevo = !p; p = p || { lista: pLista === 'todas' ? 'mayorista' : pLista, cod: '', nom: '', pre: '', pu: null, pack: 1, pid: null };
@@ -1538,16 +1608,41 @@ function formPrecio(p) {
     '<div id="fpUZ"><label for="fpPu">Precio unitario ($)</label><input id="fpPu" inputmode="numeric"></div>' +
     '<div id="fpTZ"><label for="fpPre">Precio ($)</label><input id="fpPre" inputmode="numeric"></div>' +
     '<div class="estado" id="fpCalc"></div>' +
-    (tieneInv() ? '<label for="fpPid">Producto del inventario que descuenta</label><select id="fpPid"><option value="">— No descuenta stock —</option>' +
-      ps.map(x => '<option value="' + esc(x.id) + '">' + esc(x.nom) + (x.cod ? ' · ' + esc(x.cod) : '') + '</option>').join('') + '</select>' +
-      '<p class="mut" style="font-size:.85em">Solo la lista Mayorista descuenta stock: cada pack descuenta las unidades por pack.</p>' : '') +
+    (tieneInv() ? '<label for="fpPid">Producto del inventario que descuenta</label>' +
+      '<input id="fpPidQ" placeholder="Buscar producto del inventario…" autocomplete="off"><select id="fpPid" style="margin-top:.4em"></select>' +
+      '<button id="fpSug" class="oculto" style="margin-top:.4em;width:100%"></button>' +
+      '<p class="mut" style="font-size:.85em">Cada pack descuenta las unidades por pack del producto (en todas las listas menos Retorno).</p>' +
+      '<label class="check oculto" id="fpOtrasZ"><input type="checkbox" id="fpOtras" checked> <span id="fpOtrasTxt"></span></label>' : '') +
     '<div class="aviso" id="fpAv"></div><div class="botones">' +
     (nuevo ? '' : '<button class="peligro" id="fpBorrar">Borrar</button><button id="fpHist">Historial</button>') +
     '<button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="fpOk">Guardar</button></div>');
   $('fpLista').value = p.lista; $('fpCod').value = p.cod; $('fpNom').value = p.nom; $('fpPack').value = p.pack || 1;
   $('fpUnit').checked = conUnit; $('fpPu').value = p.pu != null ? p.pu : ''; $('fpPre').value = p.pre === '' ? '' : String(p.pre);
-  if ($('fpPid')) $('fpPid').value = p.pid && prods[p.pid] ? p.pid : '';
-  if ($('fpPid') && p.pid && !prods[p.pid]) $('fpPid').insertAdjacentHTML('beforeend', '<option value="' + esc(p.pid) + '">(producto ' + esc(p.pid) + ')</option>'), $('fpPid').value = p.pid;
+  if ($('fpPid')) {
+    const opciones = (q, elegido) => {
+      const pal = norm(q).split(/\s+/).filter(Boolean);
+      const vis = ps.filter(x => x.id === elegido || pal.every(w => norm(x.nom + ' ' + (x.cod || '')).includes(w)));
+      $('fpPid').innerHTML = '<option value="">— No descuenta stock —</option>' + vis.map(x => '<option value="' + esc(x.id) + '">' + esc(x.nom) + (x.cod ? ' · ' + esc(x.cod) : '') + '</option>').join('') +
+        (elegido && !prods[elegido] ? '<option value="' + esc(elegido) + '">(producto ' + esc(elegido) + ')</option>' : '');
+      $('fpPid').value = elegido || '';
+    };
+    const otras = () => {
+      const pid = $('fpPid').value, h = pid ? hermanos({ lista: $('fpLista').value, cod: $('fpCod').value.trim() || p.cod, nom: $('fpNom').value }, Math.round(leerNum($('fpPack').value) || 1)).filter(x => x.pid !== pid) : [];
+      $('fpOtrasZ').classList.toggle('oculto', !h.length);
+      $('fpOtrasTxt').innerHTML = 'Enlazar también en las otras listas: ' + h.map(x => esc(x.cod) + ' ' + etq(x.lista)).join(', ');
+      return h;
+    };
+    formPrecio.otras = otras;
+    opciones('', p.pid || '');
+    $('fpPidQ').oninput = () => { opciones($('fpPidQ').value, $('fpPid').value); if (!$('fpPid').value && $('fpPid').options.length === 2) $('fpPid').selectedIndex = 1; otras(); };
+    $('fpPid').onchange = otras; $('fpNom').addEventListener('input', otras); $('fpPack').addEventListener('input', otras);
+    const sug = !p.pid && !nuevo ? sugerirProducto(p) : null;
+    if (sug) {
+      $('fpSug').textContent = '💡 ¿Es «' + sug.nom + '»? Tócalo para elegirlo'; $('fpSug').classList.remove('oculto');
+      $('fpSug').onclick = () => { opciones('', sug.id); $('fpPidQ').value = ''; $('fpSug').classList.add('oculto'); otras(); };
+    }
+    otras();
+  }
   const calc = () => {
     const u = $('fpUnit').checked, pack = Math.round(leerNum($('fpPack').value) || 0);
     $('fpUZ').classList.toggle('oculto', !u); $('fpTZ').classList.toggle('oculto', u);
@@ -1568,13 +1663,19 @@ function formPrecio(p) {
     else { if (pre == null) { $('fpAv').textContent = 'Escribe el precio.'; return; } d.pre = pre; }
     if (nuevo && precios.some(x => x.lista === d.lista && x.cod === d.cod)) { $('fpAv').textContent = 'Ese código ya existe en la lista ' + LISTAS[d.lista] + '.'; return; }
     $('fpOk').disabled = true; $('fpAv').textContent = '';
+    const otrasL = $('fpPid') && d.pid && $('fpOtras').checked ? formPrecio.otras() : [];
     try {
       const r = await rpc('guia_lista', { p: d });
       const i = precios.findIndex(x => x.lista === r.lista && x.cod === r.cod);
       const f = { lista: r.lista, cod: r.cod, nom: r.nom, pre: Number(r.pre), pu: r.pu == null ? null : Number(r.pu), pack: r.pack, pid: r.pid };
       if (i >= 0) precios[i] = f; else precios.push(f);
+      let n = 0, fallo = '';
+      for (const x of otrasL) { try { await enlazarPrecio(x, d.pid); n++; } catch (e2) { fallo = errTxt(e2); break; } }
       precios.sort((a, b) => a.cod.localeCompare(b.cod) || a.lista.localeCompare(b.lista)); guardar(K.pre, precios);
-      cerrarVentana(); toast('✔ Precio guardado'); if (tab === 'precios') verPrecios();
+      cerrarVentana();
+      if (fallo) toast('Precio guardado, pero no se pudieron enlazar las otras listas: ' + fallo, 6000);
+      else toast('✔ Precio guardado' + (n ? ' (y enlazado en ' + n + ' más)' : ''));
+      if (tab === 'precios') verPrecios();
     } catch (e) {
       $('fpOk').disabled = false;
       if (e.hint === 'confirmar' && !confirmado) {
