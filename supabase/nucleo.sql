@@ -352,6 +352,22 @@ revoke truncate, references, trigger on public.negocios, public.miembros, public
               public.productos, public.usuarios, public.familias, public.movimientos from authenticated;
 grant select on public.negocios, public.miembros, public.licencias to authenticated;
 grant select, insert, update, delete on public.productos, public.usuarios, public.familias, public.movimientos to authenticated;
+-- Con la etapa 4 de la seguridad (seguridad_estricta.sql) la app ya no escribe usuarios ni lee h:
+-- repetir este script no debe volver a abrirlo.
+do $$
+declare v_cols text; v_est boolean := false;
+begin
+  if to_regclass('public.seguridad_ajustes') is not null then
+    execute 'select estricto from public.seguridad_ajustes where id = 1' into v_est;
+  end if;
+  if coalesce(v_est, false) then
+    revoke select, insert, update, delete on public.usuarios from authenticated;
+    select string_agg(quote_ident(attname), ', ' order by attnum) into v_cols
+      from pg_attribute
+     where attrelid = 'public.usuarios'::regclass and attnum > 0 and not attisdropped and attname <> 'h';
+    execute format('grant select (%s) on public.usuarios to authenticated', v_cols);
+  end if;
+end $$;
 -- Del negocio, la app solo puede editar sus datos visibles (no el id).
 revoke insert, update, delete on public.negocios from authenticated;
 grant update (nombre, rut, giro, direccion, comuna, telefono, correo, pie, zona, logo, u) on public.negocios to authenticated;

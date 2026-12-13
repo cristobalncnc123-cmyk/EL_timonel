@@ -120,6 +120,13 @@ def seguridad(base):
     return resultados(psql(base, "-f", os.path.join(AQUI, "seguridad.sql")).stderr)
 
 
+def estricta(base):
+    todos = ("nucleo.sql", "seguridad.sql", "pos.sql", "admin.sql", "inventario.sql", "guias.sql")
+    for f in todos + ("seguridad_estricta.sql",) + todos + ("seguridad_estricta.sql",):
+        archivo(base, os.path.join(SQL, f))  # repetir todo después no vuelve a abrir la tabla usuarios
+    return resultados(psql(base, "-f", os.path.join(AQUI, "estricta.sql")).stderr)
+
+
 def cajas(base):
     for f in ("nucleo.sql", "seguridad.sql", "pos.sql"):
         archivo(base, os.path.join(SQL, f))
@@ -167,5 +174,6 @@ if __name__ == "__main__":
     ok &= escenario("guias", guias)
     ok &= escenario("seguridad", seguridad)
     ok &= escenario("cajas", cajas)
+    ok &= escenario("estricta", estricta)
     print("\nTODO BIEN" if ok else "\nHAY FALLAS")
     sys.exit(0 if ok else 1)

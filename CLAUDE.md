@@ -207,7 +207,7 @@ El correo de fábrica de Supabase SOLO envía a miembros del equipo de la organi
   `p.us`). Usuarios con `usuario_guardar` (ya no se escribe la tabla). Sin internet se entra comparando con `h` o `pinLoc`
   (`*.pinloc.v1`: huella del último PIN correcto en el equipo). Sin pase vigente, al abrir la Caja/Guías se pide el PIN. Si la tabla
   `usuarios` no deja leer `h`, se usa `usuario_lista`. Pruebas: `pruebaPinServidor` (Supabase simulado con `S.estricto`/`S.sinHuella`).
-  Etapa 4 (cuando todos los equipos estén actualizados): `estricto = true`, ocultar `h` y no dejar escribir `usuarios` directo.
+  Etapa 4 (`supabase/seguridad_estricta.sql`, preparada y probada en tests/sql escenario "estricta"; se aplica cuando todos los equipos estén actualizados): `estricto = true`, la app no lee `h` (permiso por columna) ni escribe `usuarios` (solo `usuario_guardar`). Las ventas sin pase se reciben igual. nucleo.sql no vuelve a abrir la tabla si ya está en estricto. Volver atrás: ver el final del archivo.
 
 ## Reglas
 - No borres ni cambies los `debug.keystore`. No guardes secretos (contraseña del negocio, `service_role`).

@@ -10,6 +10,8 @@ Cada app se vende por separado. Si un negocio tiene más de una, se conectan sol
 | `admin.sql`  | Panel de administración: operadores y funciones `op_*`.        | 3     |
 | `inventario.sql` | Stock por movimientos (trigger `inv_mov_stock`).            | 4     |
 | `guias.sql`  | Guías de despacho y consignación: clientes, listas de precios, guías, auditoría. | 5     |
+| `seguridad.sql` | PIN comprobado en el servidor, pases, usuarios (va después de nucleo.sql). | 1b |
+| `seguridad_estricta.sql` | Etapa 4: exige el pase, oculta `h` y no deja escribir `usuarios` directo. **Solo cuando todos los equipos están actualizados.** Si se repite otro script, aplicar este de nuevo al final. | 6 |
 | `functions/admin-clientes/` | Edge Function que crea cuentas de clientes (usa la clave secreta, solo en el servidor). | — |
 
 Cómo ejecutarlos: Supabase → **SQL Editor** → New query → pegar el archivo completo → **Run**.
