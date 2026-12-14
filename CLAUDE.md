@@ -51,8 +51,10 @@ tests/pos/           pruebas de la Caja en Chromium con Supabase simulado (node 
 tests/admin/         pruebas del panel (node tests/admin/probar.js)
 tests/funciones/     pruebas de la Edge Function con Node (node tests/funciones/probar.mjs)
 supabase/functions/_shared/sii/  núcleo de la boleta electrónica del SII (en preparación, aún sin usar en las apps)
+supabase/functions/sii/  Edge Function "sii" (manejar.js + index.ts) y supabase/sii.sql: AÚN NO publicadas/aplicadas
 tests/sii/           sus pruebas: cd tests/sii && npm install; luego node tests/sii/probar.mjs (necesita openssl,
-                     xmllint, xmlsec1, python3-lxml; con DENO=/ruta/deno compara también con Deno). xsd/ = esquemas del SII
+                     xmllint, xmlsec1, python3-lxml; con DENO=/ruta/deno compara también con Deno). xsd/ = esquemas del SII.
+                     node tests/sii/servidor.mjs: la función "sii" contra PostgreSQL local + SII simulado (revisa esquema y firmas)
 ```
 La app de **inventario** (Capacitor, `app.eltimonel.inventario`) está en OTRO repositorio, privado:
 `cristobalncnc123-cmyk/inventario` (`www/index.html`, su propio `debug.keystore` y workflow que compila el APK
@@ -212,7 +214,16 @@ Núcleo `supabase/functions/_shared/sii/` (JS puro, WebCrypto, mismo resultado e
   descuento de la venta repartido por línea), `armarBoleta` (DTE 39/41, IndServicio 3, receptor 66666666-6, TED con
   la clave del CAF sobre el DD compacto en ISO-8859-1, firma del Documento con solo el xmlns del SII) y `armarEnvio`
   (EnvioBOLETA con carátula y firma del SetDTE). El certificado (.pfx) es personal del representante: nunca en el
-  repositorio ni en los equipos.
+  repositorio ni en los equipos. `xml.leerXml` marca lo leído como `crudo` (se reescribe con sus mismos espacios: así un
+  DTE guardado entra al envío sin romper su firma).
+- `api.js`: API REST de boletas (semilla → token → envío multipart con Cookie TOKEN → estado; certificación apicert/pangal,
+  producción api/rahue) y `cifrar`/`descifrar` (AES-GCM con el secreto `SII_CLAVE` de 32 bytes, amarrado a `cert:<negocio>`
+  o `caf:<negocio>`).
+Servidor (etapa 2, HECHA pero sin publicar): `supabase/sii.sql` + Edge Function `sii` (`manejar.js`; acciones estado, config
+(admin: datos del emisor + .pfx + clave + RUT, revisa contraseña/RUT/vencimiento), folios (admin: CAF del mismo RUT, tipo 39/41),
+emitir (venta_id → `sii_srv_reservar` da folio, uno por venta y sin saltos; arma, firma y guarda; revisa que el total cuadre con la
+venta; `enviar: true` la manda), enviar (pendientes, hasta 500), consultar (track ids sin resultado final)). Token guardado 50 min
+y renovado si el SII lo rechaza. Para publicarla: aplicar sii.sql, crear el secreto SII_CLAVE y desplegar `sii` con `_shared/sii`.
 
 ## Olvidé la contraseña (Caja e Inventario; la página de cambio es la web de la Caja)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con

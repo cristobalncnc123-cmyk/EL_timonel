@@ -127,6 +127,13 @@ def estricta(base):
     return resultados(psql(base, "-f", os.path.join(AQUI, "estricta.sql")).stderr)
 
 
+def sii(base):
+    for _ in range(2):  # dos veces: el script se puede repetir sin daño
+        for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "sii.sql"):
+            archivo(base, os.path.join(SQL, f))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "sii.sql")).stderr)
+
+
 def cajas(base):
     for f in ("nucleo.sql", "seguridad.sql", "pos.sql"):
         archivo(base, os.path.join(SQL, f))
@@ -175,5 +182,6 @@ if __name__ == "__main__":
     ok &= escenario("seguridad", seguridad)
     ok &= escenario("cajas", cajas)
     ok &= escenario("estricta", estricta)
+    ok &= escenario("sii", sii)
     print("\nTODO BIEN" if ok else "\nHAY FALLAS")
     sys.exit(0 if ok else 1)

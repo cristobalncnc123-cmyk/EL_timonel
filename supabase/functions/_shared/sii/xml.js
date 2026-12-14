@@ -36,8 +36,9 @@ const escTxt = (s) => s.replace(/[&<>"']/g, (c) => ESC_TXT[c]);
 function conSaltos(el) {
   // Entre elementos hijos va un salto de línea (el archivo no queda en una sola línea larguísima).
   // Los elementos "compacto" (como el DD del timbre) van sin saltos.
+  // Lo leído de un archivo (crudo) se escribe tal cual, con sus mismos espacios.
   const hayElem = el.h.some((x) => typeof x === 'object');
-  if (!hayElem || el.compacto) return el.h;
+  if (!hayElem || el.compacto || el.crudo) return el.h;
   const out = [];
   for (const x of el.h) {
     if (typeof x === 'string' && /^\s*$/.test(x)) continue;
@@ -160,7 +161,7 @@ export function leerXml(txt) {
     }
     const m = /^<([^\s/>]+)((?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/.exec(txt.slice(i));
     if (!m) throw new Error('XML mal formado cerca de: ' + txt.slice(i, i + 30));
-    const el = { n: m[1], a: [], h: [] };
+    const el = { n: m[1], a: [], h: [], crudo: true };
     const re = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
     let a;
     while ((a = re.exec(m[2]))) el.a.push([a[1], desEsc(a[2] ?? a[3])]);
