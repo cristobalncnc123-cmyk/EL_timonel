@@ -157,6 +157,9 @@ div.cod-fila{padding:.5em 1em;border:1px dashed var(--bd);border-radius:12px}
 .ticket .i.cab{font-size:.75em;font-weight:700;color:#555;margin:0}
 .ticket .box{display:flex;justify-content:space-between;border:1.5px solid #111;border-radius:6px;padding:.35em .6em;margin:.5em 0;font-weight:700;font-size:1.3em;background:#f2f2f2}
 .ticket img.logo{max-width:62%;max-height:90px;margin-bottom:.3em}
+.ticket img.ted{width:100%;max-width:62mm;image-rendering:pixelated;margin:.3em 0}
+.fila-check{display:flex;align-items:center;gap:.5em;margin:.8em 0;font-weight:600}
+.fila-check input{width:auto;margin:0}
 .logo-vista{display:flex;align-items:center;justify-content:center;min-height:64px;border:1px dashed var(--bd);border-radius:12px;background:#fff;padding:.4em}
 .logo-vista img{max-width:100%;max-height:80px}
 .tipo-desc{display:flex;gap:.3em;flex:none!important}
@@ -343,11 +346,11 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.20';
+const VERSION = '1.21';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1',
-            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1' };
+            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1', sii: 'pos.sii.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
 const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro' };
 
@@ -420,6 +423,7 @@ let cajas = leer(K.cajas, []);         // cajas del negocio [{ id, nom, del }] (
 let usuariosDeNube = false;            // true cuando la lista de usuarios vino de la nube en esta sesión
 let pases = leer(K.pases, {});         // { idUsuario: { pase, expira } } que entrega usuario_entrar (PIN comprobado en el servidor)
 let pinLoc = leer(K.pinloc, {});       // { idUsuario: sha256("id:pin") } del último PIN correcto: sirve para entrar sin internet
+let sii = leer(K.sii, null);           // datos de la boleta electrónica (sin secretos): { activo, rut_emisor, razon, giro, … }
 
 // ---------- Supabase (sin librerías) ----------
 class ErrorRed extends Error {}
@@ -472,6 +476,20 @@ async function api(ruta, op) {
   }
 }
 const rpc = (fn, args) => api('rpc/' + fn, { method: 'POST', body: args || {} });
+// Función "sii" del servidor (boleta electrónica). Va con la sesión y el pase (PIN) del usuario.
+async function fnSii(cuerpo, us) {
+  us = us || usuario;
+  for (let intento = 0; intento < 2; intento++) {
+    const r = await pedir(SB_URL + '/functions/v1/sii', {
+      method: 'POST', headers: { apikey: SB_KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({ us: us && us.id, pase: us ? paseDe(us.id) || null : null }, cuerpo)) });
+    if (r.status === 401 && intento === 0) { tok = null; continue; }
+    const d = await r.json().catch(() => null);
+    if (!r.ok) throw new Error((d && d.error) || (r.status === 404 ? 'El servidor aún no tiene la boleta electrónica instalada.' : 'Error ' + r.status));
+    return d;
+  }
+}
+const siiActivo = () => !!(sii && sii.activo);
 
 // ---------- pantallas ----------
 function pantalla(id) {
@@ -605,8 +623,8 @@ function cerrarTodos() {
   });
 }
 function salirCuenta(msg) {
-  for (const k of [K.ses, K.neg, K.prod, K.bot, K.us, K.usr, K.packs, K.codigos, K.pases, K.pinloc]) localStorage.removeItem(k);
-  packs = []; codigos = []; pases = {}; pinLoc = {};
+  for (const k of [K.ses, K.neg, K.prod, K.bot, K.us, K.usr, K.packs, K.codigos, K.pases, K.pinloc, K.sii]) localStorage.removeItem(k);
+  packs = []; codigos = []; pases = {}; pinLoc = {}; sii = null;
   ses = null; tok = null; negocio = null; productos = { cur: 0, p: {} }; botones = []; usuarios = []; usuario = null;
   pantalla('pLogin'); $('lAviso').classList.remove('bien'); if (msg) $('lAviso').textContent = msg;
 }
@@ -647,6 +665,9 @@ async function cargarDatos(todo) {
         .map(f => ({ cod: f.cod, pid: f.pid, nom: f.nom || '', pre: Number(f.pre), cant: Number(f.cant) || 1 }));
       guardar(K.codigos, codigos);
     } catch (e) { /* base aún sin otros códigos */ }
+    // Boleta electrónica (SII): solo los datos públicos; el certificado y los folios quedan en el servidor
+    try { const e = await rpc('sii_estado'); sii = (e && e.config) || null; guardar(K.sii, sii); }
+    catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin boleta electrónica */ }
     if (usuario && !usuarios.some(u => u.id === usuario.id && !u.del)) { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); }
     estadoNube(true);
     if (!$('pVenta').classList.contains('oculto')) { pintarRapidos(); pintarProductos(); pintarAvisoStock(); }
@@ -659,8 +680,8 @@ async function cargarDatos(todo) {
 }
 
 function estadoNube(ok, e) {
-  const pend = cola.filter(v => v.estado !== 'ok').length;
-  $('hNube').textContent = (ok ? '' : '⚠ sin conexión') + (pend ? ' · ' + pend + ' por enviar' : '');
+  const pend = cola.filter(v => v.estado !== 'ok').length, bol = cola.filter(esperaBoleta).length;
+  $('hNube').textContent = (ok ? '' : '⚠ sin conexión') + (pend ? ' · ' + pend + ' por enviar' : '') + (bol ? ' · 🧾 ' + bol + (bol === 1 ? ' boleta' : ' boletas') + ' por emitir' : '');
   if (!ok && e && !(e instanceof ErrorRed)) $('hNube').textContent = '⚠ ' + e.message;
   $('iNube').textContent = $('hNube').textContent;
 }
@@ -1261,6 +1282,7 @@ function cobrar(medio, recibido, descuento, nota, aut) {
   if (descuento && dPase) venta.desc_aut_pase = dPase;
   if (nota) venta.nota = nota;
   const reg = { venta, estado: 'pendiente', res: null, err: null, t: Date.now(), total: totalCarro() - descuento, uni: carro.map(i => i.uni) };
+  if (siiActivo()) reg.sii = 1;            // lleva boleta electrónica: se emite cuando la venta queda registrada
   const ai = ajustesImp();
   if (escritorio()) {
     if (ai.cajon && medio === 'efectivo') abrirCajon(true);
@@ -1291,15 +1313,149 @@ async function enviarCola() {
       }
     }
   } finally {
-    // Se guardan como máximo las últimas 50 ventas ya enviadas (para reimprimir)
-    const ok = cola.filter(v => v.estado === 'ok');
-    cola = cola.filter(v => v.estado !== 'ok').concat(ok.slice(-50));
+    // Se guardan como máximo las últimas 50 ventas ya enviadas (para reimprimir), más las que esperan su boleta
+    const ok = new Set(cola.filter(v => v.estado === 'ok').slice(-50));
+    cola = cola.filter(v => v.estado !== 'ok' || ok.has(v) || esperaBoleta(v));
     guardar(K.cola, cola); enviando = false;
-    imprimirPendientes(); enviarMovs();
+    imprimirPendientes(); enviarMovs(); emitirBoletas();
     estadoNube(!cola.some(v => v.estado === 'pendiente' && v.err)); pintarAvisoStock();
     if (!$('pVenta').classList.contains('oculto')) pintarProductos();
     if (comprobanteAbierto) verComprobante(comprobanteAbierto);
   }
+}
+
+// ---------- boleta electrónica (SII) ----------
+// Opción A: la boleta la emite el servidor (folios y certificado nunca salen de ahí). Sin internet la venta sale con
+// comprobante interno y la boleta se emite sola al volver la conexión (se reimprime desde Ventas del día).
+const esperaBoleta = r => !!(r.sii && r.estado === 'ok' && !r.bol);
+let emitiendo = false, bolAviso = '';
+async function emitirBoletas() {
+  if (emitiendo || !ses) return;
+  emitiendo = true; let cambio = false;
+  try {
+    for (const reg of cola.filter(esperaBoleta)) {
+      const us = (reg.venta.us && paseDe(reg.venta.us) && usuarios.find(u => u.id === reg.venta.us)) || usuario;
+      try {
+        const d = await fnSii({ accion: 'emitir', venta_id: reg.venta.id, enviar: true }, us);
+        reg.bol = { tipo: d.tipo, folio: d.folio, ted: d.ted, fecha: d.fecha }; reg.bolErr = null; cambio = true;
+      } catch (e) {
+        reg.bolErr = e.message; cambio = true;
+        if (/anulada/i.test(e.message)) { reg.sii = 0; continue; }       // venta anulada: no lleva boleta
+        if (!(e instanceof ErrorRed) && bolAviso !== e.message) { bolAviso = e.message; toast('⚠ Boleta electrónica: ' + e.message, 6000); }
+        break;                                // las demás tendrían el mismo problema: se reintenta después
+      }
+    }
+  } finally {
+    emitiendo = false;
+    if (cambio) {
+      guardar(K.cola, cola); imprimirPendientes(); estadoNube(true);
+      if (comprobanteAbierto) verComprobante(comprobanteAbierto);
+    }
+  }
+}
+const rutBonito = r => { const m = /^(\d+)-([\dkK])$/.exec(String(r || '')); return m ? Number(m[1]).toLocaleString('es-CL') + '-' + m[2].toUpperCase() : String(r || ''); };
+
+// Integración SII (administrador): certificado, datos de la empresa, folios y envíos. Como en otras cajas: se hace una vez por local.
+async function abrirSii() {
+  if (!esAdmin()) return toast('Solo un administrador puede configurar la boleta electrónica');
+  ventana('<h2>🧾 Integración SII</h2><div id="sCuerpo" class="vacio">Cargando…</div><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
+  try { pintarSii(await fnSii({ accion: 'estado' })); }
+  catch (e) { if ($('sCuerpo')) { $('sCuerpo').className = 'estado mal'; $('sCuerpo').textContent = e.message; } }
+}
+function foliosLibres(e) {
+  const c = e.config || {};
+  return (e.folios || []).filter(f => f.ambiente === (c.ambiente || 'certificacion') && Number(f.tipo) === 39)
+    .reduce((a, f) => a + (f.hasta - f.desde + 1 - Number(f.usados || 0)), 0);
+}
+function pintarSii(e) {
+  if (!$('sCuerpo')) return;
+  const c = e.config || {}, libres = foliosLibres(e), docs = e.documentos || {}, v = k => esc(c[k] == null ? '' : c[k]);
+  sii = e.config || null; guardar(K.sii, sii);
+  const listo = c.tiene_cert && c.rut_emisor && libres > 0;
+  const vence = c.cert_vence ? new Date(c.cert_vence) : null;
+  const docTxt = { reservado: 'reservadas', firmado: 'por enviar', enviado: 'enviadas (esperando al SII)', aceptado: 'aceptadas', reparo: 'aceptadas con reparos', rechazado: 'rechazadas' };
+  $('sCuerpo').className = '';
+  $('sCuerpo').innerHTML =
+    '<div class="resumen">' +
+      '<div><span class="mut">Ambiente</span><b>' + (c.ambiente === 'produccion' ? 'Producción (real)' : 'Certificación (pruebas)') + '</b></div>' +
+      '<div><span class="mut">Certificado</span><b>' + (c.tiene_cert ? esc(c.cert_nombre || '') + ' · ' + esc(rutBonito(c.cert_rut)) : '⚠ Falta') + '</b></div>' +
+      (vence ? '<div><span class="mut">Vence</span><b>' + vence.toLocaleDateString('es-CL') + (vence - Date.now() < 30 * 864e5 ? ' ⚠' : '') + '</b></div>' : '') +
+      '<div><span class="mut">Folios de boleta disponibles</span><b>' + libres + (libres < 20 && c.tiene_cert ? ' ⚠' : '') + '</b></div>' +
+      Object.keys(docs).map(k => '<div><span class="mut">Boletas ' + (docTxt[k] || k) + '</span><b>' + docs[k] + '</b></div>').join('') +
+    '</div>' +
+    '<label class="fila-check"><input type="checkbox" id="sActivo"' + (c.activo ? ' checked' : '') + (listo || c.activo ? '' : ' disabled') + '> Emitir boleta electrónica al cobrar</label>' +
+    (listo ? '' : '<p class="mut">Para activarla: datos de la empresa, certificado y folios.</p>') +
+    '<div class="titulo">Certificado digital (.pfx)</div>' +
+    '<p class="mut">Se guarda cifrado en el servidor; no queda en este equipo.</p>' +
+    '<label>RUT del certificado</label><input id="sRutC" autocomplete="off" placeholder="12.345.678-9" value="' + esc(c.cert_rut ? rutBonito(c.cert_rut) : '') + '">' +
+    '<label>Contraseña del certificado</label><input id="sClave" type="password" autocomplete="new-password">' +
+    '<label>Archivo del certificado</label><input id="sPfx" type="file" accept=".pfx,.p12,application/x-pkcs12">' +
+    '<div class="botones"><button class="pri" id="sCert">Guardar certificado</button></div>' +
+    '<div class="titulo">Datos de la empresa (como están en el SII)</div>' +
+    '<label>RUT de la empresa</label><input id="sRut" autocomplete="off" value="' + esc(c.rut_emisor ? rutBonito(c.rut_emisor) : '') + '">' +
+    '<label>Razón social</label><input id="sRazon" maxlength="100" value="' + v('razon') + '">' +
+    '<label>Giro</label><input id="sGiro" maxlength="80" value="' + v('giro') + '">' +
+    '<label>Dirección</label><input id="sDir" maxlength="70" value="' + v('direccion') + '">' +
+    '<label>Comuna</label><input id="sComuna" maxlength="20" value="' + v('comuna') + '">' +
+    '<label>Ciudad</label><input id="sCiudad" maxlength="20" value="' + v('ciudad') + '">' +
+    '<label>Oficina del SII (sale en la boleta, p. ej. SANTIAGO ORIENTE)</label><input id="sUnidad" maxlength="40" value="' + v('unidad') + '">' +
+    '<label>Fecha de la resolución del SII</label><input id="sFch" type="date" value="' + v('fch_resol') + '">' +
+    '<label>Número de la resolución (en certificación es 0)</label><input id="sNro" inputmode="numeric" value="' + v('nro_resol') + '">' +
+    '<label>Ambiente</label><select id="sAmb"><option value="certificacion">Certificación (pruebas con el SII)</option><option value="produccion">Producción (boletas reales)</option></select>' +
+    '<div class="botones"><button class="pri" id="sDatos">Guardar datos</button></div>' +
+    '<div class="titulo">Folios (archivo CAF que entrega el SII)</div>' +
+    ((e.folios || []).length ? '<div class="lista-ventas">' + e.folios.map(f => '<button disabled><span>Tipo ' + f.tipo + ' · ' + f.desde + ' a ' + f.hasta +
+      '<br><small class="mut">' + (f.ambiente === 'produccion' ? 'Producción' : 'Certificación') + (f.fecha ? ' · ' + esc(f.fecha) : '') + '</small></span><b>' + f.usados + ' usados</b></button>').join('') + '</div>' : '') +
+    '<input id="sCaf" type="file" accept=".xml,text/xml"><div class="botones"><button class="pri" id="sSubirCaf">Subir folios</button></div>' +
+    '<div class="titulo">Envíos al SII</div><div class="botones"><button id="sEnviar">📤 Enviar pendientes</button><button id="sRevisar">🔄 Revisar estado</button></div>' +
+    '<div class="aviso" id="sAviso"></div>';
+  $('sAmb').value = c.ambiente || 'certificacion';
+  const aviso = (t, bien) => { $('sAviso').textContent = t; $('sAviso').style.color = bien ? 'var(--bien)' : ''; };
+  const ocupado = async (b, fn) => {
+    const txt = b.textContent; b.disabled = true; b.textContent = 'Un momento…'; aviso('');
+    try { await fn(); } catch (x) { if ($('sAviso')) aviso(x.message); } finally { if (document.body.contains(b)) { b.disabled = false; b.textContent = txt; } }
+  };
+  $('sActivo').onchange = async () => {
+    const x = $('sActivo'), si = x.checked; x.disabled = true; aviso('');
+    try { pintarSii(await fnSii({ accion: 'config', datos: { activo: si } })); toast(si ? '🧾 Boleta electrónica activada' : 'Boleta electrónica desactivada'); }
+    catch (e) { if ($('sAviso')) { aviso(e.message); x.checked = !si; x.disabled = false; } }
+  };
+  $('sCert').onclick = () => ocupado($('sCert'), async () => {
+    const f = $('sPfx').files[0];
+    if (!f) throw new Error('Elige el archivo del certificado (.pfx)');
+    if (!$('sRutC').value.trim()) throw new Error('Escribe el RUT del certificado');
+    const pfx = aBase64(new Uint8Array(await f.arrayBuffer()));
+    const r = await fnSii({ accion: 'config', pfx, clave: $('sClave').value, rut_cert: $('sRutC').value.trim() });
+    $('sClave').value = ''; pintarSii(r); aviso('✓ Certificado guardado', true);
+  });
+  $('sDatos').onclick = () => ocupado($('sDatos'), async () => {
+    const amb = $('sAmb').value;
+    if (amb === 'produccion' && c.ambiente !== 'produccion' && !confirm('¿Pasar a producción? Las boletas serán reales ante el SII.')) return;
+    const nro = $('sNro').value.trim();
+    if (nro !== '' && !/^\d+$/.test(nro)) throw new Error('El número de resolución debe ser un número');
+    const r = await fnSii({ accion: 'config', datos: { rut_emisor: $('sRut').value.trim(), razon: $('sRazon').value.trim(), giro: $('sGiro').value.trim(),
+      direccion: $('sDir').value.trim(), comuna: $('sComuna').value.trim(), ciudad: $('sCiudad').value.trim(), unidad: $('sUnidad').value.trim(),
+      fch_resol: $('sFch').value, nro_resol: nro === '' ? null : Number(nro), ambiente: amb } });
+    pintarSii(r); aviso('✓ Datos guardados', true);
+  });
+  $('sSubirCaf').onclick = () => ocupado($('sSubirCaf'), async () => {
+    const f = $('sCaf').files[0];
+    if (!f) throw new Error('Elige el archivo de folios (.xml)');
+    const b = new Uint8Array(await f.arrayBuffer()), cab = new TextDecoder('latin1').decode(b.slice(0, 100));
+    const xml = new TextDecoder(/encoding="utf-?8"/i.test(cab) ? 'utf-8' : 'latin1').decode(b);   // los CAF del SII vienen en ISO-8859-1
+    const r = await fnSii({ accion: 'folios', xml });
+    pintarSii(r.estado); aviso(r.repetido ? 'Esos folios ya estaban subidos' : '✓ Folios ' + r.desde + ' a ' + r.hasta + ' subidos', !r.repetido);
+  });
+  $('sEnviar').onclick = () => ocupado($('sEnviar'), async () => {
+    const r = await fnSii({ accion: 'enviar' });
+    aviso(r.enviados ? '✓ ' + r.enviados + ' boleta(s) enviadas · N° de seguimiento ' + r.track_id : 'No hay boletas por enviar', true);
+  });
+  $('sRevisar').onclick = () => ocupado($('sRevisar'), async () => {
+    const r = await fnSii({ accion: 'consultar' });
+    const l = r.revisados || [];
+    pintarSii(await fnSii({ accion: 'estado' }));
+    aviso(l.length ? l.map(x => 'Envío ' + x.track_id + ': ' + (x.final ? (x.estado === 'EPR' ? 'procesado' : 'rechazado (' + x.estado + ')') : 'en proceso (' + x.estado + ')') + (x.rechazados ? ' · ' + x.rechazados + ' con problemas' : '')).join(' · ') : 'No hay envíos esperando respuesta', true);
+  });
 }
 
 // ---------- productos creados desde la Caja y stock por completar ----------
@@ -1343,6 +1499,86 @@ function abrirStockPendiente() {
 }
 $('hStock').onclick = abrirStockPendiente;
 
+// ---------- código PDF417 (timbre electrónico de la boleta) ----------
+// Generador propio, sin dependencias: compactación de bytes (ISO-8859-1), corrección de errores nivel 5 (lo pide el SII).
+// Patrones de las 3 familias de filas (929 cada una, 16 bits sin el primer 1), sacados de las tablas de ZXing.
+const PDF417_TABLA = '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d75ywLlw3LxyYLk43J5yMLkcchi5DnIMcgYxcJi8c3AxOJieczi5nnMcMQ5zDhC8MbwQnnO8MZ5znnFguLjcXnEwuJxxGLiOcQxxBjC4mF5xuDCccZwwjnGOEF4w3nHecLC4XHCYuE5wjHCGMFxw3DBOcM5wWLgucExwRjAucG5wLHAmCvCFfAp4hT4KPAoeC3wLPvC64XrC+oX6GuCNeMa+GnCNPBo4jR4aHBoOCXiEvht4CTwbPAkeGx4Jvhu+OsCdcM68OmCdOM6eOjCdHDoYnQ46DDoGGXCMvDtwGTiMnjs4GRw7HBkOOw4IvBm8CJ47vBmeO569YN647156QL0w3px6IL0Y3o56EL0Megi9BnoEOWCcuM5ee2A5MJycezC9nJyOexg5DHsMOQZ7Bhi4jF45uBice7g5nBiOe5w5jnuOCF4Y3jnee955QLyw3lx5ILyY3k55ELyMeQi8hnkEeQI4sJxcebA4mJxOeZi8znmMOIZ5hhhcONwYTnncOM55znigvFjeLniQvEx4iLxGeIR4gjhYnC542DhMeMw4RnjGGC44bnjueFC8LHhIvCZ4RHhCOCx4bDgmeGZ4KLwWeCR4IjgWeDYFeIK+BTwFHgW+DXCGvA04hp4NHA0OBLwNvASeDZ4dYI64x14dMI6cHRiOjh0MHQYMuIZeHbgMnB2cDI4djgReDN4d3j1AnrDPXD0gnpjPTj0Qnow9CJ6GPQQ9Ahywjlw9sByYjk49mJ7OPYwchj2GDFwc3AxOPdwczj3OvqDfWO+uvpDfTL6I30a+hL6CPKCeWM8ufaA8kJ5MfZC+zJ5GfYg8hH2EPIJ9ghxYji482BxMfdg8zBxGfcw8xn3GDC4cbjzufe6+UN8svkjfJr5EvkI8UJ4sfNA8SJ4mfMi+ZnzEPEJ8whwsPGwcJnzsPGZ85r4o3xa+JL4iPCieFnxoPCR8ZDwifGIcFjw2fHa+FL4SPBR8NDwSfDICvAKeBriDXgacBo4CXgbeDrCHXA6Yh04OjA6GBlwO3AZODs4eoI9Yx64ekI9MHoiPRh6EHoIOWIcuHtiPbh7MDkYexgYuDm4e7p9Qz6yfSM+mn0SfQh5Qjyw+0J9sjyY+yB5EPsQeQj7CDiwebA4mPuweZj7m36jv1t+k36KfKM+Wv2ifJL9knyK/Yh4ojxY+aB4kfug+ZB4ifuQ+Yn7iDhYeNj52fvbflN+SnxS/NJ8SvzIeFD40HhJ+dD4yfnLfip8KvxoeCj4afjoDXANOB1iDrgdMB0YDLgduD1CHrA9Ih6YPRA9CBywPbAcmD2aPqMfWj6SPog8oh5YfaI+2H2QPIh9iBxYPNh92z9TP0o+Un7SPkp+yDxQfNA8SP3QfMj9yz8qPip+aDwofGj86A6wDpgeog9YHpAeiA5YHtofUh9IHlA+0B5IPssfq';
+let pdf417Pat = null;
+function pdf417Patrones() {
+  if (pdf417Pat) return pdf417Pat;
+  const b = atob(PDF417_TABLA), t = [[], [], []];
+  for (let i = 0; i < 3 * 929; i++) t[(i / 929) | 0].push(0x10000 | (b.charCodeAt(2 * i) << 8) | b.charCodeAt(2 * i + 1));
+  return (pdf417Pat = t);
+}
+// Coeficientes de corrección: g(x) = (x − 3)(x − 3²)…(x − 3^k) módulo 929
+function pdf417Coef(k) {
+  let g = [1];
+  for (let i = 1, a = 3; i <= k; i++, a = (a * 3) % 929) {
+    const n = new Array(g.length + 1).fill(0);
+    for (let j = 0; j < g.length; j++) { n[j] = (n[j] + g[j] * (929 - a)) % 929; n[j + 1] = (n[j + 1] + g[j]) % 929; }
+    g = n;
+  }
+  return g.slice(0, k);   // g[0..k-1]; el término x^k es 1
+}
+function pdf417Correccion(datos, nivel) {
+  const k = 2 << nivel, a = pdf417Coef(k), e = new Array(k).fill(0);
+  for (const d of datos) {
+    const t1 = (d + e[k - 1]) % 929;
+    for (let j = k - 1; j >= 1; j--) e[j] = (e[j - 1] + 929 - (t1 * a[j]) % 929) % 929;
+    e[0] = (929 - (t1 * a[0]) % 929) % 929;
+  }
+  return e.map(x => (x ? 929 - x : 0)).reverse();
+}
+// Bytes → palabras de código (modo bytes: 924 si es múltiplo de 6, si no 901; 6 bytes = 5 palabras en base 900)
+function pdf417Bytes(bytes) {
+  const cw = [bytes.length % 6 === 0 ? 924 : 901];
+  let i = 0;
+  for (; i + 6 <= bytes.length; i += 6) {
+    let v = 0n; for (let j = 0; j < 6; j++) v = v * 256n + BigInt(bytes[i + j]);
+    const g = []; for (let j = 0; j < 5; j++) { g.unshift(Number(v % 900n)); v /= 900n; }
+    cw.push(...g);
+  }
+  for (; i < bytes.length; i++) cw.push(bytes[i]);
+  return cw;
+}
+// Devuelve { filas, cols, m } con m = filas de módulos (true = barra). cols = columnas de datos.
+function pdf417(texto, o) {
+  o = o || {};
+  const nivel = o.nivel == null ? 5 : o.nivel, ne = 2 << nivel;
+  const bytes = Array.from(String(texto), c => { const x = c.charCodeAt(0); return x < 256 ? x : 63; });
+  const datos = pdf417Bytes(bytes);
+  let cols = o.cols || 10, filas = Math.ceil((datos.length + 1 + ne) / cols);
+  while (filas > 90 && cols < 30) { cols++; filas = Math.ceil((datos.length + 1 + ne) / cols); }
+  filas = Math.max(3, filas);
+  if (filas > 90 || datos.length + 1 + ne > 928) throw new Error('El timbre es demasiado largo para el código PDF417');
+  const nd = filas * cols - ne;                       // palabras de datos (con la de largo y el relleno)
+  const cw = [nd].concat(datos);
+  while (cw.length < nd) cw.push(900);
+  const todo = cw.concat(pdf417Correccion(cw, nivel));
+  const P = pdf417Patrones(), m = [];
+  const bits = (v, n, fila) => { for (let i = n - 1; i >= 0; i--) fila.push(!!((v >> i) & 1)); };
+  for (let y = 0; y < filas; y++) {
+    const c = y % 3, b = ((y / 3) | 0) * 30;
+    const izq = c === 0 ? b + (((filas - 1) / 3) | 0) : c === 1 ? b + nivel * 3 + (filas - 1) % 3 : b + cols - 1;
+    const der = c === 0 ? b + cols - 1 : c === 1 ? b + (((filas - 1) / 3) | 0) : b + nivel * 3 + (filas - 1) % 3;
+    const fila = [];
+    bits(0x1fea8, 17, fila); bits(P[c][izq], 17, fila);
+    for (let x = 0; x < cols; x++) bits(P[c][todo[y * cols + x]], 17, fila);
+    bits(P[c][der], 17, fila); bits(0x3fa29, 18, fila);
+    m.push(fila);
+  }
+  return { filas, cols, m };
+}
+// Dibuja el código en un canvas: cada módulo mide "mod" píxeles de ancho y 3·mod de alto, con margen blanco.
+function pdf417Canvas(c, mod) {
+  mod = mod || 2;
+  const ancho = c.m[0].length, cv = document.createElement('canvas'), q = 2 * mod;
+  cv.width = ancho * mod + 2 * q; cv.height = c.filas * 3 * mod + 2 * q;
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = '#000';
+  c.m.forEach((f, y) => f.forEach((b, i) => { if (b) x.fillRect(q + i * mod, q + y * 3 * mod, mod, 3 * mod); }));
+  return cv;
+}
+
 // ---------- comprobante ----------
 let comprobanteAbierto = null;
 function ticketHTML(v) { return filasHTML(ticketFilas(v)); }
@@ -1350,7 +1586,7 @@ function datosDeReg(reg) {
   const r = reg.res || {}, desc = r.descuento != null ? Number(r.descuento) : Number(reg.venta.descuento) || 0;
   return { numero: r.numero, t: reg.t, items: reg.venta.items, total: r.total != null ? r.total : reg.total, descuento: desc, nota: reg.venta.nota, medio: reg.venta.medio,
            recibido: reg.venta.recibido, vuelto: r.vuelto != null ? r.vuelto : (reg.venta.recibido != null ? reg.venta.recibido - reg.total : null), us_nom: reg.venta.us_nom,
-           exento: r.exento };
+           exento: r.exento, bol: reg.bol || null, siiPend: !!(reg.sii && !reg.bol && reg.estado !== 'rechazada') };
 }
 function verComprobante(reg) {
   comprobanteAbierto = reg;
@@ -1358,7 +1594,9 @@ function verComprobante(reg) {
   const est = reg.estado === 'ok' ? '' : reg.estado === 'rechazada'
     ? '<div class="estado mal">No se pudo registrar: ' + esc(reg.err) + '</div>'
     : '<div class="estado">' + (reg.err ? '⏳ Sin conexión. La venta quedó guardada y se enviará sola al volver internet.' : '⏳ Registrando venta…') + '</div>';
-  ventana('<h2>' + (reg.estado === 'ok' ? '✅ Venta registrada' : reg.estado === 'rechazada' ? '⚠ Venta no registrada' : 'Venta') + '</h2>' + est +
+  const estBol = reg.estado === 'rechazada' || !reg.sii || reg.bol ? '' : '<div class="estado">🧾 ' + (reg.bolErr ? 'Boleta electrónica pendiente: ' + esc(reg.bolErr) +
+    '. Se emitirá sola; luego se reimprime desde Ventas del día.' : 'Emitiendo boleta electrónica…') + '</div>';
+  ventana('<h2>' + (reg.estado === 'ok' ? '✅ Venta registrada' : reg.estado === 'rechazada' ? '⚠ Venta no registrada' : 'Venta') + '</h2>' + est + estBol +
     (v.vuelto != null && v.vuelto > 0 && reg.estado !== 'rechazada' ? '<div class="grande">Vuelto ' + plata(v.vuelto) + '</div>' : '') + ticketHTML(v) +
     (reg.estado === 'ok' ? avisoStockHTML(stockPendiente().filter(p => v.items.some(i => i.pid === p.id)), 'Recuerda ingresar el stock en la app de inventario:') : '') +
     '<div class="botones">' + (reg.estado === 'rechazada' ? '<button id="tRecuperar">Volver al carro</button>' : '<button id="tImagen">🖼 Imagen</button><button id="tPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="tImprimir">Imprimir</button>')) +
@@ -1474,7 +1712,7 @@ async function imprimirPendientes() {
   if (imprimiendo || !escritorio()) return;
   imprimiendo = true;
   try {
-    for (const reg of cola.filter(r => r.imp && (r.estado !== 'pendiente' || r.err))) {
+    for (const reg of cola.filter(r => r.imp && (r.estado !== 'pendiente' || r.err) && !(esperaBoleta(r) && !r.bolErr))) {
       reg.imp = 0; guardar(K.cola, cola);
       if (reg.estado === 'rechazada') continue;
       await imprimirDirecto(ticketFilas(datosDeReg(reg)), { aviso: false });
@@ -1547,16 +1785,30 @@ function ticketFilas(v) {
   // v: { numero, t, items:[{nom,cant,pre,subtotal}], total, descuento, nota, medio, recibido, vuelto, us_nom, estado, anul_mot }
   const n = (negocio && negocio.negocio) || {}, F = [];
   const c = (s, neg, g, m) => F.push({ k: 'c', s, neg, g, m }), l = (a, b, neg, g, m) => F.push({ k: 'l', a, b, neg, g, m }), hr = () => F.push({ k: 'hr' });
+  // Boleta electrónica: los datos del emisor son los del SII (razón social, RUT, giro y dirección)
+  const s = v.bol ? (sii || {}) : {}, em = v.bol ? { giro: s.giro || n.giro, rut: s.rut_emisor ? rutBonito(s.rut_emisor) : n.rut,
+    direccion: s.direccion || n.direccion, comuna: s.comuna || n.comuna } : n;
   if (n.logo) { logoPromesa(); F.push({ k: 'img', src: n.logo, img: logoListo() }); }
   c(n.nombre || 'El Timonel', 1, 1.3);
-  if (n.giro) c(n.giro, 0, 0.88, 1);
-  if (n.rut) c('RUT ' + n.rut, 0, 0.88, 1);
-  if (n.direccion) c(n.direccion + (n.comuna ? ', ' + n.comuna : ''), 0, 0.88, 1);
+  if (v.bol && s.razon && norm(s.razon) !== norm(n.nombre)) c(s.razon, 1, 0.92);
+  if (em.giro) c(em.giro, 0, 0.88, 1);
+  if (em.rut && !v.bol) c('RUT ' + em.rut, 0, 0.88, 1);
+  if (em.direccion) c(em.direccion + (em.comuna ? ', ' + em.comuna : ''), 0, 0.88, 1);
   if (n.telefono) c('Tel. ' + n.telefono, 0, 0.88, 1);
   hr();
-  c('COMPROBANTE DE VENTA', 1, 0.9);
-  c(v.numero ? 'N° ' + String(v.numero).padStart(6, '0') : 'N° (pendiente)', 1, 1.25);
-  c(fechaHora(v.t) + (v.us_nom ? ' · Atendió: ' + v.us_nom : ''), 0, 0.85, 1);
+  if (v.bol) {
+    c('R.U.T.: ' + em.rut, 1, 1.05);
+    c(Number(v.bol.tipo) === 41 ? 'BOLETA EXENTA ELECTRÓNICA' : 'BOLETA ELECTRÓNICA', 1, 1.05);
+    c('N° ' + v.bol.folio, 1, 1.25);
+    if (s.unidad) c('S.I.I. - ' + s.unidad, 1, 0.85);
+    hr();
+    c('Fecha de emisión: ' + (v.bol.fecha ? v.bol.fecha.split('-').reverse().join('-') : fechaHora(v.t)), 0, 0.85, 1);
+    c(fechaHora(v.t) + (v.numero ? ' · Venta N° ' + v.numero : '') + (v.us_nom ? ' · Atendió: ' + v.us_nom : ''), 0, 0.8, 1);
+  } else {
+    c('COMPROBANTE DE VENTA', 1, 0.9);
+    c(v.numero ? 'N° ' + String(v.numero).padStart(6, '0') : 'N° (pendiente)', 1, 1.25);
+    c(fechaHora(v.t) + (v.us_nom ? ' · Atendió: ' + v.us_nom : ''), 0, 0.85, 1);
+  }
   hr();
   F.push({ k: 'i', cab: 1, g: 0.75, q: 'CANT.', s: 'DESCRIPCIÓN', b: 'TOTAL' });
   v.items.forEach(i => {
@@ -1576,7 +1828,15 @@ function ticketFilas(v) {
   l('Neto', plata(iv.neto), 0, 0.88, 1); l('IVA 19% (incluido)', plata(iv.iva), 0, 0.88, 1);
   if (v.nota) { hr(); F.push({ k: 't', s: 'Nota: ' + v.nota, g: 0.92 }); }
   if (v.estado === 'anulada') { hr(); c('*** VENTA ANULADA ***', 1); if (v.anul_mot) c(v.anul_mot); }
+  if (v.bol) {
+    hr(); F.push({ k: 'ted', ted: v.bol.ted });
+    c('Timbre Electrónico SII', 1, 0.8);
+    c('Res. ' + (s.nro_resol == null ? 0 : s.nro_resol) + ' de ' + String(s.fch_resol || '').slice(0, 4) + ' · Verifique documento: www.sii.cl', 0, 0.75);
+    if (n.pie) { hr(); c(n.pie, 1); }
+    return F;
+  }
   hr(); if (n.pie) c(n.pie, 1); c('Comprobante interno. No válido como boleta.', 0, 0.75, 1);
+  if (v.siiPend) c('La boleta electrónica se emitirá al volver internet.', 0, 0.75, 1);
   return F;
 }
 // Logo del negocio (data URL guardado en negocios.logo): se carga una vez para dibujarlo en la imagen/PDF.
@@ -1625,6 +1885,12 @@ function filasCanvas(filas, escala) {
   filas.forEach(f => {
     const tam = BASE * (f.g || 1), lh = tam * INTER;
     if (f.k === 'hr') { ops.push({ hr: true, y: y + lh * 0.35 }); y += lh * 0.7; return; }
+    if (f.k === 'ted') {   // timbre: cada módulo mide un número entero de puntos (si no, la impresora lo borronea)
+      try { f.cod = f.cod || pdf417(f.ted); } catch (e) { return; }
+      const esc0 = escala || 3, mod = Math.max(1, Math.floor(ANCHO * esc0 / (f.cod.m[0].length + 4)));
+      const cvt = pdf417Canvas(f.cod, mod), w = cvt.width / esc0, h = cvt.height / esc0;
+      ops.push({ img: cvt, x: (W - w) / 2, y, w, h, nitido: true }); y += h + 4; return;
+    }
     if (f.k === 'img') {
       if (!f.img) return;
       const k = Math.min(220 / f.img.naturalWidth, 90 / f.img.naturalHeight), w = f.img.naturalWidth * k, h = f.img.naturalHeight * k;
@@ -1665,6 +1931,11 @@ function filasCanvas(filas, escala) {
   cx.textBaseline = 'top';
   ops.forEach(o => {
     if (o.hr) { cx.strokeStyle = '#999'; cx.lineWidth = 1; cx.setLineDash([4, 3]); cx.beginPath(); cx.moveTo(P, o.y); cx.lineTo(W - P, o.y); cx.stroke(); return; }
+    if (o.img && o.nitido) {   // sin suavizar y alineado a los píxeles
+      cx.imageSmoothingEnabled = false;
+      cx.drawImage(o.img, Math.round(o.x * escala) / escala, Math.round(o.y * escala) / escala, o.w, o.h);
+      cx.imageSmoothingEnabled = true; return;
+    }
     if (o.img) { cx.drawImage(o.img, o.x, o.y, o.w, o.h); return; }
     if (o.caja) {
       cx.setLineDash([]); cx.fillStyle = '#f2f2f2'; cx.strokeStyle = NEGRO; cx.lineWidth = 1.5;
@@ -1714,7 +1985,13 @@ const esPC = () => !nativo() && !(window.matchMedia && matchMedia('(pointer:coar
 let compartiendo = false;
 async function compartirComprobante(v, tipo, boton) {
   await logoPromesa(); // que el logo esté cargado antes de dibujar
-  return compartirFilas(ticketFilas(v), 'Comprobante-' + (v.numero ? String(v.numero).padStart(6, '0') : 'pendiente'), tipo, boton);
+  return compartirFilas(ticketFilas(v), v.bol ? 'Boleta-' + v.bol.folio : 'Comprobante-' + (v.numero ? String(v.numero).padStart(6, '0') : 'pendiente'), tipo, boton);
+}
+// Imagen del timbre (PDF417) para ver en pantalla o imprimir desde el navegador
+const tedCache = new Map();
+function tedURL(ted) {
+  if (!tedCache.has(ted)) { try { tedCache.set(ted, pdf417Canvas(pdf417(ted), 2).toDataURL('image/png')); } catch (e) { tedCache.set(ted, ''); } }
+  return tedCache.get(ted);
 }
 // Mismas filas en HTML (para ver en pantalla o imprimir)
 function filasHTML(F) {
@@ -1722,6 +1999,7 @@ function filasHTML(F) {
   return '<div class="ticket">' + F.map(f =>
     f.k === 'hr' ? '<hr>' :
     f.k === 'img' ? '<div class="c"><img class="logo" alt="" src="' + esc(f.src) + '"></div>' :
+    f.k === 'ted' ? '<div class="c"><img class="ted" alt="Timbre electrónico" src="' + tedURL(f.ted) + '"></div>' :
     f.k === 'box' ? '<div class="box"><span>' + esc(f.a) + '</span><span>' + esc(f.b) + '</span></div>' :
     f.k === 'i' ? '<div class="i' + (f.cab ? ' cab' : '') + '"><span>' + esc(f.q) + '</span><span>' + esc(f.s) + (f.d ? '<small>' + esc(f.d) + '</small>' : '') + '</span><span>' + esc(f.b) + '</span></div>' :
     f.k === 'c' ? '<div class="c' + m(f) + '"' + tam(f) + '>' + b(f, esc(f.s)) + '</div>' :
@@ -1766,15 +2044,26 @@ async function abrirVentas(dia) {
       api('ventas?select=id,numero,t,total,descuento,exento,desc_aut_nom,nota,medio,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
     ]);
     if (!$('dDia') || $('dDia').value !== dia) return;   // se cerró la ventana o se cambió el día
+    if (sii && ventas.length) {   // boletas electrónicas de esas ventas (el timbre para reimprimir)
+      try {
+        const docs = await api('sii_documentos?select=venta_id,tipo,folio,ted,estado,fecha&tipo=in.(39,41)&ted=not.is.null&venta_id=in.(' + ventas.map(v => v.id).join(',') + ')');
+        for (const d of docs) { const v = ventas.find(x => x.id === d.venta_id); if (v) v.bol = d; }
+      } catch (e) { /* sin boletas: se muestran los comprobantes */ }
+      if (!$('dDia') || $('dDia').value !== dia) return;
+    }
+    const porEmitir = cola.filter(esperaBoleta);
+    if (porEmitir.length) html += '<div class="estado">🧾 ' + porEmitir.length + (porEmitir.length === 1 ? ' boleta electrónica por emitir' : ' boletas electrónicas por emitir') +
+      ' <button id="dEmitir">Emitir ahora</button></div>';
     html += '<div class="resumen"><div><span class="mut">Total vendido</span><b>' + plata(res.total) + '</b></div><div><span class="mut">Ventas</span><b>' + res.ventas + '</b></div>' +
       Object.keys(res.por_medio).map(k => '<div><span class="mut">' + (MEDIOS[k] || k) + '</span><b>' + plata(res.por_medio[k].total) + '</b></div>').join('') +
       (res.anuladas ? '<div><span class="mut">Anuladas</span><b>' + res.anuladas + ' (' + plata(res.anulado_total) + ')</b></div>' : '') + '</div>' +
       ivaResumenHTML(res.total, res.exento);
     html += ventas.length ? '<div class="titulo">Comprobantes</div><div class="lista-ventas">' + ventas.map(v =>
-      '<button data-id="' + v.id + '" class="' + (v.estado === 'anulada' ? 'anulada' : '') + '"><span>N° ' + v.numero + ' · ' + new Date(v.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' · ' + (MEDIOS[v.medio] || v.medio) + '</span><b>' + plata(v.total) + '</b></button>').join('') + '</div>'
+      '<button data-id="' + v.id + '" class="' + (v.estado === 'anulada' ? 'anulada' : '') + '"><span>N° ' + v.numero + ' · ' + new Date(v.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' · ' + (MEDIOS[v.medio] || v.medio) + (v.bol ? ' · 🧾 Boleta ' + v.bol.folio : '') + '</span><b>' + plata(v.total) + '</b></button>').join('') + '</div>'
       : '<div class="vacio">No hay ventas este día.</div>';
     $('dCuerpo').className = ''; $('dCuerpo').innerHTML = html;
     $('dCuerpo').querySelectorAll('[data-id]').forEach(b => b.onclick = () => verVenta(ventas.find(v => v.id === b.dataset.id), dia));
+    if ($('dEmitir')) $('dEmitir').onclick = async () => { $('dEmitir').disabled = true; await emitirBoletas(); abrirVentas(dia); };
   } catch (e) {
     if (!$('dCuerpo')) return;
     $('dCuerpo').className = ''; $('dCuerpo').innerHTML = html + '<div class="estado mal">' + esc(e.message) + '</div>';
@@ -1785,10 +2074,19 @@ async function abrirVentas(dia) {
 function verVenta(v, dia) {
   const datos = Object.assign({}, v, { t: new Date(v.t).getTime(), items: (v.venta_items || []).sort((a, b) => a.n - b.n) });
   const autTxt = Number(v.descuento) > 0 ? '<div class="' + (v.desc_aut_nom ? 'aut-ok' : 'aviso') + '">' + (v.desc_aut_nom ? 'Descuento autorizado por ' + esc(v.desc_aut_nom) : '⚠ Descuento sin autorización de un administrador') + '</div>' : '';
-  ventana('<h2>Comprobante N° ' + v.numero + '</h2>' + ticketHTML(datos) + autTxt +
-    '<div class="botones"><button id="vVolver">Volver</button><button id="vImagen">🖼 Imagen</button><button id="vPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="vImprimir">Imprimir</button>') +
+  const puedeBoleta = siiActivo() && !v.bol && v.estado !== 'anulada';
+  ventana('<h2>' + (v.bol ? 'Boleta N° ' + v.bol.folio + ' · Venta N° ' + v.numero : 'Comprobante N° ' + v.numero) + '</h2>' + ticketHTML(datos) + autTxt +
+    '<div class="aviso" id="vAviso"></div><div class="botones"><button id="vVolver">Volver</button>' + (puedeBoleta ? '<button id="vBoleta">🧾 Emitir boleta</button>' : '') + '<button id="vImagen">🖼 Imagen</button><button id="vPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="vImprimir">Imprimir</button>') +
     (v.estado !== 'anulada' && esAdmin() ? '<button class="peligro" id="vAnular">Anular</button>' : '') + '</div>');
   $('vVolver').onclick = () => abrirVentas(dia);
+  if ($('vBoleta')) $('vBoleta').onclick = async () => {
+    $('vBoleta').disabled = true;
+    try {
+      const d = await fnSii({ accion: 'emitir', venta_id: v.id, enviar: true });
+      const reg = cola.find(r => r.venta.id === v.id); if (reg) { reg.bol = { tipo: d.tipo, folio: d.folio, ted: d.ted, fecha: d.fecha }; guardar(K.cola, cola); }
+      v.bol = d; toast('🧾 Boleta N° ' + d.folio + ' emitida'); verVenta(v, dia);
+    } catch (e) { $('vAviso').textContent = e.message; $('vBoleta').disabled = false; }
+  };
   $('vImagen').onclick = e => compartirComprobante(datos, 'png', e.currentTarget);
   $('vPDF').onclick = e => compartirComprobante(datos, 'pdf', e.currentTarget);
   if ($('vImprimir')) $('vImprimir').onclick = () => imprimir(datos);
@@ -2578,7 +2876,7 @@ $('hMenu').onclick = () => {
     '<button id="mCierre">🔒 Cierre de caja · ' + esc(cajaAct().nom) + '</button>' +
     (esAdmin() ? '<div class="titulo">Administración</div><button id="mCajas">🖥 Cajas (este equipo: ' + esc(cajaAct().nom) + ')</button>' : '') +
     (esAdmin() && escritorio() ? '<button id="mImpresora">🖨 Impresora y cajón</button><button id="mCajon">💰 Abrir cajón</button>' : '') +
-    (esAdmin() ? '<button id="mUsuarios">👥 Usuarios (vendedores y roles)</button><button id="mProductos">📦 Productos (agregar, editar, borrar)</button><button id="mBotones">⚡ Botones rápidos</button><button id="mNegocio">🏪 Datos del comprobante</button>' : '') +
+    (esAdmin() ? '<button id="mUsuarios">👥 Usuarios (vendedores y roles)</button><button id="mProductos">📦 Productos (agregar, editar, borrar)</button><button id="mBotones">⚡ Botones rápidos</button><button id="mNegocio">🏪 Datos del comprobante</button><button id="mSii">🧾 Integración SII (boleta electrónica)</button>' : '') +
     '<button id="mActualizar">🔄 Actualizar productos</button>' +
     '<button id="mTema">🌓 Tema claro / oscuro</button>' +
     '<button id="mUsuario">👤 Cambiar usuario</button>' +
@@ -2596,6 +2894,7 @@ $('hMenu').onclick = () => {
   if ($('mProductos')) $('mProductos').onclick = () => abrirProductos();
   if ($('mUsuarios')) $('mUsuarios').onclick = abrirUsuarios;
   if ($('mNegocio')) $('mNegocio').onclick = abrirNegocio;
+  if ($('mSii')) $('mSii').onclick = abrirSii;
   $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); cargarDatos(true).then(() => toast('Productos al día')).catch(e => toast(e.message)); };
   $('mTema').onclick = () => { guardar(K.tema, document.documentElement.dataset.tema === 'oscuro' ? 'claro' : 'oscuro'); aplicarTema(); };
   $('mUsuario').onclick = () => { cerrarVentana(); usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };

@@ -75,7 +75,7 @@ al hacer push a main; pruebas: `node tests/probar.js`). Ver su CLAUDE.md.
 - IVA (19 %, incluido en los precios): `productos.exento` (p. ej. cigarros), `venta_items.exento` y `ventas.exento`
   (monto exento de la venta, con el descuento repartido en proporción). `pos_cobrar` toma `exento` del producto (o del
   ítem si no tiene pid); `pos_resumen` y `pos_caja_datos` devuelven `exento`. Neto = round(afecto / 1,19).
-- Comprobantes **internos** (no SII) con correlativo por negocio. SII queda para más adelante.
+- Comprobantes **internos** con correlativo por negocio; boleta electrónica SII en preparación (ver "Boleta electrónica SII").
 - Administración: panel `admin/` para cuentas en `plataforma_admins` (funciones `op_*` + Edge Function
   `admin-clientes`); por SQL Editor siguen `admin_alta_negocio(...)`, `admin_licencia(...)`.
 - `usuarios` y `familias` tienen clave por negocio: (negocio_id, id) y (negocio_id, nombre). Las apps suben con
@@ -219,6 +219,19 @@ Núcleo `supabase/functions/_shared/sii/` (JS puro, WebCrypto, mismo resultado e
 - `api.js`: API REST de boletas (semilla → token → envío multipart con Cookie TOKEN → estado; certificación apicert/pangal,
   producción api/rahue) y `cifrar`/`descifrar` (AES-GCM con el secreto `SII_CLAVE` de 32 bytes, amarrado a `cert:<negocio>`
   o `caf:<negocio>`).
+Caja (etapa 3, Caja 1.21; opción A elegida por el usuario: la boleta la emite SIEMPRE el servidor, los folios no salen de ahí):
+`cargarDatos` baja `sii_estado()` → `sii` (`pos.sii.v1`, sin secretos; si la base no tiene sii.sql se ignora). `fnSii(cuerpo, us)` llama a la
+función `sii` con la sesión y el pase. Al cobrar con `siiActivo()` la venta lleva `reg.sii`; cuando queda registrada, `emitirBoletas()`
+(al final de `enviarCola`) pide `emitir` con `enviar: true` y guarda `reg.bol = {tipo, folio, ted, fecha}`. Sin internet o con error
+(`reg.bolErr`) sale el comprobante interno con el aviso "La boleta electrónica se emitirá al volver internet"; se reintenta solo
+(`esperaBoleta`, las ventas que esperan boleta no se borran de la cola) y se reimprime desde Ventas del día (lee `sii_documentos`, "🧾 Boleta N",
+botón "Emitir ahora" y "🧾 Emitir boleta" por venta). La impresión automática espera la boleta (o su error). Ticket con `v.bol`: datos del
+emisor del SII, recuadro R.U.T. / BOLETA ELECTRÓNICA / N° / S.I.I. - oficina (`sii.unidad`), fila `{k:'ted'}` = PDF417 (`pdf417(texto)`:
+generador propio, modo bytes ISO-8859-1, corrección nivel 5, 10 columnas; tablas de patrones sacadas de ZXing en `PDF417_TABLA`;
+`pdf417Canvas(c, mod)` con módulos de puntos enteros: en la térmica 2 puntos) + "Timbre Electrónico SII · Res. N de AAAA · Verifique
+documento: www.sii.cl". Menú (admin) → 🧾 Integración SII (`abrirSii`/`pintarSii`): estado, activar, certificado (RUT, contraseña, .pfx →
+base64 al servidor, nunca queda en el equipo), datos de la empresa, folios (CAF leído en ISO-8859-1), enviar y revisar. Pruebas:
+`pruebaBoleta` (SII simulado `conSii`; lee el PDF417 con ZXing en pantalla, térmica y PNG). Pendiente: nota de crédito (61) al anular.
 Servidor (etapa 2, HECHA pero sin publicar): `supabase/sii.sql` + Edge Function `sii` (`manejar.js`; acciones estado, config
 (admin: datos del emisor + .pfx + clave + RUT, revisa contraseña/RUT/vencimiento), folios (admin: CAF del mismo RUT, tipo 39/41),
 emitir (venta_id → `sii_srv_reservar` da folio, uno por venta y sin saltos; arma, firma y guarda; revisa que el total cuadre con la

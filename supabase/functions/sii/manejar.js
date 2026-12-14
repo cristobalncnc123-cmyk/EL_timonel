@@ -1,7 +1,7 @@
 // El Timonel · Edge Function "sii" (boleta electrónica). JavaScript simple: también se prueba con Node.
 //
 //   POST { accion: "estado", us, pase }                       → configuración (sin secretos), folios y documentos
-//   POST { accion: "config", us, pase, datos: {rut_emisor, razon, giro, direccion, comuna, ciudad, sucursal,
+//   POST { accion: "config", us, pase, datos: {rut_emisor, razon, giro, direccion, comuna, ciudad, sucursal, unidad,
 //          fch_resol, nro_resol, ambiente, activo}, pfx (base64), clave, rut_cert }   (solo admin)
 //   POST { accion: "folios", us, pase, xml }                  → sube un CAF (solo admin)
 //   POST { accion: "emitir", us, pase, venta_id, enviar }     → boleta de esa venta: folio + timbre (y la envía)
@@ -117,7 +117,7 @@ export async function manejar(req, env, f = fetch, forge) {
     if (accion === 'config') {
       const d = b.datos || {};
       const p = { negocio_id: neg };
-      for (const k of ['razon', 'giro', 'direccion', 'comuna', 'ciudad', 'sucursal', 'fch_resol', 'nro_resol', 'activo']) {
+      for (const k of ['razon', 'giro', 'direccion', 'comuna', 'ciudad', 'sucursal', 'unidad', 'fch_resol', 'nro_resol', 'activo']) {
         if (k in d) p[k] = d[k];
       }
       if ('rut_emisor' in d) p.rut_emisor = rutNormal(d.rut_emisor);

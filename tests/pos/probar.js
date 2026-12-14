@@ -2094,10 +2094,169 @@ async function pruebaPinServidor(browser) {
   await c2.close();
 }
 
+// Boleta electrónica (SII): integración, boleta al cobrar con timbre PDF417, sin internet (opción A) y reimpresión
+const TED_PRUEBA = f => '<TED version="1.0"><DD><RE>76192083-9</RE><TD>39</TD><F>' + f + '</F><FE>2026-12-14</FE><RR>66666666-6</RR><RSR>Sin RUT</RSR><MNT>1990</MNT>' +
+  '<IT1>Bebida Cola 1,5 L</IT1><CAF version="1.0"><DA><RE>76192083-9</RE><RS>COMERCIAL PRUEBA</RS><TD>39</TD><RNG><D>1</D><H>50</H></RNG><FA>2026-12-01</FA><RSAPK><M>' +
+  'x'.repeat(86) + '==</M><E>Aw==</E></RSAPK><IDK>100</IDK></DA><FRMA algoritmo="SHA1withRSA">' + 'y'.repeat(86) + '==</FRMA></CAF><TSTED>2026-12-14T10:30:00</TSTED></DD>' +
+  '<FRMT algoritmo="SHA1withRSA">' + 'z'.repeat(86) + '==</FRMT></TED>';
+function conSii(page, S) {
+  S.sii = { config: { activo: true, ambiente: 'certificacion', rut_emisor: '76192083-9', razon: 'Comercial Prueba SpA', giro: 'Venta de bebidas y alimentos',
+    direccion: 'Calle Uno 123', comuna: 'Santiago', ciudad: 'Santiago', unidad: 'SANTIAGO CENTRO', fch_resol: '2026-12-01', nro_resol: 0,
+    tiene_cert: true, cert_rut: '11111111-1', cert_nombre: 'JUAN PEREZ', cert_vence: '2027-12-01T00:00:00Z' },
+    folios: [{ id: 1, tipo: 39, desde: 1, hasta: 50, fecha: '2026-12-01', ambiente: 'certificacion', usados: 0 }] };
+  S.siiDocs = []; S.siiPedidos = [];
+  return page.route(SB + '/{rest/v1/rpc/sii_estado,rest/v1/sii_documentos*,functions/v1/sii}', async route => {
+    const req = route.request(), url = new URL(req.url()), json = (d, st) => route.fulfill({ status: st || 200, contentType: 'application/json', body: JSON.stringify(d) });
+    if (S.caido) return route.abort('internetdisconnected');
+    if (req.headers()['authorization'] !== 'Bearer at-ok') return json({ message: 'JWT expired' }, 401);
+    const estado = () => ({ config: S.sii.config, folios: S.sii.folios, documentos: S.siiDocs.reduce((m, d) => (m[d.estado] = (m[d.estado] || 0) + 1, m), {}) });
+    if (url.pathname === '/rest/v1/rpc/sii_estado') return json(estado());
+    if (url.pathname === '/rest/v1/sii_documentos') {
+      const ids = ((url.searchParams.get('venta_id') || '').match(/^in\.\((.*)\)$/) || [, ''])[1].split(',');
+      return json(S.siiDocs.filter(d => ids.includes(d.venta_id)));
+    }
+    const b = JSON.parse(req.postData() || '{}'); S.siiPedidos.push(b);
+    const u = S.usuarios.find(x => S.pases && S.pases[b.pase] === x.id && x.id === b.us);
+    if (!u) return json({ error: 'Tu ingreso venció: vuelve a entrar con tu PIN.' }, 403);
+    if (['config', 'folios'].includes(b.accion) && u.rol !== 'admin') return json({ error: 'Solo un administrador puede hacer esto.' }, 403);
+    if (b.accion === 'estado') return json(estado());
+    if (b.accion === 'config') {
+      if (b.pfx) {
+        if (b.clave !== 'secreta') return json({ error: 'La contraseña del certificado no es correcta' }, 400);
+        Object.assign(S.sii.config, { tiene_cert: true, cert_rut: '22222222-2', cert_nombre: 'MARIA SOTO' }); S.pfxRecibido = b.pfx; S.rutCert = b.rut_cert;
+      }
+      Object.assign(S.sii.config, b.datos || {});
+      return json(estado());
+    }
+    if (b.accion === 'folios') {
+      S.cafRecibido = b.xml;
+      S.sii.folios.push({ id: 2, tipo: 39, desde: 51, hasta: 100, fecha: '2026-12-02', ambiente: 'certificacion', usados: 0 });
+      return json({ id: 2, repetido: false, tipo: 39, desde: 51, hasta: 100, estado: estado() });
+    }
+    if (b.accion === 'emitir') {
+      if (S.siiError) return json({ error: S.siiError }, 400);
+      const v = S.ventas.find(x => x.id === b.venta_id);
+      if (!v) return json({ error: 'No encuentro la venta ' + b.venta_id }, 400);
+      if (v.estado !== 'ok') return json({ error: 'La venta está anulada' }, 400);
+      let d = S.siiDocs.find(x => x.venta_id === b.venta_id);
+      if (!d) { d = { venta_id: b.venta_id, tipo: 39, folio: S.siiDocs.length + 1, ted: TED_PRUEBA(S.siiDocs.length + 1), fecha: '2026-12-14', total: v.res.total, estado: b.enviar ? 'enviado' : 'firmado' }; S.siiDocs.push(d); }
+      return json(Object.assign({ id: 'doc' + d.folio }, d));
+    }
+    if (b.accion === 'enviar') return json({ enviados: 0 });
+    if (b.accion === 'consultar') return json({ revisados: [{ track_id: '9001', estado: 'EPR', final: true, rechazados: 0 }] });
+    return json({ error: 'Acción desconocida.' }, 400);
+  });
+}
+async function pruebaBoleta(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await conSii(page, S); await page.goto(URL_APP);
+  await page.addScriptTag({ path: path.join(RAIZ, 'pos', 'zxing.min.js') });
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(await page.evaluate(() => siiActivo() && sii.razon === 'Comercial Prueba SpA' && !JSON.stringify(sii).includes('cifrado')), 'boleta: la Caja baja los datos del SII (sin secretos) y queda activa');
+  // 1. Venta con internet: boleta con timbre
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForFunction(() => cola.length && cola.slice(-1)[0].bol, null, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector('.ticket img.ted'));
+  const tk = await texto(page, '.ticket');
+  ok(tk.includes('BOLETA ELECTRÓNICA') && tk.includes('N° 1') && tk.includes('R.U.T.: 76.192.083-9') && tk.includes('S.I.I. - SANTIAGO CENTRO') && tk.includes('Comercial Prueba SpA'),
+     'boleta: el ticket dice BOLETA ELECTRÓNICA N° 1 con RUT, razón social y oficina del SII');
+  ok(tk.includes('Timbre Electrónico SII') && tk.includes('Res. 0 de 2026') && tk.includes('www.sii.cl') && !tk.includes('Comprobante interno'),
+     'boleta: lleva el timbre, la resolución y "Verifique documento"; ya no dice "comprobante interno"');
+  const pedido = S.siiPedidos.find(p => p.accion === 'emitir');
+  ok(pedido && pedido.venta_id === S.ventas[0].id && pedido.enviar === true && /^pase-adm1/.test(pedido.pase), 'boleta: se pide al servidor con la venta registrada y el pase del usuario');
+  const lee = await page.evaluate(() => {
+    const lector = c => { try { return new ZXing.PDF417Reader().decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText(); } catch (e) { return 'ERROR ' + e; } };
+    const img = document.querySelector('.ticket img.ted'), c1 = document.createElement('canvas');
+    c1.width = img.naturalWidth; c1.height = img.naturalHeight; c1.getContext('2d').drawImage(img, 0, 0);
+    const v = datosDeReg(cola.slice(-1)[0]);
+    return { pantalla: lector(c1), termica: lector(filasCanvas(ticketFilas(v), ANCHO_PUNTOS / 360)), png: lector(filasCanvas(ticketFilas(v), 3)), ted: v.bol.ted };
+  });
+  ok(lee.pantalla === lee.ted, 'boleta: el código PDF417 de la pantalla se lee y es el timbre exacto');
+  ok(lee.termica === lee.ted, 'boleta: el ticket dibujado para la térmica (576 puntos) se lee con el lector');
+  ok(lee.png === lee.ted, 'boleta: la imagen/PDF del ticket también se lee');
+  await foto(page, 'boleta-ticket');
+  await page.evaluate(() => cerrarVentana());
+  // 2. Sin internet: comprobante interno y la boleta se emite al volver
+  S.caido = true;
+  await page.fill('#q', 'galletas'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForFunction(() => cola.slice(-1)[0].err);
+  const tk2 = await texto(page, '#ventanaIn');
+  ok(tk2.includes('Comprobante interno') && tk2.includes('La boleta electrónica se emitirá al volver internet') && !tk2.includes('BOLETA ELECTRÓNICA'),
+     'sin internet: sale el comprobante interno y avisa que la boleta se emite al volver');
+  await page.evaluate(() => cerrarVentana());
+  S.caido = false; await page.evaluate(() => enviarCola());
+  await page.waitForFunction(() => cola.slice(-1)[0].bol, null, { timeout: 8000 });
+  ok(S.siiDocs.length === 2 && S.siiDocs[1].venta_id === S.ventas[1].id, 'al volver internet la venta se registra y su boleta se emite sola (N° 2)');
+  await page.click('#hMenu'); await page.click('#mVentas'); await page.waitForSelector('#dCuerpo .lista-ventas');
+  ok((await texto(page, '#dCuerpo')).includes('🧾 Boleta 2'), 'Ventas del día muestra el N° de boleta');
+  await page.click('#dCuerpo [data-id="' + S.ventas[1].id + '"]');
+  await page.waitForSelector('.ticket img.ted');
+  ok((await texto(page, '#ventanaIn h2')).includes('Boleta N° 2') && (await texto(page, '.ticket')).includes('BOLETA ELECTRÓNICA'), 'desde Ventas del día se reimprime la boleta con su timbre');
+  await page.evaluate(() => cerrarVentana());
+  // 3. El servidor no puede emitir (sin folios): avisa y queda el comprobante interno; luego se emite desde Ventas del día
+  S.siiError = 'Se acabaron los folios de boleta: sube un archivo de folios (CAF) nuevo';
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForFunction(() => cola.slice(-1)[0].bolErr, null, { timeout: 8000 });
+  const tk3 = await texto(page, '#ventanaIn');
+  ok(tk3.includes('Se acabaron los folios') && tk3.includes('Comprobante interno'), 'sin folios: avisa el problema y entrega el comprobante interno');
+  ok((await texto(page, '#hNube')).includes('1 boleta por emitir'), 'el encabezado muestra las boletas por emitir');
+  await page.evaluate(() => cerrarVentana());
+  S.siiError = null;
+  await page.click('#hMenu'); await page.click('#mVentas'); await page.waitForSelector('#dEmitir');
+  await page.click('#dEmitir');
+  await page.waitForFunction(() => !cola.some(esperaBoleta), null, { timeout: 8000 });
+  ok(S.siiDocs.length === 3, 'con folios nuevos, "Emitir ahora" emite las boletas pendientes');
+  await page.evaluate(() => cerrarVentana());
+  // 4. Integración SII (administrador)
+  await page.click('#hMenu'); await page.click('#mSii'); await page.waitForSelector('#sRutC');
+  const si = await texto(page, '#sCuerpo');
+  ok(si.includes('Certificación (pruebas)') && si.includes('JUAN PEREZ') && si.includes('Folios de boleta disponibles') && await page.isChecked('#sActivo'), 'Integración SII: muestra ambiente, certificado, folios y si está activa');
+  await page.fill('#sRutC', '22.222.222-2'); await page.fill('#sClave', 'mala');
+  await page.setInputFiles('#sPfx', { name: 'cert.pfx', mimeType: 'application/x-pkcs12', buffer: Buffer.from([0x30, 0x82, 1, 2, 3, 4, 250]) });
+  await page.click('#sCert'); await page.waitForFunction(() => document.getElementById('sAviso').textContent);
+  ok((await texto(page, '#sAviso')).includes('contraseña del certificado no es correcta'), 'Integración SII: contraseña mala del certificado avisa');
+  await page.fill('#sClave', 'secreta'); await page.click('#sCert');
+  await page.waitForFunction(() => document.getElementById('sAviso') && document.getElementById('sAviso').textContent.includes('Certificado guardado'));
+  ok(S.pfxRecibido === Buffer.from([0x30, 0x82, 1, 2, 3, 4, 250]).toString('base64') && S.rutCert === '22.222.222-2', 'Integración SII: el archivo .pfx y el RUT llegan al servidor');
+  ok((await texto(page, '#sCuerpo')).includes('MARIA SOTO') && (await page.inputValue('#sClave')) === '', 'Integración SII: muestra el certificado nuevo y borra la contraseña escrita');
+  ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes('secreta') && !(await page.evaluate(() => JSON.stringify(localStorage))).includes(Buffer.from([0x30, 0x82, 1, 2, 3, 4, 250]).toString('base64')),
+     'Integración SII: ni el certificado ni su contraseña quedan en el equipo');
+  await page.setInputFiles('#sCaf', { name: 'folios.xml', mimeType: 'text/xml', buffer: Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?><AUTORIZACION><CAF><DA><RS>PEÑA</RS></DA></CAF></AUTORIZACION>', 'latin1') });
+  await page.click('#sSubirCaf'); await page.waitForFunction(() => document.getElementById('sAviso') && document.getElementById('sAviso').textContent.includes('Folios'));
+  ok(S.cafRecibido.includes('<RS>PEÑA</RS>'), 'Integración SII: el archivo de folios (ISO-8859-1) llega con la Ñ correcta');
+  ok((await texto(page, '#sCuerpo')).includes('51 a 100'), 'Integración SII: lista los folios subidos');
+  await page.fill('#sGiro', 'Bebidas'); await page.fill('#sUnidad', 'santiago oriente'); await page.click('#sDatos');
+  await page.waitForFunction(() => document.getElementById('sAviso') && document.getElementById('sAviso').textContent.includes('Datos guardados'));
+  const ult = S.siiPedidos.slice(-1)[0];
+  ok(ult.accion === 'config' && ult.datos.giro === 'Bebidas' && ult.datos.rut_emisor === '76.192.083-9' && ult.datos.nro_resol === 0 && ult.datos.ambiente === 'certificacion', 'Integración SII: guarda los datos de la empresa');
+  await page.uncheck('#sActivo');
+  await page.waitForFunction(() => sii && sii.activo === false);
+  await page.evaluate(() => cerrarVentana());
+  const antes = S.siiDocs.length;
+  await page.fill('#q', 'galletas'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('#cOk');
+  await page.waitForFunction(() => cola.every(v => v.estado !== 'pendiente')); await page.waitForTimeout(300);
+  ok(S.siiDocs.length === antes && (await texto(page, '.ticket')).includes('Comprobante interno'), 'desactivada: la venta sale solo con comprobante interno');
+  await page.evaluate(() => cerrarVentana());
+  // Un vendedor no ve la integración
+  await page.evaluate(() => { usuario = null; localStorage.removeItem('pos.usr.v1'); mostrarPin(); });
+  await pin(page, 'Ana', '5555');
+  await page.click('#hMenu');
+  ok(!(await page.isVisible('#mSii')), 'un vendedor no ve "Integración SII"');
+  ok(errores.length === 0, 'boleta: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

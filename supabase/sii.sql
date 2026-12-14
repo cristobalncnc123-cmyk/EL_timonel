@@ -28,6 +28,7 @@ create table if not exists public.sii_config (
   comuna       text,
   ciudad       text,
   sucursal     text,                 -- código SII de la sucursal (opcional)
+  unidad       text,                 -- oficina del SII que se imprime en la boleta (p. ej. SANTIAGO ORIENTE)
   fch_resol    date,                 -- fecha de la resolución que autoriza a emitir
   nro_resol    int,                  -- número de resolución (0 en certificación)
   cert_rut     text,                 -- RUT del titular del certificado (quien envía)
@@ -38,6 +39,8 @@ create table if not exists public.sii_config (
   u            bigint not null default public.ahora_ms(),
   creado       timestamptz not null default now()
 );
+
+alter table public.sii_config add column if not exists unidad text;
 
 -- Folios autorizados (CAF) que entrega el SII. El archivo trae una clave privada: va cifrado.
 create table if not exists public.sii_caf (
@@ -200,6 +203,7 @@ begin
     comuna     = case when p ? 'comuna'     then nullif(left(p->>'comuna', 20), '') else c.comuna end,
     ciudad     = case when p ? 'ciudad'     then nullif(left(p->>'ciudad', 20), '') else c.ciudad end,
     sucursal   = case when p ? 'sucursal'   then nullif(p->>'sucursal', '') else c.sucursal end,
+    unidad     = case when p ? 'unidad'     then nullif(left(upper(p->>'unidad'), 40), '') else c.unidad end,
     fch_resol  = case when p ? 'fch_resol'  then nullif(p->>'fch_resol', '')::date else c.fch_resol end,
     nro_resol  = case when p ? 'nro_resol'  then nullif(p->>'nro_resol', '')::int else c.nro_resol end,
     activo     = case when p ? 'activo'     then coalesce((p->>'activo')::boolean, false) else c.activo end,

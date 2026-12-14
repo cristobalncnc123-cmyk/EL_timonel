@@ -148,7 +148,7 @@ const adm = { us: 'adm', pase: PA }, ven = { us: 'ven', pase: PV };
   const sinPase = await pedir({ accion: 'config', us: 'adm', datos: { rut_emisor: EMISOR } });
   ok(sinPase.st >= 400, 'sin pase no configura: ' + sinPase.d.error);
 }
-const datos = { rut_emisor: '76.192.083-9', razon: 'Emisor de Prueba SpA', giro: 'Venta de bebidas', direccion: 'Calle 1', comuna: 'Santiago', ciudad: 'Santiago', fch_resol: '2026-12-01', nro_resol: 0 };
+const datos = { rut_emisor: '76.192.083-9', razon: 'Emisor de Prueba SpA', giro: 'Venta de bebidas', direccion: 'Calle 1', comuna: 'Santiago', ciudad: 'Santiago', unidad: 'Santiago Centro', fch_resol: '2026-12-01', nro_resol: 0 };
 {
   const m = await pedir({ accion: 'config', ...adm, datos, pfx: PFX, clave: 'mala' });
   ok(m.st === 400 && /contraseña/.test(m.d.error), 'certificado con contraseña mala: ' + m.d.error);
@@ -156,7 +156,7 @@ const datos = { rut_emisor: '76.192.083-9', razon: 'Emisor de Prueba SpA', giro:
   ok(r2.st === 400 && /11111111-1/.test(r2.d.error), 'RUT distinto al del certificado: ' + r2.d.error);
   const r = await pedir({ accion: 'config', ...adm, datos, pfx: PFX, clave: 'secreta', rut_cert: '11.111.111-1' });
   ok(r.st === 200 && r.d.config.tiene_cert && r.d.config.cert_rut === '11111111-1' && r.d.config.rut_emisor === EMISOR
-     && r.d.config.cert_nombre === 'JUAN PEREZ PRUEBA' && !('cert_cifrado' in r.d.config), 'certificado y datos del emisor guardados (sin devolver el secreto)');
+     && r.d.config.cert_nombre === 'JUAN PEREZ PRUEBA' && r.d.config.unidad === 'SANTIAGO CENTRO' && !('cert_cifrado' in r.d.config), 'certificado y datos del emisor guardados (sin devolver el secreto)');
   const guardado = sql(`select cert_cifrado from sii_config`);
   ok(guardado.startsWith('v1:') && !guardado.includes(PFX.slice(0, 40)) && !guardado.includes('secreta'), 'el certificado y su contraseña quedan cifrados en la base');
 }
