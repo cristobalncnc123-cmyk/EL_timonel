@@ -204,7 +204,9 @@ Idea (como LocalShop): en la Caja, "Integración SII" pide una vez por local el 
 archivo .pfx; la Caja emite la boleta con timbre. Etapas: 1 núcleo (HECHO), 2 servidor (Edge Function: certificado
 cifrado solo en el servidor, folios CAF, token con semilla, envío a la API de boletas, estado), 3 Caja (pantalla,
 boleta al cobrar, timbre PDF417 en la XP-80, folios para sin internet, nota de crédito al anular), 4 certificación con
-el SII usando el RUT del negocio; después factura y guía de despacho en Guías.
+el SII usando el RUT del negocio (en espera: el usuario aún no tiene certificado para probar); después factura y guía de despacho
+en Guías, y (acordado con el usuario) pedir los folios CAF automáticamente al SII como LocalShop, con aviso cuando queden pocos.
+Hoy los folios se suben a mano en Integración SII.
 Núcleo `supabase/functions/_shared/sii/` (JS puro, WebCrypto, mismo resultado en Node y Deno):
 - `xml.js`: árbol `E(nombre, atributos, hijos)`, `xmlTexto`/`documento` (ISO-8859-1, salto de línea entre elementos)
   y `c14n` (canónico inclusivo, igual a lxml), `leerXml`, `limpiar` (solo caracteres ISO-8859-1).
