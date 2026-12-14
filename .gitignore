@@ -2,3 +2,4 @@ tests/pos/capturas/
 tests/admin/capturas/
 tests/guias/capturas/
 __pycache__/
+tests/sii/node_modules/

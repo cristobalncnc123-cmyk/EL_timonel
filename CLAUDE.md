@@ -50,6 +50,9 @@ tests/sql/           pruebas del SQL en PostgreSQL local (python3 tests/sql/prob
 tests/pos/           pruebas de la Caja en Chromium con Supabase simulado (node tests/pos/probar.js)
 tests/admin/         pruebas del panel (node tests/admin/probar.js)
 tests/funciones/     pruebas de la Edge Function con Node (node tests/funciones/probar.mjs)
+supabase/functions/_shared/sii/  núcleo de la boleta electrónica del SII (en preparación, aún sin usar en las apps)
+tests/sii/           sus pruebas: cd tests/sii && npm install; luego node tests/sii/probar.mjs (necesita openssl,
+                     xmllint, xmlsec1, python3-lxml; con DENO=/ruta/deno compara también con Deno). xsd/ = esquemas del SII
 ```
 La app de **inventario** (Capacitor, `app.eltimonel.inventario`) está en OTRO repositorio, privado:
 `cristobalncnc123-cmyk/inventario` (`www/index.html`, su propio `debug.keystore` y workflow que compila el APK
@@ -193,6 +196,23 @@ Retorno), "🔗 Enlazar automáticamente" (`propuestasEnlace`: precios sin `pid`
 oferta/consignación/signos) y mismo pack— ya está enlazado a un solo producto; se confirman con casillas). En el editor: buscador
 `#fpPidQ` sobre `#fpPid`, sugerencia `#fpSug` (`sugerirProducto`: ≥2 palabras en común, sin empate) y casilla `#fpOtras` que enlaza
 también los hermanos (`hermanos`) con `enlazarPrecio` (guia_lista con el mismo precio y `confirmar`).
+
+## Boleta electrónica SII (en preparación; el negocio sigue usando LocalShop)
+Idea (como LocalShop): en la Caja, "Integración SII" pide una vez por local el RUT y la contraseña del certificado y el
+archivo .pfx; la Caja emite la boleta con timbre. Etapas: 1 núcleo (HECHO), 2 servidor (Edge Function: certificado
+cifrado solo en el servidor, folios CAF, token con semilla, envío a la API de boletas, estado), 3 Caja (pantalla,
+boleta al cobrar, timbre PDF417 en la XP-80, folios para sin internet, nota de crédito al anular), 4 certificación con
+el SII usando el RUT del negocio; después factura y guía de despacho en Guías.
+Núcleo `supabase/functions/_shared/sii/` (JS puro, WebCrypto, mismo resultado en Node y Deno):
+- `xml.js`: árbol `E(nombre, atributos, hijos)`, `xmlTexto`/`documento` (ISO-8859-1, salto de línea entre elementos)
+  y `c14n` (canónico inclusivo, igual a lxml), `leerXml`, `limpiar` (solo caracteres ISO-8859-1).
+- `cripto.js`: SHA-1, RSA-SHA1, clave PKCS#1 → PKCS#8. `firma.js`: XMLDSig con KeyValue + X509 (por ID o "enveloped").
+- `pfx.js`: lee el .pfx con node-forge (se pasa como parámetro; Deno: `npm:node-forge@1.3.1`): nombre, RUT del titular,
+  vencimiento y credencial. `boleta.js`: `rutNormal`, `leerCAF`, `calcular` (afecto/exento, neto = round(afecto/1,19),
+  descuento de la venta repartido por línea), `armarBoleta` (DTE 39/41, IndServicio 3, receptor 66666666-6, TED con
+  la clave del CAF sobre el DD compacto en ISO-8859-1, firma del Documento con solo el xmlns del SII) y `armarEnvio`
+  (EnvioBOLETA con carátula y firma del SetDTE). El certificado (.pfx) es personal del representante: nunca en el
+  repositorio ni en los equipos.
 
 ## Olvidé la contraseña (Caja e Inventario; la página de cambio es la web de la Caja)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con
