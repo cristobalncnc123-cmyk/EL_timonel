@@ -36,6 +36,11 @@ guias/               app de Guías de despacho y consignación (una página; web
                      https://cristobalncnc123-cmyk.github.io/EL_timonel/guias/)
 apps/guias/          envoltorio Android (Capacitor 7, app.eltimonel.guias, su propio debug.keystore: no cambiar)
 .github/workflows/guias.yml  compila el APK (artefacto "guias-apk")
+apps/guias-windows/  programa para Windows (Tauri 2, app.eltimonel.guias.windows): www/index.html abre Guías web (GitHub Pages)
+                     en su ventana, una sola ventana (single-instance), sin comandos propios (capabilities/guias.json = core:default).
+                     Imprimir (ventana de imprimir) y descargar el PDF van como en el navegador. Se actualiza solo (carga la web).
+.github/workflows/guias-windows.yml  compila el instalador NSIS (artefacto "guias-windows")
+guias/sw.js          trabajador de Guías web: abre sin internet (igual que pos/sw.js; Guías 1.9). Prueba: pruebaSinInternet.
 herramientas/importar_guias_planilla.py  pasa la planilla antigua de guías a SQL (los datos NO van al repo)
 herramientas/iconos.py  dibuja los íconos (timón + nombre; Caja #4f46e5, Guías #0f766e, Inventario #c2410c):
                      python3 herramientas/iconos.py apps/pos/assets caja  (o apps/guias/assets guias)

@@ -857,6 +857,47 @@ async function pruebaPinServidor(browser) {
   await c2.close();
 }
 
+// Versión web sin internet (guias/sw.js) y programa de Windows (apps/guias-windows)
+async function pruebaSinInternet(browser) {
+  const http = require('http');
+  const tipos = { '.html': 'text/html', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+  const srv = http.createServer((q, r) => {
+    let f = decodeURIComponent(q.url.split('?')[0]).replace(/^\/guias\//, '');
+    if (!f || f.endsWith('/')) f += 'index.html';
+    const ruta = path.join(RAIZ, 'guias', f);
+    if (!ruta.startsWith(path.join(RAIZ, 'guias')) || !fs.existsSync(ruta)) { r.writeHead(404); return r.end(); }
+    r.writeHead(200, { 'Content-Type': tipos[path.extname(ruta)] || 'application/octet-stream' }); r.end(fs.readFileSync(ruta));
+  });
+  await new Promise(res => srv.listen(0, '127.0.0.1', res));
+  const base = 'http://127.0.0.1:' + srv.address().port + '/guias/';
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  const errores = []; page.on('pageerror', e => errores.push(e.message));
+  await ctx.route(SB + '/**', r => r.abort());
+  await page.goto(base);
+  ok(!(await page.evaluate(() => navigator.serviceWorker.getRegistrations().then(l => l.length))), 'sin internet: el trabajador solo se registra en https');
+  await page.evaluate(() => navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready));
+  await page.reload(); await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.waitForTimeout(300);
+  await ctx.setOffline(true);
+  await page.reload();
+  await page.waitForSelector('#pLogin:not(.oculto)', { timeout: 8000 }).catch(() => {});
+  const ver = await page.evaluate(() => typeof VERSION === 'string' ? VERSION : '');
+  ok(/^1\.\d+$/.test(ver) && await visible(page, '#pLogin'), 'sin internet: Guías abre con la copia guardada (versión ' + ver + ')');
+  ok(await page.evaluate(() => fetch('https://gljfxzqadxgyqexvbtcz.supabase.co/rest/v1/x').then(() => false).catch(() => true)), 'sin internet: Supabase no se sirve desde la copia');
+  await ctx.setOffline(false);
+  ok(!errores.length, 'sin internet: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close(); srv.close();
+  // Programa de Windows: abre la web de Guías (no la Caja) y no pide permisos de más
+  const W = path.join(RAIZ, 'apps', 'guias-windows');
+  const ini = fs.readFileSync(path.join(W, 'www', 'index.html'), 'utf8');
+  const conf = JSON.parse(fs.readFileSync(path.join(W, 'src-tauri', 'tauri.conf.json'), 'utf8'));
+  const cap = JSON.parse(fs.readFileSync(path.join(W, 'src-tauri', 'capabilities', 'guias.json'), 'utf8'));
+  ok(ini.includes("'https://cristobalncnc123-cmyk.github.io/EL_timonel/guias/'") && !/caja/i.test(ini), 'Windows: el programa abre la web de Guías');
+  ok(conf.identifier !== 'app.eltimonel.caja' && conf.app.windows[0].title.includes('Guías') && conf.bundle.icon.includes('icons/icon.ico') &&
+     fs.existsSync(path.join(W, 'src-tauri', 'icons', 'icon.ico')), 'Windows: nombre, identificador e ícono propios de Guías');
+  ok(!cap.remote && cap.permissions.join() === 'core:default', 'Windows: la página web no recibe permisos especiales');
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
@@ -866,6 +907,7 @@ async function pruebaPinServidor(browser) {
     await pruebaUsuarios(browser);
     await pruebaPinServidor(browser);
     await pruebaSeguridad(browser);
+    await pruebaSinInternet(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');

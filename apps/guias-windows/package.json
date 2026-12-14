@@ -1,0 +1,11 @@
+{
+  "name": "guias-windows",
+  "private": true,
+  "description": "El Timonel · Guías para Windows (Tauri)",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

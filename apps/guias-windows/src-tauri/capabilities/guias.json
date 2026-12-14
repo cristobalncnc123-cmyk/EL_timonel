@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "guias",
+  "description": "Ventana principal de Guías (solo lo básico de la ventana).",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

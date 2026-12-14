@@ -235,7 +235,7 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.8';
+const VERSION = '1.9';
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
             cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1',
             pases: 'guias.pases.v1', pinloc: 'guias.pinloc.v1' };
@@ -1987,6 +1987,8 @@ if (regreso && regreso.token) { aplicarTema(); mostrarNuevaClave(regreso.token);
 else iniciar().then(() => {
   if (regreso && regreso.error) { if (!$('pLogin').classList.contains('oculto')) $('lAviso').textContent = regreso.error; else toast(regreso.error, 6000); }
 });
+// Versión web (PC y programa de Windows): el trabajador sw.js guarda la página para abrirla sin internet.
+if (location.protocol === 'https:' && !nativo() && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
