@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El Timonel · Apps para tu negocio</title>
+<meta name="description" content="Caja (punto de venta), Guías de despacho e Inventario para negocios. En el celular, el tablet o el computador, y siguen funcionando sin internet.">
+<meta property="og:title" content="El Timonel · Apps para tu negocio">
+<meta property="og:description" content="Caja, Guías de despacho e Inventario. Elige solo lo que necesitas.">
+<meta name="theme-color" content="#14213d">
+<link rel="icon" href="../pos/icono.svg" type="image/svg+xml">
+<style>
+:root{
+  --fondo:#f6f7fb; --papel:#fff; --tinta:#14213d; --suave:#4b5563; --linea:#e3e6ef;
+  --azul:#14213d; --caja:#4f46e5; --guias:#0f766e; --inv:#c2410c; --oro:#f2b134;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--tinta);background:var(--fondo);line-height:1.55;font-size:17px}
+a{color:inherit}
+.ancho{max-width:1080px;margin:0 auto;padding:0 20px}
+header.barra{position:sticky;top:0;z-index:5;background:rgba(20,33,61,.97);color:#fff}
+header.barra .ancho{display:flex;align-items:center;gap:12px;height:58px}
+.marca{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.1em;text-decoration:none}
+.marca svg{width:30px;height:30px}
+nav{margin-left:auto;display:flex;gap:18px;font-size:.95em}
+nav a{text-decoration:none;opacity:.85}
+nav a:hover{opacity:1;text-decoration:underline}
+@media (max-width:640px){nav .op{display:none}}
+
+.portada{background:var(--azul);color:#fff;padding:56px 0 64px}
+.portada h1{font-size:clamp(1.9em,5vw,2.9em);line-height:1.15;margin:0 0 16px;max-width:760px}
+.portada p{font-size:1.15em;max-width:680px;opacity:.9;margin:0 0 28px}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:10px;font-weight:600;text-decoration:none;border:2px solid transparent;cursor:pointer;font-size:1em}
+.btn.pri{background:var(--oro);color:#14213d}
+.btn.sec{border-color:rgba(255,255,255,.5);color:#fff}
+.btn.borde{border-color:var(--linea);background:var(--papel)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px;font-size:.92em}
+.chips span{background:rgba(255,255,255,.12);padding:6px 12px;border-radius:99px}
+
+section{padding:56px 0}
+h2{font-size:clamp(1.5em,3.5vw,2em);margin:0 0 8px;line-height:1.2}
+.bajada{color:var(--suave);margin:0 0 32px;max-width:720px}
+
+.apps{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:20px}
+.app{background:var(--papel);border:1px solid var(--linea);border-radius:16px;padding:24px;display:flex;flex-direction:column;border-top:6px solid var(--c)}
+.app .cab{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.app .cab svg{width:44px;height:44px;flex:none}
+.app h3{margin:0;font-size:1.3em}
+.app .que{color:var(--suave);margin:0 0 14px}
+.app ul{margin:0 0 18px;padding-left:1.15em}
+.app li{margin:6px 0}
+.app .donde{margin-top:auto;font-size:.9em;color:var(--suave);border-top:1px solid var(--linea);padding-top:12px}
+
+.juntas{background:var(--papel);border-top:1px solid var(--linea);border-bottom:1px solid var(--linea)}
+.tres{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:22px}
+.punto{display:flex;gap:14px}
+.punto .ic{font-size:1.7em;line-height:1}
+.punto h3{margin:0 0 4px;font-size:1.08em}
+.punto p{margin:0;color:var(--suave)}
+
+.descargas{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+.desc{background:var(--papel);border:1px solid var(--linea);border-radius:16px;padding:22px}
+.desc h3{margin:0 0 12px;display:flex;align-items:center;gap:10px}
+.desc h3 svg{width:30px;height:30px}
+.desc .btns{flex-direction:column}
+.desc .btn{justify-content:flex-start;padding:11px 16px}
+.desc .nota{font-size:.9em;color:var(--suave);margin:12px 0 0}
+
+.cotizar{background:var(--azul);color:#fff;border-radius:20px;padding:36px;text-align:center}
+.cotizar p{opacity:.9;max-width:620px;margin:8px auto 22px}
+.cotizar .btns{justify-content:center}
+.oculto{display:none!important}
+
+footer{padding:28px 0 40px;color:var(--suave);font-size:.9em;text-align:center}
+</style>
+</head>
+<body>
+
+<header class="barra">
+  <div class="ancho">
+    <a class="marca" href="#"><svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="#f2b134" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg>El Timonel</a>
+    <nav><a class="op" href="#apps">Las apps</a><a class="op" href="#descargas">Descargas</a><a href="../ayuda/">Instrucciones</a><a href="#cotizar">Cotizar</a></nav>
+  </div>
+</header>
+
+<div class="portada">
+  <div class="ancho">
+    <h1>Apps para llevar tu negocio desde el celular o el computador</h1>
+    <p>Caja para vender, Guías de despacho e Inventario. Elige solo lo que necesitas: cada app funciona sola y, si tienes varias, se conectan entre ellas sin que hagas nada.</p>
+    <div class="btns">
+      <a class="btn pri" href="#cotizar">Pide tu cotización</a>
+      <a class="btn sec" href="#apps">Ver las apps</a>
+    </div>
+    <div class="chips"><span>📱 Android</span><span>💻 Windows</span><span>🌐 Navegador</span><span>📶 Funciona sin internet</span><span>👥 Varios usuarios con PIN</span></div>
+  </div>
+</div>
+
+<section id="apps">
+  <div class="ancho">
+    <h2>Tres apps, una sola cuenta</h2>
+    <p class="bajada">Todas usan los mismos productos y los mismos usuarios. Si mañana sumas otra app, encuentra todo listo.</p>
+    <div class="apps">
+
+      <article class="app" style="--c:var(--caja)" id="app-caja">
+        <div class="cab"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg><h3>Caja</h3></div>
+        <p class="que">Punto de venta para el mesón.</p>
+        <ul>
+          <li>Vende con pistola de códigos, con la cámara del celular o con botones rápidos (pan, bolsas, hielo…).</li>
+          <li>Cobro con vuelto, descuentos autorizados por un administrador y comprobante para imprimir o compartir por WhatsApp.</li>
+          <li>Ingresos y egresos de efectivo, y cierre de caja por turno con cuadre del efectivo.</li>
+          <li>Varias cajas en el mismo local, cada una con su cierre.</li>
+          <li>Separa lo afecto y lo exento de IVA (por ejemplo, cigarros).</li>
+          <li>Impresora térmica de 80 mm y cajón de dinero en Windows.</li>
+          <li>Sigue vendiendo sin internet: las ventas se envían solas al volver la conexión.</li>
+        </ul>
+        <div class="donde">Android · Windows · Navegador</div>
+      </article>
+
+      <article class="app" style="--c:var(--guias)" id="app-guias">
+        <div class="cab"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0f766e"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg><h3>Guías</h3></div>
+        <p class="que">Guías de despacho y de consignación.</p>
+        <ul>
+          <li>Guías en PDF tamaño carta, listas para imprimir o enviar al cliente.</li>
+          <li>Clientes guardados y listas de precios: mayorista, oferta y consignación, con precio por pack.</li>
+          <li>Abonos y consignaciones pagadas o pendientes.</li>
+          <li>Historial con filtros e informe del día, la semana o el mes, para descargar como planilla.</li>
+          <li>Código QR con tu catálogo en cada guía.</li>
+          <li>Auditoría: queda registrado quién cambió qué.</li>
+        </ul>
+        <div class="donde">Android · Windows · Navegador</div>
+      </article>
+
+      <article class="app" style="--c:var(--inv)" id="app-inventario">
+        <div class="cab"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#c2410c"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg><h3>Inventario</h3></div>
+        <p class="que">El stock al día, sin planillas.</p>
+        <ul>
+          <li>Cada venta de la Caja descuenta el stock sola.</li>
+          <li>Ingreso de mercadería por lista, con pistola, cámara o nombre.</li>
+          <li>Familias, marcas y varios códigos por producto (unidad, pack, caja).</li>
+          <li>Movimientos con el nombre de quién los hizo, para descargar como planilla.</li>
+          <li>Funciona sin internet y se pone al día al conectarse.</li>
+        </ul>
+        <div class="donde">Android</div>
+      </article>
+
+    </div>
+  </div>
+</section>
+
+<section class="juntas">
+  <div class="ancho">
+    <h2>Pensadas para el día a día</h2>
+    <p class="bajada">Para que el negocio no se detenga y tú sepas lo que pasa.</p>
+    <div class="tres">
+      <div class="punto"><div class="ic">📶</div><div><h3>Sin internet, igual vendes</h3><p>Todo queda guardado en el equipo y se envía solo cuando vuelve la conexión.</p></div></div>
+      <div class="punto"><div class="ic">🔐</div><div><h3>Cada uno con su PIN</h3><p>Administradores y vendedores con permisos distintos. Anular ventas o dar descuentos lo autoriza un administrador.</p></div></div>
+      <div class="punto"><div class="ic">☁️</div><div><h3>Tus datos en la nube</h3><p>Si se pierde o se cambia un equipo, entras con tu cuenta y está todo.</p></div></div>
+      <div class="punto"><div class="ic">🔄</div><div><h3>Siempre al día</h3><p>Las mejoras llegan solas, sin reinstalar en el computador.</p></div></div>
+      <div class="punto"><div class="ic">🧩</div><div><h3>Pagas solo lo que usas</h3><p>Parte con una app y suma otra cuando la necesites.</p></div></div>
+      <div class="punto"><div class="ic">🧾</div><div><h3>Boleta electrónica (pronto)</h3><p>En preparación: la Caja emitirá la boleta electrónica del SII al cobrar.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="descargas">
+  <div class="ancho">
+    <h2>Descargas</h2>
+    <p class="bajada">Para usarlas necesitas una cuenta de El Timonel. ¿Primera vez? Mira las <a href="../ayuda/">instrucciones paso a paso</a>.</p>
+    <div class="descargas">
+      <div class="desc">
+        <h3><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg>Caja</h3>
+        <div class="btns">
+          <a class="btn borde" data-descarga="caja-android" href="#">📱 Android (APK)</a>
+          <a class="btn borde" data-descarga="caja-windows" href="#">💻 Windows (instalador)</a>
+          <a class="btn borde" href="../pos/">🌐 Abrir en el navegador</a>
+        </div>
+      </div>
+      <div class="desc">
+        <h3><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0f766e"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg>Guías</h3>
+        <div class="btns">
+          <a class="btn borde" data-descarga="guias-android" href="#">📱 Android (APK)</a>
+          <a class="btn borde" data-descarga="guias-windows" href="#">💻 Windows (instalador)</a>
+          <a class="btn borde" href="../guias/">🌐 Abrir en el navegador</a>
+        </div>
+      </div>
+      <div class="desc">
+        <h3><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#c2410c"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg>Inventario</h3>
+        <p class="nota" style="margin-top:0">La app de Inventario (Android) se entrega al contratarla.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="cotizar">
+  <div class="ancho">
+    <div class="cotizar">
+      <h2>Pide tu cotización</h2>
+      <p>Cuéntanos qué vende tu negocio y cuántas cajas o equipos tienes, y te armamos una propuesta con las apps que necesitas.</p>
+      <div class="btns" id="contacto">
+        <a class="btn pri oculto" id="cWhatsapp" target="_blank" rel="noopener">💬 Escríbenos por WhatsApp</a>
+        <a class="btn sec oculto" id="cCorreo">✉️ Escríbenos un correo</a>
+      </div>
+      <p class="oculto" id="cPronto" style="margin-bottom:0">Muy pronto podrás pedir tu cotización desde aquí.</p>
+    </div>
+  </div>
+</section>
+
+<footer>El Timonel · Apps para negocios · <a href="../ayuda/">Instrucciones</a></footer>
+
+<script>
+// ---- Contacto: escribe aquí el WhatsApp (con +56) y/o el correo. Vacíos = los botones no se muestran. ----
+const CONTACTO = { whatsapp: '', correo: '' };
+const MENSAJE = 'Hola, quiero cotizar las apps de El Timonel para mi negocio.';
+
+// Descargas públicas (las publica cada compilación en GitHub, siempre la última versión)
+const REPO = 'https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/';
+const DESCARGAS = {
+  'caja-android': 'caja-android/ElTimonel-Caja.apk',
+  'caja-windows': 'caja-windows/ElTimonel-Caja-Windows.exe',
+  'guias-android': 'guias-android/ElTimonel-Guias.apk',
+  'guias-windows': 'guias-windows/ElTimonel-Guias-Windows.exe',
+};
+document.querySelectorAll('[data-descarga]').forEach((a) => { a.href = REPO + DESCARGAS[a.dataset.descarga]; });
+
+(function contacto() {
+  const ws = String(CONTACTO.whatsapp || '').replace(/[^\d]/g, '');
+  const co = String(CONTACTO.correo || '').trim();
+  if (ws) { const a = document.getElementById('cWhatsapp'); a.href = 'https://wa.me/' + ws + '?text=' + encodeURIComponent(MENSAJE); a.classList.remove('oculto'); }
+  if (co) { const a = document.getElementById('cCorreo'); a.href = 'mailto:' + co + '?subject=' + encodeURIComponent('Cotización El Timonel') + '&body=' + encodeURIComponent(MENSAJE); a.classList.remove('oculto'); }
+  if (!ws && !co) document.getElementById('cPronto').classList.remove('oculto');
+})();
+</script>
+</body>
+</html>

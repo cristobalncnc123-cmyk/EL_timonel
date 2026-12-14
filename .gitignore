@@ -3,3 +3,4 @@ tests/admin/capturas/
 tests/guias/capturas/
 __pycache__/
 tests/sii/node_modules/
+tests/paginas/capturas/

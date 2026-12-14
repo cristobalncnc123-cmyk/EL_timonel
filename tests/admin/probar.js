@@ -152,6 +152,7 @@ async function entrar(page, correo, clave) {
      'crea el cliente con correo, contraseña, apps y vencimiento');
   const acceso = await page.textContent('#cTexto');
   ok(acceso.includes('rosita@correo.cl') && acceso.includes(clave) && acceso.includes('/EL_timonel/pos/'), 'muestra los datos de acceso para enviar al cliente');
+  ok(acceso.includes('Instrucciones y descargas: https://cristobalncnc123-cmyk.github.io/EL_timonel/ayuda/'), 'los datos de acceso traen el enlace a las instrucciones');
   ok((await page.getAttribute('#cWsp', 'href')).startsWith('https://wa.me/?text='), 'se pueden enviar por WhatsApp');
   await page.click('#cCopiar');
   ok((await page.evaluate(() => navigator.clipboard.readText())).includes(clave), 'botón copiar');

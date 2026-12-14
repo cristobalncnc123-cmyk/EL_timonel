@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+// Pruebas de las páginas públicas: presentación (presentacion/) e instrucciones (ayuda/), en Chromium.
+// Uso (desde la raíz): node tests/paginas/probar.js     Con FOTOS=1 guarda capturas en tests/paginas/capturas/.
+'use strict';
+const path = require('path'), fs = require('fs');
+const { chromium } = require('playwright');
+
+const RAIZ = path.resolve(__dirname, '..', '..');
+const FOTOS = process.env.FOTOS === '1';
+const REL = 'https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/';
+let bien = 0, mal = 0;
+function ok(c, n) { if (c) { bien++; console.log('OK    ' + n); } else { mal++; console.log('FALLA ' + n); } }
+async function foto(page, n) { if (FOTOS) { fs.mkdirSync(path.join(__dirname, 'capturas'), { recursive: true }); await page.screenshot({ path: path.join(__dirname, 'capturas', n + '.png'), fullPage: true }); } }
+const url = (rel) => 'file://' + path.join(RAIZ, rel);
+
+// Cada descarga apunta a lo que publican los workflows (mismo tag y nombre de archivo).
+function descargasDeWorkflows() {
+  const out = {};
+  for (const f of fs.readdirSync(path.join(RAIZ, '.github', 'workflows'))) {
+    const t = fs.readFileSync(path.join(RAIZ, '.github', 'workflows', f), 'utf8');
+    const m = /gh release upload (\S+) "([^"]+)"/.exec(t);
+    if (m) out[m[1]] = m[1] + '/' + m[2];
+  }
+  return out;
+}
+
+async function revisarComun(page, nombre) {
+  // Enlaces internos (#ancla) existen
+  const anclas = await page.$$eval('a[href^="#"]', (as) => as.map((a) => a.getAttribute('href')).filter((h) => h.length > 1));
+  const faltan = [];
+  for (const h of anclas) if (!(await page.$(h))) faltan.push(h);
+  ok(!faltan.length, nombre + ': todas las anclas existen' + (faltan.length ? ' (faltan ' + faltan.join(', ') + ')' : ''));
+  // Enlaces relativos a otras páginas del sitio existen en el repositorio
+  const rel = await page.$$eval('a[href^="../"]', (as) => [...new Set(as.map((a) => a.getAttribute('href')))]);
+  const base = path.dirname(new URL(page.url()).pathname);
+  const rotos = rel.filter((h) => !fs.existsSync(path.join(path.resolve(base, h.split('#')[0]), h.endsWith('/') ? 'index.html' : '')));
+  ok(rel.length > 0 && !rotos.length, nombre + ': enlaces a otras páginas existen (' + rel.join(' ') + ')' + (rotos.length ? ' ROTOS ' + rotos : ''));
+  // Descargas
+  const W = descargasDeWorkflows();
+  const desc = await page.$$eval('[data-descarga]', (as) => as.map((a) => [a.dataset.descarga, a.href]));
+  ok(desc.length >= 4, nombre + ': tiene ' + desc.length + ' botones de descarga');
+  ok(desc.every(([k, h]) => W[k] && h === 'https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/' + W[k]),
+    nombre + ': cada descarga coincide con lo que publica su workflow');
+  // Nada de datos de clientes / otra marca
+  const txt = await page.evaluate(() => document.documentElement.outerHTML);
+  ok(!/gallardo/i.test(txt), nombre + ': no menciona otra marca');
+  ok(!/@gmail\.com|supabase\.co|service_role/i.test(txt), nombre + ': sin correos ni datos internos');
+}
+
+async function sinDesborde(page, nombre) {
+  const ancho = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  ok(ancho <= 0, nombre + ': sin barra horizontal (sobra ' + ancho + ' px)');
+}
+
+(async () => {
+  const nav = await chromium.launch();
+  const W = descargasDeWorkflows();
+  ok(['caja-android', 'caja-windows', 'guias-android', 'guias-windows'].every((k) => W[k]), 'los 4 workflows publican descarga pública');
+  for (const f of fs.readdirSync(path.join(RAIZ, '.github', 'workflows'))) {
+    const t = fs.readFileSync(path.join(RAIZ, '.github', 'workflows', f), 'utf8');
+    if (/gh release upload/.test(t)) ok(/permissions:\s*\n\s*contents: write/.test(t) && /if: github.ref == 'refs\/heads\/main'/.test(t), f + ': permiso de escritura y solo desde main');
+  }
+
+  for (const [nombre, rel] of [['presentación', 'presentacion/index.html'], ['instrucciones', 'ayuda/index.html']]) {
+    for (const [disp, vp] of [['PC', { width: 1280, height: 900 }], ['celular', { width: 360, height: 740 }]]) {
+      const ctx = await nav.newContext({ viewport: vp });
+      const page = await ctx.newPage();
+      const errores = [];
+      page.on('pageerror', (e) => errores.push(e.message));
+      page.on('console', (m) => { if (m.type() === 'error') errores.push(m.text()); });
+      await page.goto(url(rel));
+      ok(!errores.length, nombre + ' (' + disp + '): sin errores' + (errores.length ? ': ' + errores.join(' | ') : ''));
+      await sinDesborde(page, nombre + ' (' + disp + ')');
+      if (disp === 'PC') await revisarComun(page, nombre);
+      await foto(page, nombre.replace(/[^a-z]/gi, '') + '-' + disp);
+      await ctx.close();
+    }
+  }
+
+  // Presentación: contacto vacío → aviso "muy pronto"; con datos → botones correctos
+  {
+    const page = await nav.newPage();
+    await page.goto(url('presentacion/index.html'));
+    ok(await page.isVisible('#cPronto') && !(await page.isVisible('#cWhatsapp')) && !(await page.isVisible('#cCorreo')), 'presentación: sin contacto muestra "muy pronto" y oculta los botones');
+    ok((await page.$$('.app')).length === 3, 'presentación: muestra las 3 apps');
+    // Con datos de contacto (se cambia la constante antes de que corra el script)
+    const html = fs.readFileSync(path.join(RAIZ, 'presentacion', 'index.html'), 'utf8')
+      .replace("const CONTACTO = { whatsapp: '', correo: '' };", "const CONTACTO = { whatsapp: '+56 9 1234 5678', correo: 'ventas@ejemplo.cl' };");
+    ok(html.includes("ventas@ejemplo.cl"), 'presentación: la constante CONTACTO se puede editar');
+    const tmp = path.join(RAIZ, 'presentacion', '_prueba.html');
+    fs.writeFileSync(tmp, html);
+    try {
+      await page.goto(url('presentacion/_prueba.html'));
+      const ws = await page.getAttribute('#cWhatsapp', 'href'), co = await page.getAttribute('#cCorreo', 'href');
+      ok(await page.isVisible('#cWhatsapp') && ws.startsWith('https://wa.me/56912345678?text=Hola'), 'presentación: botón de WhatsApp con el número limpio y el mensaje');
+      ok(await page.isVisible('#cCorreo') && co.startsWith('mailto:ventas@ejemplo.cl?subject='), 'presentación: botón de correo');
+      ok(!(await page.isVisible('#cPronto')), 'presentación: con contacto no sale "muy pronto"');
+    } finally { fs.unlinkSync(tmp); }
+    await page.close();
+  }
+
+  // Instrucciones: el índice tiene una entrada por sección, numeradas en orden
+  {
+    const page = await nav.newPage();
+    await page.goto(url('ayuda/index.html'));
+    const ind = await page.$$eval('.indice a', (as) => as.map((a) => a.getAttribute('href')));
+    const sec = await page.$$eval('main section', (ss) => ss.map((s) => '#' + s.id));
+    ok(JSON.stringify(ind) === JSON.stringify(sec), 'instrucciones: el índice sigue el orden de las ' + sec.length + ' secciones');
+    const nums = await page.$$eval('main h2 .n', (ns) => ns.map((n) => Number(n.textContent)));
+    ok(nums.every((n, i) => n === i + 1), 'instrucciones: secciones numeradas 1..' + nums.length);
+    // Los nombres de botones que cita existen en las apps
+    const caja = fs.readFileSync(path.join(RAIZ, 'pos', 'index.html'), 'utf8');
+    const guias = fs.readFileSync(path.join(RAIZ, 'guias', 'index.html'), 'utf8');
+    for (const b of ['👥 Usuarios', '🏪 Datos del comprobante', '📦 Productos', '⚡ Botones rápidos', '🖥 Cajas', '🖨 Impresora y cajón',
+      '🔐 Cerrar sesión en todos los equipos', 'Crear administrador', '¿Olvidaste la contraseña?', '＋ Descuento o nota', 'Usar en este equipo',
+      'Ingreso de efectivo', 'Egreso de efectivo', 'Ventas del día', 'Cierre de caja', 'Vender']) {
+      ok(caja.includes(b), 'instrucciones: la Caja tiene "' + b + '"');
+    }
+    ok(guias.includes('⚙️ Datos de las guías') || guias.includes("'⚙️', 'Datos de las guías'"), 'instrucciones: Guías tiene "Datos de las guías"');
+    await page.close();
+  }
+
+  await nav.close();
+  console.log('\n' + bien + ' bien, ' + mal + ' mal');
+  process.exit(mal ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

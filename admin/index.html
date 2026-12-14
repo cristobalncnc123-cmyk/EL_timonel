@@ -103,6 +103,7 @@ const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW';  // clave pública (va en las apps)
 const FN_URL = SB_URL + '/functions/v1/admin-clientes';
 const URL_CAJA = 'https://cristobalncnc123-cmyk.github.io/EL_timonel/pos/';
+const URL_AYUDA = 'https://cristobalncnc123-cmyk.github.io/EL_timonel/ayuda/';
 const MODULOS = [['inventario', 'Inventario'], ['pos', 'Caja (punto de venta)'], ['guias', 'Guías de despacho']];
 const NOMBRE_MOD = Object.fromEntries(MODULOS);
 const K_SES = 'tm_admin_ses';  // sessionStorage: al cerrar el navegador hay que volver a entrar
@@ -266,6 +267,7 @@ function textoAcceso(nombre, correo, clave) {
     + 'Correo: ' + correo + '\n'
     + 'Contraseña: ' + clave + '\n'
     + 'Caja en el computador: ' + URL_CAJA + '\n'
+    + 'Instrucciones y descargas: ' + URL_AYUDA + '\n'
     + 'Puedes cambiar la contraseña con "¿Olvidaste tu contraseña?".';
 }
 function ventanaCopiar(titulo, texto, extra) {

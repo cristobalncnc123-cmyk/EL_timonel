@@ -11,6 +11,10 @@ on:
     paths: ['apps/guias-windows/**', '.github/workflows/guias-windows.yml']
   workflow_dispatch:
 
+# contents: write = publicar la descarga pública (Releases)
+permissions:
+  contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -61,3 +65,17 @@ jobs:
         with:
           name: guias-windows
           path: apps/guias-windows/salida/*.exe
+
+      # Descarga pública con enlace fijo (la usan la página de presentación y las instrucciones):
+      # https://github.com/${{ github.repository }}/releases/download/guias-windows/ElTimonel-Guias-Windows.exe
+      - name: Publicar descarga pública
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp salida/*.exe "ElTimonel-Guias-Windows.exe"
+          NOTAS="Última versión (compilación ${{ github.run_number }}). Instrucciones: https://cristobalncnc123-cmyk.github.io/EL_timonel/ayuda/"
+          gh release view guias-windows -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create guias-windows -R "$GITHUB_REPOSITORY" --target main --latest=false --title "El Timonel · Guías para Windows" --notes "$NOTAS"
+          gh release upload guias-windows "ElTimonel-Guias-Windows.exe" --clobber -R "$GITHUB_REPOSITORY"
+          gh release edit guias-windows -R "$GITHUB_REPOSITORY" --notes "$NOTAS"

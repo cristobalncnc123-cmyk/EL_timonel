@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>El Timonel · Instrucciones para empezar</title>
+<meta name="description" content="Paso a paso para empezar con las apps de El Timonel: instalar, entrar, crear usuarios, cargar productos, vender y cerrar la caja.">
+<meta name="theme-color" content="#14213d">
+<link rel="icon" href="../pos/icono.svg" type="image/svg+xml">
+<style>
+:root{--fondo:#f6f7fb;--papel:#fff;--tinta:#14213d;--suave:#4b5563;--linea:#e3e6ef;--azul:#14213d;--oro:#f2b134;--caja:#4f46e5;--guias:#0f766e;--inv:#c2410c;--aviso:#fff7e6}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--tinta);background:var(--fondo);line-height:1.6;font-size:17px}
+a{color:#1d4ed8}
+header.barra{position:sticky;top:0;z-index:5;background:var(--azul);color:#fff}
+header.barra .in{max-width:1080px;margin:0 auto;padding:0 20px;display:flex;align-items:center;gap:12px;height:58px}
+.marca{display:flex;align-items:center;gap:10px;font-weight:700;color:#fff;text-decoration:none}
+.marca svg{width:30px;height:30px}
+header nav{margin-left:auto}
+header nav a{color:#fff;opacity:.85;text-decoration:none}
+.portada{background:var(--azul);color:#fff;padding:36px 20px 44px}
+.portada .in{max-width:1080px;margin:0 auto}
+.portada h1{margin:0 0 10px;font-size:clamp(1.7em,4.5vw,2.4em);line-height:1.2}
+.portada p{margin:0;opacity:.9;max-width:700px}
+.cuerpo{max-width:1080px;margin:0 auto;padding:28px 20px 60px;display:grid;grid-template-columns:250px 1fr;gap:36px}
+main{min-width:0}
+.indice{position:sticky;top:76px;align-self:start;background:var(--papel);border:1px solid var(--linea);border-radius:14px;padding:16px 18px;font-size:.95em}
+.indice b{display:block;margin-bottom:6px}
+.indice ol{margin:0;padding-left:1.2em}
+.indice li{margin:4px 0}
+.indice a{text-decoration:none;color:var(--tinta)}
+.indice a:hover{text-decoration:underline}
+main section{background:var(--papel);border:1px solid var(--linea);border-radius:16px;padding:22px 26px;margin-bottom:20px;scroll-margin-top:76px}
+main h2{margin:0 0 12px;font-size:1.35em;display:flex;align-items:center;gap:10px}
+main h2 .n{background:var(--azul);color:#fff;border-radius:99px;min-width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center;font-size:.8em}
+main h3{margin:18px 0 6px;font-size:1.08em}
+main ol,main ul{padding-left:1.3em;margin:8px 0}
+main li{margin:6px 0}
+.etq{display:inline-block;font-size:.78em;font-weight:700;color:#fff;border-radius:6px;padding:1px 8px;vertical-align:2px}
+.etq.caja{background:var(--caja)}.etq.guias{background:var(--guias)}.etq.inv{background:var(--inv)}
+.boton{display:inline-block;background:#eef0f6;border:1px solid #d6dae6;border-radius:6px;padding:0 7px;font-weight:600;white-space:nowrap}
+.ojo{background:var(--aviso);border-left:4px solid var(--oro);padding:10px 14px;border-radius:8px;margin:12px 0}
+.desc{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.desc a{display:inline-block;background:var(--azul);color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:600}
+.desc a.sec{background:#eef0f6;color:var(--tinta);border:1px solid #d6dae6}
+footer{text-align:center;color:var(--suave);font-size:.9em;padding:0 20px 40px}
+@media (max-width:820px){.cuerpo{grid-template-columns:minmax(0,1fr)}.boton{white-space:normal;display:inline;-webkit-box-decoration-break:clone;box-decoration-break:clone}main section{padding:18px 16px}.indice{position:static!important}}
+</style>
+</head>
+<body>
+
+<header class="barra"><div class="in">
+  <a class="marca" href="../presentacion/"><svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="#f2b134" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg>El Timonel</a>
+  <nav><a href="../presentacion/">Conoce las apps</a></nav>
+</div></header>
+
+<div class="portada"><div class="in">
+  <h1>Instrucciones para empezar</h1>
+  <p>Paso a paso, desde que recibes tu cuenta hasta tu primer cierre de caja. Las etiquetas <span class="etq caja">Caja</span> <span class="etq guias">Guías</span> <span class="etq inv">Inventario</span> indican a qué app corresponde cada parte.</p>
+</div></div>
+
+<div class="cuerpo">
+  <aside class="indice">
+    <b>Contenido</b>
+    <ol>
+      <li><a href="#cuenta">Tu cuenta</a></li>
+      <li><a href="#instalar">Instalar las apps</a></li>
+      <li><a href="#entrar">Entrar por primera vez</a></li>
+      <li><a href="#usuarios">Usuarios y PIN</a></li>
+      <li><a href="#negocio">Datos del negocio</a></li>
+      <li><a href="#productos">Cargar productos</a></li>
+      <li><a href="#vender">Vender</a></li>
+      <li><a href="#efectivo">Ingresos y egresos</a></li>
+      <li><a href="#anular">Ventas del día y anular</a></li>
+      <li><a href="#cierre">Cierre de caja</a></li>
+      <li><a href="#cajas">Varias cajas</a></li>
+      <li><a href="#impresora">Impresora y cajón</a></li>
+      <li><a href="#guias">Guías de despacho</a></li>
+      <li><a href="#inventario">Inventario</a></li>
+      <li><a href="#sinred">Sin internet</a></li>
+      <li><a href="#problemas">Problemas frecuentes</a></li>
+    </ol>
+  </aside>
+
+  <main>
+    <section id="cuenta">
+      <h2><span class="n">1</span>Tu cuenta</h2>
+      <p>Al contratar recibes los datos de la <b>cuenta del negocio</b>: un <b>correo</b> y una <b>contraseña</b>. Es una sola cuenta para todo el local y sirve en todas las apps que tengas.</p>
+      <ul>
+        <li>Se usa solo al instalar o conectar un equipo nuevo. El día a día es con el PIN de cada persona (paso 4).</li>
+        <li>Puedes cambiar la contraseña cuando quieras con <span class="boton">¿Olvidaste la contraseña?</span> en la pantalla de ingreso.</li>
+        <li>No la compartas con los vendedores: ellos solo necesitan su PIN.</li>
+      </ul>
+    </section>
+
+    <section id="instalar">
+      <h2><span class="n">2</span>Instalar las apps</h2>
+      <h3>📱 En el celular o tablet Android</h3>
+      <ol>
+        <li>Abre el enlace de descarga desde el celular. Se descarga un archivo que termina en <b>.apk</b>.</li>
+        <li>Tócalo para instalarlo. La primera vez Android pide permiso: toca <span class="boton">Configuración</span>, activa <b>Permitir de esta fuente</b> y vuelve.</li>
+        <li>Toca <span class="boton">Instalar</span>. Si aparece un aviso de Play Protect, elige <span class="boton">Instalar de todas formas</span>: la app no viene de Play Store, viene directo de nosotros.</li>
+        <li>Para actualizar, descarga e instala el archivo nuevo <b>encima</b> del anterior. No desinstales: así no pierdes nada.</li>
+      </ol>
+      <div class="desc">
+        <a data-descarga="caja-android" href="#">Caja para Android</a>
+        <a data-descarga="guias-android" href="#">Guías para Android</a>
+      </div>
+      <p>La app de Inventario se entrega al contratarla.</p>
+      <h3>💻 En el computador con Windows</h3>
+      <ol>
+        <li>Descarga el instalador (<b>.exe</b>) y ábrelo.</li>
+        <li>Si Windows muestra <b>"Windows protegió su PC"</b>, toca <span class="boton">Más información</span> y luego <span class="boton">Ejecutar de todas formas</span>.</li>
+        <li>Queda un acceso directo en el escritorio. El programa se actualiza solo: no hay que reinstalarlo.</li>
+      </ol>
+      <div class="desc">
+        <a data-descarga="caja-windows" href="#">Caja para Windows</a>
+        <a data-descarga="guias-windows" href="#">Guías para Windows</a>
+      </div>
+      <h3>🌐 Sin instalar nada (navegador)</h3>
+      <p>Caja y Guías también se abren en Chrome o Edge, en cualquier computador:</p>
+      <div class="desc">
+        <a class="sec" href="../pos/">Abrir la Caja</a>
+        <a class="sec" href="../guias/">Abrir Guías</a>
+      </div>
+      <p>Para la impresora térmica y el cajón de dinero conviene el programa de Windows (paso 12).</p>
+    </section>
+
+    <section id="entrar">
+      <h2><span class="n">3</span>Entrar por primera vez</h2>
+      <ol>
+        <li>Abre la app y escribe el <b>correo</b> y la <b>contraseña</b> de la cuenta del negocio. Necesitas internet solo esta vez.</li>
+        <li>Si el negocio todavía no tiene usuarios, la app pide <span class="boton">Crear administrador</span>: escribe tu nombre y elige un <b>PIN de 4 números</b>.</li>
+        <li>Listo: desde ahora cada persona entra tocando su nombre y escribiendo su PIN.</li>
+      </ol>
+      <div class="ojo">En cada equipo nuevo se repite solo el paso 1. Los usuarios, productos y ventas ya están en la nube.</div>
+    </section>
+
+    <section id="usuarios">
+      <h2><span class="n">4</span>Usuarios y PIN</h2>
+      <p>Hay dos tipos de usuario:</p>
+      <ul>
+        <li><b>Administrador:</b> puede hacer todo. Configura, anula ventas, autoriza descuentos y retiros, y ve todas las cajas.</li>
+        <li><b>Vendedor:</b> vende, registra ingresos y egresos, y hace el cierre de su caja.</li>
+      </ul>
+      <p>Para agregar a alguien: <span class="boton">Menú ☰</span> → <span class="boton">👥 Usuarios</span> → escribe el nombre, su PIN de 4 números y su rol. Los usuarios son los mismos en todas las apps.</p>
+      <ul>
+        <li>Si alguien olvida su PIN, un administrador se lo cambia en <span class="boton">👥 Usuarios</span>.</li>
+        <li>Para que alguien deje de usar las apps, quítalo de la lista. Sus ventas quedan registradas.</li>
+        <li>Después de 5 PIN equivocados hay que esperar unos segundos antes de intentar de nuevo.</li>
+      </ul>
+    </section>
+
+    <section id="negocio">
+      <h2><span class="n">5</span>Datos del negocio <span class="etq caja">Caja</span> <span class="etq guias">Guías</span></h2>
+      <ul>
+        <li><span class="etq caja">Caja</span> <span class="boton">Menú ☰</span> → <span class="boton">🏪 Datos del comprobante</span>: nombre, RUT, giro, dirección, teléfono, logo y mensaje al pie del comprobante.</li>
+        <li><span class="etq guias">Guías</span> Inicio → <span class="boton">⚙️ Datos de las guías</span>: el encabezado de las guías y el enlace de tu catálogo (sale como código QR).</li>
+      </ul>
+    </section>
+
+    <section id="productos">
+      <h2><span class="n">6</span>Cargar productos <span class="etq caja">Caja</span></h2>
+      <ol>
+        <li>En el Inicio toca <span class="boton">📦 Productos</span> (solo administradores).</li>
+        <li>Toca agregar y lee el <b>código de barras</b> con la pistola o la cámara.</li>
+        <li>Escribe nombre, precio (con IVA incluido) y, si quieres, familia y marca.</li>
+        <li>Marca <b>Exento de IVA</b> en los productos que no llevan IVA (por ejemplo, cigarros).</li>
+      </ol>
+      <ul>
+        <li><b>Otros códigos:</b> un mismo producto puede tener más códigos, por ejemplo el de la caja de 12 unidades, con su propio precio. Al venderlo se descuentan las 12 unidades.</li>
+        <li><b>Familias:</b> sirven para separar los productos en botones en la pantalla de venta (bebidas, abarrotes…).</li>
+        <li><b>Botones rápidos:</b> para lo que no tiene código (pan, bolsas, hielo): <span class="boton">Menú ☰</span> → <span class="boton">⚡ Botones rápidos</span>.</li>
+        <li>Si al vender lees un código que no existe, un administrador puede guardarlo ahí mismo como producto nuevo.</li>
+      </ul>
+    </section>
+
+    <section id="vender">
+      <h2><span class="n">7</span>Vender <span class="etq caja">Caja</span></h2>
+      <ol>
+        <li>En el Inicio toca <span class="boton">🛒 Vender</span>.</li>
+        <li>Agrega productos: con la <b>pistola</b>, con la <b>cámara</b> 📷, buscando por nombre o con un botón rápido.</li>
+        <li>Toca <span class="boton">Cobrar</span>, elige cómo paga el cliente y, si es en efectivo, escribe con cuánto paga: la app calcula el vuelto.</li>
+        <li>Sale el comprobante: puedes imprimirlo (en el computador) o compartirlo como imagen o PDF.</li>
+      </ol>
+      <ul>
+        <li><b>Descuentos:</b> en el cobro, <span class="boton">＋ Descuento o nota</span>. Si lo da un vendedor, un administrador lo autoriza con su PIN.</li>
+        <li>El comprobante muestra lo afecto, lo exento, el neto y el IVA.</li>
+      </ul>
+    </section>
+
+    <section id="efectivo">
+      <h2><span class="n">8</span>Ingresos y egresos de efectivo <span class="etq caja">Caja</span></h2>
+      <ul>
+        <li><span class="boton">💵 Ingreso de efectivo</span>: cuando agregas plata a la caja (sencillo, aporte).</li>
+        <li><span class="boton">💸 Egreso de efectivo</span>: pago a un proveedor (pide su nombre) o retiro de caja. El retiro de un vendedor lo autoriza un administrador.</li>
+        <li>No se puede sacar más efectivo del que hay en la caja. Todo se suma o resta en el cierre.</li>
+      </ul>
+    </section>
+
+    <section id="anular">
+      <h2><span class="n">9</span>Ventas del día y anular <span class="etq caja">Caja</span></h2>
+      <ul>
+        <li><span class="boton">🧾 Ventas del día</span> muestra cada venta con su comprobante, para volver a imprimirlo o compartirlo.</li>
+        <li>Para <b>anular</b> una venta, ábrela y toca anular: lo hace un administrador con su PIN. El stock vuelve y la devolución se descuenta del efectivo.</li>
+      </ul>
+    </section>
+
+    <section id="cierre">
+      <h2><span class="n">10</span>Cierre de caja <span class="etq caja">Caja</span></h2>
+      <ol>
+        <li>Al final del turno toca <span class="boton">🔒 Cierre de caja</span>.</li>
+        <li>Revisa el resumen: ventas por forma de pago, ingresos, egresos y el <b>efectivo que debería haber</b>.</li>
+        <li>Cuenta la plata y escribe cuánto hay y cuánto dejas para el próximo turno. La app muestra si sobra o falta.</li>
+        <li>Confirma: se guarda el cierre y sale su comprobante. El siguiente turno parte desde cero.</li>
+      </ol>
+      <p>Los cierres anteriores quedan guardados en la misma pantalla.</p>
+    </section>
+
+    <section id="cajas">
+      <h2><span class="n">11</span>Varias cajas <span class="etq caja">Caja</span></h2>
+      <p>Si tienes más de un punto de cobro, cada equipo puede ser una caja distinta, con su propio turno y cierre.</p>
+      <ol>
+        <li>En el equipo, <span class="boton">Menú ☰</span> → <span class="boton">🖥 Cajas</span> (administrador).</li>
+        <li>Agrega la caja (por ejemplo "Caja 2") y toca <span class="boton">Usar en este equipo</span>.</li>
+      </ol>
+      <p>El nombre de la caja se ve arriba en la pantalla. El administrador ve el turno de todas las cajas en el cierre.</p>
+    </section>
+
+    <section id="impresora">
+      <h2><span class="n">12</span>Impresora y cajón de dinero <span class="etq caja">Caja</span></h2>
+      <p>Funciona con impresoras térmicas de 80 mm (por ejemplo XP-80) y el cajón conectado a la impresora.</p>
+      <h3>Con el programa de Windows (recomendado)</h3>
+      <ol>
+        <li>Instala primero la impresora en Windows con su driver.</li>
+        <li>En la Caja: <span class="boton">Menú ☰</span> → <span class="boton">🖨 Impresora y cajón</span>, elige la impresora y marca si quieres imprimir al cobrar y abrir el cajón.</li>
+        <li>Desde ahí puedes probar la impresión y abrir el cajón.</li>
+      </ol>
+      <h3>Desde el navegador</h3>
+      <p>Al imprimir se abre la ventana de impresión. En la configuración de la XP-80 elige papel de rollo <b>80 × 3276 mm</b>, márgenes <b>Ninguno</b> y sin encabezados.</p>
+      <p>En el celular el comprobante se <b>comparte</b> (WhatsApp, correo…) en vez de imprimirse.</p>
+    </section>
+
+    <section id="guias">
+      <h2><span class="n">13</span>Guías de despacho <span class="etq guias">Guías</span></h2>
+      <ol>
+        <li><b>Clientes:</b> en la pestaña Clientes guarda los clientes con su RUT y dirección, para elegirlos rápido en cada guía.</li>
+        <li><b>Precios:</b> en la pestaña Precios carga los productos con precio unitario y pack, en las listas mayorista, oferta o consignación.</li>
+        <li><b>Nueva guía:</b> elige despacho o consignación, Factura o Boleta, el cliente y los productos (puedes buscarlos por lista de precios). Al guardar sale el PDF para imprimir o enviar.</li>
+        <li><b>Historial:</b> todas las guías con filtros por tipo, estado y fechas. Ahí se marcan las consignaciones pagadas.</li>
+        <li><b>Informe:</b> lo vendido hoy, en 7 o en 30 días, para descargar como planilla.</li>
+      </ol>
+      <p>Si también tienes Inventario, en Precios puedes <b>enlazar</b> cada precio con su producto. Así sus packs aparecen también en la Caja.</p>
+    </section>
+
+    <section id="inventario">
+      <h2><span class="n">14</span>Inventario <span class="etq inv">Inventario</span></h2>
+      <ul>
+        <li>Cada venta de la Caja descuenta el stock sola. Una anulación lo devuelve.</li>
+        <li>Para la mercadería que llega: Inicio → <b>Ingreso de mercadería</b>. Lee los códigos (o búscalos por nombre), escribe la cantidad y al final toca <b>Registrar ingreso</b>.</li>
+        <li>Si un producto creado en la Caja no tiene stock, la Caja avisa con "📦 sin stock" hasta que se ingrese en el inventario.</li>
+        <li>Si olvidas tu PIN en Inventario, usa <b>Olvidé mi PIN</b> con tu código de recuperación.</li>
+      </ul>
+    </section>
+
+    <section id="sinred">
+      <h2><span class="n">15</span>Sin internet</h2>
+      <ul>
+        <li>Puedes seguir vendiendo, haciendo guías y moviendo stock: todo queda guardado en el equipo.</li>
+        <li>Cuando vuelve internet, se envía solo. En <span class="boton">🧾 Ventas del día</span> verás cuántas quedan "por enviar".</li>
+        <li>Para entrar en un equipo nuevo o hacer el cierre de caja sí se necesita internet.</li>
+      </ul>
+    </section>
+
+    <section id="problemas">
+      <h2><span class="n">16</span>Problemas frecuentes</h2>
+      <h3>Olvidé la contraseña de la cuenta</h3>
+      <p>En la pantalla de ingreso toca <span class="boton">¿Olvidaste la contraseña?</span>, escribe el correo de la cuenta y abre el enlace que te llega (revisa también Spam).</p>
+      <h3>Perdí o me robaron un equipo</h3>
+      <p>Desde otro equipo, como administrador: <span class="boton">Menú ☰</span> → <span class="boton">🔐 Cerrar sesión en todos los equipos</span>. Luego cambia la contraseña de la cuenta.</p>
+      <h3>La cámara no lee el código</h3>
+      <p>Acerca o aleja el producto hasta que el código quede nítido dentro de la franja, con buena luz. Si no lo lee, búscalo por nombre.</p>
+      <h3>No imprime</h3>
+      <p>Revisa que la impresora esté encendida, con papel y elegida en <span class="boton">🖨 Impresora y cajón</span>. Prueba imprimir una página desde Windows.</p>
+      <h3>"La licencia … no está activa"</h3>
+      <p>La app no está contratada o venció. Escríbenos para renovarla: tus datos no se pierden.</p>
+    </section>
+  </main>
+</div>
+
+<footer>El Timonel · Apps para negocios · <a href="../presentacion/">Conoce las apps</a></footer>
+
+<script>
+const REPO = 'https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/';
+const DESCARGAS = {
+  'caja-android': 'caja-android/ElTimonel-Caja.apk',
+  'caja-windows': 'caja-windows/ElTimonel-Caja-Windows.exe',
+  'guias-android': 'guias-android/ElTimonel-Guias.apk',
+  'guias-windows': 'guias-windows/ElTimonel-Guias-Windows.exe',
+};
+document.querySelectorAll('[data-descarga]').forEach((a) => { a.href = REPO + DESCARGAS[a.dataset.descarga]; });
+</script>
+</body>
+</html>

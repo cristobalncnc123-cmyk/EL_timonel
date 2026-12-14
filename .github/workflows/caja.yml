@@ -9,6 +9,10 @@ on:
     paths: ['pos/**', 'apps/pos/**', '.github/workflows/caja.yml']
   workflow_dispatch:
 
+# contents: write = publicar la descarga pública (Releases)
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -84,3 +88,16 @@ jobs:
         with:
           name: caja-apk
           path: apps/pos/salida/*.apk
+
+      # Descarga pública con enlace fijo (la usan la página de presentación y las instrucciones):
+      # https://github.com/${{ github.repository }}/releases/download/caja-android/ElTimonel-Caja.apk
+      - name: Publicar descarga pública
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp salida/*.apk "ElTimonel-Caja.apk"
+          NOTAS="Última versión (compilación ${{ github.run_number }}). Instrucciones: https://cristobalncnc123-cmyk.github.io/EL_timonel/ayuda/"
+          gh release view caja-android -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create caja-android -R "$GITHUB_REPOSITORY" --target main --latest=false --title "El Timonel · Caja para Android" --notes "$NOTAS"
+          gh release upload caja-android "ElTimonel-Caja.apk" --clobber -R "$GITHUB_REPOSITORY"
+          gh release edit caja-android -R "$GITHUB_REPOSITORY" --notes "$NOTAS"

@@ -30,6 +30,15 @@ pos/sw.js            trabajador de la versión web: abre la Caja sin internet (p
 admin/               panel de administración (solo web, no va en el APK): dar de alta clientes,
                      licencias, contraseñas, borrar clientes de prueba (no los 🔒 protegidos).
                      https://cristobalncnc123-cmyk.github.io/EL_timonel/admin/
+presentacion/        página pública para vender las apps (https://cristobalncnc123-cmyk.github.io/EL_timonel/presentacion/).
+                     Contacto: constante CONTACTO {whatsapp, correo} al final (vacía = "Muy pronto…"; el usuario dará el dato). Sin precios
+                     ("Pide tu cotización"). Inventario: "se entrega al contratarla" (su repositorio es privado).
+ayuda/               instrucciones para clientes nuevos (16 pasos con índice). Si cambias un botón o menú de las apps, actualízalas;
+                     tests/paginas/probar.js revisa que los nombres de botones citados existan en pos/ y guias/.
+                     Descargas públicas con enlace fijo: cada workflow (solo desde main) sube a GitHub Releases
+                     releases/download/<caja-android|guias-android|caja-windows|guias-windows>/ElTimonel-<Caja|Guias>[-Windows].<apk|exe>
+tests/paginas/       pruebas de presentacion/ y ayuda/ (node tests/paginas/probar.js): anclas, enlaces, descargas = workflows,
+                     contacto, sin desborde en celular
 supabase/            nucleo.sql, seguridad.sql, pos.sql, admin.sql, inventario.sql, guias.sql y seguridad_estricta.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
 supabase/functions/admin-clientes/  Edge Function (publicada) que crea cuentas con la clave secreta
 guias/               app de Guías de despacho y consignación (una página; web en
