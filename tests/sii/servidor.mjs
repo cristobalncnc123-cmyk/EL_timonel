@@ -223,6 +223,8 @@ comoApp(`select pos_cobrar('{"id":"v3","us":"ven","items":[{"nom":"Leche","pre":
   ok(malo.st === 400 && /descifrar/.test(malo.d.error), 'con otra clave de cifrado no se puede usar el certificado: ' + malo.d.error);
   const sinClave = await pedir({ accion: 'emitir', ...ven, venta_id: 'v4' }, { ...ENV, SII_CLAVE: '' });
   ok(sinClave.st === 400 && /Falta la clave de cifrado SII_CLAVE/.test(sinClave.d.error), 'sin la clave SII_CLAVE avisa: ' + sinClave.d.error);
+  const corta = await pedir({ accion: 'emitir', ...ven, venta_id: 'v4' }, { ...ENV, SII_CLAVE: 'muy corta' });
+  ok(corta.st === 400 && /24 caracteres/.test(corta.d.error), 'una frase corta como clave no sirve: ' + corta.d.error);
   const r2 = await pedir({ accion: 'emitir', ...ven, venta_id: 'v4' });
   ok(r2.st === 200 && r2.d.folio === 4, 'la reserva que falló se completa después con el mismo folio (4)');
   comoApp(`select pos_anular('v4', 'adm', 'prueba', '${PA}')`);
@@ -237,6 +239,15 @@ comoApp(`select pos_cobrar('{"id":"v3","us":"ven","items":[{"nom":"Leche","pre":
      'estado: folios y documentos por estado ' + JSON.stringify(e.d.documentos));
   const desc = await pedir({ accion: 'nada', ...ven });
   ok(desc.st === 400, 'acción desconocida');
+}
+{
+  // La clave también puede ser una frase larga (se convierte con SHA-256)
+  const A = await import(pathToFileURL(path.join(RAIZ, 'supabase/functions/_shared/sii/api.js')));
+  const FRASE = 'el timonel guarda bien sus certificados 2026';
+  const c = await A.cifrar(FRASE, 'hola ñandú', 'cert:x');
+  ok(await A.descifrar(FRASE, c, 'cert:x') === 'hola ñandú', 'con una frase larga como SII_CLAVE se cifra y descifra');
+  let otro = ''; try { await A.descifrar(FRASE, c, 'cert:y'); } catch (e) { otro = e.message; }
+  ok(/descifrar/.test(otro), 'lo cifrado para un negocio no sirve para otro');
 }
 ok(!SII.problemas.length, 'el SII simulado no encontró problemas ' + SII.problemas.join('; '));
 

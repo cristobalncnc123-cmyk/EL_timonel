@@ -50,8 +50,8 @@ tests/sql/           pruebas del SQL en PostgreSQL local (python3 tests/sql/prob
 tests/pos/           pruebas de la Caja en Chromium con Supabase simulado (node tests/pos/probar.js)
 tests/admin/         pruebas del panel (node tests/admin/probar.js)
 tests/funciones/     pruebas de la Edge Function con Node (node tests/funciones/probar.mjs)
-supabase/functions/_shared/sii/  núcleo de la boleta electrónica del SII (en preparación, aún sin usar en las apps)
-supabase/functions/sii/  Edge Function "sii" (manejar.js + index.ts) y supabase/sii.sql: AÚN NO publicadas/aplicadas
+supabase/functions/_shared/sii/  núcleo de la boleta electrónica del SII (lo usa la función "sii")
+supabase/functions/sii/  Edge Function "sii" (manejar.js + index.ts) y supabase/sii.sql: publicadas/aplicadas el 2026-12-14
 tests/sii/           sus pruebas: cd tests/sii && npm install; luego node tests/sii/probar.mjs (necesita openssl,
                      xmllint, xmlsec1, python3-lxml; con DENO=/ruta/deno compara también con Deno). xsd/ = esquemas del SII.
                      node tests/sii/servidor.mjs: la función "sii" contra PostgreSQL local + SII simulado (revisa esquema y firmas)
@@ -217,7 +217,7 @@ Núcleo `supabase/functions/_shared/sii/` (JS puro, WebCrypto, mismo resultado e
   repositorio ni en los equipos. `xml.leerXml` marca lo leído como `crudo` (se reescribe con sus mismos espacios: así un
   DTE guardado entra al envío sin romper su firma).
 - `api.js`: API REST de boletas (semilla → token → envío multipart con Cookie TOKEN → estado; certificación apicert/pangal,
-  producción api/rahue) y `cifrar`/`descifrar` (AES-GCM con el secreto `SII_CLAVE` de 32 bytes, amarrado a `cert:<negocio>`
+  producción api/rahue) y `cifrar`/`descifrar` (AES-GCM con el secreto `SII_CLAVE`: 32 bytes en base64 o una frase de 24+ caracteres → SHA-256; amarrado a `cert:<negocio>`
   o `caf:<negocio>`).
 Caja (etapa 3, Caja 1.21; opción A elegida por el usuario: la boleta la emite SIEMPRE el servidor, los folios no salen de ahí):
 `cargarDatos` baja `sii_estado()` → `sii` (`pos.sii.v1`, sin secretos; si la base no tiene sii.sql se ignora). `fnSii(cuerpo, us)` llama a la
@@ -232,11 +232,11 @@ generador propio, modo bytes ISO-8859-1, corrección nivel 5, 10 columnas; tabla
 documento: www.sii.cl". Menú (admin) → 🧾 Integración SII (`abrirSii`/`pintarSii`): estado, activar, certificado (RUT, contraseña, .pfx →
 base64 al servidor, nunca queda en el equipo), datos de la empresa, folios (CAF leído en ISO-8859-1), enviar y revisar. Pruebas:
 `pruebaBoleta` (SII simulado `conSii`; lee el PDF417 con ZXing en pantalla, térmica y PNG). Pendiente: nota de crédito (61) al anular.
-Servidor (etapa 2, HECHA pero sin publicar): `supabase/sii.sql` + Edge Function `sii` (`manejar.js`; acciones estado, config
+Servidor (etapa 2, PUBLICADA el 2026-12-14): `supabase/sii.sql` + Edge Function `sii` (`manejar.js`; acciones estado, config
 (admin: datos del emisor + .pfx + clave + RUT, revisa contraseña/RUT/vencimiento), folios (admin: CAF del mismo RUT, tipo 39/41),
 emitir (venta_id → `sii_srv_reservar` da folio, uno por venta y sin saltos; arma, firma y guarda; revisa que el total cuadre con la
 venta; `enviar: true` la manda), enviar (pendientes, hasta 500), consultar (track ids sin resultado final)). Token guardado 50 min
-y renovado si el SII lo rechaza. Para publicarla: aplicar sii.sql, crear el secreto SII_CLAVE y desplegar `sii` con `_shared/sii`.
+y renovado si el SII lo rechaza. Publicada: sii.sql aplicado y función `sii` desplegada (verify_jwt, entrada `sii/index.ts` + `sii/manejar.js` + `_shared/sii/*.js`); al cambiar el núcleo hay que volver a desplegarla. El secreto SII_CLAVE lo escribe el usuario en Supabase (si cambia, hay que volver a subir certificado y folios).
 
 ## Olvidé la contraseña (Caja e Inventario; la página de cambio es la web de la Caja)
 `POST /auth/v1/recover?redirect_to=<página web de la Caja>` → el correo abre la versión web con

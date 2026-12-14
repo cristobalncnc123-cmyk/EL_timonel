@@ -99,9 +99,14 @@ export function resumirEstado(d) {
 }
 
 // ---- Cifrado de secretos (AES-GCM, clave en el secreto SII_CLAVE de la función) ----
-async function claveAes(base64) {
-  const k = deB64(base64 || '');
-  if (k.length !== 32) throw new Error('Falta la clave de cifrado SII_CLAVE (32 bytes en base64) en los secretos de la función');
+// SII_CLAVE: 32 bytes en base64, o una frase larga (24 caracteres o más) que se convierte en clave con SHA-256.
+async function claveAes(secreto) {
+  secreto = String(secreto || '').trim();
+  let k = /^[A-Za-z0-9+/]{43}=$/.test(secreto) ? deB64(secreto) : null;
+  if (!k || k.length !== 32) {
+    if (secreto.length < 24) throw new Error('Falta la clave de cifrado SII_CLAVE (una frase de 24 caracteres o más) en los secretos de la función');
+    k = new Uint8Array(await crypto.subtle.digest('SHA-256', utf8(secreto)));
+  }
   return crypto.subtle.importKey('raw', k, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 // `para` amarra el texto cifrado a su negocio y uso (no se puede copiar a otro).
