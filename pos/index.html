@@ -346,7 +346,7 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.21';
+const VERSION = '1.22';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1',
@@ -1353,6 +1353,14 @@ async function emitirBoletas() {
     }
   }
 }
+// Nota de crédito (61) que anula la boleta de una venta ya anulada. La emite el servidor (también se pone al día solo al enviar).
+async function emitirNota(ventaId) {
+  const d = await fnSii({ accion: 'anular', venta_id: ventaId });
+  if (d.sin_boleta) return d;
+  toast('🧾 Nota de crédito N° ' + d.folio + ' emitida (anula la boleta N° ' + d.boleta.folio + ')', 5000);
+  if (d.envio && (d.envio.error || d.envio.notas_error)) toast('⚠ Envío al SII: ' + (d.envio.notas_error || d.envio.error) + '. Se volverá a intentar.', 7000);
+  return d;
+}
 const rutBonito = r => { const m = /^(\d+)-([\dkK])$/.exec(String(r || '')); return m ? Number(m[1]).toLocaleString('es-CL') + '-' + m[2].toUpperCase() : String(r || ''); };
 
 // Integración SII (administrador): certificado, datos de la empresa, folios y envíos. Como en otras cajas: se hace una vez por local.
@@ -1362,14 +1370,15 @@ async function abrirSii() {
   try { pintarSii(await fnSii({ accion: 'estado' })); }
   catch (e) { if ($('sCuerpo')) { $('sCuerpo').className = 'estado mal'; $('sCuerpo').textContent = e.message; } }
 }
-function foliosLibres(e) {
+function foliosLibres(e, tipo) {
   const c = e.config || {};
-  return (e.folios || []).filter(f => f.ambiente === (c.ambiente || 'certificacion') && Number(f.tipo) === 39)
+  return (e.folios || []).filter(f => f.ambiente === (c.ambiente || 'certificacion') && Number(f.tipo) === (tipo || 39))
     .reduce((a, f) => a + (f.hasta - f.desde + 1 - Number(f.usados || 0)), 0);
 }
 function pintarSii(e) {
   if (!$('sCuerpo')) return;
-  const c = e.config || {}, libres = foliosLibres(e), docs = e.documentos || {}, v = k => esc(c[k] == null ? '' : c[k]);
+  const c = e.config || {}, libres = foliosLibres(e), libresNC = foliosLibres(e, 61), docs = e.documentos || {}, notas = e.notas || {}, v = k => esc(c[k] == null ? '' : c[k]);
+  const tipoNom = { 39: 'Boleta', 41: 'Boleta exenta', 61: 'Nota de crédito' };
   sii = e.config || null; guardar(K.sii, sii);
   const listo = c.tiene_cert && c.rut_emisor && libres > 0;
   const vence = c.cert_vence ? new Date(c.cert_vence) : null;
@@ -1381,8 +1390,11 @@ function pintarSii(e) {
       '<div><span class="mut">Certificado</span><b>' + (c.tiene_cert ? esc(c.cert_nombre || '') + ' · ' + esc(rutBonito(c.cert_rut)) : '⚠ Falta') + '</b></div>' +
       (vence ? '<div><span class="mut">Vence</span><b>' + vence.toLocaleDateString('es-CL') + (vence - Date.now() < 30 * 864e5 ? ' ⚠' : '') + '</b></div>' : '') +
       '<div><span class="mut">Folios de boleta disponibles</span><b>' + libres + (libres < 20 && c.tiene_cert ? ' ⚠' : '') + '</b></div>' +
+      '<div><span class="mut">Folios de nota de crédito disponibles</span><b>' + libresNC + (libresNC < 5 && c.tiene_cert ? ' ⚠' : '') + '</b></div>' +
       Object.keys(docs).map(k => '<div><span class="mut">Boletas ' + (docTxt[k] || k) + '</span><b>' + docs[k] + '</b></div>').join('') +
+      Object.keys(notas).map(k => '<div><span class="mut">Notas de crédito ' + (docTxt[k] || k) + '</span><b>' + notas[k] + '</b></div>').join('') +
     '</div>' +
+    (c.activo && (!libresNC || !c.acteco) ? '<p class="aviso">⚠ Para anular ventas con boleta falta ' + [!c.acteco ? 'el código de actividad económica' : '', !libresNC ? 'subir folios de nota de crédito (tipo 61)' : ''].filter(Boolean).join(' y ') + '. La nota de crédito se emitirá sola cuando estén.</p>' : '') +
     '<label class="fila-check"><input type="checkbox" id="sActivo"' + (c.activo ? ' checked' : '') + (listo || c.activo ? '' : ' disabled') + '> Emitir boleta electrónica al cobrar</label>' +
     (listo ? '' : '<p class="mut">Para activarla: datos de la empresa, certificado y folios.</p>') +
     '<div class="titulo">Certificado digital (.pfx)</div>' +
@@ -1395,6 +1407,7 @@ function pintarSii(e) {
     '<label>RUT de la empresa</label><input id="sRut" autocomplete="off" value="' + esc(c.rut_emisor ? rutBonito(c.rut_emisor) : '') + '">' +
     '<label>Razón social</label><input id="sRazon" maxlength="100" value="' + v('razon') + '">' +
     '<label>Giro</label><input id="sGiro" maxlength="80" value="' + v('giro') + '">' +
+    '<label>Código de actividad económica (Acteco, 6 números; lo pide la nota de crédito)</label><input id="sActeco" inputmode="numeric" maxlength="6" value="' + v('acteco') + '">' +
     '<label>Dirección</label><input id="sDir" maxlength="70" value="' + v('direccion') + '">' +
     '<label>Comuna</label><input id="sComuna" maxlength="20" value="' + v('comuna') + '">' +
     '<label>Ciudad</label><input id="sCiudad" maxlength="20" value="' + v('ciudad') + '">' +
@@ -1404,7 +1417,8 @@ function pintarSii(e) {
     '<label>Ambiente</label><select id="sAmb"><option value="certificacion">Certificación (pruebas con el SII)</option><option value="produccion">Producción (boletas reales)</option></select>' +
     '<div class="botones"><button class="pri" id="sDatos">Guardar datos</button></div>' +
     '<div class="titulo">Folios (archivo CAF que entrega el SII)</div>' +
-    ((e.folios || []).length ? '<div class="lista-ventas">' + e.folios.map(f => '<button disabled><span>Tipo ' + f.tipo + ' · ' + f.desde + ' a ' + f.hasta +
+    '<p class="mut">Sube folios de boleta (tipo 39) y de nota de crédito (tipo 61, para anular ventas con boleta).</p>' +
+    ((e.folios || []).length ? '<div class="lista-ventas">' + e.folios.map(f => '<button disabled><span>' + (tipoNom[f.tipo] || 'Tipo ' + f.tipo) + ' · ' + f.desde + ' a ' + f.hasta +
       '<br><small class="mut">' + (f.ambiente === 'produccion' ? 'Producción' : 'Certificación') + (f.fecha ? ' · ' + esc(f.fecha) : '') + '</small></span><b>' + f.usados + ' usados</b></button>').join('') + '</div>' : '') +
     '<input id="sCaf" type="file" accept=".xml,text/xml"><div class="botones"><button class="pri" id="sSubirCaf">Subir folios</button></div>' +
     '<div class="titulo">Envíos al SII</div><div class="botones"><button id="sEnviar">📤 Enviar pendientes</button><button id="sRevisar">🔄 Revisar estado</button></div>' +
@@ -1431,9 +1445,10 @@ function pintarSii(e) {
   $('sDatos').onclick = () => ocupado($('sDatos'), async () => {
     const amb = $('sAmb').value;
     if (amb === 'produccion' && c.ambiente !== 'produccion' && !confirm('¿Pasar a producción? Las boletas serán reales ante el SII.')) return;
-    const nro = $('sNro').value.trim();
+    const nro = $('sNro').value.trim(), act = $('sActeco').value.trim();
     if (nro !== '' && !/^\d+$/.test(nro)) throw new Error('El número de resolución debe ser un número');
-    const r = await fnSii({ accion: 'config', datos: { rut_emisor: $('sRut').value.trim(), razon: $('sRazon').value.trim(), giro: $('sGiro').value.trim(),
+    if (act !== '' && !/^[1-9]\d{0,5}$/.test(act)) throw new Error('El código de actividad económica son hasta 6 números (p. ej. 472101)');
+    const r = await fnSii({ accion: 'config', datos: { rut_emisor: $('sRut').value.trim(), razon: $('sRazon').value.trim(), giro: $('sGiro').value.trim(), acteco: act,
       direccion: $('sDir').value.trim(), comuna: $('sComuna').value.trim(), ciudad: $('sCiudad').value.trim(), unidad: $('sUnidad').value.trim(),
       fch_resol: $('sFch').value, nro_resol: nro === '' ? null : Number(nro), ambiente: amb } });
     pintarSii(r); aviso('✓ Datos guardados', true);
@@ -1444,17 +1459,19 @@ function pintarSii(e) {
     const b = new Uint8Array(await f.arrayBuffer()), cab = new TextDecoder('latin1').decode(b.slice(0, 100));
     const xml = new TextDecoder(/encoding="utf-?8"/i.test(cab) ? 'utf-8' : 'latin1').decode(b);   // los CAF del SII vienen en ISO-8859-1
     const r = await fnSii({ accion: 'folios', xml });
-    pintarSii(r.estado); aviso(r.repetido ? 'Esos folios ya estaban subidos' : '✓ Folios ' + r.desde + ' a ' + r.hasta + ' subidos', !r.repetido);
+    pintarSii(r.estado); aviso(r.repetido ? 'Esos folios ya estaban subidos' : '✓ Folios de ' + (tipoNom[r.tipo] || 'tipo ' + r.tipo).toLowerCase() + ' ' + r.desde + ' a ' + r.hasta + ' subidos', !r.repetido);
   });
   $('sEnviar').onclick = () => ocupado($('sEnviar'), async () => {
     const r = await fnSii({ accion: 'enviar' });
-    aviso(r.enviados ? '✓ ' + r.enviados + ' boleta(s) enviadas · N° de seguimiento ' + r.track_id : 'No hay boletas por enviar', true);
+    const t = [r.enviados ? '✓ ' + r.enviados + ' boleta(s) enviadas · N° de seguimiento ' + r.track_id : '', r.notas ? '✓ ' + r.notas + ' nota(s) de crédito enviadas' : ''].filter(Boolean).join(' · ');
+    if (r.notas_error) aviso((t ? t + ' · ' : '') + '⚠ Notas de crédito: ' + r.notas_error);
+    else aviso(t || 'No hay documentos por enviar', true);
   });
   $('sRevisar').onclick = () => ocupado($('sRevisar'), async () => {
     const r = await fnSii({ accion: 'consultar' });
     const l = r.revisados || [];
     pintarSii(await fnSii({ accion: 'estado' }));
-    aviso(l.length ? l.map(x => 'Envío ' + x.track_id + ': ' + (x.final ? (x.estado === 'EPR' ? 'procesado' : 'rechazado (' + x.estado + ')') : 'en proceso (' + x.estado + ')') + (x.rechazados ? ' · ' + x.rechazados + ' con problemas' : '')).join(' · ') : 'No hay envíos esperando respuesta', true);
+    aviso(l.length ? l.map(x => (x.canal === 'dte' ? 'Nota de crédito, envío ' : 'Envío ') + x.track_id + ': ' + (x.final ? (x.estado === 'EPR' ? 'procesado' : 'rechazado (' + x.estado + ')') : 'en proceso (' + x.estado + ')') + (x.rechazados ? ' · ' + x.rechazados + ' con problemas' : '')).join(' · ') : 'No hay envíos esperando respuesta', true);
   });
 }
 
@@ -2046,8 +2063,8 @@ async function abrirVentas(dia) {
     if (!$('dDia') || $('dDia').value !== dia) return;   // se cerró la ventana o se cambió el día
     if (sii && ventas.length) {   // boletas electrónicas de esas ventas (el timbre para reimprimir)
       try {
-        const docs = await api('sii_documentos?select=venta_id,tipo,folio,ted,estado,fecha&tipo=in.(39,41)&ted=not.is.null&venta_id=in.(' + ventas.map(v => v.id).join(',') + ')');
-        for (const d of docs) { const v = ventas.find(x => x.id === d.venta_id); if (v) v.bol = d; }
+        const docs = await api('sii_documentos?select=venta_id,tipo,folio,ted,estado,fecha&tipo=in.(39,41,61)&ted=not.is.null&venta_id=in.(' + ventas.map(v => v.id).join(',') + ')');
+        for (const d of docs) { const v = ventas.find(x => x.id === d.venta_id); if (v) v[Number(d.tipo) === 61 ? 'nc' : 'bol'] = d; }
       } catch (e) { /* sin boletas: se muestran los comprobantes */ }
       if (!$('dDia') || $('dDia').value !== dia) return;
     }
@@ -2059,7 +2076,7 @@ async function abrirVentas(dia) {
       (res.anuladas ? '<div><span class="mut">Anuladas</span><b>' + res.anuladas + ' (' + plata(res.anulado_total) + ')</b></div>' : '') + '</div>' +
       ivaResumenHTML(res.total, res.exento);
     html += ventas.length ? '<div class="titulo">Comprobantes</div><div class="lista-ventas">' + ventas.map(v =>
-      '<button data-id="' + v.id + '" class="' + (v.estado === 'anulada' ? 'anulada' : '') + '"><span>N° ' + v.numero + ' · ' + new Date(v.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' · ' + (MEDIOS[v.medio] || v.medio) + (v.bol ? ' · 🧾 Boleta ' + v.bol.folio : '') + '</span><b>' + plata(v.total) + '</b></button>').join('') + '</div>'
+      '<button data-id="' + v.id + '" class="' + (v.estado === 'anulada' ? 'anulada' : '') + '"><span>N° ' + v.numero + ' · ' + new Date(v.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' · ' + (MEDIOS[v.medio] || v.medio) + (v.bol ? ' · 🧾 Boleta ' + v.bol.folio : '') + (v.nc ? ' · NC ' + v.nc.folio : '') + '</span><b>' + plata(v.total) + '</b></button>').join('') + '</div>'
       : '<div class="vacio">No hay ventas este día.</div>';
     $('dCuerpo').className = ''; $('dCuerpo').innerHTML = html;
     $('dCuerpo').querySelectorAll('[data-id]').forEach(b => b.onclick = () => verVenta(ventas.find(v => v.id === b.dataset.id), dia));
@@ -2075,8 +2092,10 @@ function verVenta(v, dia) {
   const datos = Object.assign({}, v, { t: new Date(v.t).getTime(), items: (v.venta_items || []).sort((a, b) => a.n - b.n) });
   const autTxt = Number(v.descuento) > 0 ? '<div class="' + (v.desc_aut_nom ? 'aut-ok' : 'aviso') + '">' + (v.desc_aut_nom ? 'Descuento autorizado por ' + esc(v.desc_aut_nom) : '⚠ Descuento sin autorización de un administrador') + '</div>' : '';
   const puedeBoleta = siiActivo() && !v.bol && v.estado !== 'anulada';
-  ventana('<h2>' + (v.bol ? 'Boleta N° ' + v.bol.folio + ' · Venta N° ' + v.numero : 'Comprobante N° ' + v.numero) + '</h2>' + ticketHTML(datos) + autTxt +
-    '<div class="aviso" id="vAviso"></div><div class="botones"><button id="vVolver">Volver</button>' + (puedeBoleta ? '<button id="vBoleta">🧾 Emitir boleta</button>' : '') + '<button id="vImagen">🖼 Imagen</button><button id="vPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="vImprimir">Imprimir</button>') +
+  const faltaNota = v.estado === 'anulada' && v.bol && !v.nc;
+  const notaTxt = v.estado === 'anulada' && v.bol ? '<div class="' + (v.nc ? 'aut-ok' : 'aviso') + '">' + (v.nc ? '🧾 Boleta anulada con la nota de crédito N° ' + v.nc.folio : '⚠ Falta la nota de crédito que anula la boleta N° ' + v.bol.folio) + '</div>' : '';
+  ventana('<h2>' + (v.bol ? 'Boleta N° ' + v.bol.folio + ' · Venta N° ' + v.numero : 'Comprobante N° ' + v.numero) + '</h2>' + ticketHTML(datos) + autTxt + notaTxt +
+    '<div class="aviso" id="vAviso"></div><div class="botones"><button id="vVolver">Volver</button>' + (puedeBoleta ? '<button id="vBoleta">🧾 Emitir boleta</button>' : '') + (faltaNota && esAdmin() ? '<button id="vNota">🧾 Emitir nota de crédito</button>' : '') + '<button id="vImagen">🖼 Imagen</button><button id="vPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="vImprimir">Imprimir</button>') +
     (v.estado !== 'anulada' && esAdmin() ? '<button class="peligro" id="vAnular">Anular</button>' : '') + '</div>');
   $('vVolver').onclick = () => abrirVentas(dia);
   if ($('vBoleta')) $('vBoleta').onclick = async () => {
@@ -2086,6 +2105,11 @@ function verVenta(v, dia) {
       const reg = cola.find(r => r.venta.id === v.id); if (reg) { reg.bol = { tipo: d.tipo, folio: d.folio, ted: d.ted, fecha: d.fecha }; guardar(K.cola, cola); }
       v.bol = d; toast('🧾 Boleta N° ' + d.folio + ' emitida'); verVenta(v, dia);
     } catch (e) { $('vAviso').textContent = e.message; $('vBoleta').disabled = false; }
+  };
+  if ($('vNota')) $('vNota').onclick = async () => {
+    $('vNota').disabled = true;
+    try { const d = await emitirNota(v.id); if (d.folio) v.nc = d; verVenta(v, dia); }
+    catch (e) { $('vAviso').textContent = e.message; $('vNota').disabled = false; }
   };
   $('vImagen').onclick = e => compartirComprobante(datos, 'png', e.currentTarget);
   $('vPDF').onclick = e => compartirComprobante(datos, 'pdf', e.currentTarget);
@@ -2098,8 +2122,15 @@ function verVenta(v, dia) {
     $('aSi').onclick = async () => {
       const mot = $('aMot').value.trim(); if (!mot) return $('aAv').textContent = 'Escribe el motivo';
       $('aSi').disabled = true;
-      try { await rpc('pos_anular', { p_id: v.id, p_us: usuario.id, p_mot: mot + ' (' + usuario.nom + ')', p_caja: cajaAct().id, p_pase: paseDe(usuario.id) || null }); toast('Venta N° ' + v.numero + ' anulada'); cargarDatos().catch(() => {}); abrirVentas(dia); }
-      catch (e) { $('aAv').textContent = e.message; $('aSi').disabled = false; }
+      try { await rpc('pos_anular', { p_id: v.id, p_us: usuario.id, p_mot: mot + ' (' + usuario.nom + ')', p_caja: cajaAct().id, p_pase: paseDe(usuario.id) || null }); }
+      catch (e) { $('aAv').textContent = e.message; $('aSi').disabled = false; return; }
+      toast('Venta N° ' + v.numero + ' anulada'); cargarDatos().catch(() => {});
+      if (v.bol || siiActivo()) {   // tenía (o puede tener) boleta: el servidor emite la nota de crédito que la anula
+        $('aAv').textContent = 'Emitiendo la nota de crédito…';
+        try { await emitirNota(v.id); }
+        catch (e) { if (v.bol) toast('⚠ Nota de crédito: ' + e.message + '. Se volverá a intentar sola.', 7000); }
+      }
+      abrirVentas(dia);
     };
   };
 }

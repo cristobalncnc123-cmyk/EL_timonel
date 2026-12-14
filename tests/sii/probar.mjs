@@ -204,6 +204,46 @@ fs.writeFileSync(T('envio.xml'), Buffer.from(X.aLatin1(envio)));
 await lanza(() => B.armarEnvio({ rutEmisor: EMISOR, rutEnvia: pfx.rut, fchResol: '', nroResol: 0 }, [b1], cred), /resolución/, 'envío sin fecha de resolución');
 await lanza(() => B.armarEnvio({ rutEmisor: EMISOR, rutEnvia: pfx.rut, fchResol: '2026-12-01', nroResol: 0 }, [], cred), /No hay boletas/, 'envío vacío');
 
+// ---------- Nota de crédito (61) que anula una boleta ----------
+const caf61Txt = hacerCAF('caf61', 61, 1, 50);
+const caf61 = B.leerCAF(caf61Txt);
+const emisorNC = { ...emisor, acteco: '472101' };
+const datosNC = { folio: 3, fecha: '2026-12-15', momento: MOM, emisor: emisorNC, ref: { tipo: 39, folio: 7, fecha: '2026-12-14' },
+  razon: 'Cliente devolvió todo', items: venta.items, descuento: venta.descuento };
+const nc1 = await B.armarNotaCredito(datosNC, caf61, cred);
+const nc2 = await B.armarNotaCredito({ ...datosNC, folio: 4, ref: { tipo: 41, folio: 50, fecha: '2026-12-14' }, items: [{ nombre: 'Libro', cant: 1, precio: 10000 }], descuento: 0 }, caf61, cred);
+const muchos = Array.from({ length: 75 }, (_, i) => ({ nombre: 'Producto ' + i, cant: 1, precio: 1000 + i, exento: i % 10 === 0 }));
+const nc3 = await B.armarNotaCredito({ ...datosNC, folio: 5, items: muchos, descuento: 0 }, caf61, cred);
+{
+  ok(nc1.total === b1.total && nc1.neto === b1.neto && nc1.iva === b1.iva && nc1.exento === b1.exento, 'nota de crédito: mismos totales que la boleta ($' + nc1.total + ')');
+  ok(/<TipoDTE>61<\/TipoDTE>/.test(nc1.xml) && /<Documento ID="T61F3">/.test(nc1.xml), 'nota de crédito: tipo 61 con su ID');
+  ok(/<Referencia>\n<NroLinRef>1<\/NroLinRef>\n<TpoDocRef>39<\/TpoDocRef>\n<FolioRef>7<\/FolioRef>\n<FchRef>2026-12-14<\/FchRef>\n<CodRef>1<\/CodRef>\n<RazonRef>Cliente devolvió todo<\/RazonRef>/.test(nc1.xml), 'nota de crédito: referencia a la boleta 7 (anula)');
+  ok(/<MntBruto>1<\/MntBruto>/.test(nc1.xml) && /<TasaIVA>19<\/TasaIVA>/.test(nc1.xml) && /<Acteco>472101<\/Acteco>/.test(nc1.xml), 'nota de crédito: montos con IVA, tasa y actividad');
+  ok(/<TD>61<\/TD><F>3<\/F>/.test(nc1.ted) && /<RR>66666666-6<\/RR>/.test(nc1.ted), 'nota de crédito: timbre');
+  ok(!/<MntBruto>/.test(nc2.xml) && /<MntExe>10000<\/MntExe>\n<MntTotal>10000<\/MntTotal>/.test(nc2.xml) && /<IndExe>1<\/IndExe>/.test(nc2.xml), 'nota de crédito de una boleta exenta (41)');
+  const c3 = B.calcular(39, muchos);
+  ok((nc3.xml.match(/<Detalle>/g) || []).length === 2 && nc3.total === c3.total && nc3.exento === c3.exento, 'más de 60 productos: se resume en 2 líneas con el mismo total');
+}
+await lanza(() => B.armarNotaCredito({ ...datosNC, emisor: emisor }, caf61, cred), /Acteco/, 'nota de crédito sin código de actividad');
+await lanza(() => B.armarNotaCredito({ ...datosNC, emisor: { ...emisorNC, giro: '' } }, caf61, cred), /giro/, 'nota de crédito sin giro');
+await lanza(() => B.armarNotaCredito({ ...datosNC, ref: { tipo: 33, folio: 1, fecha: '2026-12-14' } }, caf61, cred), /boleta/, 'nota de crédito que no apunta a una boleta');
+await lanza(() => B.armarNotaCredito(datosNC, caf39, cred), /tipo 39/, 'nota de crédito con folios de boleta');
+await lanza(() => B.armarEnvio({ rutEmisor: EMISOR, rutEnvia: pfx.rut, fchResol: '2026-12-01', nroResol: 0 }, [b1, nc1], cred), /solo lleva boletas/, 'EnvioBOLETA no acepta notas de crédito');
+await lanza(() => B.armarEnvio({ rutEmisor: EMISOR, rutEnvia: pfx.rut, fchResol: '2026-12-01', nroResol: 0 }, [b1], cred, 'EnvioDTE'), /EnvioBOLETA/, 'EnvioDTE no acepta boletas');
+{
+  const envioNC = await B.armarEnvio({ rutEmisor: EMISOR, rutEnvia: pfx.rut, fchResol: '2026-12-01', nroResol: 0, momento: MOM }, [nc1, nc2, nc3], cred, 'EnvioDTE');
+  fs.writeFileSync(T('envio_nc.xml'), Buffer.from(X.aLatin1(envioNC)));
+  fs.writeFileSync(T('nc.xml'), Buffer.from(X.aLatin1(nc1.xml)));
+  const r = spawnSync('xmllint', ['--noout', '--schema', path.join(AQUI, 'xsd/EnvioDTE_v10.xsd'), T('envio_nc.xml')], { encoding: 'utf8' });
+  ok(r.status === 0, 'el envío de notas de crédito cumple el esquema EnvioDTE_v10.xsd del SII' + (r.status ? '\n' + r.stderr.slice(-1200) : ''));
+  ok(/^<\?xml[^>]*\?>\n<EnvioDTE xmlns="http:\/\/www.sii.cl\/SiiDte" xmlns:xsi="[^"]+" xsi:schemaLocation="http:\/\/www.sii.cl\/SiiDte EnvioDTE_v10.xsd"/.test(envioNC), 'raíz EnvioDTE');
+  ok(xmlsec(T('nc.xml')).status === 0, 'firma de la nota de crédito verificada por xmlsec1');
+  const s2 = xmlsec(T('envio_nc.xml'), ['--node-xpath', "/*/*[local-name()='Signature']"]);
+  ok(s2.status === 0, 'firma del envío de notas de crédito verificada por xmlsec1' + (s2.status ? '\n' + s2.stderr.slice(-400) : ''));
+  const t = execFileSync('python3', [path.join(AQUI, 'verificar.py'), 'ted', T('envio_nc.xml'), T('caf61.pub')]).toString().trim();
+  ok(t === '3 0', 'timbres de las notas de crédito verificados con openssl');
+}
+
 // La misma boleta armada en Deno (motor de las funciones de Supabase) debe salir idéntica
 {
   const deno = process.env.DENO || 'deno';

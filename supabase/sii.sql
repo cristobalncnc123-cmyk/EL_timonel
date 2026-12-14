@@ -41,6 +41,8 @@ create table if not exists public.sii_config (
 );
 
 alter table public.sii_config add column if not exists unidad text;
+-- Código de actividad económica (Acteco) del SII: lo exige la nota de crédito (DTE 61).
+alter table public.sii_config add column if not exists acteco int check (acteco between 1 and 999999);
 
 -- Folios autorizados (CAF) que entrega el SII. El archivo trae una clave privada: va cifrado.
 create table if not exists public.sii_caf (
@@ -57,7 +59,7 @@ create table if not exists public.sii_caf (
   unique (negocio_id, ambiente, tipo, desde)
 );
 
--- Documentos emitidos (boletas; más adelante notas de crédito, facturas, guías).
+-- Documentos emitidos: boletas (39/41) y notas de crédito (61) que las anulan; más adelante facturas y guías.
 create table if not exists public.sii_documentos (
   id          text primary key default gen_random_uuid()::text,
   negocio_id  text not null references public.negocios(id),
@@ -79,6 +81,7 @@ create table if not exists public.sii_documentos (
   u           bigint not null default public.ahora_ms(),
   unique (negocio_id, ambiente, tipo, folio)
 );
+alter table public.sii_documentos add column if not exists ref_id text;   -- nota de crédito → boleta que anula
 create unique index if not exists sii_documentos_venta on public.sii_documentos (negocio_id, ambiente, venta_id, tipo)
   where venta_id is not null;
 create index if not exists sii_documentos_estado on public.sii_documentos (negocio_id, ambiente, estado);
@@ -95,6 +98,8 @@ create table if not exists public.sii_envios (
   revisado    timestamptz,
   primary key (negocio_id, ambiente, track_id)
 );
+-- 'boleta' = API de boletas; 'dte' = canal de documentos (notas de crédito). Los track id de cada canal se consultan distinto.
+alter table public.sii_envios add column if not exists canal text not null default 'boleta' check (canal in ('boleta', 'dte'));
 
 -- Token del SII (dura un rato; se reutiliza).
 create table if not exists public.sii_tokens (
@@ -120,7 +125,7 @@ drop policy if exists sii_doc_ver on public.sii_documentos;
 create policy sii_doc_ver on public.sii_documentos for select to authenticated using (negocio_id = public.mi_negocio());
 drop policy if exists sii_env_ver on public.sii_envios;
 create policy sii_env_ver on public.sii_envios for select to authenticated using (negocio_id = public.mi_negocio());
-grant select (id, negocio_id, ambiente, tipo, folio, venta_id, fecha, total, ted, estado, track_id, detalle, creado, u)
+grant select (id, negocio_id, ambiente, tipo, folio, venta_id, fecha, total, ted, estado, track_id, detalle, creado, u, ref_id)
   on public.sii_documentos to authenticated;
 grant select on public.sii_envios to authenticated;
 
@@ -156,7 +161,13 @@ language sql stable security definer set search_path = public as $$
     'documentos', coalesce((
       select jsonb_object_agg(estado, n) from (
         select d.estado, count(*) n from sii_documentos d
-         where d.negocio_id = p_neg
+         where d.negocio_id = p_neg and d.tipo in (39, 41)
+           and d.ambiente = coalesce((select ambiente from sii_config where negocio_id = p_neg), 'certificacion')
+         group by d.estado) x), '{}'::jsonb),
+    'notas', coalesce((
+      select jsonb_object_agg(estado, n) from (
+        select d.estado, count(*) n from sii_documentos d
+         where d.negocio_id = p_neg and d.tipo = 61
            and d.ambiente = coalesce((select ambiente from sii_config where negocio_id = p_neg), 'certificacion')
          group by d.estado) x), '{}'::jsonb)
   )
@@ -204,6 +215,7 @@ begin
     ciudad     = case when p ? 'ciudad'     then nullif(left(p->>'ciudad', 20), '') else c.ciudad end,
     sucursal   = case when p ? 'sucursal'   then nullif(p->>'sucursal', '') else c.sucursal end,
     unidad     = case when p ? 'unidad'     then nullif(left(upper(p->>'unidad'), 40), '') else c.unidad end,
+    acteco     = case when p ? 'acteco'     then nullif(p->>'acteco', '')::int else c.acteco end,
     fch_resol  = case when p ? 'fch_resol'  then nullif(p->>'fch_resol', '')::date else c.fch_resol end,
     nro_resol  = case when p ? 'nro_resol'  then nullif(p->>'nro_resol', '')::int else c.nro_resol end,
     activo     = case when p ? 'activo'     then coalesce((p->>'activo')::boolean, false) else c.activo end,
@@ -243,8 +255,35 @@ begin
   return jsonb_build_object('id', v_id, 'repetido', false);
 end $$;
 
+-- Siguiente folio libre de un tipo (en orden, sin saltos). Se llama con el candado del tipo ya tomado.
+create or replace function public.sii_srv_folio_libre(p_neg text, p_amb text, p_tipo int, out folio int, out caf_id bigint)
+language plpgsql security definer set search_path = public as $$
+declare
+  v_caf public.sii_caf;
+  v_max int;
+begin
+  for v_caf in select * from sii_caf where negocio_id = p_neg and ambiente = p_amb and tipo = p_tipo order by desde loop
+    select max(d.folio) into v_max from sii_documentos d
+     where d.negocio_id = p_neg and d.ambiente = p_amb and d.tipo = p_tipo and d.folio between v_caf.desde and v_caf.hasta;
+    folio := case when v_max is null then v_caf.desde when v_max < v_caf.hasta then v_max + 1 end;
+    if folio is not null then caf_id := v_caf.id; return; end if;
+  end loop;
+  raise exception 'Se acabaron los folios de %: sube un archivo de folios (CAF) nuevo',
+    case p_tipo when 61 then 'nota de crédito' else 'boleta' end;
+end $$;
+
+-- Venta con sus líneas (para armar el documento).
+create or replace function public.sii_srv_venta_json(p_v public.ventas) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select to_jsonb(p_v) || jsonb_build_object('items', coalesce((
+    select jsonb_agg(jsonb_build_object('n', i.n, 'pid', i.pid, 'cod', i.cod, 'nom', i.nom, 'pre', i.pre, 'cant', i.cant,
+                                        'subtotal', i.subtotal, 'exento', i.exento, 'pack', i.pack) order by i.n)
+      from venta_items i where i.venta_id = p_v.id), '[]'::jsonb))
+$$;
+
 -- Reserva el folio de una boleta (uno por venta: si la venta ya tiene, devuelve el mismo) y entrega
 -- lo necesario para armarla: venta con sus líneas, CAF cifrado y configuración.
+-- Una venta anulada no recibe folio nuevo, pero si ya tenía uno se termina su boleta (el folio ya se usó).
 create or replace function public.sii_srv_reservar(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -255,8 +294,48 @@ declare
   v_v     public.ventas;
   v_doc   public.sii_documentos;
   v_caf   public.sii_caf;
-  v_folio int;
-  v_max   int;
+  v_f     record;
+begin
+  if v_tipo not in (39, 41) then raise exception 'Tipo de boleta no válido'; end if;
+  select * into v_cfg from sii_config where negocio_id = v_neg;
+  if v_cfg.negocio_id is null or v_cfg.cert_cifrado is null or v_cfg.rut_emisor is null then
+    raise exception 'Falta configurar la integración con el SII (datos del emisor y certificado)';
+  end if;
+  select * into v_v from ventas where id = v_venta and negocio_id = v_neg;
+  if v_v.id is null then raise exception 'No encuentro la venta %', v_venta; end if;
+
+  perform pg_advisory_xact_lock(hashtext('sii_folio:' || v_neg || v_cfg.ambiente || v_tipo));
+  select * into v_doc from sii_documentos
+   where negocio_id = v_neg and ambiente = v_cfg.ambiente and venta_id = v_venta and tipo in (39, 41);
+  if v_doc.id is null then
+    if v_v.estado <> 'ok' then raise exception 'La venta está anulada'; end if;
+    v_f := public.sii_srv_folio_libre(v_neg, v_cfg.ambiente, v_tipo);
+    insert into sii_documentos (negocio_id, ambiente, tipo, folio, caf_id, venta_id, fecha, total, us)
+    values (v_neg, v_cfg.ambiente, v_tipo, v_f.folio, v_f.caf_id, v_venta,
+            (v_v.t at time zone coalesce((select zona from negocios where id = v_neg), 'America/Santiago'))::date,
+            v_v.total, p->>'us')
+    returning * into v_doc;
+  end if;
+  select * into v_caf from sii_caf where id = v_doc.caf_id;
+
+  return jsonb_build_object('doc', to_jsonb(v_doc), 'caf_cifrado', v_caf.caf_cifrado, 'config', to_jsonb(v_cfg),
+                            'venta', public.sii_srv_venta_json(v_v));
+end $$;
+
+-- Nota de crédito (61) que anula la boleta de una venta anulada. Una por venta.
+-- Devuelve { sin_boleta } si la venta no tenía boleta, { boleta_pendiente } si su boleta aún no está firmada
+-- (la función la termina primero), o lo necesario para armar la nota: doc, CAF, configuración, venta y boleta.
+create or replace function public.sii_srv_reservar_nc(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg   text := p->>'negocio_id';
+  v_venta text := p->>'venta_id';
+  v_cfg   public.sii_config;
+  v_v     public.ventas;
+  v_bol   public.sii_documentos;
+  v_doc   public.sii_documentos;
+  v_caf   public.sii_caf;
+  v_f     record;
 begin
   select * into v_cfg from sii_config where negocio_id = v_neg;
   if v_cfg.negocio_id is null or v_cfg.cert_cifrado is null or v_cfg.rut_emisor is null then
@@ -264,42 +343,45 @@ begin
   end if;
   select * into v_v from ventas where id = v_venta and negocio_id = v_neg;
   if v_v.id is null then raise exception 'No encuentro la venta %', v_venta; end if;
-  if v_v.estado <> 'ok' then raise exception 'La venta está anulada'; end if;
+  if v_v.estado <> 'anulada' then raise exception 'La venta no está anulada: no lleva nota de crédito'; end if;
 
-  perform pg_advisory_xact_lock(hashtext('sii_folio:' || v_neg || v_cfg.ambiente || v_tipo));
-  select * into v_doc from sii_documentos
-   where negocio_id = v_neg and ambiente = v_cfg.ambiente and venta_id = v_venta and tipo = v_tipo;
-  if v_doc.id is null then
-    for v_caf in select * from sii_caf where negocio_id = v_neg and ambiente = v_cfg.ambiente and tipo = v_tipo
-                  order by desde loop
-      select max(folio) into v_max from sii_documentos
-       where negocio_id = v_neg and ambiente = v_cfg.ambiente and tipo = v_tipo
-         and folio between v_caf.desde and v_caf.hasta;
-      v_folio := case when v_max is null then v_caf.desde when v_max < v_caf.hasta then v_max + 1 end;
-      exit when v_folio is not null;
-    end loop;
-    if v_folio is null then
-      raise exception 'Se acabaron los folios de boleta: sube un archivo de folios (CAF) nuevo';
-    end if;
-    insert into sii_documentos (negocio_id, ambiente, tipo, folio, caf_id, venta_id, fecha, total, us)
-    values (v_neg, v_cfg.ambiente, v_tipo, v_folio, v_caf.id, v_venta,
-            (v_v.t at time zone coalesce((select zona from negocios where id = v_neg), 'America/Santiago'))::date,
-            v_v.total, p->>'us')
-    returning * into v_doc;
-  else
-    select * into v_caf from sii_caf where id = v_doc.caf_id;
+  select * into v_bol from sii_documentos
+   where negocio_id = v_neg and ambiente = v_cfg.ambiente and venta_id = v_venta and tipo in (39, 41);
+  if v_bol.id is null then return jsonb_build_object('sin_boleta', true); end if;
+  if v_bol.estado = 'rechazado' then return jsonb_build_object('sin_boleta', true, 'boleta_rechazada', true); end if;
+  if v_bol.estado = 'reservado' or v_bol.xml is null then
+    return jsonb_build_object('boleta_pendiente', true, 'boleta', to_jsonb(v_bol) - 'xml');
   end if;
 
-  return jsonb_build_object(
-    'doc', to_jsonb(v_doc),
-    'caf_cifrado', v_caf.caf_cifrado,
-    'config', to_jsonb(v_cfg),
-    'venta', to_jsonb(v_v) || jsonb_build_object('items', coalesce((
-      select jsonb_agg(jsonb_build_object('n', i.n, 'pid', i.pid, 'cod', i.cod, 'nom', i.nom, 'pre', i.pre, 'cant', i.cant,
-                                          'subtotal', i.subtotal, 'exento', i.exento, 'pack', i.pack) order by i.n)
-        from venta_items i where i.venta_id = v_v.id), '[]'::jsonb))
-  );
+  perform pg_advisory_xact_lock(hashtext('sii_folio:' || v_neg || v_cfg.ambiente || 61));
+  select * into v_doc from sii_documentos
+   where negocio_id = v_neg and ambiente = v_cfg.ambiente and venta_id = v_venta and tipo = 61;
+  if v_doc.id is null then
+    v_f := public.sii_srv_folio_libre(v_neg, v_cfg.ambiente, 61);
+    insert into sii_documentos (negocio_id, ambiente, tipo, folio, caf_id, venta_id, ref_id, fecha, total, us)
+    values (v_neg, v_cfg.ambiente, 61, v_f.folio, v_f.caf_id, v_venta, v_bol.id,
+            (coalesce(v_v.anul_t, now()) at time zone coalesce((select zona from negocios where id = v_neg), 'America/Santiago'))::date,
+            v_bol.total, p->>'us')
+    returning * into v_doc;
+  end if;
+  select * into v_caf from sii_caf where id = v_doc.caf_id;
+
+  return jsonb_build_object('doc', to_jsonb(v_doc), 'caf_cifrado', v_caf.caf_cifrado, 'config', to_jsonb(v_cfg),
+                            'venta', public.sii_srv_venta_json(v_v),
+                            'boleta', jsonb_build_object('id', v_bol.id, 'tipo', v_bol.tipo, 'folio', v_bol.folio, 'fecha', v_bol.fecha, 'total', v_bol.total));
 end $$;
+
+-- Ventas anuladas cuya boleta (válida) aún no tiene nota de crédito (para ponerse al día solo).
+create or replace function public.sii_srv_nc_faltantes(p jsonb) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(venta_id order by creado), '[]'::jsonb) from (
+    select b.venta_id, b.creado from sii_documentos b join ventas v on v.id = b.venta_id and v.negocio_id = b.negocio_id
+     where b.negocio_id = p->>'negocio_id' and b.tipo in (39, 41) and b.estado <> 'rechazado' and v.estado = 'anulada'
+       and b.ambiente = (select ambiente from sii_config where negocio_id = p->>'negocio_id')
+       and not exists (select 1 from sii_documentos n where n.negocio_id = b.negocio_id and n.ambiente = b.ambiente
+                          and n.venta_id = b.venta_id and n.tipo = 61)
+     order by b.creado limit coalesce((p->>'max')::int, 20)) x
+$$;
 
 -- Guarda el documento firmado.
 create or replace function public.sii_srv_firmado(p jsonb) returns jsonb
@@ -316,12 +398,13 @@ begin
   return to_jsonb(v_doc) - 'xml';
 end $$;
 
--- Documentos firmados que faltan por enviar (hasta p.max).
+-- Documentos firmados que faltan por enviar (hasta p.max), de los tipos p.tipos (por defecto boletas 39 y 41).
 create or replace function public.sii_srv_pendientes(p jsonb) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', id, 'tipo', tipo, 'folio', folio, 'xml', xml) order by tipo, folio), '[]'::jsonb)
   from (select * from sii_documentos d
          where d.negocio_id = p->>'negocio_id' and d.estado = 'firmado'
+           and d.tipo in (select jsonb_array_elements_text(coalesce(p->'tipos', '[39, 41]'::jsonb))::int)
            and d.ambiente = (select ambiente from sii_config where negocio_id = p->>'negocio_id')
          order by d.tipo, d.folio
          limit coalesce((p->>'max')::int, 500)) x
@@ -338,17 +421,17 @@ begin
   update sii_documentos set estado = 'enviado', track_id = p->>'track_id', u = public.ahora_ms()
    where negocio_id = v_neg and id in (select jsonb_array_elements_text(p->'ids')) and estado = 'firmado';
   get diagnostics v_n = row_count;
-  insert into sii_envios (negocio_id, ambiente, track_id, estado, docs, respuesta)
-  values (v_neg, v_amb, p->>'track_id', p->>'estado', v_n, p->'respuesta')
+  insert into sii_envios (negocio_id, ambiente, track_id, estado, docs, respuesta, canal)
+  values (v_neg, v_amb, p->>'track_id', p->>'estado', v_n, p->'respuesta', coalesce(nullif(p->>'canal', ''), 'boleta'))
   on conflict (negocio_id, ambiente, track_id) do update set estado = excluded.estado, respuesta = excluded.respuesta;
   return jsonb_build_object('track_id', p->>'track_id', 'docs', v_n);
 end $$;
 
--- Envíos por revisar (aún sin resultado final).
+-- Envíos por revisar (aún sin resultado final) del canal p.canal ('boleta' por defecto, o 'dte').
 create or replace function public.sii_srv_por_revisar(p jsonb) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(track_id order by creado), '[]'::jsonb) from sii_envios
-   where negocio_id = p->>'negocio_id'
+   where negocio_id = p->>'negocio_id' and canal = coalesce(nullif(p->>'canal', ''), 'boleta')
      and ambiente = (select ambiente from sii_config where negocio_id = p->>'negocio_id')
      and (p->>'track_id' is null or track_id = p->>'track_id')
      and (p->>'track_id' is not null or coalesce(estado, '') not in ('EPR', 'RCH', 'RCT', 'RFR', 'RSC', 'RCO'))
@@ -356,6 +439,7 @@ $$;
 
 -- Guarda el resultado de un envío: estado general y el de cada documento.
 -- p = { negocio_id, track_id, estado, respuesta, final, rechazados: [{tipo, folio, estado, detalle}] }
+--     (sin tipo ni folio, el rechazo es de todos los documentos de ese envío)
 create or replace function public.sii_srv_resultado(p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -369,7 +453,7 @@ begin
     update sii_documentos set estado = case when v_r->>'estado' = 'RPR' then 'reparo' else 'rechazado' end,
            detalle = v_r->'detalle', u = public.ahora_ms()
      where negocio_id = v_neg and ambiente = v_amb and track_id = p->>'track_id'
-       and tipo = (v_r->>'tipo')::int and folio = (v_r->>'folio')::int;
+       and (v_r->>'folio' is null or (tipo = (v_r->>'tipo')::int and folio = (v_r->>'folio')::int));
   end loop;
   if coalesce((p->>'final')::boolean, false) then
     update sii_documentos set estado = case when p->>'estado' in ('RCH', 'RCT', 'RFR', 'RSC', 'RCO') then 'rechazado' else 'aceptado' end,

@@ -97,3 +97,53 @@ select prueba.ok((select count(*) from sii_documentos) = 3 and (select ted from 
                  'la app lee sus documentos y el timbre');
 select prueba.como('s2@prueba.cl');
 select prueba.ok((select count(*) from sii_documentos) = 0, 'otro negocio no ve esos documentos');
+reset role;
+
+-- 4. Nota de crédito (61) al anular una venta con boleta
+set role service_role;
+select sii_srv_config_guardar(jsonb_build_object('negocio_id', :'neg', 'acteco', '472101'));
+select prueba.ok((select acteco = 472101 from sii_config where negocio_id = :'neg'), 'código de actividad guardado');
+select prueba.falla(format($$select sii_srv_reservar_nc('{"negocio_id":"%s","venta_id":"v1"}')$$, :'neg'),
+                    'una venta vigente no lleva nota de crédito', 'no está anulada');
+reset role;
+set role authenticated;
+select prueba.como('s@prueba.cl');
+select pos_anular('v1', 'adm', 'devolución', :'pa');
+select pos_anular('v2', 'adm', 'devolución', :'pa');
+select pos_cobrar('{"id":"v5","us":"ven","items":[{"nom":"Agua","pre":800,"cant":1}]}');
+select pos_anular('v5', 'adm', 'error', :'pa');
+reset role;
+set role service_role;
+select prueba.ok(sii_srv_nc_faltantes(jsonb_build_object('negocio_id', :'neg')) = '["v1", "v2"]', 'faltan notas de crédito para v1 y v2 (v5 no tenía boleta)');
+select prueba.ok((sii_srv_reservar_nc(jsonb_build_object('negocio_id', :'neg', 'venta_id', 'v5'))->>'sin_boleta')::boolean, 'venta anulada sin boleta: no lleva nota');
+select prueba.ok((sii_srv_reservar_nc(jsonb_build_object('negocio_id', :'neg', 'venta_id', 'v2'))->>'boleta_pendiente')::boolean, 'boleta aún sin firmar: primero se termina la boleta');
+select prueba.ok((sii_srv_reservar(jsonb_build_object('negocio_id', :'neg', 'venta_id', 'v2'))->'doc'->>'folio')::int = 2, 'la boleta reservada de una venta anulada se puede terminar');
+select prueba.falla(format($$select sii_srv_reservar('{"negocio_id":"%s","venta_id":"v5"}')$$, :'neg'),
+                    'pero una venta anulada sin folio no recibe uno nuevo', 'anulada');
+select prueba.falla(format($$select sii_srv_reservar_nc('{"negocio_id":"%s","venta_id":"v1"}')$$, :'neg'),
+                    'sin folios de nota de crédito avisa', 'folios de nota de crédito');
+select sii_srv_caf_guardar(jsonb_build_object('negocio_id', :'neg', 'ambiente', 'certificacion', 'tipo', 61, 'desde', 1, 'hasta', 5, 'caf_cifrado', 'N1'));
+select sii_srv_reservar_nc(jsonb_build_object('negocio_id', :'neg', 'venta_id', 'v1', 'us', 'adm')) as n1 \gset
+select prueba.ok((:'n1'::jsonb->'doc'->>'folio')::int = 1 and (:'n1'::jsonb->'doc'->>'tipo')::int = 61 and :'n1'::jsonb->>'caf_cifrado' = 'N1'
+                 and (:'n1'::jsonb->'boleta'->>'folio')::int = 1 and (:'n1'::jsonb->'doc'->>'ref_id') = (:'n1'::jsonb->'boleta'->>'id')
+                 and (:'n1'::jsonb->'doc'->>'total')::numeric = 7380 and jsonb_array_length(:'n1'::jsonb->'venta'->'items') = 2,
+                 'nota de crédito: folio 1 tipo 61, apunta a la boleta 1, mismo total y líneas');
+select prueba.ok((sii_srv_reservar_nc(jsonb_build_object('negocio_id', :'neg', 'venta_id', 'v1'))->'doc'->>'folio')::int = 1, 'pedirla de nuevo no gasta otro folio');
+select prueba.ok(sii_srv_nc_faltantes(jsonb_build_object('negocio_id', :'neg')) = '["v2"]', 'ya solo falta la de v2');
+select sii_srv_firmado(jsonb_build_object('negocio_id', :'neg', 'id', :'n1'::jsonb->'doc'->>'id', 'xml', '<NC/>', 'ted', '<TED/>'));
+select prueba.ok(jsonb_array_length(sii_srv_pendientes(jsonb_build_object('negocio_id', :'neg'))) = 0, 'la nota no se mezcla con las boletas por enviar');
+select prueba.ok(jsonb_array_length(sii_srv_pendientes(jsonb_build_object('negocio_id', :'neg', 'tipos', '[61]'::jsonb))) = 1, 'la nota aparece entre los pendientes de tipo 61');
+select sii_srv_enviado(jsonb_build_object('negocio_id', :'neg', 'track_id', '777', 'estado', 'REC', 'canal', 'dte',
+  'ids', jsonb_build_array(:'n1'::jsonb->'doc'->>'id')));
+select prueba.ok(sii_srv_por_revisar(jsonb_build_object('negocio_id', :'neg')) = '[]' and sii_srv_por_revisar(jsonb_build_object('negocio_id', :'neg', 'canal', 'dte')) = '["777"]',
+                 'el envío de la nota se revisa por el canal de documentos');
+select sii_srv_resultado(jsonb_build_object('negocio_id', :'neg', 'track_id', '777', 'estado', 'EPR', 'final', true,
+  'rechazados', '[{"estado":"RPR","detalle":{"descripcion":"reparo"}}]'::jsonb));
+select prueba.ok((select estado = 'reparo' from sii_documentos where tipo = 61 and folio = 1), 'reparo sin folio se aplica a la nota de ese envío');
+select prueba.ok((sii_estado_de(:'neg')->'notas'->>'reparo')::int = 1 and not (sii_estado_de(:'neg')->'documentos' ? 'reparo'), 'estado: notas de crédito contadas aparte de las boletas');
+reset role;
+set role authenticated;
+select prueba.como('s@prueba.cl');
+select prueba.ok((select ref_id is not null from sii_documentos where tipo = 61), 'la app ve la nota de crédito y su boleta');
+select prueba.falla($$select sii_srv_reservar_nc('{}')$$, 'la app no reserva notas de crédito', 'permission denied');
+select prueba.falla($$select sii_srv_folio_libre('x', 'certificacion', 39)$$, 'la app no pide folios', 'permission denied');

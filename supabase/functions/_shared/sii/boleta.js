@@ -1,6 +1,6 @@
 // Boleta electrónica (DTE 39 afecta y 41 exenta) según EnvioBOLETA_v11.xsd del SII.
 // Arma el documento, el timbre (TED, firmado con la clave del CAF) y la firma del certificado.
-import { E, NS_SII, NS_XSI, xmlTexto, documento, leerXml, sinEspacios, compactar, hijo, texto, buscar, cortar, aLatin1 } from './xml.js';
+import { E, NS_SII, NS_XSI, xmlTexto, documento, leerXml, sinEspacios, compactar, hijo, texto, buscar, cortar, limpiar, aLatin1 } from './xml.js';
 import { clavePrivada, firmarBytes, verificarBytes, b64 } from './cripto.js';
 import { firmar } from './firma.js';
 
@@ -109,24 +109,48 @@ export function calcular(tipo, items, descuentoVenta = 0) {
   return { lineas, afecto, exento, neto, iva: afecto - neto, total: afecto + exento };
 }
 
-// ---- Documento ----
-// datos = { tipo: 39|41, folio, fecha 'AAAA-MM-DD', emisor: { rut, razon, giro, direccion, comuna, ciudad, sucursal },
-//           receptor?: { rut, razon }, items, descuento, momento 'AAAA-MM-DDTHH:MM:SS' }
-export async function armarBoleta(datos, cafLeido, cred) {
-  const tipo = Number(datos.tipo || 39);
-  if (tipo !== 39 && tipo !== 41) throw new Error('Tipo de boleta no válido (39 afecta o 41 exenta)');
+// ---- Timbre electrónico (TED): el DD se firma con la clave privada del CAF ----
+const sinSignos = (s) => cortar(String(s).replace(/&/g, ' y ').replace(/[<>"']/g, ''), 40);
+export async function timbre({ rutEm, tipo, folio, fecha, rutRec, razonRec, total, item1, caf, momento }) {
+  const dd = compactar(E('DD', [
+    E('RE', rutEm), E('TD', tipo), E('F', folio), E('FE', fecha), E('RR', rutRec),
+    E('RSR', sinSignos(razonRec || 'Sin RUT') || 'Sin RUT'),
+    E('MNT', total), E('IT1', sinSignos(item1) || 'Producto'),
+    caf.caf, E('TSTED', momento),
+  ]));
+  const ddTxt = xmlTexto(dd);
+  const claveCaf = await clavePrivada(caf.rsask);
+  const frmt = b64(await firmarBytes(claveCaf, aLatin1(ddTxt)));
+  if (caf.modulo && !(await verificarBytes(caf.modulo, caf.exponente, Uint8Array.from(atob(frmt), (x) => x.charCodeAt(0)), aLatin1(ddTxt)))) {
+    throw new Error('La clave privada del CAF no corresponde a su clave pública');
+  }
+  return E('TED', { version: '1.0' }, [dd, E('FRMT', { algoritmo: 'SHA1withRSA' }, frmt)]);
+}
+
+// Revisa folio, fecha, hora y CAF comunes a todos los documentos.
+function revisarBase(tipo, datos, caf, rutEm) {
   const folio = Number(datos.folio);
   if (!Number.isInteger(folio) || folio < 1) throw new Error('Folio no válido');
   if (!esFecha(datos.fecha)) throw new Error('Fecha de emisión no válida (AAAA-MM-DD)');
   const momento = datos.momento || ahoraChile();
   if (!esMomento(momento)) throw new Error('Hora de firma no válida');
+  if (!caf) throw new Error('Faltan los folios (CAF)');
+  if (caf.rut !== rutEm) throw new Error(`Los folios son del RUT ${caf.rut} y el documento es del RUT ${rutEm}`);
+  if (caf.tipo !== tipo) throw new Error(`Los folios son del tipo ${caf.tipo} y el documento es del tipo ${tipo}`);
+  if (folio < caf.desde || folio > caf.hasta) throw new Error(`El folio ${folio} no está en los folios autorizados (${caf.desde} a ${caf.hasta})`);
+  return { folio, momento };
+}
+
+// ---- Boleta ----
+// datos = { tipo: 39|41, folio, fecha 'AAAA-MM-DD', emisor: { rut, razon, giro, direccion, comuna, ciudad, sucursal },
+//           receptor?: { rut, razon }, items, descuento, momento 'AAAA-MM-DDTHH:MM:SS' }
+export async function armarBoleta(datos, cafLeido, cred) {
+  const tipo = Number(datos.tipo || 39);
+  if (tipo !== 39 && tipo !== 41) throw new Error('Tipo de boleta no válido (39 afecta o 41 exenta)');
   const em = datos.emisor || {};
   const rutEm = rutNormal(em.rut);
   const caf = cafLeido;
-  if (!caf) throw new Error('Faltan los folios (CAF)');
-  if (caf.rut !== rutEm) throw new Error(`Los folios son del RUT ${caf.rut} y la boleta es del RUT ${rutEm}`);
-  if (caf.tipo !== tipo) throw new Error(`Los folios son del tipo ${caf.tipo} y la boleta es del tipo ${tipo}`);
-  if (folio < caf.desde || folio > caf.hasta) throw new Error(`El folio ${folio} no está en los folios autorizados (${caf.desde} a ${caf.hasta})`);
+  const { folio, momento } = revisarBase(tipo, datos, caf, rutEm);
   const rec = datos.receptor || {};
   const rutRec = rec.rut ? rutNormal(rec.rut) : RUT_SIN_RECEPTOR;
   const c = calcular(tipo, datos.items, datos.descuento);
@@ -163,21 +187,7 @@ export async function armarBoleta(datos, cafLeido, cred) {
     E('MontoItem', l.monto),
   ]));
 
-  // Timbre electrónico (TED): el DD se firma con la clave privada del CAF.
-  const sinSignos = (s) => cortar(String(s).replace(/&/g, ' y ').replace(/[<>"']/g, ''), 40);
-  const dd = compactar(E('DD', [
-    E('RE', rutEm), E('TD', tipo), E('F', folio), E('FE', datos.fecha), E('RR', rutRec),
-    E('RSR', sinSignos(rec.razon || 'Sin RUT') || 'Sin RUT'),
-    E('MNT', c.total), E('IT1', sinSignos(c.lineas[0].nombre) || 'Producto'),
-    caf.caf, E('TSTED', momento),
-  ]));
-  const ddTxt = xmlTexto(dd);
-  const claveCaf = await clavePrivada(caf.rsask);
-  const frmt = b64(await firmarBytes(claveCaf, aLatin1(ddTxt)));
-  if (caf.modulo && !(await verificarBytes(caf.modulo, caf.exponente, Uint8Array.from(atob(frmt), (x) => x.charCodeAt(0)), aLatin1(ddTxt)))) {
-    throw new Error('La clave privada del CAF no corresponde a su clave pública');
-  }
-  const ted = E('TED', { version: '1.0' }, [dd, E('FRMT', { algoritmo: 'SHA1withRSA' }, frmt)]);
+  const ted = await timbre({ rutEm, tipo, folio, fecha: datos.fecha, rutRec, razonRec: rec.razon, total: c.total, item1: c.lineas[0].nombre, caf, momento });
 
   const id = `T${tipo}F${folio}`;
   const doc = E('Documento', { ID: id }, [
@@ -195,11 +205,107 @@ export async function armarBoleta(datos, cafLeido, cred) {
   };
 }
 
-// ---- Envío (EnvioBOLETA) ----
+// ---- Nota de crédito (DTE 61) que anula una boleta, según DTE_v10.xsd ----
+// datos = { folio, fecha, momento, emisor: { rut, razon, giro, acteco, direccion, comuna, ciudad, sucursal },
+//           ref: { tipo: 39|41, folio, fecha }, razon, items, descuento }  (los mismos productos y descuento de la boleta)
+// Los precios van con IVA incluido (MntBruto = 1), igual que en la boleta, así los totales salen idénticos.
+export const MAX_LINEAS_DTE = 60;
+export async function armarNotaCredito(datos, cafLeido, cred) {
+  const tipo = 61;
+  const em = datos.emisor || {};
+  const rutEm = rutNormal(em.rut);
+  const caf = cafLeido;
+  const { folio, momento } = revisarBase(tipo, datos, caf, rutEm);
+  const ref = datos.ref || {};
+  const tRef = Number(ref.tipo);
+  if (![39, 41].includes(tRef)) throw new Error('La nota de crédito debe hacer referencia a una boleta (39 o 41)');
+  if (!(Number(ref.folio) >= 1) || !esFecha(ref.fecha)) throw new Error('Faltan el folio o la fecha de la boleta que se anula');
+  for (const [k, n] of [['razon', 'la razón social'], ['giro', 'el giro'], ['direccion', 'la dirección'], ['comuna', 'la comuna']]) {
+    if (!limpiar(em[k])) throw new Error(`Para la nota de crédito falta ${n} de la empresa`);
+  }
+  const acteco = String(em.acteco ?? '').trim();
+  if (!/^[1-9]\d{0,5}$/.test(acteco)) throw new Error('Para la nota de crédito falta el código de actividad económica (Acteco) de la empresa');
+
+  const c = calcular(tRef, datos.items, datos.descuento);
+  // Más de 60 líneas no caben en un DTE: se resumen en una línea afecta y una exenta.
+  let lineas = c.lineas;
+  if (lineas.length > MAX_LINEAS_DTE) {
+    const glosa = `Anula boleta N° ${ref.folio}`;
+    lineas = [
+      c.afecto > 0 ? { nombre: glosa + ' (afecto)', cant: 1, precio: c.afecto, monto: c.afecto, exento: false, descTotal: 0 } : null,
+      c.exento > 0 ? { nombre: glosa + ' (exento)', cant: 1, precio: c.exento, monto: c.exento, exento: true, descTotal: 0 } : null,
+    ].filter(Boolean);
+  }
+  const todoExento = c.afecto === 0;
+  const rutRec = RUT_SIN_RECEPTOR, razonRec = 'Cliente sin RUT';
+
+  const idDoc = E('IdDoc', [E('TipoDTE', tipo), E('Folio', folio), E('FchEmis', datos.fecha), todoExento ? null : E('MntBruto', 1)]);
+  const emisor = E('Emisor', [
+    E('RUTEmisor', rutEm),
+    E('RznSoc', cortar(em.razon, 100)),
+    E('GiroEmis', cortar(em.giro, 80)),
+    E('Acteco', acteco),
+    em.sucursal ? E('CdgSIISucur', em.sucursal) : null,
+    E('DirOrigen', cortar(em.direccion, 70)),
+    E('CmnaOrigen', cortar(em.comuna, 20)),
+    em.ciudad ? E('CiudadOrigen', cortar(em.ciudad, 20)) : null,
+  ]);
+  const receptor = E('Receptor', [
+    E('RUTRecep', rutRec),
+    E('RznSocRecep', razonRec),
+    E('DirRecep', cortar(em.direccion, 70)),
+    E('CmnaRecep', cortar(em.comuna, 20)),
+  ]);
+  const totales = E('Totales', [
+    c.afecto > 0 ? E('MntNeto', c.neto) : null,
+    c.exento > 0 ? E('MntExe', c.exento) : null,
+    c.afecto > 0 ? E('TasaIVA', 19) : null,
+    c.afecto > 0 ? E('IVA', c.iva) : null,
+    E('MntTotal', c.total),
+  ]);
+  const detalle = lineas.map((l, i) => E('Detalle', [
+    E('NroLinDet', i + 1),
+    l.codigo ? E('CdgItem', [E('TpoCodigo', 'INT1'), E('VlrCodigo', cortar(l.codigo, 35))]) : null,
+    l.exento ? E('IndExe', 1) : null,
+    E('NmbItem', l.nombre),
+    E('QtyItem', decimal(l.cant)),
+    l.unidad ? E('UnmdItem', cortar(l.unidad, 4)) : null,
+    E('PrcItem', decimal(l.precio)),
+    l.descTotal > 0 ? E('DescuentoMonto', l.descTotal) : null,
+    E('MontoItem', l.monto),
+  ]));
+  const referencia = E('Referencia', [
+    E('NroLinRef', 1), E('TpoDocRef', tRef), E('FolioRef', Number(ref.folio)), E('FchRef', ref.fecha),
+    E('CodRef', 1), E('RazonRef', cortar(datos.razon || 'Anula boleta', 90) || 'Anula boleta'),
+  ]);
+  const ted = await timbre({ rutEm, tipo, folio, fecha: datos.fecha, rutRec, razonRec, total: c.total, item1: lineas[0].nombre, caf, momento });
+
+  const id = `T${tipo}F${folio}`;
+  const doc = E('Documento', { ID: id }, [
+    E('Encabezado', [idDoc, emisor, receptor, totales]),
+    ...detalle,
+    referencia,
+    ted,
+    E('TmstFirma', momento),
+  ]);
+  const dte = E('DTE', { xmlns: NS_SII, version: '1.0' }, [doc]);
+  if (cred) await firmar(dte, id, cred);
+  return {
+    dte, id, tipo, folio, total: c.total, neto: c.neto, iva: c.iva, exento: c.exento,
+    ted: xmlTexto(compactar(ted)),
+    xml: documento(dte),
+  };
+}
+
+// ---- Envío (EnvioBOLETA para boletas; EnvioDTE para notas de crédito y otros) ----
 // datos = { rutEmisor, rutEnvia (dueño del certificado), fchResol 'AAAA-MM-DD', nroResol, momento }
-export async function armarEnvio(datos, boletas, cred) {
-  if (!boletas || !boletas.length) throw new Error('No hay boletas para enviar');
-  if (boletas.length > 500) throw new Error('Se envían hasta 500 boletas por vez');
+// raiz: 'EnvioBOLETA' (boletas 39/41) o 'EnvioDTE' (notas de crédito, facturas…)
+export async function armarEnvio(datos, boletas, cred, raiz = 'EnvioBOLETA') {
+  if (!['EnvioBOLETA', 'EnvioDTE'].includes(raiz)) throw new Error('Tipo de envío no válido');
+  if (!boletas || !boletas.length) throw new Error(raiz === 'EnvioBOLETA' ? 'No hay boletas para enviar' : 'No hay documentos para enviar');
+  if (boletas.length > 500) throw new Error('Se envían hasta 500 documentos por vez');
+  const esBol = (t) => t === 39 || t === 41;
+  if (boletas.some((b) => esBol(Number(b.tipo)) !== (raiz === 'EnvioBOLETA'))) throw new Error(raiz === 'EnvioBOLETA' ? 'Un EnvioBOLETA solo lleva boletas' : 'Las boletas van en un EnvioBOLETA');
   if (!esFecha(datos.fchResol)) throw new Error('Falta la fecha de resolución del SII');
   const nro = Number(datos.nroResol);
   if (!Number.isInteger(nro) || nro < 0) throw new Error('Número de resolución no válido');
@@ -216,9 +322,9 @@ export async function armarEnvio(datos, boletas, cred) {
     ...[...porTipo].sort((a, b) => a[0] - b[0]).map(([t, n]) => E('SubTotDTE', [E('TpoDTE', t), E('NroDTE', n)])),
   ]);
   const set = E('SetDTE', { ID: 'SetDoc' }, [caratula, ...boletas.map((b) => b.dte)]);
-  const envio = E('EnvioBOLETA', {
+  const envio = E(raiz, {
     xmlns: NS_SII, 'xmlns:xsi': NS_XSI,
-    'xsi:schemaLocation': 'http://www.sii.cl/SiiDte EnvioBOLETA_v11.xsd', version: '1.0',
+    'xsi:schemaLocation': 'http://www.sii.cl/SiiDte ' + (raiz === 'EnvioBOLETA' ? 'EnvioBOLETA_v11.xsd' : 'EnvioDTE_v10.xsd'), version: '1.0',
   }, [set]);
   await firmar(envio, 'SetDoc', cred);
   return documento(envio);

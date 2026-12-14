@@ -219,7 +219,7 @@ Núcleo `supabase/functions/_shared/sii/` (JS puro, WebCrypto, mismo resultado e
 - `api.js`: API REST de boletas (semilla → token → envío multipart con Cookie TOKEN → estado; certificación apicert/pangal,
   producción api/rahue) y `cifrar`/`descifrar` (AES-GCM con el secreto `SII_CLAVE`: 32 bytes en base64 o una frase de 24+ caracteres → SHA-256; amarrado a `cert:<negocio>`
   o `caf:<negocio>`).
-Caja (etapa 3, Caja 1.21; opción A elegida por el usuario: la boleta la emite SIEMPRE el servidor, los folios no salen de ahí):
+Caja (etapa 3, Caja 1.21-1.22; opción A elegida por el usuario: la boleta la emite SIEMPRE el servidor, los folios no salen de ahí):
 `cargarDatos` baja `sii_estado()` → `sii` (`pos.sii.v1`, sin secretos; si la base no tiene sii.sql se ignora). `fnSii(cuerpo, us)` llama a la
 función `sii` con la sesión y el pase. Al cobrar con `siiActivo()` la venta lleva `reg.sii`; cuando queda registrada, `emitirBoletas()`
 (al final de `enviarCola`) pide `emitir` con `enviar: true` y guarda `reg.bol = {tipo, folio, ted, fecha}`. Sin internet o con error
@@ -231,9 +231,17 @@ generador propio, modo bytes ISO-8859-1, corrección nivel 5, 10 columnas; tabla
 `pdf417Canvas(c, mod)` con módulos de puntos enteros: en la térmica 2 puntos) + "Timbre Electrónico SII · Res. N de AAAA · Verifique
 documento: www.sii.cl". Menú (admin) → 🧾 Integración SII (`abrirSii`/`pintarSii`): estado, activar, certificado (RUT, contraseña, .pfx →
 base64 al servidor, nunca queda en el equipo), datos de la empresa, folios (CAF leído en ISO-8859-1), enviar y revisar. Pruebas:
-`pruebaBoleta` (SII simulado `conSii`; lee el PDF417 con ZXing en pantalla, térmica y PNG). Pendiente: nota de crédito (61) al anular.
+`pruebaBoleta` (SII simulado `conSii`; lee el PDF417 con ZXing en pantalla, térmica y PNG).
+Nota de crédito (DTE 61, HECHA, Caja 1.22): al anular una venta con boleta (o con el SII activo) la Caja llama `anular`
+(`emitirNota(ventaId)`); Ventas del día muestra "Boleta anulada con la nota de crédito N° X" o "⚠ Falta la nota de crédito" con
+botón (admin). `boleta.armarNotaCredito` (DTE_v10: MntBruto 1, Emisor con `Acteco` obligatorio, receptor 66666666-6 con la dirección
+del emisor, Referencia CodRef 1 a la boleta 39/41; más de 60 líneas se resumen en una afecta y una exenta) y `armarEnvio(..., 'EnvioDTE')`.
+Van por el canal de documentos (`api.js`: SOAP CrSeed/GetTokenFromSeed → token aparte `<ambiente>:dte`, DTEUpload, QueryEstUp;
+maullin en certificación, palena en producción), de a una por envío. `enviar` primero emite las notas que falten
+(`sii_srv_nc_faltantes`), luego boletas y notas. Integración SII pide el código de actividad económica (`#sActeco`) y folios tipo 61.
+Esquemas en tests/sii/xsd (DTE_v10, EnvioDTE_v10, SiiTypes_v10); el SII simulado de tests/sii/servidor.mjs imita el canal de documentos.
 Servidor (etapa 2, PUBLICADA el 2026-12-14): `supabase/sii.sql` + Edge Function `sii` (`manejar.js`; acciones estado, config
-(admin: datos del emisor + .pfx + clave + RUT, revisa contraseña/RUT/vencimiento), folios (admin: CAF del mismo RUT, tipo 39/41),
+(admin: datos del emisor + .pfx + clave + RUT, revisa contraseña/RUT/vencimiento), folios (admin: CAF del mismo RUT, tipo 39/41/61), anular (admin: nota de crédito),
 emitir (venta_id → `sii_srv_reservar` da folio, uno por venta y sin saltos; arma, firma y guarda; revisa que el total cuadre con la
 venta; `enviar: true` la manda), enviar (pendientes, hasta 500), consultar (track ids sin resultado final)). Token guardado 50 min
 y renovado si el SII lo rechaza. Publicada: sii.sql aplicado y función `sii` desplegada (verify_jwt, entrada `sii/index.ts` + `sii/manejar.js` + `_shared/sii/*.js`); al cambiar el núcleo hay que volver a desplegarla. El secreto SII_CLAVE lo escribe el usuario en Supabase (si cambia, hay que volver a subir certificado y folios).

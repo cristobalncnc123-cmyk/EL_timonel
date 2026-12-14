@@ -60,7 +60,13 @@ function hacerCAF(nombre, tipo, desde, hasta, rut = EMISOR) {
 const URLB = 'https://x.supabase.co';
 const ENV = { SUPABASE_URL: URLB, SUPABASE_PUBLISHABLE_KEYS: '{"default":"sb_publishable_P"}', SUPABASE_SECRET_KEYS: '{"default":"sb_secret_S"}',
               SII_CLAVE: crypto.randomBytes(32).toString('base64') };
-const SII = { semillas: 0, tokens: 0, envios: [], token: null, rechazar401: 0, rechazo: null, problemas: [] };
+const SII = { semillas: 0, tokens: 0, envios: [], token: null, rechazar401: 0, rechazo: null, problemas: [],
+              dte: { semillas: 0, tokens: 0, token: null, envios: [], reparo: false, vencerToken: 0 } };
+const XSD_DTE = path.join(AQUI, 'xsd/EnvioDTE_v10.xsd');
+const escX = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const desX = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const soapResp = (metodo, inner) => resp(200, '<?xml version="1.0" encoding="utf-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><soapenv:Body>' +
+  `<ns1:${metodo}Response soapenv:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" xmlns:ns1="http://DefaultNamespace"><${metodo}Return xsi:type="xsd:string">${escX(inner)}</${metodo}Return></ns1:${metodo}Response></soapenv:Body></soapenv:Envelope>`, 'text/xml');
 const XSD = path.join(AQUI, 'xsd/EnvioBOLETA_v11.xsd');
 const resp = (st, cuerpo, tipo = 'application/json') => new Response(typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo), { status: st, headers: { 'Content-Type': tipo } });
 const xmlsec = (archivo, extra = []) => spawnSync('xmlsec1', ['--verify', '--id-attr:ID', 'Documento', '--id-attr:ID', 'SetDTE', '--pubkey-pem', T('cert.pub'), ...extra, archivo], { encoding: 'utf8' });
@@ -97,6 +103,50 @@ async function falso(url, o = {}) {
     SII.tokens++;
     SII.token = 'TK' + SII.tokens;
     return resp(200, `<SII:RESPUESTA xmlns:SII="http://www.sii.cl/XMLSchema"><SII:RESP_BODY><TOKEN>${SII.token}</TOKEN></SII:RESP_BODY><SII:RESP_HDR><ESTADO>00</ESTADO></SII:RESP_HDR></SII:RESPUESTA>`, 'application/xml');
+  }
+  // ---- Canal de documentos (maullin): SOAP + DTEUpload ----
+  const D = SII.dte;
+  if (url === 'https://maullin.sii.cl/DTEWS/CrSeed.jws') {
+    if (!/<getSeed\/?>|<getSeed><\/getSeed>/.test(o.body)) SII.problemas.push('getSeed mal pedido');
+    D.semillas++; D.semilla = String(200000000000 + D.semillas);
+    return soapResp('getSeed', `<?xml version="1.0" encoding="UTF-8"?><SII:RESPUESTA xmlns:SII="http://www.sii.cl/XMLSchema"><SII:RESP_BODY><SEMILLA>${D.semilla}</SEMILLA></SII:RESP_BODY><SII:RESP_HDR><ESTADO>00</ESTADO></SII:RESP_HDR></SII:RESPUESTA>`);
+  }
+  if (url === 'https://maullin.sii.cl/DTEWS/GetTokenFromSeed.jws') {
+    const m = /<pszXml>([\s\S]*)<\/pszXml>/.exec(o.body);
+    const firmado = m ? desX(m[1]) : '';
+    fs.writeFileSync(T('token_dte.xml'), Buffer.from(firmado, 'latin1'));
+    if (!m || xmlsec(T('token_dte.xml')).status !== 0 || !firmado.includes(`<Semilla>${D.semilla}</Semilla>`)) {
+      SII.problemas.push('token DTE: firma o semilla mal');
+      return soapResp('getToken', '<SII:RESPUESTA xmlns:SII="http://www.sii.cl/XMLSchema"><SII:RESP_HDR><ESTADO>08</ESTADO><GLOSA>Firma</GLOSA></SII:RESP_HDR></SII:RESPUESTA>');
+    }
+    D.tokens++; D.token = 'DT' + D.tokens;
+    return soapResp('getToken', `<SII:RESPUESTA xmlns:SII="http://www.sii.cl/XMLSchema"><SII:RESP_BODY><TOKEN>${D.token}</TOKEN></SII:RESP_BODY><SII:RESP_HDR><ESTADO>00</ESTADO></SII:RESP_HDR></SII:RESPUESTA>`);
+  }
+  if (url === 'https://maullin.sii.cl/cgi_dte/UPL/DTEUpload') {
+    const recep = (st, track) => resp(200, `<?xml version="1.0"?><RECEPCIONDTE><RUTSENDER>11111111-1</RUTSENDER><RUTCOMPANY>${EMISOR}</RUTCOMPANY><FILE>envio.xml</FILE><TIMESTAMP>2026-12-15 10:00:00</TIMESTAMP><STATUS>${st}</STATUS>${track ? '<TRACKID>' + track + '</TRACKID>' : ''}</RECEPCIONDTE>`, 'text/html');
+    if (D.vencerToken > 0) { D.vencerToken--; return recep(5); }
+    if (h.Cookie !== 'TOKEN=' + D.token) return recep(5);
+    const fd = await new Request('http://x', { method: 'POST', body: o.body }).formData();
+    const bytes = Buffer.from(await fd.get('archivo').arrayBuffer());
+    const n = D.envios.length + 1;
+    fs.writeFileSync(T(`dteenv${n}.xml`), bytes);
+    const txt = bytes.toString('latin1');
+    const esquema = spawnSync('xmllint', ['--noout', '--schema', XSD_DTE, T(`dteenv${n}.xml`)], { encoding: 'utf8' });
+    const firmaSet = xmlsec(T(`dteenv${n}.xml`), ['--node-xpath', "/*/*[local-name()='Signature']"]);
+    const dtes = [...txt.matchAll(/<DTE[ >][\s\S]*?<\/DTE>/g)].map((x) => x[0]);
+    let dtesOk = 0;
+    dtes.forEach((d, i) => { fs.writeFileSync(T(`ncdte${n}_${i}.xml`), Buffer.from('<?xml version="1.0" encoding="ISO-8859-1"?>\n' + d, 'latin1')); if (xmlsec(T(`ncdte${n}_${i}.xml`)).status === 0) dtesOk++; });
+    const campos = { rutSender: fd.get('rutSender'), dvSender: fd.get('dvSender'), rutCompany: fd.get('rutCompany'), dvCompany: fd.get('dvCompany') };
+    D.envios.push({ esquema: esquema.status === 0 ? '' : esquema.stderr.slice(-800), firmaSet: firmaSet.status === 0, dtes: dtes.length, dtesOk, campos, txt });
+    return recep(0, 5000 + n);
+  }
+  if (url === 'https://maullin.sii.cl/DTEWS/QueryEstUp.jws') {
+    const v = (k) => (new RegExp(`<${k}>([^<]*)</${k}>`).exec(o.body) || [])[1];
+    if (v('Token') !== D.token) return soapResp('getEstUp', '<SII:RESPUESTA xmlns:SII="http://www.sii.cl/XMLSchema"><SII:RESP_HDR><ESTADO>001</ESTADO><GLOSA>TOKEN NO EXISTE</GLOSA></SII:RESP_HDR></SII:RESPUESTA>');
+    if (v('RutCompania') !== '76192083' || v('DvCompania') !== '9') SII.problemas.push('getEstUp: RUT mal');
+    const rep = D.reparo ? 1 : 0;
+    return soapResp('getEstUp', `<SII:RESPUESTA xmlns:SII="http://www.sii.cl/XMLSchema"><SII:RESP_HDR><TRACKID>${v('TrackId')}</TRACKID><ESTADO>EPR</ESTADO><GLOSA>Envio Procesado</GLOSA><NUM_ATENCION>1</NUM_ATENCION></SII:RESP_HDR>` +
+      `<SII:RESP_BODY><TIPO_DOCTO>61</TIPO_DOCTO><INFORMADOS>1</INFORMADOS><ACEPTADOS>${1 - rep}</ACEPTADOS><RECHAZADOS>0</RECHAZADOS><REPAROS>${rep}</REPAROS></SII:RESP_BODY></SII:RESPUESTA>`);
   }
   const tokOk = () => h.Cookie === 'TOKEN=' + SII.token;
   if (url === 'https://pangal.sii.cl/recursos/v1/boleta.electronica.envio') {
@@ -136,6 +186,7 @@ const pedir = async (cuerpo, env = ENV, tok = 'tok-app') => {
 };
 sql(`update seguridad_ajustes set estricto = true`); // como en Supabase (etapa 4 aplicada)
 const adm = { us: 'adm', pase: PA }, ven = { us: 'ven', pase: PV };
+let D_ANTES = 0;
 
 // ---------- Pruebas ----------
 {
@@ -248,6 +299,66 @@ comoApp(`select pos_cobrar('{"id":"v3","us":"ven","items":[{"nom":"Leche","pre":
   ok(await A.descifrar(FRASE, c, 'cert:x') === 'hola ñandú', 'con una frase larga como SII_CLAVE se cifra y descifra');
   let otro = ''; try { await A.descifrar(FRASE, c, 'cert:y'); } catch (e) { otro = e.message; }
   ok(/descifrar/.test(otro), 'lo cifrado para un negocio no sirve para otro');
+}
+
+{
+  // ---------- Nota de crédito (61) al anular ----------
+  const vend = await pedir({ accion: 'anular', ...ven, venta_id: 'v3' });
+  ok(vend.st >= 400 && /administrador/.test(vend.d.error), 'un vendedor no emite notas de crédito: ' + vend.d.error);
+  const vig = await pedir({ accion: 'anular', ...adm, venta_id: 'v3' });
+  ok(vig.st === 400 && /no está anulada/.test(vig.d.error), 'una venta vigente no lleva nota de crédito: ' + vig.d.error);
+  comoApp(`select pos_anular('v3', 'adm', 'cliente devolvió (Ana)', '${PA}')`);
+  const sinFolios = await pedir({ accion: 'anular', ...adm, venta_id: 'v3' });
+  ok(sinFolios.st === 400 && /folios de nota de crédito/.test(sinFolios.d.error), 'sin folios de nota de crédito avisa: ' + sinFolios.d.error);
+  sql(`delete from sii_documentos where tipo = 61`);
+  const f61 = await pedir({ accion: 'folios', ...adm, xml: hacerCAF('caf61', 61, 1, 10) });
+  ok(f61.st === 200 && f61.d.tipo === 61, 'sube folios de nota de crédito (61)');
+  const sinAct = await pedir({ accion: 'anular', ...adm, venta_id: 'v3' });
+  ok(sinAct.st === 400 && /Acteco/.test(sinAct.d.error), 'sin código de actividad avisa: ' + sinAct.d.error);
+  sql(`delete from sii_documentos where tipo = 61`);
+  const actMal = await pedir({ accion: 'config', ...adm, datos: { acteco: '12ab' } });
+  ok(actMal.st === 400 && /actividad/.test(actMal.d.error), 'código de actividad mal escrito: ' + actMal.d.error);
+  const act = await pedir({ accion: 'config', ...adm, datos: { acteco: '472101' } });
+  ok(act.st === 200 && act.d.config.acteco === 472101, 'código de actividad guardado');
+
+  D_ANTES = SII.envios.length;
+  const r = await pedir({ accion: 'anular', ...adm, venta_id: 'v3' });
+  ok(r.st === 200 && r.d.tipo === 61 && r.d.folio === 1 && r.d.boleta.folio === 3 && Number(r.d.total) === 2970 && r.d.estado === 'firmado',
+     'nota de crédito 1 que anula la boleta 3 ($2.970)' + (r.st !== 200 ? ' → ' + r.d.error : ''));
+  // "enviar" también puso al día la nota de v4 (anulada antes, con boleta) y la mandó
+  ok(r.d.envio && r.d.envio.notas === 2 && !r.d.envio.notas_error, 'se enviaron las 2 notas por el canal de documentos (también la de v4, que faltaba) ' + JSON.stringify(r.d.envio));
+  ok(sql(`select string_agg(folio || ':' || estado || ':' || coalesce(track_id, ''), ',' order by folio) from sii_documentos where tipo = 61`) === '1:enviado:5001,2:enviado:5002',
+     'notas 1 y 2 enviadas, cada una en su envío');
+  ok(sql(`select count(*) from sii_documentos n join sii_documentos b on b.id = n.ref_id where n.tipo = 61 and b.venta_id = n.venta_id`) === '2', 'cada nota apunta a la boleta de su venta');
+  const e1 = SII.dte.envios[0] || {};
+  ok(e1.esquema === '', 'el SII simulado acepta el esquema EnvioDTE ' + (e1.esquema || ''));
+  ok(e1.firmaSet && e1.dtes === 1 && e1.dtesOk === 1, 'firmas del envío y de la nota verificadas por el SII simulado');
+  ok(/<TpoDocRef>39<\/TpoDocRef>\n<FolioRef>3<\/FolioRef>/.test(e1.txt) && /<RazonRef>Anula boleta: cliente devolvió<\/RazonRef>/.test(e1.txt), 'referencia a la boleta 3 con el motivo');
+  ok(e1.campos.rutSender === '11111111' && e1.campos.rutCompany === '76192083' && e1.campos.dvCompany === '9', 'campos del envío de la nota');
+  ok(SII.dte.semillas === 1 && SII.dte.tokens === 1, 'un token del canal de documentos (aparte del de boletas)');
+  ok(SII.envios.length === D_ANTES + 1 && /<Folio>4<\/Folio>/.test(SII.envios[D_ANTES].txt) && (SII.envios[D_ANTES].txt.match(/<Folio>/g) || []).length === 1,
+     'la boleta 4 (firmada y aún sin enviar) también se envió, antes que su nota');
+  const r2 = await pedir({ accion: 'anular', ...adm, venta_id: 'v3' });
+  ok(r2.st === 200 && r2.d.folio === 1 && sql(`select count(*) from sii_documentos where tipo = 61`) === '2', 'pedirla de nuevo no gasta otro folio');
+  const r3 = await pedir({ accion: 'anular', ...adm, venta_id: 'v5' });
+  ok(r3.st === 200 && r3.d.sin_boleta, 'venta anulada que no tenía boleta: no lleva nota');
+
+  SII.dte.reparo = true;
+  const c = await pedir({ accion: 'consultar', ...ven });
+  const dte = (c.d.revisados || []).filter((x) => x.canal === 'dte');
+  ok(c.st === 200 && dte.length === 2 && dte.every((x) => x.estado === 'EPR' && x.final), 'consulta de las notas en el canal de documentos (EPR)' + (c.st !== 200 ? ' → ' + c.d.error : ''));
+  ok(sql(`select string_agg(estado, ',' order by folio) from sii_documentos where tipo = 61`) === 'reparo,reparo', 'notas con reparo quedan marcadas');
+
+  // token del canal de documentos vencido: pide otro y reintenta
+  comoApp(`select pos_cobrar('{"id":"v6","us":"ven","items":[{"nom":"Jugo","pre":1200,"cant":1}]}')`);
+  await pedir({ accion: 'emitir', ...ven, venta_id: 'v6' });
+  comoApp(`select pos_anular('v6', 'adm', 'error', '${PA}')`);
+  SII.dte.vencerToken = 1;
+  const r4 = await pedir({ accion: 'anular', ...adm, venta_id: 'v6' });
+  ok(r4.st === 200 && r4.d.folio === 3 && r4.d.envio.notas === 1 && SII.dte.tokens === 2, 'si el SII no acepta el token de documentos, pide otro y reintenta ' + JSON.stringify(r4.d.envio || r4.d));
+  ok(sql(`select estado from sii_documentos where venta_id = 'v6' and tipo = 39`) === 'enviado', 'la boleta de v6 (anulada después) igual se envió');
+  const est = await pedir({ accion: 'estado', ...ven });
+  ok(est.d.notas && est.d.notas.reparo === 2 && est.d.notas.enviado === 1 && est.d.folios.some((x) => x.tipo === 61 && Number(x.usados) === 3), 'estado: notas de crédito y sus folios ' + JSON.stringify(est.d.notas));
 }
 ok(!SII.problemas.length, 'el SII simulado no encontró problemas ' + SII.problemas.join('; '));
 

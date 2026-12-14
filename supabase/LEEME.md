@@ -12,7 +12,7 @@ Cada app se vende por separado. Si un negocio tiene más de una, se conectan sol
 | `guias.sql`  | Guías de despacho y consignación: clientes, listas de precios, guías, auditoría. | 5     |
 | `seguridad.sql` | PIN comprobado en el servidor, pases, usuarios (va después de nucleo.sql). | 1b |
 | `seguridad_estricta.sql` | Etapa 4: exige el pase, oculta `h` y no deja escribir `usuarios` directo. **Solo cuando todos los equipos están actualizados.** Si se repite otro script, aplicar este de nuevo al final. | 6 |
-| `sii.sql` | Boleta electrónica: `sii_config`, `sii_caf`, `sii_documentos`, `sii_envios`, `sii_tokens`. La app solo lee el estado (`sii_estado`, sin certificado ni CAF); escribe la Edge Function `sii` con las `sii_srv_*` (solo service_role). APLICADO en Supabase el 2026-12-14 (migración `sii_boleta_electronica`). | 7 |
+| `sii.sql` | Boleta electrónica: `sii_config`, `sii_caf`, `sii_documentos`, `sii_envios`, `sii_tokens`. La app solo lee el estado (`sii_estado`, sin certificado ni CAF); escribe la Edge Function `sii` con las `sii_srv_*` (solo service_role). APLICADO en Supabase el 2026-12-14 (migraciones `sii_boleta_electronica` y `sii_nota_credito`: código de actividad `acteco`, nota de crédito 61 con `ref_id`, canal `boleta`/`dte` en `sii_envios`, `sii_srv_reservar_nc`, `sii_srv_nc_faltantes`). | 7 |
 | `functions/admin-clientes/` | Edge Function que crea cuentas de clientes (usa la clave secreta, solo en el servidor). | — |
 
 Cómo ejecutarlos: Supabase → **SQL Editor** → New query → pegar el archivo completo → **Run**.

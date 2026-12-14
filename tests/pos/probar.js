@@ -2109,7 +2109,8 @@ function conSii(page, S) {
     const req = route.request(), url = new URL(req.url()), json = (d, st) => route.fulfill({ status: st || 200, contentType: 'application/json', body: JSON.stringify(d) });
     if (S.caido) return route.abort('internetdisconnected');
     if (req.headers()['authorization'] !== 'Bearer at-ok') return json({ message: 'JWT expired' }, 401);
-    const estado = () => ({ config: S.sii.config, folios: S.sii.folios, documentos: S.siiDocs.reduce((m, d) => (m[d.estado] = (m[d.estado] || 0) + 1, m), {}) });
+    const cuenta = l => l.reduce((m, d) => (m[d.estado] = (m[d.estado] || 0) + 1, m), {});
+    const estado = () => ({ config: S.sii.config, folios: S.sii.folios, documentos: cuenta(S.siiDocs.filter(d => d.tipo !== 61)), notas: cuenta(S.siiDocs.filter(d => d.tipo === 61)) });
     if (url.pathname === '/rest/v1/rpc/sii_estado') return json(estado());
     if (url.pathname === '/rest/v1/sii_documentos') {
       const ids = ((url.searchParams.get('venta_id') || '').match(/^in\.\((.*)\)$/) || [, ''])[1].split(',');
@@ -2118,7 +2119,7 @@ function conSii(page, S) {
     const b = JSON.parse(req.postData() || '{}'); S.siiPedidos.push(b);
     const u = S.usuarios.find(x => S.pases && S.pases[b.pase] === x.id && x.id === b.us);
     if (!u) return json({ error: 'Tu ingreso venció: vuelve a entrar con tu PIN.' }, 403);
-    if (['config', 'folios'].includes(b.accion) && u.rol !== 'admin') return json({ error: 'Solo un administrador puede hacer esto.' }, 403);
+    if (['config', 'folios', 'anular'].includes(b.accion) && u.rol !== 'admin') return json({ error: 'Solo un administrador puede hacer esto.' }, 403);
     if (b.accion === 'estado') return json(estado());
     if (b.accion === 'config') {
       if (b.pfx) {
@@ -2130,17 +2131,28 @@ function conSii(page, S) {
     }
     if (b.accion === 'folios') {
       S.cafRecibido = b.xml;
-      S.sii.folios.push({ id: 2, tipo: 39, desde: 51, hasta: 100, fecha: '2026-12-02', ambiente: 'certificacion', usados: 0 });
-      return json({ id: 2, repetido: false, tipo: 39, desde: 51, hasta: 100, estado: estado() });
+      const t = /<TD>61<\/TD>/.test(b.xml) ? 61 : 39, rango = t === 61 ? [1, 20] : [51, 100];
+      S.sii.folios.push({ id: S.sii.folios.length + 1, tipo: t, desde: rango[0], hasta: rango[1], fecha: '2026-12-02', ambiente: 'certificacion', usados: 0 });
+      return json({ id: S.sii.folios.length, repetido: false, tipo: t, desde: rango[0], hasta: rango[1], estado: estado() });
     }
     if (b.accion === 'emitir') {
       if (S.siiError) return json({ error: S.siiError }, 400);
       const v = S.ventas.find(x => x.id === b.venta_id);
       if (!v) return json({ error: 'No encuentro la venta ' + b.venta_id }, 400);
       if (v.estado !== 'ok') return json({ error: 'La venta está anulada' }, 400);
-      let d = S.siiDocs.find(x => x.venta_id === b.venta_id);
-      if (!d) { d = { venta_id: b.venta_id, tipo: 39, folio: S.siiDocs.length + 1, ted: TED_PRUEBA(S.siiDocs.length + 1), fecha: '2026-12-14', total: v.res.total, estado: b.enviar ? 'enviado' : 'firmado' }; S.siiDocs.push(d); }
+      let d = S.siiDocs.find(x => x.venta_id === b.venta_id && x.tipo === 39);
+      if (!d) { d = { venta_id: b.venta_id, tipo: 39, folio: S.siiDocs.filter(x => x.tipo === 39).length + 1, ted: TED_PRUEBA(S.siiDocs.length + 1), fecha: '2026-12-14', total: v.res.total, estado: b.enviar ? 'enviado' : 'firmado' }; S.siiDocs.push(d); }
       return json(Object.assign({ id: 'doc' + d.folio }, d));
+    }
+    if (b.accion === 'anular') {
+      if (S.ncError) return json({ error: S.ncError }, 400);
+      const v = S.ventas.find(x => x.id === b.venta_id);
+      if (!v || v.estado !== 'anulada') return json({ error: 'La venta no está anulada: no lleva nota de crédito' }, 400);
+      const bol = S.siiDocs.find(x => x.venta_id === b.venta_id && x.tipo === 39);
+      if (!bol) return json({ sin_boleta: true });
+      let d = S.siiDocs.find(x => x.venta_id === b.venta_id && x.tipo === 61);
+      if (!d) { d = { venta_id: b.venta_id, tipo: 61, folio: S.siiDocs.filter(x => x.tipo === 61).length + 1, ted: '<TED/>', fecha: '2026-12-14', total: bol.total, estado: 'enviado' }; S.siiDocs.push(d); }
+      return json(Object.assign({ id: 'nc' + d.folio, boleta: { tipo: 39, folio: bol.folio }, envio: { enviados: 0, notas: 1 } }, d));
     }
     if (b.accion === 'enviar') return json({ enviados: 0 });
     if (b.accion === 'consultar') return json({ revisados: [{ track_id: '9001', estado: 'EPR', final: true, rechazados: 0 }] });
@@ -2243,6 +2255,44 @@ async function pruebaBoleta(browser) {
   await page.click('#bCobrar'); await page.click('#cOk');
   await page.waitForFunction(() => cola.every(v => v.estado !== 'pendiente')); await page.waitForTimeout(300);
   ok(S.siiDocs.length === antes && (await texto(page, '.ticket')).includes('Comprobante interno'), 'desactivada: la venta sale solo con comprobante interno');
+  await page.evaluate(() => cerrarVentana());
+  // 5. Anular una venta con boleta: el servidor emite la nota de crédito (61)
+  ok((await page.evaluate(() => { abrirSii(); return new Promise(r => setTimeout(r, 400)); }), (await texto(page, '#sCuerpo')).includes('Folios de nota de crédito disponibles')),
+     'Integración SII: muestra los folios de nota de crédito disponibles');
+  await page.fill('#sActeco', '47A'); await page.click('#sDatos');
+  await page.waitForFunction(() => document.getElementById('sAviso') && document.getElementById('sAviso').textContent.includes('actividad'));
+  ok(true, 'Integración SII: un código de actividad mal escrito avisa');
+  await page.fill('#sActeco', '472101'); await page.click('#sDatos');
+  await page.waitForFunction(() => document.getElementById('sAviso') && document.getElementById('sAviso').textContent.includes('Datos guardados'));
+  ok(S.siiPedidos.slice(-1)[0].datos.acteco === '472101' && (await page.inputValue('#sActeco')) === '472101', 'Integración SII: guarda el código de actividad económica (Acteco)');
+  await page.setInputFiles('#sCaf', { name: 'folios61.xml', mimeType: 'text/xml', buffer: Buffer.from('<?xml version="1.0"?><AUTORIZACION><CAF><DA><TD>61</TD></DA></CAF></AUTORIZACION>') });
+  await page.click('#sSubirCaf'); await page.waitForFunction(() => document.getElementById('sAviso') && document.getElementById('sAviso').textContent.includes('Folios'));
+  ok((await texto(page, '#sAviso')).includes('nota de crédito 1 a 20') && (await texto(page, '#sCuerpo')).includes('Nota de crédito · 1 a 20'), 'Integración SII: sube y lista los folios de nota de crédito');
+  await page.evaluate(() => cerrarVentana());
+  const vBol = S.ventas[0];
+  await page.click('#hMenu'); await page.click('#mVentas'); await page.waitForSelector('#dCuerpo [data-id="' + vBol.id + '"]');
+  await page.click('#dCuerpo [data-id="' + vBol.id + '"]'); await page.waitForSelector('#vAnular');
+  await page.click('#vAnular'); await page.fill('#aMot', 'Cliente devolvió la bebida'); await page.click('#aSi');
+  await page.waitForFunction(() => document.getElementById('dCuerpo') && document.getElementById('dCuerpo').textContent.includes('NC 1'), null, { timeout: 8000 });
+  const pAn = S.siiPedidos.find(p => p.accion === 'anular');
+  ok(vBol.estado === 'anulada' && pAn && pAn.venta_id === vBol.id && /^pase-adm1/.test(pAn.pase), 'anular una venta con boleta pide la nota de crédito al servidor (con el pase del admin)');
+  ok((await texto(page, '#dCuerpo')).includes('🧾 Boleta 1 · NC 1'), 'Ventas del día muestra la boleta y su nota de crédito');
+  await page.click('#dCuerpo [data-id="' + vBol.id + '"]'); await page.waitForSelector('#vVolver');
+  ok((await texto(page, '#ventanaIn')).includes('anulada con la nota de crédito N° 1') && !(await page.isVisible('#vNota')), 'la venta anulada dice con qué nota de crédito se anuló');
+  await page.click('#vVolver'); await page.waitForSelector('#dCuerpo .lista-ventas');
+  // Si el servidor no puede emitirla, queda el aviso y el botón para emitirla después
+  S.ncError = 'Se acabaron los folios de nota de crédito: sube un archivo de folios (CAF) nuevo';
+  const vBol2 = S.ventas[1];
+  await page.click('#dCuerpo [data-id="' + vBol2.id + '"]'); await page.waitForSelector('#vAnular');
+  await page.click('#vAnular'); await page.fill('#aMot', 'Error'); await page.click('#aSi');
+  await page.waitForFunction(() => document.getElementById('dCuerpo') && document.getElementById('dCuerpo').querySelector('.lista-ventas'));
+  ok(vBol2.estado === 'anulada' && !S.siiDocs.some(d => d.tipo === 61 && d.venta_id === vBol2.id), 'sin folios de nota de crédito la venta igual queda anulada');
+  await page.click('#dCuerpo [data-id="' + vBol2.id + '"]'); await page.waitForSelector('#vNota');
+  ok((await texto(page, '#ventanaIn')).includes('Falta la nota de crédito que anula la boleta N° 2'), 'la venta muestra que falta su nota de crédito');
+  S.ncError = null;
+  await page.click('#vNota');
+  await page.waitForFunction(() => document.getElementById('ventanaIn').textContent.includes('anulada con la nota de crédito N° 2'), null, { timeout: 8000 });
+  ok(S.siiDocs.some(d => d.tipo === 61 && d.folio === 2 && d.venta_id === vBol2.id), '"Emitir nota de crédito" la emite después');
   await page.evaluate(() => cerrarVentana());
   // Un vendedor no ve la integración
   await page.evaluate(() => { usuario = null; localStorage.removeItem('pos.usr.v1'); mostrarPin(); });
