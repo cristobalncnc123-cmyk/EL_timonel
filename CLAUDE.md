@@ -38,7 +38,7 @@ apps/guias/          envoltorio Android (Capacitor 7, app.eltimonel.guias, su pr
 .github/workflows/guias.yml  compila el APK (artefacto "guias-apk")
 apps/guias-windows/  programa para Windows (Tauri 2, app.eltimonel.guias.windows): www/index.html abre Guías web (GitHub Pages)
                      en su ventana, una sola ventana (single-instance), sin comandos propios (capabilities/guias.json = core:default).
-                     Imprimir (ventana de imprimir) y descargar el PDF van como en el navegador. Se actualiza solo (carga la web).
+                     Imprimir (ventana de imprimir) y descargar el PDF van como en el navegador (probado en el PC por el usuario, 2026-12-14). Se actualiza solo.
 .github/workflows/guias-windows.yml  compila el instalador NSIS (artefacto "guias-windows")
 guias/sw.js          trabajador de Guías web: abre sin internet (igual que pos/sw.js; Guías 1.9). Prueba: pruebaSinInternet.
 herramientas/importar_guias_planilla.py  pasa la planilla antigua de guías a SQL (los datos NO van al repo)
