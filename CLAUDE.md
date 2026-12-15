@@ -226,6 +226,8 @@ revisa el encabezado Origin, sin la ruta (con `/EL_timonel/pos/*` todo da "not a
 algo de src-tauri exige reinstalar el programa en cada PC; `errImp` avisa en español si el instalado es antiguo. Compilar/verificar aquí: `cargo check --target x86_64-pc-windows-msvc`.
 
 ## Guías (guias/index.html)
+Aviso de versión nueva (Guías 1.10): el mismo de la Caja (`revisarVersion`, `COMPILACION` que pone guias.yml, release `guias-android`,
+`guias.verdesc.v1`; prueba `pruebaVersion`). Si cambias uno, cambia el otro.
 Mismo ingreso que la Caja (cuenta del negocio → usuario con PIN; claves `guias.*` en localStorage) y licencia `guias`.
 Al entrar (o al cambiar de usuario) abre Inicio (`verInicio`): saludo y botones grandes en cuadrícula (Nueva guía muestra la
 guía en curso; Datos de las guías y Auditoría solo admin); en Inicio se oculta la barra de pestañas.

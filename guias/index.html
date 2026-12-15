@@ -150,6 +150,17 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
   #impresion img:last-child{page-break-after:auto;break-after:auto}
 }
 #impresion{display:none}
+/* Aviso de versión nueva */
+.aviso-ver{position:fixed;left:1em;bottom:1em;z-index:45;display:flex;align-items:center;gap:.8em;flex-wrap:wrap;max-width:420px;background:var(--card);
+  border:1px solid var(--bd);border-left:4px solid var(--acc);border-radius:14px;padding:.75em .9em;box-shadow:0 10px 30px rgba(20,24,40,.2)}
+.aviso-ver.oculto{display:none}
+.aviso-ver .av-ic{flex:none;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--card2);color:var(--acc);font-style:normal}
+.aviso-ver .av-tx{flex:1;min-width:12em}.aviso-ver .av-tx small{display:block;color:var(--mut);font-size:.85em;margin-top:.1em}
+.aviso-ver .av-bot{display:flex;gap:.5em;margin-left:auto}
+.aviso-ver .av-bot>*{width:auto;margin:0;min-height:40px;padding:.4em .9em}
+.aviso-ver a.boton.pri{background:var(--acc);color:var(--acc-tx)}
+.aviso-ver a.boton{display:inline-flex;align-items:center;text-decoration:none;border-radius:10px;font-weight:600}
+@media (max-width:700px){.aviso-ver{left:.6em;right:.6em;max-width:none;bottom:calc(5em + env(safe-area-inset-bottom))}}
 </style>
 </head>
 <body>
@@ -227,6 +238,7 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
 
 <div id="ventana" class="fondo oculto"><div class="ventana" id="ventanaIn"></div></div>
 <div id="toast" class="oculto"></div>
+<div id="avisoVer" class="aviso-ver oculto" role="status"></div>
 <div id="impresion"></div>
 
 <script>
@@ -239,7 +251,9 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.9';
+const VERSION = '1.10';
+// El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
+const COMPILACION = 0;
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
             cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1',
             pases: 'guias.pases.v1', pinloc: 'guias.pinloc.v1' };
@@ -1980,6 +1994,47 @@ function confirmar(txt, si, fn) {
 }
 $('ventana').addEventListener('click', ev => { if (ev.target === $('ventana')) cerrarVentana(); });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('ventana').classList.contains('oculto')) cerrarVentana(); });
+
+// ---------- aviso de versión nueva (igual que la Caja) ----------
+// APK: las notas de la descarga pública (GitHub Releases) dicen "compilación N"; si N es mayor que la de esta app, avisa
+// con el botón Descargar. Web y programa de Windows: compara la página publicada con la primera que vio (huella del texto);
+// si cambió, avisa para recargar (el borrador de la guía queda guardado). Al abrir y cada 30 min; "Más tarde" lo oculta 12 h.
+const APK_URL = 'https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/guias-android/ElTimonel-Guias.apk';
+const REL_API = 'https://api.github.com/repos/cristobalncnc123-cmyk/EL_timonel/releases/tags/guias-android';
+let verBase = null, verRevisada = 0;
+const huellaTexto = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + ':' + t.length; };
+async function revisarVersion(forzar) {
+  if (!forzar && Date.now() - verRevisada < 30 * 60e3) return;
+  verRevisada = Date.now();
+  try {
+    if (nativo()) {
+      const mia = Number(window.__compilacionPrueba || COMPILACION); if (!mia) return;
+      const r = await fetch(REL_API, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } }); if (!r.ok) return;
+      const m = /compilaci[oó]n (\d+)/i.exec((await r.json()).body || ''), n = m ? Number(m[1]) : 0;
+      if (n > mia) mostrarAvisoVersion('apk', n);
+    } else if (location.protocol === 'https:' || window.__probarVersion) {
+      const r = await fetch(window.__probarVersion || location.href.split('#')[0], { cache: 'no-store' }); if (!r.ok) return;
+      const h = huellaTexto(await r.text());
+      if (verBase == null) verBase = h; else if (h !== verBase) mostrarAvisoVersion('web');
+    }
+  } catch (e) { /* sin internet: se revisa más tarde */ }
+}
+function mostrarAvisoVersion(tipo, n) {
+  const clave = tipo + (n || ''), d = leer('guias.verdesc.v1', null);
+  if (d && d.k === clave && Date.now() - d.t < 12 * 3600e3) return;
+  const apk = tipo === 'apk', el = $('avisoVer');
+  el.innerHTML = '<i class="av-ic"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4"/></svg></i><div class="av-tx"><b>Hay una versión nueva de Guías</b><small>' +
+    (apk ? 'Descarga e instala el APK nuevo encima del que tienes: no se pierde nada.' : 'Actualiza para tener las últimas mejoras. La guía en curso queda guardada.') + '</small></div>' +
+    '<div class="av-bot"><button id="avLuego">Más tarde</button>' +
+    (apk ? '<a class="boton pri" id="avOk" href="' + APK_URL + '">Descargar</a>' : '<button class="pri" id="avOk">Actualizar</button>') + '</div>';
+  el.classList.remove('oculto');
+  $('avLuego').onclick = () => { guardar('guias.verdesc.v1', { k: clave, t: Date.now() }); el.classList.add('oculto'); };
+  if (!apk) $('avOk').onclick = () => location.reload();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarVersion(); });
+setInterval(() => { if (!document.hidden) revisarVersion(); }, 5 * 60e3);
+setTimeout(() => revisarVersion(true), 3000);
 
 // ---------- arranque y sincronización ----------
 window.addEventListener('online', () => { if (ses) cargarDatos().catch(() => {}); });

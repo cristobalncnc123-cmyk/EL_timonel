@@ -898,6 +898,61 @@ async function pruebaSinInternet(browser) {
   ok(!cap.remote && cap.permissions.join() === 'core:default', 'Windows: la página web no recibe permisos especiales');
 }
 
+async function pruebaVersion(browser) {
+  // Web / programa de Windows: si la página publicada cambia, avisa para actualizar
+  let S = nuevoServidor(), pagina = '<html>caja v1</html>', pedidas = 0;
+  let ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  let page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { window.__probarVersion = 'https://prueba.local/guias/index.html'; });
+  await page.route('https://prueba.local/**', r => { pedidas++; r.fulfill({ status: 200, contentType: 'text/html', headers: { 'Access-Control-Allow-Origin': '*' }, body: pagina }); });
+  await conectar(page, S); await page.goto(URL_APP);
+  await page.waitForFunction(() => verBase != null, null, { timeout: 8000 });
+  ok(pedidas === 1 && await page.isHidden('#avisoVer'), 'versión web: al abrir anota la versión publicada y no avisa');
+  await page.evaluate(() => revisarVersion(true));
+  ok(await page.isHidden('#avisoVer'), 'versión web: sin cambios no avisa');
+  pagina = '<html>caja v2</html>';
+  await page.evaluate(() => revisarVersion(true));
+  await page.waitForSelector('#avisoVer:not(.oculto)');
+  ok((await texto(page, '#avisoVer')).includes('Hay una versión nueva de Guías') && (await texto(page, '#avOk')) === 'Actualizar', 'versión web: si se publicó otra versión avisa con "Actualizar"');
+  await foto(page, 'version-web');
+  await page.click('#avLuego');
+  await page.evaluate(() => revisarVersion(true));
+  ok(await page.isHidden('#avisoVer'), 'versión web: "Más tarde" lo oculta (no vuelve enseguida)');
+  await page.evaluate(() => { localStorage.removeItem('guias.verdesc.v1'); return revisarVersion(true); });
+  await page.waitForSelector('#avisoVer:not(.oculto)');
+  await Promise.all([page.waitForEvent('load'), page.click('#avOk')]);
+  ok(await page.isHidden('#avisoVer'), 'versión web: "Actualizar" recarga Guías');
+  const antes = pedidas; await page.evaluate(() => revisarVersion());
+  ok(pedidas === antes + 1, 'versión web: después de recargar vuelve a revisar');
+  await page.evaluate(() => revisarVersion());
+  ok(pedidas === antes + 1, 'versión web: no revisa más de una vez cada 30 minutos');
+  ok(errores.length === 0, 'versión web: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+  // App Android: compara su número de compilación con el de la descarga pública
+  S = nuevoServidor(); let notas = 'Última versión (compilación 40). Instrucciones: …', api = 0;
+  ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  page = await ctx.newPage(); errores.length = 0;
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { window.__compilacionPrueba = 40; window.Capacitor = { isNativePlatform: () => true, Plugins: {} }; });
+  await page.route('https://api.github.com/**', r => { api++; r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ body: notas }) }); });
+  await conectar(page, S); await page.goto(URL_APP);
+  await page.waitForFunction(() => verRevisada > 0, null, { timeout: 8000 }); await esperar(300);
+  ok(api === 1 && await page.isHidden('#avisoVer'), 'versión APK: con la misma compilación no avisa');
+  notas = 'Última versión (compilación 41). Instrucciones: …';
+  await page.evaluate(() => revisarVersion(true));
+  await page.waitForSelector('#avisoVer:not(.oculto)');
+  ok((await texto(page, '#avOk')) === 'Descargar' && (await page.getAttribute('#avOk', 'href')).endsWith('/releases/download/guias-android/ElTimonel-Guias.apk'),
+     'versión APK: si hay una compilación más nueva avisa con "Descargar" (enlace del APK)');
+  await foto(page, 'version-apk');
+  await page.tap('#avLuego');
+  notas = 'Última versión (compilación 42).';
+  await page.evaluate(() => revisarVersion(true));
+  ok(await visible(page, '#avisoVer'), 'versión APK: "Más tarde" vale para esa versión; si sale otra más nueva vuelve a avisar');
+  ok(errores.length === 0, 'versión APK: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
@@ -908,6 +963,7 @@ async function pruebaSinInternet(browser) {
     await pruebaPinServidor(browser);
     await pruebaSeguridad(browser);
     await pruebaSinInternet(browser);
+    await pruebaVersion(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');
