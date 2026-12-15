@@ -59,6 +59,11 @@ tarde (sin internet) cae en el turno siguiente. Si se anula una venta de un turn
 como devolución (`anul_cierre_id`) en el turno en que se anuló. Esperado = fondo + efectivo − devoluciones
 en efectivo; diferencia = contado − esperado. `pos_caja_datos` es interna (sin permiso para la app).
 
+Revisión al empezar el turno siguiente (Caja 1.23, migración `pos_revision_caja`, PENDIENTE de aplicar en Supabase):
+columnas `pos_cierres.rev_t/rev_us/rev_us_nom/rev_esperado/rev_contado/rev_nota` y `pos_revisar(p)` (cualquier usuario con pase;
+esperado = `pos_caja_efectivo`; si no cuadra exige nota; una vez por cierre, `repetido`). `pos_caja` devuelve en `ultimo` también
+`id`, `us_nom` y los `rev_*` (la Caja pide la revisión si `ultimo.id` existe y `rev_t` es nulo).
+
 ## Panel de administración (aplicado el 2026-12-07)
 
 Página: `admin/index.html` → https://cristobalncnc123-cmyk.github.io/EL_timonel/admin/

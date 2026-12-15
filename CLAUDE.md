@@ -121,6 +121,12 @@ medio de pago, anuladas/devoluciones), `ivaResumenHTML` como tabla `.filas`, cua
 + ventas / ± movimientos / = debería haber / Contado y sello de color Cuadra/Sobran/Faltan), lista `.lista-ventas.lv` (hora, N°, pastilla
 "Anulada", medio · vendedor · boleta). Las pruebas leen textos como "debería haber $X", "Sobran $X", "🧾 Boleta 1 · NC 1": mantenlos.
 Fotos: `FOTOS=1` (capturas sin animaciones; incluye cel-6-ventas, cel-7-cierre, cel-8-cuadre, cierre-0-arriba).
+Revisión de la caja (pedido del usuario, Caja 1.23): al cerrar la caja se vuelve a "¿Quién atiende?" (detrás del comprobante del cierre);
+después de cada PIN `cajaPorRevisar()` (pos_caja, máx. 5 s) y si el último cierre de esta caja no está revisado abre `abrirRevision`
+(ventana `fija`: no se cierra tocando afuera ni con Escape): debería haber = `en_caja`, cuenta, sello Cuadra/Sobran/Faltan, nota obligatoria si
+no cuadra, `pos_revisar`; "Cambiar de usuario" vuelve al PIN. Sin internet no se pide (se pedirá al volver a entrar). El cierre siguiente lo
+muestra (y ajusta el fondo con la diferencia) y el comprobante del cierre revisado agrega "REVISIÓN AL EMPEZAR EL TURNO SIGUIENTE".
+Pruebas: `pin()` no entra a Vender si aparece la revisión; `revisar(page, contado, nota?)`.
 Ingresos y egresos de efectivo (`abrirMov(tipo)`, tabla `caja_movs`, `pos_caja_mov` idempotente por id): ingreso (sencillo, aporte),
 egreso = pago a proveedor (pide proveedor; se recuerdan en `pos.prov.v1`) o retiro de caja (si lo hace un vendedor, lo autoriza un
 admin con su PIN, como los descuentos: `aut`/`aut_nom`). Sin internet quedan en `movCola` (`pos.movs.v1`) y `enviarMovs` los manda con

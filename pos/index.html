@@ -940,7 +940,11 @@ async function probarPin() {
   if (r || await pinLocalOk(pinUsr, pin)) {
     localStorage.removeItem(K_PINF);
     usuario = { id: pinUsr.id, nom: pinUsr.nom, rol: pinUsr.rol }; guardar(K.usr, usuario);
+    $('pinAviso').textContent = 'Revisando la caja…';
+    const rev = await cajaPorRevisar();
+    $('pinAviso').textContent = '';
     pantalla(carro.length ? 'pVenta' : 'pInicio');   // con una venta a medias sigue en ella
+    if (rev) abrirRevision(rev);
   } else {
     const f = leer(K_PINF, { n: 0, hasta: 0 }); f.n++;
     if (f.n >= 5) f.hasta = Date.now() + Math.min(30000 * Math.pow(2, f.n - 5), 300000);
@@ -2643,6 +2647,13 @@ function cierreFilas(c) {
       (m.proveedor ? ' · ' + m.proveedor : '') + (m.aut_nom && m.aut_nom !== m.us_nom ? ' (aut. ' + m.aut_nom + ')' : ''), (m.tipo === 'egreso' ? '-' : '') + plata(m.monto)));
   }
   if (c.nota) { hr(); F.push({ k: 't', s: 'Nota: ' + c.nota }); }
+  if (c.rev_t) {
+    const rd = N(c.rev_contado) - N(c.rev_esperado);
+    hr(); ce('REVISIÓN AL EMPEZAR EL TURNO SIGUIENTE', 1);
+    l('Revisó', (c.rev_us_nom || '') + ' · ' + fechaHora(c.rev_t)); l('Debería haber', plata(c.rev_esperado)); l('Contó', plata(c.rev_contado), 1);
+    l(rd === 0 ? 'Diferencia' : rd > 0 ? 'SOBRANTE' : 'FALTANTE', rd === 0 ? '$0 (cuadra)' : plata(Math.abs(rd)), 1);
+    if (c.rev_nota) F.push({ k: 't', s: 'Nota: ' + c.rev_nota });
+  }
   hr(); ce('Documento interno de control de caja.', 0, 0.8);
   return F;
 }
@@ -2656,13 +2667,15 @@ async function abrirCierre() {
   try { cj = await rpc('pos_caja', { p_caja: cja.id }); }
   catch (e) { if ($('kCuerpo')) { $('kCuerpo').className = ''; $('kCuerpo').innerHTML = '<div class="estado mal">' + esc(e.message) + '</div>'; } return; }
   if (!$('kCuerpo')) return;
-  const a = cj.abierta, u = cj.ultimo, N = Number, fondo0 = u ? N(u.deja) : 0;
+  const a = cj.abierta, u = cj.ultimo, N = Number, revDif = u && u.rev_t ? N(u.rev_contado) - N(u.rev_esperado) : 0, fondo0 = u ? N(u.deja) + revDif : 0;
   const pend = cola.filter(v => v.estado === 'pendiente' && (v.venta.caja || 'principal') === cja.id).length;
   const vend = a.por_vendedor || [], otras = (cj.cajas || []).filter(x => x.id !== cja.id);
   const caja = (t, v, ini) => '<div class="fila">' + (ini ? '<i class="ini">' + esc(inicial(ini)) + '</i>' : '') + '<span>' + t + '</span> <b>' + v + '</b></div>';
   $('kCuerpo').className = '';
   $('kCuerpo').innerHTML =
     '<p class="mut">' + (a.desde ? 'Turno abierto desde el ' + fechaHora(a.desde) : 'Sin ventas desde ' + (u ? 'el cierre N° ' + u.numero + ' (' + fechaHora(u.hasta) + ')' : 'que se empezó a usar la caja')) + '</p>' +
+    (u && u.rev_t ? '<div class="estado' + (revDif ? ' mal' : '') + '">' + ico('caja') + ' Al empezar el turno ' + esc(u.rev_us_nom || '') + ' revisó la caja: ' +
+      (revDif ? (revDif > 0 ? 'sobraban ' : 'faltaban ') + plata(Math.abs(revDif)) + ' (fondo ajustado)' + (u.rev_nota ? ' · ' + esc(u.rev_nota) : '') : 'cuadraba') + '</div>' : '') +
     avisoStockHTML(stockPendiente(), 'Antes de terminar, ingresa el stock de estos productos en la app de inventario:') +
     (pend ? '<div class="estado">⏳ Hay ' + pend + (pend === 1 ? ' venta' : ' ventas') + ' por enviar. Conéctate a internet para que entren en este cierre.</div>' : '') +
     '<div class="dos-col"><div>' + resumenHero(a) + '</div><div>' + ivaResumenHTML(a.total, a.exento) + '</div></div>' +
@@ -2709,13 +2722,69 @@ async function abrirCierre() {
     try {
       const r = await rpc('pos_cerrar', { p: conPase({ id, caja: cja.id, fondo: f || 0, contado: c, deja: d || 0, nota: $('kNota').value.trim(),
         us: usuario && usuario.id, us_nom: usuario && usuario.nom }) });
+      // Turno nuevo: detrás del comprobante del cierre queda "¿Quién atiende?"; quien entre revisa la caja (abrirRevision).
+      usuario = null; localStorage.removeItem(K.usr); mostrarPin();
       verCierre(r, true);
     } catch (e) { $('kAv').textContent = e.message; $('kOk').disabled = false; $('kOk').textContent = 'Cerrar caja'; }
   };
 }
+// ---------- revisión de la caja al empezar el turno (después de un cierre) ----------
+// Quien entra después de un cierre cuenta el efectivo y confirma que cuadra (pos_revisar). Sin internet, o con una base
+// sin la revisión (pos_caja sin ultimo.id), no se pide: se pedirá al volver a entrar con internet.
+async function cajaPorRevisar() {
+  if (!usuario) return null;
+  const cja = cajaAct();
+  try {
+    const cj = await Promise.race([rpc('pos_caja', { p_caja: cja.id }), new Promise((_, no) => setTimeout(() => no(new Error('lento')), 5000))]);
+    const u = cj && cj.ultimo;
+    return u && u.id && !u.rev_t ? { cja, u, esp: Number(cj.en_caja) || 0 } : null;
+  } catch (e) { return null; }
+}
+function abrirRevision(r) {
+  const { cja, u, esp } = r, N = Number, mov = esp - N(u.deja);
+  const fl = (t, v, cl) => '<div class="fila' + (cl ? ' ' + cl : '') + '"><span>' + t + '</span> <b>' + v + '</b></div>';
+  ventana('<h2>' + ico('caja') + ' Revisa la caja antes de empezar</h2>' +
+    '<p class="mut">' + esc(usuario.nom) + ', cuenta los billetes y monedas de <b>' + esc(cja.nom) + '</b> y confirma que esté todo. ' +
+    'El cierre N° ' + u.numero + (u.us_nom ? ' lo hizo ' + esc(u.us_nom) : '') + ' el ' + fechaHora(u.hasta) + '</p>' +
+    '<div class="cuadre-caja"><div class="filas">' + fl('Se dejó en el cierre N° ' + u.numero, plata(u.deja)) +
+    (mov ? fl('Movimientos desde el cierre', (mov > 0 ? '+' : '−') + plata(Math.abs(mov)), mov > 0 ? 'bien' : 'mal') : '') +
+    fl('= debería haber', plata(esp), 'tot') + '</div>' +
+    '<label for="rCont">Efectivo contado ahora en la caja</label><input id="rCont" class="grande" inputmode="decimal" autocomplete="off" placeholder="Cuenta billetes y monedas">' +
+    '<div id="rRes"></div></div>' +
+    '<label for="rNota">Nota (si no cuadra, explica qué pasó)</label><input id="rNota" autocomplete="off" maxlength="200">' +
+    '<div class="aviso" id="rAv"></div>' +
+    '<div class="botones"><button id="rOtro">Cambiar de usuario</button><button class="pri" id="rOk" disabled>Confirmar y empezar</button></div>', 'fija');
+  const calc = () => {
+    const c = leerNum($('rCont').value), dif = c == null ? null : c - esp;
+    $('rRes').innerHTML = dif == null ? '<div class="sello">Cuenta el efectivo para ver si cuadra</div>' :
+      '<div class="sello ' + (dif === 0 ? 'bien' : dif < 0 ? 'mal' : 'ambar') + '"><b>' + (dif === 0 ? '✅ Cuadra' : dif > 0 ? 'Sobran ' + plata(dif) : 'Faltan ' + plata(-dif)) + '</b>' +
+      (dif ? '<span>Escribe una nota con lo que pasó</span>' : '') + '</div>';
+    $('rOk').disabled = c == null || c < 0;
+    return dif;
+  };
+  $('rCont').oninput = calc; calc(); $('rCont').focus();
+  $('rOtro').onclick = () => { cerrarVentana(); usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
+  $('rOk').onclick = async () => {
+    const c = leerNum($('rCont').value), dif = calc(), nota = $('rNota').value.trim();
+    $('rAv').textContent = '';
+    if (c == null || c < 0) { $('rAv').textContent = 'Escribe el efectivo que contaste en la caja.'; return; }
+    if (dif && !nota) { $('rAv').textContent = 'La caja no cuadra: escribe una nota con lo que pasó.'; $('rNota').focus(); return; }
+    $('rOk').disabled = true; $('rOk').textContent = 'Guardando…';
+    try {
+      const x = await rpc('pos_revisar', { p: conPase({ cierre: u.id, caja: cja.id, contado: c, nota, us: usuario.id, us_nom: usuario.nom }) });
+      cerrarVentana(); enfocar();
+      const d = N(x.rev_contado) - N(x.rev_esperado);
+      toast(x.repetido ? 'La caja ya la había revisado ' + (x.rev_us_nom || 'otra persona') : d === 0 ? '✅ Caja revisada: cuadra' : 'Caja revisada: quedó anotado que ' + (d > 0 ? 'sobran ' : 'faltan ') + plata(Math.abs(d)), 4000);
+    } catch (e) {
+      if (e instanceof ErrorRed) { cerrarVentana(); toast('Sin internet: la revisión se pedirá al volver a entrar', 5000); return; }
+      $('rAv').textContent = e.message; $('rOk').disabled = false; $('rOk').textContent = 'Confirmar y empezar';
+    }
+  };
+}
 function verCierre(c, recien) {
   const F = cierreFilas(c), base = 'Cierre-' + String(c.numero).padStart(6, '0');
-  ventana('<h2>' + (recien ? '✅ Caja cerrada' : 'Cierre N° ' + c.numero) + '</h2>' + filasHTML(F) +
+  ventana('<h2>' + (recien ? '✅ Caja cerrada' : 'Cierre N° ' + c.numero) + '</h2>' +
+    (recien ? '<div class="estado">Al terminar se elige quién atiende el turno siguiente: esa persona cuenta la caja y confirma que esté cuadrada.</div>' : '') + filasHTML(F) +
     '<div class="botones">' + (recien ? '' : '<button id="kVolver">Volver</button>') +
     '<button id="kImagen">🖼 Imagen</button><button id="kPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="kImprimir">Imprimir</button>') +
     (recien ? '<button class="pri" onclick="cerrarVentana()">Listo</button>' : '') + '</div>');
@@ -3122,8 +3191,9 @@ function confirmar(txt, si, fn) {
   ventana('<h2>¿Seguro?</h2><p>' + esc(txt) + '</p><div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="cfSi">' + esc(si) + '</button></div>');
   $('cfSi').onclick = () => { cerrarVentana(); fn(); };
 }
-$('ventana').addEventListener('click', ev => { if (ev.target === $('ventana') && !comprobanteAbierto) cerrarVentana(); });
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('ventana').classList.contains('oculto')) { cerrarVentana(); enfocar(); } });
+const ventanaFija = () => $('ventanaIn').classList.contains('fija');   // la revisión de la caja: hay que terminarla
+$('ventana').addEventListener('click', ev => { if (ev.target === $('ventana') && !comprobanteAbierto && !ventanaFija()) cerrarVentana(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('ventana').classList.contains('oculto') && !ventanaFija()) { cerrarVentana(); enfocar(); } });
 
 // ---------- lector de códigos (cámara) ----------
 // Para no aceptar lecturas malas: solo formatos de productos, dígito verificador de EAN/UPC,

@@ -264,6 +264,17 @@ select pos_caja() as cj \gset
 select prueba.ok((:'cj'::jsonb->'abierta'->>'ventas')::int = 0 and (:'cj'::jsonb->'ultimo'->>'numero')::int = 1
                  and (:'cj'::jsonb->'ultimo'->>'deja')::numeric = 10000,
                  'caja: después del cierre el turno parte en 0 y recuerda lo que quedó en caja');
+-- Revisión al abrir el turno siguiente
+select prueba.ok((:'cj'::jsonb->'ultimo'->>'rev_t') is null and :'cj'::jsonb->'ultimo'->>'id' = 'c1', 'caja: el último cierre aún no está revisado');
+select prueba.falla($$select pos_revisar('{"cierre":"c1","contado":9000,"us":"u1","us_nom":"Admin"}')$$, 'revisar: si no cuadra exige una nota', 'nota');
+select prueba.falla($$select pos_revisar('{"cierre":"c0","contado":10000}')$$, 'revisar: debe ser el último cierre de la caja', 'otro cierre');
+select prueba.falla($$select pos_revisar('{"cierre":"c1"}')$$, 'revisar: exige el efectivo contado', 'contaste');
+select pos_revisar('{"cierre":"c1","contado":10000,"us":"u1","us_nom":"Admin"}') as rv \gset
+select prueba.ok((:'rv'::jsonb->>'rev_esperado')::numeric = 10000 and (:'rv'::jsonb->>'rev_contado')::numeric = 10000
+                 and not (:'rv'::jsonb->>'repetido')::boolean, 'revisar: cuadra con lo que se dejó (10.000) y se guarda');
+select prueba.ok((pos_revisar('{"cierre":"c1","contado":1,"nota":"x"}')->>'repetido')::boolean
+                 and (select rev_contado from pos_cierres where id = 'c1') = 10000, 'revisar: una sola vez por cierre');
+select prueba.ok(pos_caja()->'ultimo'->>'rev_us_nom' = 'Admin', 'caja: muestra quién revisó el último cierre');
 -- Siguiente turno: se anula una venta del turno cerrado (devolución) y se vende otra
 select pos_anular('va3', 'u1', 'Cliente devolvió');
 select pos_cobrar('{"id":"va4","medio":"efectivo","items":[{"nom":"Pan","pre":2000,"cant":1}]}');

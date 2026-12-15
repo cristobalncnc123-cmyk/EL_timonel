@@ -542,6 +542,13 @@ revoke all on public.caja_movs from anon, authenticated;
 grant select on public.caja_movs to authenticated;
 alter table public.pos_cierres add column if not exists ingresos numeric(14, 2) not null default 0;
 alter table public.pos_cierres add column if not exists egresos  numeric(14, 2) not null default 0;
+-- Revisión al abrir el turno siguiente (pos_revisar): quien entra después del cierre cuenta la caja y confirma.
+alter table public.pos_cierres add column if not exists rev_t        timestamptz;
+alter table public.pos_cierres add column if not exists rev_us       text;
+alter table public.pos_cierres add column if not exists rev_us_nom   text;
+alter table public.pos_cierres add column if not exists rev_esperado numeric(14, 2);
+alter table public.pos_cierres add column if not exists rev_contado  numeric(14, 2);
+alter table public.pos_cierres add column if not exists rev_nota     text;
 
 create table if not exists public.pos_cajas (
   negocio_id text not null default public.mi_negocio() references public.negocios(id),
@@ -640,7 +647,9 @@ begin
     'abierta', public.pos_caja_datos(v_neg, v_caja, null),
     'en_caja', public.pos_caja_efectivo(v_neg, v_caja),
     'ultimo',  case when v_u.id is null then null
-                    else jsonb_build_object('numero', v_u.numero, 'hasta', v_u.hasta, 'deja', v_u.deja) end,
+                    else jsonb_build_object('id', v_u.id, 'numero', v_u.numero, 'hasta', v_u.hasta, 'deja', v_u.deja, 'us_nom', v_u.us_nom,
+                                            'rev_t', v_u.rev_t, 'rev_us_nom', v_u.rev_us_nom, 'rev_esperado', v_u.rev_esperado,
+                                            'rev_contado', v_u.rev_contado, 'rev_nota', v_u.rev_nota) end,
     -- todas las cajas (para el resumen del administrador): turno abierto de cada una
     'cajas',   (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'nom', public.pos_caja_nom(v_neg, c.id),
                                                              'abierta', public.pos_caja_datos(v_neg, c.id, null))
@@ -867,6 +876,57 @@ begin
   return to_jsonb(v_c) || '{"repetido": false}'::jsonb;
 end $$;
 
+-- Revisar la caja al empezar el turno siguiente (cualquier usuario de la Caja): cuenta el efectivo y confirma.
+-- Se guarda en el último cierre de esa caja; el esperado lo calcula la base (pos_caja_efectivo). Si no cuadra hay que
+-- escribir una nota. Una sola vez por cierre: si ya se revisó (otro equipo) devuelve esa revisión con "repetido".
+--   select pos_revisar('{"cierre":"c1","caja":"principal","contado":10000,"nota":"","us":"u2","us_nom":"Ana","pase":"…"}');
+create or replace function public.pos_revisar(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg     text := public.mi_negocio();
+  v_caja    text := left(coalesce(nullif(trim(p->>'caja'), ''), 'principal'), 40);
+  v_contado numeric := round(nullif(p->>'contado', '')::numeric);
+  v_nota    text := left(nullif(trim(p->>'nota'), ''), 200);
+  v_c       public.pos_cierres;
+  v_esp     numeric;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  if not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  if nullif(p->>'pase', '') is not null or coalesce((select estricto from public.seguridad_ajustes where id = 1), false) then
+    perform public.pase_exigir(p->>'us', p->>'pase', false);
+  end if;
+  if v_contado is null or v_contado < 0 then
+    raise exception 'Escribe el efectivo que contaste en la caja.' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('pos_cierre:' || v_neg || ':' || v_caja));
+  select * into v_c from public.pos_cierres where negocio_id = v_neg and caja = v_caja order by numero desc limit 1;
+  if not found then
+    raise exception 'Esta caja todavía no tiene cierres.' using errcode = '22023';
+  end if;
+  if nullif(p->>'cierre', '') is not null and v_c.id <> p->>'cierre' then
+    raise exception 'Hubo otro cierre de esta caja. Vuelve a abrir la revisión.' using errcode = '22023';
+  end if;
+  if v_c.rev_t is not null then
+    return jsonb_build_object('id', v_c.id, 'rev_t', v_c.rev_t, 'rev_us_nom', v_c.rev_us_nom, 'rev_esperado', v_c.rev_esperado,
+                              'rev_contado', v_c.rev_contado, 'rev_nota', v_c.rev_nota, 'repetido', true);
+  end if;
+  v_esp := public.pos_caja_efectivo(v_neg, v_caja);
+  if v_contado <> v_esp and v_nota is null then
+    raise exception 'La caja no cuadra: escribe una nota con lo que pasó.' using errcode = '22023';
+  end if;
+  update public.pos_cierres
+     set rev_t = now(), rev_us = nullif(p->>'us', ''), rev_us_nom = nullif(p->>'us_nom', ''),
+         rev_esperado = v_esp, rev_contado = v_contado, rev_nota = v_nota, srv = public.ahora_ms()
+   where id = v_c.id
+  returning * into v_c;
+  return jsonb_build_object('id', v_c.id, 'rev_t', v_c.rev_t, 'rev_us_nom', v_c.rev_us_nom, 'rev_esperado', v_c.rev_esperado,
+                            'rev_contado', v_c.rev_contado, 'rev_nota', v_c.rev_nota, 'repetido', false);
+end $$;
+
 -- Registrar un ingreso o egreso de efectivo (cualquier usuario de la Caja).
 --   select pos_caja_mov('{"id":"…","caja":"principal","tipo":"egreso","motivo":"proveedor","monto":25000,
 --                         "proveedor":"Distribuidora X","us":"u2","us_nom":"Ana"}');
@@ -1010,10 +1070,10 @@ revoke all on function public.siguiente_numero(text, text),
 revoke all on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text, text),
                        public.pos_resumen(date, date), public.pos_caja(text), public.pos_cerrar(jsonb),
                        public.pos_caja_guardar(jsonb), public.pos_codigo_guardar(jsonb),
-                       public.pos_caja_mov(jsonb), public.pos_caja_mov_anular(jsonb) from public, anon;
+                       public.pos_caja_mov(jsonb), public.pos_caja_mov_anular(jsonb), public.pos_revisar(jsonb) from public, anon;
 grant execute on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text, text),
                           public.pos_resumen(date, date), public.pos_caja(text), public.pos_cerrar(jsonb),
                           public.pos_caja_guardar(jsonb), public.pos_codigo_guardar(jsonb),
-                          public.pos_caja_mov(jsonb), public.pos_caja_mov_anular(jsonb) to authenticated;
+                          public.pos_caja_mov(jsonb), public.pos_caja_mov_anular(jsonb), public.pos_revisar(jsonb) to authenticated;
 
 commit;

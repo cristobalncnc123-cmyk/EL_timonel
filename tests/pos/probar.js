@@ -98,6 +98,7 @@ async function conectar(page, S) {
       return [u, null];
     };
     const prohibido = msg => json({ code: '42501', message: msg }, 403);
+    const error400 = msg => json({ code: '22023', message: msg }, 400);
     const malo = (msg, st) => json({ code: '22023', message: msg }, st || 400);
     if (ruta === '/rest/v1/rpc/usuario_entrar') {
       S.entradas = (S.entradas || []).concat([cuerpo.p_us]);
@@ -251,8 +252,21 @@ async function conectar(page, S) {
       const u = S.cierres.filter(c => (c.caja || 'principal') === caja).slice(-1)[0];
       const ids = ['principal'].concat((S.cajas || []).filter(c => !c.del).map(c => c.id));
       return json({ caja, nom: nomCaja(caja), en_caja: enCaja(caja), abierta: conMovs(turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === caja)), movsDe(caja)),
-                    ultimo: u ? { numero: u.numero, hasta: u.hasta, deja: u.deja } : null,
+                    ultimo: u ? { id: u.id, numero: u.numero, hasta: u.hasta, deja: u.deja, us_nom: u.us_nom, rev_t: u.rev_t || null, rev_us_nom: u.rev_us_nom || null,
+                                  rev_esperado: u.rev_esperado, rev_contado: u.rev_contado, rev_nota: u.rev_nota || null } : null,
                     cajas: ids.map(id => ({ id, nom: nomCaja(id), abierta: turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === id)) })) });
+    }
+    if (ruta === '/rest/v1/rpc/pos_revisar') {
+      const p = cuerpo.p, caja = p.caja || 'principal', u = S.cierres.filter(c => (c.caja || 'principal') === caja).slice(-1)[0];
+      if (p.pase || S.estricto) { const [, err] = quien(p.us, p.pase, false); if (err) return prohibido(err); }
+      S.revisiones = (S.revisiones || 0) + 1;
+      if (!u || u.id !== p.cierre) return error400('Hubo otro cierre de esta caja. Vuelve a abrir la revisión.');
+      const r = x => ({ id: x.id, rev_t: x.rev_t, rev_us_nom: x.rev_us_nom, rev_esperado: x.rev_esperado, rev_contado: x.rev_contado, rev_nota: x.rev_nota });
+      if (u.rev_t) return json(Object.assign(r(u), { repetido: true }));
+      const esp = enCaja(caja);
+      if (p.contado !== esp && !p.nota) return error400('La caja no cuadra: escribe una nota con lo que pasó.');
+      Object.assign(u, { rev_t: new Date().toISOString(), rev_us: p.us, rev_us_nom: p.us_nom, rev_esperado: esp, rev_contado: p.contado, rev_nota: p.nota || null });
+      return json(Object.assign(r(u), { repetido: false }));
     }
     if (ruta === '/rest/v1/rpc/pos_cerrar') {
       const p = cuerpo.p; let c = S.cierres.find(x => x.id === p.id), repetido = !!c;
@@ -291,7 +305,14 @@ async function pin(page, nombre, clave) {
   // Después del PIN se abre el Inicio: para las pruebas de venta se entra a "Vender" (pruebaInicio prueba el Inicio)
   await page.waitForFunction(() => { const a = document.getElementById('pinAviso').textContent.trim();
     return !document.getElementById('pInicio').classList.contains('oculto') || (a && a !== 'Comprobando…'); }, null, { timeout: 8000 }).catch(() => {});
+  if (await page.isVisible('#rOk')) return;   // después de un cierre: primero se revisa la caja (revisar)
   if (await page.isVisible('#pInicio')) await page.click('#iVender');
+}
+// Revisión de la caja al empezar el turno: cuenta y confirma
+async function revisar(page, contado, nota) {
+  await page.waitForSelector('#rOk');
+  await page.fill('#rCont', String(contado)); if (nota) await page.fill('#rNota', nota);
+  await page.click('#rOk'); await page.waitForFunction(() => !document.getElementById('rOk'));
 }
 
 // Recargar la app: siempre pide primero quién atiende; entra con el mismo usuario que estaba (o el indicado) y va a Vender.
@@ -670,18 +691,45 @@ async function pruebaCierre(browser) {
   const png = fs.readFileSync(await baja.path());
   ok(baja.suggestedFilename() === 'Cierre-000001.png' && infoPNG(png), 'cierre: se descarga como imagen');
   if (FOTOS) fs.writeFileSync(path.join(__dirname, 'capturas', 'cierre.png'), png);
+  ok((await texto(page, '.ventana')).includes('esa persona cuenta la caja'), 'cierre: avisa que el turno siguiente revisa la caja');
   await page.click('.ventana .botones .pri');
+  // Después del cierre se elige quién atiende y esa persona revisa la caja
+  ok(await page.isVisible('#pPin') && (await texto(page, '#pinSub')).includes('Quién atiende') && !(await page.evaluate(() => localStorage.getItem('pos.usr.v1'))),
+     'después del cierre: vuelve a "¿Quién atiende?"');
+  await pin(page, 'Ana', '5555');
+  await page.waitForSelector('#rOk');
+  ok((await texto(page, '.ventana h2')).includes('Revisa la caja') && (await texto(page, '.ventana .cuadre-caja')).includes('debería haber $10.000') && await page.isDisabled('#rOk'),
+     'revisión: Ana debe contar la caja (debería haber los $10.000 que se dejaron)');
+  await page.mouse.click(5, 5); await page.keyboard.press('Escape');
+  ok(await page.isVisible('#rOk'), 'revisión: no se puede cerrar sin confirmar (ni tocando afuera ni con Escape)');
+  await page.fill('#rCont', '9500');
+  ok((await texto(page, '#rRes')).includes('Faltan $500'), 'revisión: muestra cuánto falta');
+  await page.click('#rOk');
+  ok((await texto(page, '#rAv')).includes('escribe una nota') && !S.revisiones, 'revisión: si no cuadra exige una nota');
+  await foto(page, 'cierre-3-revision');
+  await page.click('#rOtro');
+  ok(await page.isVisible('#pPin') && !(await page.isVisible('#rOk')), 'revisión: "Cambiar de usuario" vuelve a elegir quién atiende');
+  await pin(page, 'Cristobal', '1234');
+  await revisar(page, 10000);
+  ok(S.cierres[0].rev_us_nom === 'Cristobal' && S.cierres[0].rev_contado === 10000 && S.cierres[0].rev_esperado === 10000, 'revisión: se guarda quién revisó y que cuadra');
+  ok((await texto(page, '#toast')).includes('Caja revisada: cuadra') && await page.isVisible('#pInicio'), 'revisión: confirma y sigue al Inicio');
+  await page.click('#iVender');
+  // Al volver a entrar ya no la pide (ya está revisada)
+  await page.click('#hInicio'); await page.click('#iUsuario'); await pin(page, 'Ana', '5555');
+  ok(!(await page.isVisible('#rOk')) && await page.isVisible('#pVenta'), 'revisión: una vez revisada no se vuelve a pedir');
 
   // Turno siguiente: parte con lo que quedó en caja; avisa ventas por enviar
   await page.evaluate(() => { cola.push({ venta: { id: 'pend', items: [] }, estado: 'pendiente', t: Date.now(), total: 100 }); });
   await page.click('#hMenu'); await page.click('#mCierre'); await page.waitForSelector('#kFondo');
   ok((await page.inputValue('#kFondo')) === '10000' && (await texto(page, '#kCuerpo')).includes('cierre N° 1'), 'cierre: el turno nuevo parte con el fondo que se dejó (10.000)');
   ok((await texto(page, '#kCuerpo')).includes('1 venta por enviar'), 'cierre: avisa si hay ventas sin enviar');
+  ok((await texto(page, '#kCuerpo')).includes('Cristobal revisó la caja: cuadraba'), 'cierre: muestra la revisión del inicio del turno');
   await page.evaluate(() => { cola = cola.filter(v => v.venta.id !== 'pend'); });
   await page.click('#kHist'); await page.waitForSelector('[data-c]');
   ok((await texto(page, '#kLista')).includes('sobró $1.000'), 'cierres anteriores: lista con sobrante/faltante');
   await page.click('[data-c]'); await page.waitForSelector('#kVolver');
   ok((await texto(page, '.ventana h2')) === 'Cierre N° 1' && await visible(page, '#kImprimir'), 'cierres anteriores: se puede ver, compartir e imprimir');
+  ok((await texto(page, '.ticket')).includes('REVISIÓN AL EMPEZAR EL TURNO SIGUIENTE') && (await texto(page, '.ticket')).includes('$0 (cuadra)'), 'cierres anteriores: el comprobante incluye la revisión');
   ok(errores.length === 0, 'cierre: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();
 }
@@ -737,6 +785,8 @@ async function pruebaCajas(browser) {
   ok(S.cierres[0].caja === k2 && (await texto(page, '.ticket')).includes('Caja 2'), 'cierre: se envía con la caja y el comprobante dice cuál');
   ok(S.ventas.filter(v => !v.cierre).length === 2, 'cierre: las ventas de las otras cajas siguen abiertas');
   await page.click('.ventana .botones .pri');
+  await pin(page, 'Cristobal', '1234'); await revisar(page, 0); await page.click('#iVender');
+  ok(S.cierres[0].rev_contado === 0, 'revisión: es la de la caja de este equipo');
   await page.click('#hMenu'); await page.click('#mCierre'); await page.waitForSelector('#kHist'); await page.click('#kHist');
   await page.waitForSelector('[data-c]');
   ok(S.filtroCierres === k2, 'cierres anteriores: por defecto los de esta caja');
