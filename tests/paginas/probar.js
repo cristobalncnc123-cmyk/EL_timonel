@@ -120,6 +120,28 @@ async function sinDesborde(page, nombre) {
     await page.close();
   }
 
+  // iPhone: Caja y Guías se pueden dejar en la pantalla de inicio con su ícono; las instrucciones lo explican
+  for (const d of ['pos', 'guias']) {
+    const html = fs.readFileSync(path.join(RAIZ, d, 'index.html'), 'utf8');
+    const m = /<link rel="apple-touch-icon" href="([^"]+)">/.exec(html);
+    const png = m && path.join(RAIZ, d, m[1]);
+    const b = png && fs.existsSync(png) ? fs.readFileSync(png) : null;
+    ok(b && b.readUInt32BE(16) === 180 && b.readUInt32BE(20) === 180, d + ': ícono de iPhone de 180×180');
+    ok(/apple-mobile-web-app-title/.test(html) && fs.readFileSync(path.join(RAIZ, d, 'sw.js'), 'utf8').includes(m[1]), d + ': nombre en iPhone y el ícono queda guardado para sin internet');
+  }
+  {
+    const page = await nav.newPage();
+    await page.goto(url('ayuda/index.html#iphone'));
+    const t = await page.textContent('#instalar');
+    ok(/Agregar a pantalla de inicio/.test(t) && /Safari/.test(t), 'instrucciones: cómo dejar la app en el iPhone');
+    ok(['Caja', 'Guías', 'Inventario'].every((a) => (t.split('iPad')[1] || '').includes(a)), 'instrucciones de iPhone mencionan las 3 apps');
+    await page.close();
+    const p2 = await nav.newPage();
+    await p2.goto(url('presentacion/index.html'));
+    ok((await p2.$$eval('.donde', (ds) => ds.map((d) => d.textContent))).filter((x) => /iPhone/.test(x)).length === 2, 'presentación: Caja y Guías dicen que funcionan en iPhone');
+    await p2.close();
+  }
+
   await nav.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');
   process.exit(mal ? 1 : 0);

@@ -5,7 +5,7 @@
 const CACHE = 'guias-web-v1';
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './manifest.webmanifest', './icono.svg']).catch(() => {})));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './manifest.webmanifest', './icono.svg', './icono-180.png']).catch(() => {})));
   self.skipWaiting();
 });
 

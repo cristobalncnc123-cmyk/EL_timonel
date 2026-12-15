@@ -33,7 +33,9 @@ admin/               panel de administración (solo web, no va en el APK): dar d
 presentacion/        página pública para vender las apps (https://cristobalncnc123-cmyk.github.io/EL_timonel/presentacion/).
                      Contacto: constante CONTACTO {whatsapp, correo} al final (vacía = "Muy pronto…"; el usuario dará el dato). Sin precios
                      ("Pide tu cotización"). Inventario: "se entrega al contratarla" (su repositorio es privado).
-ayuda/               instrucciones para clientes nuevos (16 pasos con índice). Si cambias un botón o menú de las apps, actualízalas;
+ayuda/               instrucciones para clientes nuevos (16 pasos con índice). iPhone/iPad (#iphone): Caja y Guías desde Safari →
+                     "Agregar a pantalla de inicio" (pos/ y guias/ tienen icono-180.png como apple-touch-icon); Inventario solo Android
+                     (el usuario decidió mantener privado su repositorio, sin versión web). Si cambias un botón o menú de las apps, actualízalas;
                      tests/paginas/probar.js revisa que los nombres de botones citados existan en pos/ y guias/.
                      Descargas públicas con enlace fijo: cada workflow (solo desde main) sube a GitHub Releases
                      releases/download/<caja-android|guias-android|caja-windows|guias-windows>/ElTimonel-<Caja|Guias>[-Windows].<apk|exe>
