@@ -107,12 +107,15 @@ EAN/UPC, 2 lecturas iguales (3 en Code128/39/ITF-14) y no repite si el código s
 (compartir como imagen PNG o PDF de 80 mm dibujados en canvas, mismo diseño que en pantalla; en la app
 Android con los complementos Filesystem + Share; en PC se descarga; imprimir solo en PC), cola de ventas sin internet, ventas del día, anulación (admin) y cierre de caja por turno
 (`pos_caja`/`pos_cerrar`, cuadre de efectivo, comprobante del cierre e historial).
-Inicio (`pInicio`, `pintarInicio`): después del PIN y al reabrir la app (si el carro tiene productos va directo a la venta) se ven
+Al abrir la app (`iniciar`) SIEMPRE se pide primero quién atiende + PIN (pedido del usuario, Caja 1.23: se borra `pos.usr.v1`);
+Inicio (`pInicio`, `pintarInicio`): después del PIN (si el carro tiene productos va directo a la venta) se ven
 botones grandes (solo lo del día a día): 🛒 Vender (o "Seguir con la venta"), 💵 Ingreso, 💸 Egreso, Ventas del día, Cierre,
 Productos (admin), Stock por completar (si hay), Cambiar de usuario. La configuración (Usuarios, Cajas, Botones rápidos, Impresora y
 cajón, Abrir cajón, Datos del comprobante, cerrar sesión) va en el Menú ☰ bajo "Administración".
 🏠 (`hInicio`) y Menú → Inicio vuelven; desde el Inicio el Menú ofrece Vender. La pistola en el Inicio pasa a la venta con el código.
-Pruebas: el ayudante `pin()` entra a Vender y `recargarVenta()` recarga y entra; `pruebaInicio` prueba el Inicio.
+Pruebas: el ayudante `pin()` entra a Vender y `recargarVenta(page, nombre?)` recarga, pone el PIN (`PINES`) y entra; `pruebaInicio` prueba el Inicio.
+Diseño (Caja 1.23): íconos SVG propios (`<symbol id="i-…">`, `ico(n)`) en vez de emojis en encabezado, Inicio y venta; `nomCabecera(el)`
+("Negocio · Caja" en dos líneas en el celular), `pintarUsuarioCab()` (chip con la inicial, `data-ini`), tonos `.t-verde/.t-rojo/…` en el Inicio.
 Ingresos y egresos de efectivo (`abrirMov(tipo)`, tabla `caja_movs`, `pos_caja_mov` idempotente por id): ingreso (sencillo, aporte),
 egreso = pago a proveedor (pide proveedor; se recuerdan en `pos.prov.v1`) o retiro de caja (si lo hace un vendedor, lo autoriza un
 admin con su PIN, como los descuentos: `aut`/`aut_nom`). Sin internet quedan en `movCola` (`pos.movs.v1`) y `enviarMovs` los manda con

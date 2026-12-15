@@ -294,11 +294,14 @@ async function pin(page, nombre, clave) {
   if (await page.isVisible('#pInicio')) await page.click('#iVender');
 }
 
-// Recargar la app con el usuario guardado: se abre el Inicio (o la venta si había productos en el carro); entra a Vender.
+// Recargar la app: siempre pide primero quién atiende; entra con el mismo usuario que estaba (o el indicado) y va a Vender.
 // Autorizar con el PIN de un administrador: espera la respuesta del servidor (el botón se desactiva mientras tanto)
 async function clicAut(page, sel) { await page.click(sel); await page.waitForFunction(s => !document.querySelector(s) || !document.querySelector(s).disabled, sel); }
-async function recargarVenta(page) {
-  await page.reload(); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)', { timeout: 15000 });
+const PINES = { Cristobal: '1234', Ana: '5555' };
+async function recargarVenta(page, nombre) {
+  nombre = nombre || await page.evaluate(() => usuario && usuario.nom) || 'Cristobal';
+  await page.reload(); await page.waitForSelector('#pPin:not(.oculto)', { timeout: 15000 });
+  await pin(page, nombre, PINES[nombre]);
   if (await page.isVisible('#pInicio')) await page.click('#iVender');
   await page.waitForSelector('#pVenta:not(.oculto)');
 }
@@ -464,9 +467,11 @@ async function pruebaPC(browser) {
   ok(!(await page.locator('#mBotones').count()) && !(await page.locator('#mSalir').count()), 'un empleado no ve "Botones rápidos" ni "Cerrar sesión"');
   await page.keyboard.press('Escape');
 
-  // Reabrir la app: sigue con la sesión y el usuario
-  await recargarVenta(page);
-  ok((await texto(page, '#hUsuario')) === 'Ana', 'al reabrir sigue la misma sesión y usuario');
+  // Reabrir la app: sigue la sesión del negocio, pero pide quién atiende
+  await page.reload(); await page.waitForSelector('#pPin:not(.oculto), #pVenta:not(.oculto), #pInicio:not(.oculto)');
+  ok(await page.isVisible('#pPin'), 'al reabrir la app sigue la sesión del negocio y pide quién atiende');
+  await page.reload(); await recargarVenta(page, 'Ana');
+  ok((await texto(page, '#hUsuario')) === 'Ana', 'al reabrir entra el usuario que se elige');
   ok((await page.locator('#items .item').count()) === 1, 'al reabrir conserva el carro');
 
   ok(errores.length === 0, 'sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
@@ -1226,9 +1231,13 @@ async function pruebaInicio(browser) {
   await page.click('#zProductos .prod >> nth=0');
   await page.click('#hInicio'); await page.waitForSelector('#pInicio:not(.oculto)');
   ok((await texto(page, '#iVender')).includes('Seguir con la venta') && (await texto(page, '#iVender')).includes('1 producto en la venta'), 'inicio: con productos en el carro dice "Seguir con la venta (1 producto)"');
-  // Recargar con un carro a medias: sigue directo en la venta
-  await page.reload(); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)');
-  ok(await page.isVisible('#pVenta'), 'inicio: al reabrir con una venta a medias sigue en la venta');
+  // Recargar con un carro a medias: primero pide quién atiende y después sigue en la venta
+  await page.reload(); await page.waitForSelector('#pPin:not(.oculto), #pInicio:not(.oculto), #pVenta:not(.oculto)');
+  ok(await page.isVisible('#pPin') && (await texto(page, '#pinSub')) === '¿Quién atiende?', 'inicio: al abrir la app lo primero es elegir el usuario');
+  await page.click('#pinUsuarios button:has-text("Cristobal")');
+  for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)');
+  ok(await page.isVisible('#pVenta') && (await page.locator('#items .item').count()) === 1, 'inicio: al reabrir con una venta a medias, después del PIN sigue en la venta');
   await page.click('#cVaciar'); if (await page.isVisible('#cfSi')) await page.click('#cfSi');
   await page.click('#hMenu'); ok(await page.isVisible('#mInicio'), 'venta: el menú ofrece "Inicio"');
   await page.click('#mInicio'); await page.waitForSelector('#pInicio:not(.oculto)');
@@ -1238,9 +1247,13 @@ async function pruebaInicio(browser) {
   await page.waitForFunction(() => carro.some(i => i.pid === 'p2')).catch(() => {});
   ok(await page.evaluate(() => carro.some(i => i.pid === 'p2')), 'inicio: escanear con la pistola en el Inicio abre la venta y agrega el producto');
   await page.click('#cVaciar'); if (await page.isVisible('#cfSi')) await page.click('#cfSi');
-  // Recargar con el carro vacío: abre el Inicio
-  await page.reload(); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)');
-  ok(await page.isVisible('#pInicio'), 'inicio: al reabrir la app (sin venta a medias) se abre el Inicio');
+  // Recargar con el carro vacío: pide el usuario y abre el Inicio
+  await page.reload(); await page.waitForSelector('#pPin:not(.oculto)');
+  ok(!(await page.evaluate(() => localStorage.getItem('pos.usr.v1'))), 'al abrir la app no queda ningún usuario elegido de antes');
+  await page.click('#pinUsuarios button:has-text("Cristobal")');
+  for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)');
+  ok(await page.isVisible('#pInicio'), 'inicio: al reabrir la app (sin venta a medias), después del PIN se abre el Inicio');
   // Vendedor: sin botones de administrador
   await page.click('#iUsuario'); await page.click('#pinUsuarios button:has-text("Ana")');
   for (const d of '5555') await page.click('#pinTeclas button[data-k="' + d + '"]');

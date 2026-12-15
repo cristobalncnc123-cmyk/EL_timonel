@@ -611,9 +611,10 @@ async function iniciar() {
   // Sin usuarios guardados (primera vez en este equipo) hay que esperar a la nube antes de pedir el PIN
   if (!usuarios.length) { try { await cargarDatos(true); } catch (e) { if (!(e instanceof ErrorRed)) return bloqueo(e.message); } }
   else cargarDatos(true).catch(() => {});
-  // Sin pase vigente (venció a los 7 días, o se entró sin internet) se vuelve a pedir el PIN
-  if (usuario && usuarios.some(u => u.id === usuario.id && !u.del) && paseDe(usuario.id)) pantalla(carro.length ? 'pVenta' : 'pInicio');   // con una venta a medias sigue en ella
-  else mostrarPin();
+  // Al abrir la app lo primero es elegir quién atiende (y su PIN): cada turno parte con su usuario.
+  // Si había una venta a medias, después del PIN se sigue en ella.
+  usuario = null; localStorage.removeItem(K.usr);
+  mostrarPin();
 }
 
 async function cargarSesion() {
@@ -879,7 +880,7 @@ async function probarPin() {
   if (r || await pinLocalOk(pinUsr, pin)) {
     localStorage.removeItem(K_PINF);
     usuario = { id: pinUsr.id, nom: pinUsr.nom, rol: pinUsr.rol }; guardar(K.usr, usuario);
-    pantalla('pInicio');
+    pantalla(carro.length ? 'pVenta' : 'pInicio');   // con una venta a medias sigue en ella
   } else {
     const f = leer(K_PINF, { n: 0, hasta: 0 }); f.n++;
     if (f.n >= 5) f.hasta = Date.now() + Math.min(30000 * Math.pow(2, f.n - 5), 300000);
