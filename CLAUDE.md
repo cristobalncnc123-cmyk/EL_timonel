@@ -61,6 +61,9 @@ tests/sql/           pruebas del SQL en PostgreSQL local (python3 tests/sql/prob
 tests/pos/           pruebas de la Caja en Chromium con Supabase simulado (node tests/pos/probar.js)
 tests/admin/         pruebas del panel (node tests/admin/probar.js)
 tests/funciones/     pruebas de la Edge Function con Node (node tests/funciones/probar.mjs)
+supabase/versiones.sql + supabase/functions/version-app/  aviso de versión nueva del Inventario (aplicado/publicada el 2026-12-15):
+                     GitHub Actions (token OIDC, sin claves) anota su compilación en `app_versiones`; pruebas: node tests/funciones/version.mjs
+                     y tests/sql escenario "versiones"
 supabase/functions/_shared/sii/  núcleo de la boleta electrónica del SII (lo usa la función "sii")
 supabase/functions/sii/  Edge Function "sii" (manejar.js + index.ts) y supabase/sii.sql: publicadas/aplicadas el 2026-12-14
 tests/sii/           sus pruebas: cd tests/sii && npm install; luego node tests/sii/probar.mjs (necesita openssl,

@@ -134,6 +134,14 @@ def sii(base):
     return resultados(psql(base, "-f", os.path.join(AQUI, "sii.sql")).stderr)
 
 
+def versiones(base):
+    psql(base, "-c", "do $$ begin if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if; end $$")
+    for _ in range(2):  # dos veces: el script se puede repetir sin daño
+        for f in ("nucleo.sql", "versiones.sql"):
+            archivo(base, os.path.join(SQL, f))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "versiones.sql")).stderr)
+
+
 def cajas(base):
     for f in ("nucleo.sql", "seguridad.sql", "pos.sql"):
         archivo(base, os.path.join(SQL, f))
@@ -183,5 +191,6 @@ if __name__ == "__main__":
     ok &= escenario("cajas", cajas)
     ok &= escenario("estricta", estricta)
     ok &= escenario("sii", sii)
+    ok &= escenario("versiones", versiones)
     print("\nTODO BIEN" if ok else "\nHAY FALLAS")
     sys.exit(0 if ok else 1)

@@ -14,6 +14,8 @@ Cada app se vende por separado. Si un negocio tiene más de una, se conectan sol
 | `seguridad_estricta.sql` | Etapa 4: exige el pase, oculta `h` y no deja escribir `usuarios` directo. **Solo cuando todos los equipos están actualizados.** Si se repite otro script, aplicar este de nuevo al final. | 6 |
 | `sii.sql` | Boleta electrónica: `sii_config`, `sii_caf`, `sii_documentos`, `sii_envios`, `sii_tokens`. La app solo lee el estado (`sii_estado`, sin certificado ni CAF); escribe la Edge Function `sii` con las `sii_srv_*` (solo service_role). APLICADO en Supabase el 2026-12-14 (migraciones `sii_boleta_electronica` y `sii_nota_credito`: código de actividad `acteco`, nota de crédito 61 con `ref_id`, canal `boleta`/`dte` en `sii_envios`, `sii_srv_reservar_nc`, `sii_srv_nc_faltantes`). | 7 |
 | `functions/admin-clientes/` | Edge Function que crea cuentas de clientes (usa la clave secreta, solo en el servidor). | — |
+| `versiones.sql` | Aviso de versión nueva del Inventario: tabla `app_versiones` (app, compilación; la app solo lee) y `app_version_poner` (solo service_role, nunca baja el número). APLICADO en Supabase el 2026-12-15 (migración `app_versiones`). | 8 |
+| `functions/version-app/` | Edge Function (publicada el 2026-12-15, verify_jwt = false): el workflow del Inventario manda su token OIDC de GitHub (`x-github-token`, audiencia `eltimonel-version`); la función revisa firma, repositorio y rama main y anota `run_number`. Sin claves guardadas. Pruebas: `node tests/funciones/version.mjs`. | — |
 
 Cómo ejecutarlos: Supabase → **SQL Editor** → New query → pegar el archivo completo → **Run**.
 Se pueden repetir sin daño. Si algo falla, no se aplica nada.
