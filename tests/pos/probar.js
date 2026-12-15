@@ -537,7 +537,9 @@ async function pruebaCelular(browser) {
   await page.tap('#mVer'); await esperar(300);
   ok(await page.evaluate(() => document.getElementById('carro').getBoundingClientRect().top < innerHeight / 2), 'celular: "Ver carro" abre el carro');
   await foto(page, 'cel-3-carro');
-  await page.tap('#bCobrar'); await page.tap('[data-b]'); await page.tap('#cOk');
+  await page.tap('#bCobrar'); await page.tap('[data-b]'); await foto(page, 'cel-10-cobro');
+  ok((await texto(page, '.cobro-tot')).includes('2 artículos') && (await texto(page, '#cVuelto')).includes('Vuelto'), 'celular: el cobro muestra los artículos y el vuelto');
+  await page.tap('#cOk');
   await page.waitForFunction(() => document.querySelector('.ticket') && document.querySelector('.ticket').textContent.includes('000001'));
   ok(true, 'celular: cobro con "Exacto" registra la venta');
   await foto(page, 'cel-4-comprobante');

@@ -127,6 +127,8 @@ Los nombres van sin emojis: ayuda/ los cita igual (tests/paginas busca "'Usuario
 `ancha comp-v` en dos columnas (`.comp-lado`: estado `.comp-est`, Total y Vuelto `.comp-montos`, avisos, Nueva venta + Imagen/PDF/Imprimir;
 `.comp-papel`: el ticket como papel). En el celular una columna con los botones fijos abajo (sticky). Con una ventana abierta el aviso (`#toast`)
 va arriba en el celular y abajo en el PC.
+Cobro (1.23, `abrirCobro`, ventana `cobro-v`): tarjeta `.cobro-tot` (total `#cTot.grande` + artículos), medios con íconos (`.cobro-medios`,
+`[data-m]`), recibido grande, billetes en pastillas ("Exacto" primero; en el celular solo 3 sugeridos) y `#cVuelto` como tarjeta `.vu bien/mal`.
 Revisión de la caja (pedido del usuario, Caja 1.23): al cerrar la caja se vuelve a "¿Quién atiende?" (detrás del comprobante del cierre);
 después de cada PIN `cajaPorRevisar()` (pos_caja, máx. 5 s) y si el último cierre de esta caja no está revisado abre `abrirRevision`
 (ventana `fija`: no se cierra tocando afuera ni con Escape): debería haber = `en_caja`, cuenta, sello Cuadra/Sobran/Faltan, nota obligatoria si
