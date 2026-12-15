@@ -451,6 +451,42 @@ button.enlace.cobro-extra{text-decoration:none;font-weight:600;padding:.8em 0 .1
   .cobro-medios button{flex-direction:row;min-height:52px;gap:.5em}
   #cBilletes button:nth-child(n+5){display:none}
 }
+/* Productos (Caja 1.23) */
+.v-cab h2 small{font-size:.65em;font-weight:600;background:var(--card2);border-radius:999px;padding:.15em .6em;vertical-align:.15em}
+.v-cab #gpNuevo{width:auto;flex:none}
+.buscar-v{position:relative;display:block}
+.buscar-v svg.ico{position:absolute;left:.85em;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none}
+.buscar-v input{padding-left:2.6em;margin:0}
+.lista-ventas.lp{margin-top:.7em;max-height:58vh;overflow:auto;padding:.1em .2em}
+.lista-ventas.lp button{align-items:center;gap:.8em;padding:.55em .8em;border-radius:12px;background:var(--card);border:1px solid var(--bd);box-shadow:var(--sombra2);margin-bottom:.4em}
+.lp .ini{flex:none;width:36px;height:36px;border-radius:10px;background:var(--acc-suave);color:var(--acc);display:grid;place-items:center;font-style:normal;font-weight:700}
+.lp .lp-d{flex:1;min-width:0}.lp .lp-d>b{display:block;font-weight:600}
+.lp .lp-d small{display:block;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lp .lp-s{flex:none;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;min-width:3.5em}
+.lp .lp-s small{display:block;font-weight:400;color:var(--mut);font-size:.75em}
+.lp .lp-s.mal{color:var(--mal)}
+.lp .lp-p{flex:none;font-size:1.05em;font-variant-numeric:tabular-nums;min-width:5.5em;text-align:right}
+.lp .lp-p small{font-weight:400;color:var(--mut)}
+.pill.gris{background:var(--card2);color:var(--mut)}
+.ventana.ed-v{max-width:640px}
+.ed-sec{background:var(--card2);border-radius:16px;padding:.3em 1em 1em;margin-top:.7em}
+.ed-sec input,.ed-sec select{background:var(--card)}
+.ed-sec .titulo{margin-top:.6em}
+.ed-sec .dos-col{gap:.8em}
+.otros-cod.ed-sec{border-top:0}
+.ayuda-campo{display:block;font-size:.8em;margin-top:.25em}
+.ib-cam{display:inline-flex;align-items:center;justify-content:center;width:52px}
+input.precio{font-weight:700}
+.stock-chip{display:inline-block;background:var(--card2);border-radius:999px;padding:.35em .9em;font-size:.9em;color:var(--mut)}
+.stock-chip.mal b{color:var(--mal)}
+label.tarjeta-check{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:.7em .9em;cursor:pointer;align-items:flex-start}
+label.tarjeta-check span{display:flex;flex-direction:column}
+label.tarjeta-check small{font-weight:400;color:var(--mut);font-size:.85em}
+label.tarjeta-check:has(input:checked){border-color:var(--acc);background:var(--acc-suave)}
+@media (max-width:640px){
+  .lp .ini{display:none}
+  .lp .lp-s{min-width:2.8em}
+}
 </style>
 </head>
 <body>
@@ -2478,15 +2514,18 @@ function editarBoton(b) {
 // ---------- productos (administrador): agregar, editar y borrar sin la app de inventario ----------
 function abrirProductos(q) {
   if (!esAdmin()) return toast('Solo un administrador puede cambiar los productos');
-  ventana('<h2>📦 Productos</h2>' +
-    '<input id="gpQ" type="search" placeholder="Buscar por nombre, marca o código" autocomplete="off" value="' + esc(q || '') + '">' +
-    '<div class="lista-ventas" id="gpLista" style="margin-top:.6em"></div>' +
-    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="gpNuevo">＋ Nuevo producto</button></div>');
+  const inv = tieneInventario(), total0 = Object.keys(productos.p).length;
+  ventana('<div class="v-cab"><h2>' + ico('caja') + ' Productos <small class="mut" id="gpN">' + total0 + '</small></h2><button class="pri" id="gpNuevo">＋ Nuevo producto</button></div>' +
+    '<span class="buscar-v"><svg class="ico"><use href="#i-buscar"/></svg><input id="gpQ" type="search" placeholder="Buscar por nombre, marca o código" autocomplete="off" value="' + esc(q || '') + '"></span>' +
+    '<div class="lista-ventas lp" id="gpLista"></div>' +
+    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
   const pintar = () => {
     const l = buscarProductos($('gpQ').value), total = Object.keys(productos.p).length;
-    $('gpLista').innerHTML = l.length ? l.map(p => '<button data-gp="' + esc(p.id) + '"><span>' + esc(p.nom) + '<br><small class="mut">' +
-      [p.cod ? 'Código ' + esc(p.cod) : 'sin código', p.marca ? esc(p.marca) : '', p.fam ? esc(p.fam) : '', p.exento ? 'Exento de IVA' : ''].filter(Boolean).join(' · ') + '</small></span><b>' +
-      plata(p.pre) + (decimal(p.uni) ? ' / ' + (p.uni === 'kilo' ? 'kg' : 'L') : '') + '</b></button>').join('') +
+    $('gpLista').innerHTML = l.length ? l.map(p => '<button data-gp="' + esc(p.id) + '"><i class="ini">' + esc(inicial(p.nom)) + '</i><span class="lp-d"><b>' + esc(p.nom) +
+      (p.exento ? ' <em class="pill gris">Exento de IVA</em>' : '') + '</b><small>' +
+      [p.cod ? esc(p.cod) : 'sin código', p.marca ? esc(p.marca) : '', p.fam ? esc(p.fam) : ''].filter(Boolean).join(' · ') + '</small></span>' +
+      (inv ? '<span class="lp-s' + (Number(p.stock) <= 0 ? ' mal' : '') + '">' + num(p.stock) + '<small>stock</small></span>' : '') +
+      '<b class="lp-p">' + plata(p.pre) + (decimal(p.uni) ? '<small> / ' + (p.uni === 'kilo' ? 'kg' : 'L') + '</small>' : '') + '</b></button>').join('') +
       (l.length >= 80 && l.length < total ? '<p class="mut" style="font-size:.85em">Se muestran ' + l.length + ' de ' + total + '. Busca para encontrar el resto.</p>' : '')
       : '<div class="vacio">' + (total ? 'Ninguno coincide.' : 'Aún no hay productos.') + '</div>';
     $('gpLista').querySelectorAll('[data-gp]').forEach(b => b.onclick = () => editarProducto(productos.p[b.dataset.gp], () => abrirProductos($('gpQ') ? $('gpQ').value : q)));
@@ -2502,29 +2541,32 @@ function editarProducto(p, volver) {
   const nuevo = !(p && p.id); p = p || {};
   const fams = [...new Set(Object.values(productos.p).map(x => x.fam).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const inv = tieneInventario();
-  ventana('<h2>' + (nuevo ? 'Nuevo producto' : 'Editar producto') + '</h2>' +
-    '<label>Código de barras (opcional; los códigos cortos van en "Otros códigos")</label><div class="fila"><input id="gCod" inputmode="numeric" autocomplete="off" value="' + esc(p.cod || '') + '" placeholder="Escanea o escribe">' +
-    '<button id="gCam" title="Escanear con la cámara" style="flex:none">📷</button></div>' +
-    '<label>Nombre</label><input id="gNom" autocomplete="off" value="' + esc(p.nom || '') + '" placeholder="Ej.: Bebida Cola 1,5 L">' +
-    '<label>Precio de venta</label><input id="gPre" inputmode="numeric" autocomplete="off" value="' + (p.pre == null ? '' : esc(p.pre)) + '">' +
-    '<label>Se vende por</label><select id="gUni"><option value="unidad">Unidad</option><option value="kilo">Kilo (pide los kilos)</option><option value="litro">Litro (pide los litros)</option></select>' +
-    '<label>Familia (opcional)</label><input id="gFam" list="gFams" autocomplete="off" value="' + esc(p.fam || '') + '" placeholder="Ej.: Bebidas"><datalist id="gFams">' + fams.map(f => '<option value="' + esc(f) + '">').join('') + '</datalist>' +
-    '<label>Marca (opcional)</label><input id="gMarca" autocomplete="off" value="' + esc(p.marca || '') + '">' +
-    '<label class="check"><input type="checkbox" id="gExento"' + (p.exento ? ' checked' : '') + '> Exento de IVA (p. ej. cigarros)</label>' +
-    (nuevo ? '' : '<div class="otros-cod"><label>Otros códigos de este producto</label>' +
+  ventana('<h2>' + ico('caja') + ' ' + (nuevo ? 'Nuevo producto' : 'Editar producto') + '</h2>' +
+    (!nuevo && inv ? '<div class="stock-chip' + (Number(p.stock) <= 0 ? ' mal' : '') + '">Stock actual: <b>' + num(p.stock) + '</b> · se ingresa en la app de inventario</div>' : '') +
+    '<div class="ed-sec"><div class="titulo">Producto</div>' +
+    '<label for="gCod">Código de barras (opcional)</label><div class="fila"><input id="gCod" inputmode="numeric" autocomplete="off" value="' + esc(p.cod || '') + '" placeholder="Escanea o escribe">' +
+    '<button id="gCam" class="ib-cam" title="Escanear con la cámara" style="flex:none">' + ico('scan') + '</button></div>' +
+    '<small class="mut ayuda-campo">Los códigos cortos (por ejemplo los de 4 números) van en "Otros códigos".</small>' +
+    '<label for="gNom">Nombre</label><input id="gNom" autocomplete="off" value="' + esc(p.nom || '') + '" placeholder="Ej.: Bebida Cola 1,5 L">' +
+    '<div class="dos-col"><div><label for="gPre">Precio de venta</label><input id="gPre" class="precio" inputmode="numeric" autocomplete="off" value="' + (p.pre == null ? '' : esc(p.pre)) + '" placeholder="$"></div>' +
+    '<div><label for="gUni">Se vende por</label><select id="gUni"><option value="unidad">Unidad</option><option value="kilo">Kilo (pide los kilos)</option><option value="litro">Litro (pide los litros)</option></select></div></div></div>' +
+    '<div class="ed-sec"><div class="titulo">Orden y tributación</div><div class="dos-col">' +
+    '<div><label for="gFam">Familia (opcional)</label><input id="gFam" list="gFams" autocomplete="off" value="' + esc(p.fam || '') + '" placeholder="Ej.: Bebidas"><datalist id="gFams">' + fams.map(f => '<option value="' + esc(f) + '">').join('') + '</datalist></div>' +
+    '<div><label for="gMarca">Marca (opcional)</label><input id="gMarca" autocomplete="off" value="' + esc(p.marca || '') + '"></div></div>' +
+    '<label class="check tarjeta-check"><input type="checkbox" id="gExento"' + (p.exento ? ' checked' : '') + '><span>Exento de IVA<small>Por ejemplo cigarros. Sale con (E) en el comprobante.</small></span></label></div>' +
+    (nuevo ? '' : '<div class="otros-cod ed-sec"><div class="titulo">Otros códigos de este producto</div>' +
       '<p class="mut" style="font-size:.85em;margin:.1em 0 .4em">Otro código de barras (paquete, caja de la distribuidora…) con su precio: descuenta de este mismo stock.</p>' +
       '<div id="gCods"></div><button id="gxAbrir" style="width:100%">＋ Agregar otro código</button>' +
       '<div id="gxForm" class="oculto caja-form">' +
-        '<label>Código</label><div class="fila"><input id="gxCod" autocomplete="off" placeholder="Escanea o escribe"><button id="gxCam" title="Escanear con la cámara" style="flex:none">📷</button></div>' +
+        '<label>Código</label><div class="fila"><input id="gxCod" autocomplete="off" placeholder="Escanea o escribe"><button id="gxCam" class="ib-cam" title="Escanear con la cámara" style="flex:none">' + ico('scan') + '</button></div>' +
         '<label>Descripción (opcional)</label><input id="gxNom" autocomplete="off" maxlength="60" placeholder="Ej.: Pack x6">' +
         '<div class="fila"><div><label>Precio</label><input id="gxPre" inputmode="numeric" autocomplete="off"></div>' +
         '<div><label>Descuenta (unidades)</label><input id="gxCant" inputmode="numeric" autocomplete="off" value="1"></div></div>' +
         '<div class="aviso" id="gxAviso"></div>' +
         '<div class="botones"><button class="peligro oculto" id="gxQuitar">Quitar</button><button id="gxCancelar">Cancelar</button><button class="pri" id="gxGuardar">Guardar código</button></div>' +
       '</div></div>') +
-    (!nuevo && inv ? '<p class="mut" style="font-size:.9em">Stock actual: <b>' + num(p.stock) + '</b>. El stock se ingresa en la app de inventario.</p>' : '') +
-    '<div class="aviso" id="gAviso"></div><div class="botones">' + (nuevo ? '' : '<button class="peligro" id="gBorrar">Borrar</button>') +
-    '<button id="gVolver">Volver</button><button class="pri" id="gGuardar">Guardar</button></div>');
+    '<div class="aviso" id="gAviso"></div><div class="botones ed-bot">' + (nuevo ? '' : '<button class="peligro" id="gBorrar">Borrar</button>') +
+    '<button id="gVolver">Volver</button><button class="pri" id="gGuardar">Guardar</button></div>', 'ancha ed-v');
   $('gUni').value = p.uni || 'unidad';
   $('gVolver').onclick = () => volver();
   $(nuevo && !p.cod ? 'gCod' : 'gNom').focus();

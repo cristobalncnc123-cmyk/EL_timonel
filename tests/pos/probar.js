@@ -853,6 +853,8 @@ async function pruebaIVA(browser) {
   await page.waitForFunction(() => document.getElementById('gpQ'));
   ok(S.patchesProducto.slice(-1)[0].cuerpo.exento === true && S.productos.find(x => x.id === 'p2').exento === true, 'editor: se guarda "Exento de IVA" en la base');
   ok((await texto(page, '#gpLista')).includes('Exento de IVA'), 'la lista de productos indica cuáles son exentos');
+  ok((await page.locator('#gpLista .lp-s').count()) > 0, 'con inventario la lista muestra el stock de cada producto');
+  await foto(page, 'productos-0-lista');
   ok(errores.length === 0, 'IVA: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();
 }
@@ -1564,7 +1566,9 @@ async function pruebaLectorNativo(browser) {
   // Ficha de producto: la cámara llena el campo del código (no vende)
   await page.keyboard.press('Escape');
   const enCarro = await cuantos();
-  await page.tap('#hMenu'); await page.tap('#mProductos'); await page.tap('#gpNuevo'); await page.tap('#gCam');
+  await page.tap('#hMenu'); await page.tap('#mProductos'); if (FOTOS) { await esperar(150); await foto(page, 'cel-11-productos'); }
+  await page.tap('#gpNuevo'); if (FOTOS) { await esperar(150); await foto(page, 'cel-12-producto'); }
+  await page.tap('#gCam');
   await page.waitForFunction(() => document.documentElement.classList.contains('cam-nativo'));
   await ver('7802215505263', 'EAN_13', 2); await esperar(200);
   ok(await page.inputValue('#gCod') === '7802215505263' && (await cuantos()) === enCarro && !(await page.evaluate(() => document.documentElement.classList.contains('cam-nativo'))),
@@ -1811,7 +1815,7 @@ async function pruebaGestionProductos(browser) {
   await page.click('#hMenu');
   ok(await visible(page, '#mProductos'), 'productos: el administrador ve "Productos" en el menú');
   await page.click('#mProductos');
-  ok((await page.locator('[data-gp]').count()) === 3, 'productos: lista los productos del negocio');
+  ok((await page.locator('[data-gp]').count()) === 3 && (await page.locator('#gpLista .lp-s').count()) === 0, 'productos: lista los productos del negocio (sin inventario no muestra stock)');
   // Nuevo con la pistola (código + Enter pasa al nombre)
   await page.click('#gpNuevo');
   await page.fill('#gCod', '7802215505263'); await page.press('#gCod', 'Enter');
