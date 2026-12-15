@@ -227,11 +227,104 @@ html.cam-nativo #vid{visibility:hidden}
   #impresion .ticket img.logo{max-width:80%;max-height:110px}
 }
 #impresion{display:none}
+
+/* ===== Pulido visual (Caja 1.23) ===== */
+:root{--acc2:#6366f1;--acc-suave:#eef0ff;--sombra2:0 1px 2px rgba(20,24,40,.06),0 4px 14px rgba(20,24,40,.06)}
+[data-tema=oscuro]{--acc2:#a5abff;--acc-suave:#1e2140;--sombra2:none}
+svg.ico{width:1.25em;height:1.25em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.22em}
+header{border-bottom:1px solid var(--bd);box-shadow:var(--sombra2)}
+header .ib{display:inline-flex;align-items:center;justify-content:center;min-width:42px;padding:.4em;border-radius:12px}
+header .ib svg.ico{width:22px;height:22px}
+.cab-nom{display:flex;align-items:baseline;gap:.35em;min-width:0}
+.cab-nom .neg{overflow:hidden;text-overflow:ellipsis}
+.cab-nom .cj{color:var(--acc);white-space:nowrap}
+.us-chip{display:inline-flex;align-items:center;gap:.45em;border-radius:999px!important;padding:.3em .8em .3em .3em!important;font-weight:600}
+.us-chip::before{content:attr(data-ini);display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--acc-suave);color:var(--acc);font-weight:700;font-size:.9em}
+@media (max-width:820px){
+  header{gap:.5em;padding-left:.7em;padding-right:.7em}
+  header h1{font-size:1em}
+  .cab-nom{flex-direction:column;gap:0;line-height:1.15}
+  .cab-nom .sep{display:none}
+  .cab-nom .neg{font-size:.78em;font-weight:500;color:var(--mut);max-width:100%}
+  .us-chip{padding:.3em!important}
+  .us-chip .nm{display:none}
+}
+/* Quién atiende */
+#pPin,#pLogin,#pNueva,#pBloqueo{background:radial-gradient(1200px 500px at 50% -10%,var(--acc-suave),transparent 70%),var(--bg)}
+.caja{border-radius:20px;box-shadow:0 10px 40px rgba(20,24,40,.10);padding:1.7em}
+.marca svg{width:48px;height:48px;padding:8px;border-radius:14px;background:var(--acc);color:#fff}
+.usuarios{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:.7em}
+.usuarios button{display:flex;flex-direction:column;align-items:center;gap:.35em;min-height:116px;border-radius:16px;transition:transform .12s,border-color .12s}
+.usuarios button[data-ini]::before{content:attr(data-ini);display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:50%;background:var(--acc-suave);color:var(--acc);font-size:1.25em;font-weight:700}
+.usuarios button:hover{border-color:var(--acc);transform:translateY(-2px)}
+.teclado{gap:.6em}
+.teclado button{border-radius:50%;aspect-ratio:1;width:100%;max-width:84px;justify-self:center;font-size:1.55em;font-weight:600;background:var(--card2);border-color:transparent}
+.teclado button:active{background:var(--acc);color:var(--acc-tx)}
+.puntos i{width:16px;height:16px;transition:transform .12s}
+/* Inicio */
+.ini-cuerpo{padding:1.2em 1em 2em}
+.hola b{font-size:1.5em}
+.inicio{gap:.8em}
+.inicio button{border-radius:18px;box-shadow:var(--sombra2);border-color:transparent;min-height:120px;transition:transform .12s,box-shadow .12s}
+.inicio button:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(20,24,40,.12)}
+.inicio button .i{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:var(--tono-s,var(--acc-suave));color:var(--tono,var(--acc));font-size:1em}
+.inicio button .i svg.ico{width:26px;height:26px}
+.inicio button.grande{background:linear-gradient(135deg,var(--acc),var(--acc2));min-height:150px;flex-direction:row;gap:1em;justify-content:center;box-shadow:0 10px 30px rgba(79,70,229,.35)}
+.inicio button.grande .i{width:64px;height:64px;border-radius:18px;background:rgba(255,255,255,.18);color:#fff}
+.inicio button.grande .i svg.ico{width:34px;height:34px}
+.inicio button.grande .tx{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:.2em}
+.inicio button.grande .tx small{font-size:.65em}
+.t-verde{--tono:#0f9d6b;--tono-s:#e3f6ee}.t-rojo{--tono:#d93a3a;--tono-s:#fde8e8}.t-azul{--tono:#2563eb;--tono-s:#e5edfd}
+.t-gris{--tono:#475569;--tono-s:#eceff4}.t-ambar{--tono:#b45309;--tono-s:#fdf0dc}
+[data-tema=oscuro] .inicio button .i{--tono-s:var(--card2)}
+.inicio button.aviso-i{border-color:#f59e0b}
+/* Venta */
+.buscar{position:sticky}
+.buscar .lupa{position:relative;flex:1;display:flex}
+.buscar .lupa svg.ico{position:absolute;left:.85em;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none}
+.buscar .lupa input{padding-left:2.6em;border-radius:14px;box-shadow:var(--sombra2)}
+.buscar button{border-radius:14px;color:var(--acc)}
+.buscar button svg.ico{width:24px;height:24px}
+.productos{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:.6em}
+.prod{border-radius:14px;border-color:transparent;box-shadow:var(--sombra2);padding:.85em 1em;min-height:96px;transition:transform .1s,box-shadow .1s}
+.prod:hover{box-shadow:0 6px 18px rgba(20,24,40,.12)}
+.prod:active{transform:scale(.98)}
+.prod .pre{font-size:1.1em;margin-top:auto}
+.rapidos button{border-radius:14px;box-shadow:var(--sombra2)}
+.fams button{border-color:transparent;box-shadow:var(--sombra2)}
+.grupo{border-bottom:0;margin-top:.9em;font-size:.95em}
+.carro{box-shadow:-6px 0 24px rgba(20,24,40,.05)}
+.carro-vacio{display:flex;flex-direction:column;align-items:center;gap:.7em;padding:3em 1.5em;text-align:center;color:var(--mut)}
+.carro-vacio svg.ico{width:56px;height:56px;padding:14px;border-radius:50%;background:var(--acc-suave);color:var(--acc);box-sizing:content-box}
+.total b{font-variant-numeric:tabular-nums}
+.pie-carro button.pri,.barra-movil button.pri{border-radius:14px}
+.pie-carro button.pri:not(:disabled){box-shadow:0 8px 20px rgba(79,70,229,.3)}
+.ventana{border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.25);animation:sube .16s ease-out}
+@keyframes sube{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+#toast{border-radius:999px;padding:.6em 1.2em;animation:sube .16s ease-out}
+@media (max-width:820px){
+  #toast{top:auto;bottom:calc(5.2em + env(safe-area-inset-bottom))}
+  .prod{min-height:64px;padding:.7em .9em}
+  .prod .pre{margin-top:0}
+}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute">
   <symbol id="wheel" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="17"/><circle cx="32" cy="32" r="5"/><path d="M32 3v12M32 49v12M3 32h12M49 32h12M11.5 11.5l8.5 8.5M44 44l8.5 8.5M52.5 11.5L44 20M20 44l-8.5 8.5"/></g></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10.5 8v8M14 8v8M17 8v8"/></symbol>
+  <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-carro" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3h2.8l2.4 11.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 1.9-1.4L21 8H6.2"/></symbol>
+  <symbol id="i-entra" viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-sale" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-recibo" viewBox="0 0 24 24"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2zM9.5 7.5h5M9.5 11h5M9.5 14.5h3"/></symbol>
+  <symbol id="i-candado" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5M12 15v2"/></symbol>
+  <symbol id="i-caja" viewBox="0 0 24 24"><path d="m21 7.5-9-4.5-9 4.5v9l9 4.5 9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9"/></symbol>
+  <symbol id="i-usuario" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M10.3 4 2.2 18a2 2 0 0 0 1.7 3h16.2a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0zM12 9.5v4M12 17h.01"/></symbol>
+  <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
 </svg>
 
 <!-- 1. Cuenta del negocio -->
@@ -288,7 +381,7 @@ html.cam-nativo #vid{visibility:hidden}
     <svg class="timon"><use href="#wheel"/></svg>
     <h1 id="iNeg">El Timonel · Caja</h1>
     <span id="iNube" class="mut"></span>
-    <button id="iMenu" aria-label="Menú">☰</button>
+    <button id="iMenu" class="ib" aria-label="Menú" title="Menú"><svg class="ico"><use href="#i-menu"/></svg></button>
   </header>
   <div class="ini-cuerpo"><div id="iHola" class="hola"></div><div id="iBotones" class="inicio"></div></div>
 </section>
@@ -296,18 +389,18 @@ html.cam-nativo #vid{visibility:hidden}
 <!-- 4. Venta -->
 <section id="pVenta" class="oculto">
   <header>
-    <button id="hInicio" aria-label="Inicio" title="Inicio">🏠</button>
+    <button id="hInicio" class="ib" aria-label="Inicio" title="Inicio"><svg class="ico"><use href="#i-home"/></svg></button>
     <h1 id="hNeg">El Timonel · Caja</h1>
     <span id="hNube" class="mut" title="Estado de la conexión"></span>
     <button id="hStock" class="oculto" title="Productos que necesitan stock en el inventario"></button>
-    <button id="hUsuario"></button>
-    <button id="hMenu" aria-label="Menú">☰</button>
+    <button id="hUsuario" class="us-chip" title="Cambiar de usuario y más opciones"></button>
+    <button id="hMenu" class="ib" aria-label="Menú" title="Menú"><svg class="ico"><use href="#i-menu"/></svg></button>
   </header>
   <div class="venta">
     <div class="izq">
       <div class="buscar">
-        <input id="q" placeholder="Buscar o escanear código…" autocomplete="off" enterkeyhint="search">
-        <button id="bEscanear" aria-label="Escanear con la cámara" title="Escanear con la cámara">📷</button>
+        <span class="lupa"><svg class="ico"><use href="#i-buscar"/></svg><input id="q" placeholder="Buscar o escanear código…" autocomplete="off" enterkeyhint="search"></span>
+        <button id="bEscanear" aria-label="Escanear con la cámara" title="Escanear con la cámara"><svg class="ico"><use href="#i-scan"/></svg></button>
       </div>
       <div id="zRapidos"></div>
       <div class="titulo" id="tProductos">Productos</div>
@@ -315,7 +408,7 @@ html.cam-nativo #vid{visibility:hidden}
       <div id="zProductos" class="productos"></div>
     </div>
     <aside class="carro" id="carro">
-      <div class="carro-cab"><h2 id="cTitulo">Venta actual</h2><div class="fila" style="flex:0"><button id="cVaciar" class="peligro">Vaciar</button><button id="cCerrar" class="solo-movil">✕</button></div></div>
+      <div class="carro-cab"><h2 id="cTitulo">Venta actual</h2><div class="fila" style="flex:0"><button id="cVaciar" class="peligro">Vaciar</button><button id="cCerrar" class="solo-movil" aria-label="Cerrar"><svg class="ico"><use href="#i-cerrar"/></svg></button></div></div>
       <div id="items"></div>
       <div class="pie-carro">
         <div class="total"><span class="mut">Total</span><b id="cTotal">$0</b></div>
@@ -350,7 +443,7 @@ html.cam-nativo #vid{visibility:hidden}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.22';
+const VERSION = '1.23';
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1',
@@ -710,7 +803,7 @@ function mostrarPin() {
     return;
   }
   $('pinSub').textContent = '¿Quién atiende?';
-  $('pinUsuarios').innerHTML = vivos.map(u => '<button data-id="' + esc(u.id) + '">' + esc(u.nom) + '<small>' + rolTxt(u.rol) + '</small></button>').join('');
+  $('pinUsuarios').innerHTML = vivos.map(u => '<button data-id="' + esc(u.id) + '" data-ini="' + esc(inicial(u.nom)) + '">' + esc(u.nom) + '<small>' + rolTxt(u.rol) + '</small></button>').join('');
   $('pinUsuarios').classList.remove('oculto');
   $('pinUsuarios').querySelectorAll('button').forEach(b => b.onclick = () => elegirUsuario(b.dataset.id));
 }
@@ -823,14 +916,25 @@ function listaCajas() {
   return l.sort((a, b) => (a.id !== 'principal') - (b.id !== 'principal') || a.nom.localeCompare(b.nom, 'es', { numeric: true }));
 }
 function pintarCabecera() {
-  const n = negocio && negocio.negocio;
-  $('hNeg').textContent = ((n && n.nombre) || 'El Timonel') + ' · ' + cajaAct().nom;
+  nomCabecera($('hNeg'));
 }
+// "Negocio · Caja": en el celular va en dos líneas (el texto completo sigue siendo "Negocio · Caja").
+function nomCabecera(el) {
+  const n = negocio && negocio.negocio;
+  el.innerHTML = '<span class="cab-nom"><span class="neg">' + esc((n && n.nombre) || 'El Timonel') + '</span><span class="sep"> · </span><span class="cj">' + esc(cajaAct().nom) + '</span></span>';
+}
+const inicial = nom => (String(nom || '?').trim()[0] || '?').toUpperCase();
+function pintarUsuarioCab() {
+  const b = $('hUsuario');
+  b.innerHTML = usuario ? '<span class="nm">' + esc(usuario.nom) + '</span>' : '';
+  b.dataset.ini = usuario ? inicial(usuario.nom) : '';
+}
+const ico = n => '<svg class="ico"><use href="#i-' + n + '"/></svg>';
 
 // ---------- pintar la venta ----------
 function pintarTodo() {
   pintarCabecera();
-  $('hUsuario').textContent = usuario ? usuario.nom : '';
+  pintarUsuarioCab();
   pintarRapidos(); pintarProductos(); pintarCarro(); estadoNube(true); pintarAvisoStock();
 }
 
@@ -1137,7 +1241,7 @@ function pintarCarro() {
     '<div class="item" data-k="' + i.k + '"><div class="nom"><b>' + esc(i.nom) + '</b><span>' + plata(i.pre) + (decimal(i.uni) ? ' × ' + num(i.cant) + (i.uni === 'kilo' ? ' kg' : ' L') : '') + '</span></div>' +
     (decimal(i.uni) ? '' : '<div class="cant"><button data-a="-">−</button><output>' + num(i.cant) + '</output><button data-a="+">+</button></div>') +
     '<div class="sub">' + plata(Math.round(i.pre * i.cant)) + '</div></div>').join('')
-    : '<div class="vacio">Escanea o toca un producto para agregarlo.</div>';
+    : '<div class="carro-vacio">' + ico('carro') + '<div>Escanea o toca un producto para agregarlo.</div></div>';
   $('cTotal').textContent = plata(tot); $('mTotal').textContent = plata(tot);
   const unidades = carro.reduce((s, i) => s + (decimal(i.uni) ? 1 : i.cant), 0);
   $('mCant').textContent = n ? unidades + (unidades === 1 ? ' producto' : ' productos') : 'Carro vacío';
@@ -2651,7 +2755,7 @@ async function subirUsuario(u, pin) {
   const i = usuarios.findIndex(x => x.id === d.id);
   if (i >= 0) usuarios[i] = Object.assign({}, usuarios[i], d); else usuarios.push(d);
   usuarios.sort((a, b) => a.nom.localeCompare(b.nom, 'es')); guardar(K.us, usuarios);
-  if (usuario && usuario.id === d.id) { usuario = { id: d.id, nom: d.nom, rol: d.rol }; guardar(K.usr, usuario); $('hUsuario').textContent = d.nom; }
+  if (usuario && usuario.id === d.id) { usuario = { id: d.id, nom: d.nom, rol: d.rol }; guardar(K.usr, usuario); pintarUsuarioCab(); }
 }
 function abrirUsuarios() {
   if (!esAdmin()) return;
@@ -2873,20 +2977,21 @@ function movFilas(p) {
 function pintarInicio() {
   const adm = esAdmin(), n = negocio && negocio.negocio, enCarro = carro.reduce((t, i) => t + 1, 0);
   const pend = cola.filter(v => v.estado !== 'ok').length, sinStock = stockPendiente().length;
-  $('iNeg').textContent = ((n && n.nombre) || 'El Timonel') + ' · ' + cajaAct().nom;
+  nomCabecera($('iNeg'));
   $('iHola').innerHTML = '<b>Hola, ' + esc(usuario ? usuario.nom : '') + '</b><span>' +
     esc(new Date().toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase())) +
     ' · ' + esc(cajaAct().nom) + '</span>';
-  const b = (id, i, t, sub, cls) => '<button id="' + id + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="i">' + i + '</span>' + t + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</button>';
+  const b = (id, i, t, sub, cls) => '<button id="' + id + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="i">' + ico(i) + '</span>' +
+    (cls === 'grande' ? '<span class="tx">' + t + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' : t + (sub ? '<small>' + esc(sub) + '</small>' : '')) + '</button>';
   $('iBotones').innerHTML =
-    b('iVender', '🛒', enCarro ? 'Seguir con la venta' : 'Vender', enCarro ? enCarro + (enCarro === 1 ? ' producto en la venta' : ' productos en la venta') : 'Escanea o busca un producto', 'grande') +
-    b('iIngreso', '💵', 'Ingreso de efectivo', 'Sencillo, aporte…') +
-    b('iEgreso', '💸', 'Egreso de efectivo', 'Pago a proveedor o retiro' + (movCola.length ? ' · ' + movCola.length + ' por enviar' : '')) +
-    b('iVentas', '🧾', 'Ventas del día', pend ? pend + ' por enviar' : '') +
-    b('iCierre', '🔒', 'Cierre de caja', cajaAct().nom) +
-    (adm ? b('iProductos', '📦', 'Productos', 'Agregar, editar, precios') : '') +
-    (sinStock ? b('iStock', '📦', 'Stock por completar', sinStock + (sinStock === 1 ? ' producto' : ' productos'), 'aviso-i') : '') +
-    b('iUsuario', '👤', 'Cambiar de usuario', usuario ? usuario.nom : '');
+    b('iVender', 'carro', enCarro ? 'Seguir con la venta' : 'Vender', enCarro ? enCarro + (enCarro === 1 ? ' producto en la venta' : ' productos en la venta') : 'Escanea o busca un producto', 'grande') +
+    b('iIngreso', 'entra', 'Ingreso de efectivo', 'Sencillo, aporte…', 't-verde') +
+    b('iEgreso', 'sale', 'Egreso de efectivo', 'Pago a proveedor o retiro' + (movCola.length ? ' · ' + movCola.length + ' por enviar' : ''), 't-rojo') +
+    b('iVentas', 'recibo', 'Ventas del día', pend ? pend + ' por enviar' : '', 't-azul') +
+    b('iCierre', 'candado', 'Cierre de caja', cajaAct().nom, 't-gris') +
+    (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') : '') +
+    (sinStock ? b('iStock', 'alerta', 'Stock por completar', sinStock + (sinStock === 1 ? ' producto' : ' productos'), 'aviso-i t-ambar') : '') +
+    b('iUsuario', 'usuario', 'Cambiar de usuario', usuario ? usuario.nom : '', 't-gris');
   $('iVender').onclick = () => pantalla('pVenta');
   $('iVentas').onclick = () => abrirVentas();
   $('iCierre').onclick = () => abrirCierre();

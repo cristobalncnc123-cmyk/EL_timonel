@@ -489,12 +489,18 @@ async function pruebaCelular(browser) {
   page.on('pageerror', e => errores.push(e.message));
   await conectar(page, S); await page.goto(URL_APP);
   await ingresar(page); await foto(page, 'cel-1-pin');
+  if (FOTOS) { // capturas del teclado del PIN (solo para mirar el diseño)
+    await page.click('#pinUsuarios button:has-text("Cristobal")');
+    await page.click('#pinTeclas button[data-k="1"]'); await page.click('#pinTeclas button[data-k="2"]');
+    await foto(page, 'cel-1b-teclado'); await page.click('#pinVolver');
+  }
   await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
   ok(await visible(page, '.barra-movil'), 'celular: barra inferior con total y Cobrar');
   ok(await page.evaluate(() => { const r = document.getElementById('carro').getBoundingClientRect(); return r.top >= innerHeight - 5; }), 'celular: el carro está escondido hasta tocarlo');
   await page.tap('#zProductos .prod >> nth=0'); await page.tap('#zProductos .prod >> nth=1');
   ok((await texto(page, '#mCant')) === '2 productos', 'celular: la barra cuenta los productos');
   await foto(page, 'cel-2-caja');
+  if (FOTOS) { await page.click('#hInicio'); await esperar(200); await foto(page, 'cel-5-inicio'); await page.click('#iVender'); await esperar(200); }
   await page.tap('#mVer'); await esperar(300);
   ok(await page.evaluate(() => document.getElementById('carro').getBoundingClientRect().top < innerHeight / 2), 'celular: "Ver carro" abre el carro');
   await foto(page, 'cel-3-carro');
