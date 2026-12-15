@@ -129,6 +129,10 @@ Los nombres van sin emojis: ayuda/ los cita igual (tests/paginas busca "'Usuario
 va arriba en el celular y abajo en el PC.
 Cobro (1.23, `abrirCobro`, ventana `cobro-v`): tarjeta `.cobro-tot` (total `#cTot.grande` + artículos), medios con íconos (`.cobro-medios`,
 `[data-m]`), recibido grande, billetes en pastillas ("Exacto" primero; en el celular solo 3 sugeridos) y `#cVuelto` como tarjeta `.vu bien/mal`.
+Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
+(sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
+Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas
+táctiles o ≤900 px). Carro vacío → aviso.
 Productos (1.23): lista `abrirProductos` en ventana ancha (`.lista-ventas.lp`: inicial, nombre + pastilla "Exento de IVA", código · marca · familia,
 stock `.lp-s` solo con inventario, precio); "＋ Nuevo producto" (`#gpNuevo`) arriba junto al título. Editor `editarProducto` (`ancha ed-v`) en
 secciones `.ed-sec` (Producto; Orden y tributación; Otros códigos), cámara con ícono (`.ib-cam`), exento como tarjeta (`label.tarjeta-check`).

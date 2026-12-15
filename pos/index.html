@@ -505,6 +505,14 @@ label.tarjeta-check:has(input:checked){border-color:var(--acc);background:var(--
 .logo-fila .logo-vista{flex:1;min-width:10em;margin:0}
 .logo-acc{display:flex;flex-direction:column;gap:.4em}
 .logo-acc button{display:inline-flex;align-items:center;gap:.4em;margin:0}
+/* Teclas de cobro (solo con mouse/teclado) */
+kbd{font:600 .72em/1 system-ui,sans-serif;border:1px solid var(--bd);border-bottom-width:2px;border-radius:5px;padding:.15em .35em;background:var(--card);color:var(--mut)}
+.cobro-medios button{position:relative}
+.cobro-medios kbd.tecla{position:absolute;top:.35em;right:.4em}
+.cobro-medios button.sel kbd.tecla{background:transparent;color:inherit;border-color:currentColor}
+.teclas-ayuda{margin-top:.5em;font-size:.78em;color:var(--mut);text-align:center;line-height:1.9}
+.teclas-ayuda kbd{margin-left:.5em}
+@media (pointer:coarse),(max-width:900px){kbd.tecla,.teclas-ayuda{display:none}}
 /* Ingreso y egreso */
 .mv-cab{flex-wrap:nowrap}
 .mv-cab .mv-ic{flex:none;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--tono-s);color:var(--tono);font-style:normal}
@@ -661,6 +669,7 @@ button.enlace-mal{color:var(--mal)}
       <div class="pie-carro">
         <div class="total"><span class="mut">Total</span><b id="cTotal">$0</b></div>
         <button class="pri" id="bCobrar" disabled>Cobrar</button>
+        <div class="teclas-ayuda" id="teclasAyuda"><kbd>F1</kbd> Efectivo <kbd>F2</kbd> Débito <kbd>F3</kbd> Crédito <kbd>F4</kbd> Transferencia</div>
       </div>
     </aside>
   </div>
@@ -698,6 +707,8 @@ const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos
             movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1', sii: 'pos.sii.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
 const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro' };
+const TECLA_MEDIO = { F1: 'efectivo', F2: 'debito', F3: 'credito', F4: 'transferencia' };
+const TECLA_DE = Object.fromEntries(Object.entries(TECLA_MEDIO).map(([k, v]) => [v, k]));
 
 // ---------- utilidades ----------
 const $ = id => document.getElementById(id);
@@ -1535,10 +1546,10 @@ $('cCerrar').onclick = () => $('carro').classList.remove('abierto');
 $('bCobrar').onclick = $('mCobrar').onclick = () => abrirCobro();
 
 // ---------- cobrar ----------
-function abrirCobro() {
+function abrirCobro(medioIni) {
   if (!carro.length) return;
   const sub = totalCarro();
-  let medio = 'efectivo', tipoDesc = '$', desc = 0, tot = sub, descMal = '';
+  let medio = MEDIOS[medioIni] ? medioIni : 'efectivo', tipoDesc = '$', desc = 0, tot = sub, descMal = '';
   // Descuento de un vendedor: lo autoriza un administrador con su PIN (aut = { id, nom, desc })
   const admins = usuarios.filter(u => !u.del && u.rol === 'admin');
   let aut = null, autSel = admins.length === 1 ? admins[0].id : null, autFallas = 0, autEspera = 0;
@@ -1548,7 +1559,7 @@ function abrirCobro() {
   ventana('<h2>Cobrar</h2><div class="cobro-tot"><span>Total a cobrar · ' + num(arts) + (arts === 1 ? ' artículo' : ' artículos') + '</span>' +
     '<div class="grande" id="cTot">' + plata(sub) + '</div><div class="subtot oculto" id="cSub"></div></div>' +
     '<div class="titulo">Forma de pago</div>' +
-    '<div class="medios cobro-medios">' + Object.keys(MEDIOS).filter(m => m !== 'otro').map(m => '<button data-m="' + m + '">' + ico(icoMedio[m] || 'billete') + '<span>' + MEDIOS[m] + '</span></button>').join('') + '</div>' +
+    '<div class="medios cobro-medios">' + Object.keys(MEDIOS).filter(m => m !== 'otro').map(m => '<button data-m="' + m + '">' + ico(icoMedio[m] || 'billete') + '<span>' + MEDIOS[m] + '</span>' + (TECLA_DE[m] ? '<kbd class="tecla">' + TECLA_DE[m] + '</kbd>' : '') + '</button>').join('') + '</div>' +
     '<div id="zEfectivo"><label for="cRec">Recibido</label><input id="cRec" class="cobro-rec" inputmode="numeric" autocomplete="off" placeholder="Monto que entrega el cliente">' +
     '<div class="billetes" id="cBilletes"></div><div class="vuelto" id="cVuelto"></div></div>' +
     '<button class="enlace cobro-extra" id="cExtra" type="button">＋ Descuento o nota</button>' +
@@ -1616,7 +1627,9 @@ function abrirCobro() {
     $('cVuelto').innerHTML = medio === 'efectivo' && r != null ? (r >= tot ? '<div class="vu bien"><span>Vuelto</span> <b>' + plata(r - tot) + '</b></div>'
       : '<div class="vu mal"><span>Faltan</span> <b>' + plata(tot - r) + '</b></div>') : '';
   };
-  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { medio = b.dataset.m; marcar(); });
+  // Con teclado: efectivo → al monto recibido; otro medio → al botón Cobrar (Enter cobra)
+  const enfocarCobro = () => { if (!matchMedia('(pointer:fine)').matches) return; if (medio === 'efectivo') $('cRec').focus(); else $('cOk').focus(); };
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { medio = b.dataset.m; marcar(); enfocarCobro(); });
   document.querySelectorAll('[data-td]').forEach(b => b.onclick = () => {
     tipoDesc = b.dataset.td; document.querySelectorAll('[data-td]').forEach(x => x.classList.toggle('sel', x === b)); totales(); $('cDesc').focus();
   });
@@ -1624,8 +1637,7 @@ function abrirCobro() {
   $('cDesc').oninput = totales;
   $('cRec').oninput = calc;
   ['cRec', 'cDesc', 'cNota'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') $('cOk').click(); });
-  billetes(); marcar();
-  if (matchMedia('(pointer:fine)').matches) $('cRec').focus();
+  billetes(); marcar(); enfocarCobro();
   $('cOk').onclick = () => {
     if (descMal) return $('cAviso').textContent = descMal;
     const rec = medio === 'efectivo' ? leerNum($('cRec').value) : null;
@@ -3644,6 +3656,20 @@ setInterval(() => { if (ses && !document.hidden) { enviarCola(); cargarDatos().c
 // Versión web (PC y programa de Windows): abre sin internet con la última copia guardada (pos/sw.js).
 if (location.protocol === 'https:' && !nativo() && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (escritorio() && leer('pos.completa.v1', false)) invocar('pantalla_completa', { si: true }).catch(() => {});
+
+// Teclas de cobro (PC): F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta abren el cobro con ese medio;
+// con el cobro abierto cambian el medio (después Enter cobra). Se evita la acción del navegador (F1 ayuda, F3 buscar).
+document.addEventListener('keydown', ev => {
+  const m = TECLA_MEDIO[ev.key]; if (!m || ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey) return;
+  const enCobro = $('ventanaIn').querySelector('.cobro-medios [data-m="' + m + '"]');
+  if (!$('ventana').classList.contains('oculto')) { if (enCobro) { ev.preventDefault(); enCobro.click(); } return; }
+  const enVenta = !$('pVenta').classList.contains('oculto'), enInicio = !$('pInicio').classList.contains('oculto');
+  if (!enVenta && !enInicio) return;
+  ev.preventDefault();
+  if (!carro.length) return toast('Agrega productos para cobrar');
+  if (enInicio) pantalla('pVenta');
+  abrirCobro(m);
+});
 
 // Pistola USB / Bluetooth: si escriben un código y Enter fuera del buscador, también se agrega
 let bufer = '', buferT = 0;

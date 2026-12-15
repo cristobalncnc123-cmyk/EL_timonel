@@ -427,14 +427,31 @@ async function pruebaPC(browser) {
   await page.click('#tNueva');
   ok((await page.locator('#items .item').count()) === 0, 'después de cobrar, el carro queda vacío');
 
-  // Sin internet: la venta queda guardada y se envía sola
+  // Teclas de cobro: F1 efectivo, F2 débito, F3 crédito, F4 transferencia
+  await page.keyboard.press('F1');
+  ok((await texto(page, '#toast')).includes('Agrega productos') && await page.isHidden('.cobro-medios'), 'teclas: F1 con el carro vacío avisa y no abre el cobro');
   await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  ok(await visible(page, '#teclasAyuda') && (await texto(page, '#teclasAyuda')).includes('F2 Débito'), 'teclas: en el PC se ve la ayuda bajo Cobrar');
+  const medioSel = () => page.evaluate(() => { const b = document.querySelector('.cobro-medios .sel'); return b && b.dataset.m; });
+  const foco = () => page.evaluate(() => document.activeElement && document.activeElement.id);
+  await page.focus('#q'); await page.keyboard.press('F3'); await page.waitForSelector('.cobro-medios');
+  ok((await medioSel()) === 'credito' && (await foco()) === 'cOk', 'teclas: F3 (aun escribiendo en el buscador) abre el cobro en Crédito, listo para Enter');
+  ok((await page.locator('.cobro-medios kbd.tecla').count()) === 4 && (await texto(page, '[data-m="transferencia"] kbd')) === 'F4', 'teclas: cada medio muestra su tecla');
+  await page.keyboard.press('F1');
+  ok((await medioSel()) === 'efectivo' && (await foco()) === 'cRec', 'teclas: F1 en el cobro cambia a Efectivo y pone el cursor en "Recibido"');
+  await page.keyboard.press('F4');
+  ok((await medioSel()) === 'transferencia', 'teclas: F4 cambia a Transferencia');
+  await page.keyboard.press('Escape'); await page.waitForSelector('#ventana.oculto', { state: 'attached' });
+  // Sin internet: la venta queda guardada y se envía sola (cobrada solo con el teclado: F2 y Enter)
   S.caido = true;
-  await page.click('#bCobrar'); await page.click('[data-m="debito"]'); await page.click('#cOk');
+  await page.keyboard.press('F2'); await page.waitForSelector('.cobro-medios');
+  ok((await medioSel()) === 'debito', 'teclas: F2 abre el cobro en Débito');
+  await page.keyboard.press('Enter');
   await page.waitForFunction(() => document.querySelector('.estado') && document.querySelector('.estado').textContent.includes('Sin conexión'));
   ok(true, 'sin internet: avisa que la venta quedó guardada');
   ok((await texto(page, '.ticket')).includes('(pendiente)'), 'el comprobante dice "pendiente" mientras no hay número');
   ok((await texto(page, '#hNube')).includes('1 por enviar'), 'el encabezado muestra "1 por enviar"');
+  ok(await page.evaluate(() => cola.slice(-1)[0].venta.medio === 'debito'), 'teclas: F2 + Enter cobró con débito');
   S.caido = false;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.waitForFunction(() => document.querySelector('.ticket') && document.querySelector('.ticket').textContent.includes('000002'));
