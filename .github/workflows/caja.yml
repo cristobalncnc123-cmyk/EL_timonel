@@ -37,6 +37,12 @@ jobs:
       - name: Copiar la app web (pos/) a www/
         run: npm run web && ls -la www
 
+      - name: Número de compilación (aviso de versión nueva)
+        run: |
+          # La app compara este número con el de las notas de la descarga pública ("compilación N").
+          sed -i "s/^const COMPILACION = 0;/const COMPILACION = ${{ github.run_number }};/" www/index.html
+          grep -q "^const COMPILACION = ${{ github.run_number }};" www/index.html || (echo "No se pudo poner el número de compilación" && exit 1)
+
       - name: Crear el proyecto Android
         run: npx cap add android
 
