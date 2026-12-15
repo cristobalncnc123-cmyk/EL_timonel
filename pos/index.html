@@ -307,6 +307,66 @@ header .ib svg.ico{width:22px;height:22px}
   .prod{min-height:64px;padding:.7em .9em}
   .prod .pre{margin-top:0}
 }
+/* Ventas del día y cierre (Caja 1.23) */
+.ventana.ancha{max-width:760px}
+.ventana h2 svg.ico{color:var(--acc);margin-right:.15em}
+.v-cab{display:flex;align-items:center;gap:.8em;flex-wrap:wrap;margin-bottom:.6em}
+.v-cab h2{margin:0;flex:1}
+.v-cab input{width:auto;margin:0}
+.dos-col{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1em;align-items:start}
+.dos-col>div>.titulo:first-child{margin-top:.6em}
+.resumen.hero{display:block;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-radius:18px;padding:1.1em 1.2em;box-shadow:0 10px 26px rgba(79,70,229,.25)}
+.resumen.hero div{background:none;border-radius:0;padding:0}
+.resumen.hero .h-tot span{font-size:.85em;opacity:.85}
+.resumen.hero .h-tot b{display:block;font-size:2.1em;line-height:1.15;font-variant-numeric:tabular-nums}
+.resumen.hero .h-tot small{opacity:.85}
+.resumen.hero .medios{display:flex;flex-wrap:wrap;gap:.4em;margin-top:.8em}
+.chip-m{display:inline-flex;align-items:baseline;gap:.35em;background:rgba(255,255,255,.18);border-radius:999px;padding:.3em .75em;font-size:.9em}
+.chip-m i{font-style:normal;opacity:.9}
+.resumen.hero .chip-m b{display:inline;font-size:1em}
+.resumen.hero .h-nota{margin-top:.6em;font-size:.88em;background:rgba(255,255,255,.14);border-radius:10px;padding:.35em .7em}
+.resumen.hero .h-nota.mal{color:#fff}
+.filas{background:var(--card2);border-radius:14px;padding:.3em .9em;margin:.5em 0}
+.filas .fila{display:flex;align-items:center;gap:.6em;padding:.45em 0;border-bottom:1px solid var(--bd)}
+.filas .fila:last-child{border-bottom:0}
+.filas .fila>span{flex:1;min-width:0}
+.filas .fila>b{flex:none;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.filas .fila>.ini{flex:none}
+.filas .fila.sub{color:var(--mut);font-size:.92em;padding-left:.8em}
+.filas .fila.tot{font-weight:700}.filas .fila.tot b{font-size:1.15em}
+.filas .fila.mal b{color:var(--mal)}.filas .fila.bien b{color:var(--ok)}
+.filas .ini{flex:none;width:28px;height:28px;border-radius:50%;background:var(--acc-suave);color:var(--acc);display:grid;place-items:center;font-style:normal;font-weight:700;font-size:.85em}
+.cuadre-caja{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:.4em 1em 1em;box-shadow:var(--sombra2)}
+.cuadre-caja input.grande{font-size:1.35em;font-weight:700}
+.cuadre-caja .filas{background:none;padding:0 .1em;margin-top:.8em}
+.sello{margin-top:.6em;border-radius:12px;padding:.7em 1em;background:var(--card2);color:var(--mut);display:flex;justify-content:space-between;align-items:center;gap:.6em;flex-wrap:wrap}
+.sello b{font-size:1.2em}
+.sello.bien{background:#e3f7ef;color:#0a6b49}
+.sello.mal{background:#fde8e8;color:#a32020}
+.sello.ambar{background:#fff4dc;color:#7a4a00}
+[data-tema=oscuro] .sello.bien{background:#123527;color:#7fe3b9}
+[data-tema=oscuro] .sello.mal{background:#3a1717;color:#ffb0b0}
+[data-tema=oscuro] .sello.ambar{background:#3a2c10;color:#ffd58a}
+.item.mov{gap:.7em;padding:.6em .2em}
+.mv-ico{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center}
+.mv-ico.entra{background:#e3f7ef;color:var(--ok)}.mv-ico.sale{background:#fde8e8;color:var(--mal)}
+[data-tema=oscuro] .mv-ico.entra{background:#123527}[data-tema=oscuro] .mv-ico.sale{background:#3a1717}
+.mv-ico svg.ico{width:18px;height:18px}
+.lista-ventas.lv button{align-items:center;gap:.9em;padding:.65em .9em;border-radius:12px;background:var(--card);border:1px solid var(--bd);box-shadow:var(--sombra2)}
+.lv .lv-h{flex:none;font-variant-numeric:tabular-nums;color:var(--mut);font-size:.9em;white-space:nowrap;min-width:5.2em}
+.lv .lv-d{flex:1;min-width:0}
+.lv .lv-d small{display:block;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv .lv-t{font-size:1.1em;font-variant-numeric:tabular-nums}
+.lista-ventas.lv .anulada{text-decoration:none;opacity:1;background:var(--card2)}
+.lista-ventas.lv .anulada .lv-t{text-decoration:line-through;color:var(--mut)}
+.pill{font-style:normal;font-size:.75em;font-weight:700;border-radius:999px;padding:.1em .55em;vertical-align:.1em}
+.pill.mal{background:#fde8e8;color:#a32020}
+[data-tema=oscuro] .pill.mal{background:#3a1717;color:#ffb0b0}
+.vacio svg.ico{width:40px;height:40px;color:var(--mut)}
+@media (max-width:640px){
+  .dos-col{grid-template-columns:minmax(0,1fr);gap:0}
+  .resumen.hero .h-tot b{font-size:1.8em}
+}
 </style>
 </head>
 <body>
@@ -1904,8 +1964,17 @@ function ivaVenta(v) {
   return partirIVA(v.total, ex);
 }
 function ivaResumenHTML(total, exento) {
-  const iv = partirIVA(total, exento), d = (t, x) => '<div><span class="mut">' + t + '</span><b>' + plata(x) + '</b></div>';
-  return '<div class="titulo">IVA</div><div class="resumen">' + d('Ventas afectas', iv.afecto) + d('Neto', iv.neto) + d('IVA 19%', iv.iva) + d('Exento', iv.exento) + '</div>';
+  const iv = partirIVA(total, exento), d = (t, x, c) => '<div class="fila' + (c ? ' ' + c : '') + '"><span>' + t + '</span> <b>' + plata(x) + '</b></div>';
+  return '<div class="titulo">IVA</div><div class="filas tabla-iva">' + d('Ventas afectas', iv.afecto) + d('Neto', iv.neto, 'sub') + d('IVA 19%', iv.iva, 'sub') + d('Exento', iv.exento) + '</div>';
+}
+// Tarjeta principal de Ventas del día y del cierre: total grande, N° de ventas y un chip por medio de pago.
+function resumenHero(r, extra) {
+  const pm = r.por_medio || {}, N = Number, n = N(r.ventas) || 0;
+  const meds = Object.keys(MEDIOS).filter(k => pm[k]).concat(Object.keys(pm).filter(k => !MEDIOS[k]));
+  return '<div class="resumen hero"><div class="h-tot"><span>Total vendido</span><b>' + plata(r.total) + '</b><small>' + n + (n === 1 ? ' venta' : ' ventas') + '</small></div>' +
+    (meds.length ? '<div class="medios">' + meds.map(k => '<span class="chip-m m-' + esc(k) + '"><i>' + esc(MEDIOS[k] || k) + '</i> <b>' + plata(pm[k].total) + '</b></span>').join('') + '</div>' : '') +
+    (N(r.anuladas) ? '<div class="h-nota mal">Anuladas: ' + r.anuladas + ' (' + plata(r.anulado_total) + ')</div>' : '') +
+    (N(r.devoluciones) ? '<div class="h-nota mal">Devoluciones: ' + r.devoluciones + ' (−' + plata(r.devoluciones_total) + ')</div>' : '') + (extra || '') + '</div>';
 }
 function ticketFilas(v) {
   // v: { numero, t, items:[{nom,cant,pre,subtotal}], total, descuento, nota, medio, recibido, vuelto, us_nom, estado, anul_mot }
@@ -2158,7 +2227,7 @@ async function compartirFilas(F, base, tipo, boton) {
 function hoyISO(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 async function abrirVentas(dia) {
   dia = dia || hoyISO();
-  ventana('<h2>Ventas del día</h2><input type="date" id="dDia" value="' + dia + '"><div id="dCuerpo" class="vacio">Cargando…</div><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
+  ventana('<div class="v-cab"><h2>' + ico('recibo') + ' Ventas del día</h2><input type="date" id="dDia" value="' + dia + '"></div><div id="dCuerpo" class="vacio">Cargando…</div><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
   $('dDia').onchange = () => abrirVentas($('dDia').value);
   const pend = cola.filter(v => v.estado !== 'ok');
   let html = pend.length ? '<div class="titulo">Por enviar</div><div class="lista-ventas">' + pend.map(r =>
@@ -2180,13 +2249,12 @@ async function abrirVentas(dia) {
     const porEmitir = cola.filter(esperaBoleta);
     if (porEmitir.length) html += '<div class="estado">🧾 ' + porEmitir.length + (porEmitir.length === 1 ? ' boleta electrónica por emitir' : ' boletas electrónicas por emitir') +
       ' <button id="dEmitir">Emitir ahora</button></div>';
-    html += '<div class="resumen"><div><span class="mut">Total vendido</span><b>' + plata(res.total) + '</b></div><div><span class="mut">Ventas</span><b>' + res.ventas + '</b></div>' +
-      Object.keys(res.por_medio).map(k => '<div><span class="mut">' + (MEDIOS[k] || k) + '</span><b>' + plata(res.por_medio[k].total) + '</b></div>').join('') +
-      (res.anuladas ? '<div><span class="mut">Anuladas</span><b>' + res.anuladas + ' (' + plata(res.anulado_total) + ')</b></div>' : '') + '</div>' +
-      ivaResumenHTML(res.total, res.exento);
-    html += ventas.length ? '<div class="titulo">Comprobantes</div><div class="lista-ventas">' + ventas.map(v =>
-      '<button data-id="' + v.id + '" class="' + (v.estado === 'anulada' ? 'anulada' : '') + '"><span>N° ' + v.numero + ' · ' + new Date(v.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' · ' + (MEDIOS[v.medio] || v.medio) + (v.bol ? ' · 🧾 Boleta ' + v.bol.folio : '') + (v.nc ? ' · NC ' + v.nc.folio : '') + '</span><b>' + plata(v.total) + '</b></button>').join('') + '</div>'
-      : '<div class="vacio">No hay ventas este día.</div>';
+    html += '<div class="dos-col"><div>' + resumenHero(res) + '</div><div>' + ivaResumenHTML(res.total, res.exento) + '</div></div>';
+    html += ventas.length ? '<div class="titulo">Comprobantes (' + ventas.length + ')</div><div class="lista-ventas lv">' + ventas.map(v =>
+      '<button data-id="' + v.id + '" class="' + (v.estado === 'anulada' ? 'anulada' : '') + '"><span class="lv-h">' + new Date(v.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + '</span>' +
+      '<span class="lv-d"><b>N° ' + v.numero + '</b>' + (v.estado === 'anulada' ? ' <em class="pill mal">Anulada</em>' : '') + '<small>' + esc(MEDIOS[v.medio] || v.medio) + (v.us_nom ? ' · ' + esc(v.us_nom) : '') + (v.bol ? ' · 🧾 Boleta ' + v.bol.folio : '') + (v.nc ? ' · NC ' + v.nc.folio : '') + '</small></span>' +
+      '<b class="lv-t">' + plata(v.total) + '</b></button>').join('') + '</div>'
+      : '<div class="vacio">' + ico('recibo') + '<br>No hay ventas este día.</div>';
     $('dCuerpo').className = ''; $('dCuerpo').innerHTML = html;
     $('dCuerpo').querySelectorAll('[data-id]').forEach(b => b.onclick = () => verVenta(ventas.find(v => v.id === b.dataset.id), dia));
     if ($('dEmitir')) $('dEmitir').onclick = async () => { $('dEmitir').disabled = true; await emitirBoletas(); abrirVentas(dia); };
@@ -2531,7 +2599,7 @@ function movsHTML(a) {
   const l = a.movs || [];
   if (!l.length) return '';
   return '<div class="titulo">Ingresos y egresos de efectivo</div><div class="lista-movs">' + l.map(m =>
-    '<div class="item mov"><span>' + new Date(m.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' · ' + esc(MOTIVOS[m.motivo] || m.motivo) +
+    '<div class="item mov"><i class="mv-ico ' + (m.tipo === 'egreso' ? 'sale' : 'entra') + '">' + ico(m.tipo === 'egreso' ? 'sale' : 'entra') + '</i><span>' + new Date(m.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' · ' + esc(MOTIVOS[m.motivo] || m.motivo) +
     (m.proveedor ? ' · ' + esc(m.proveedor) : '') + (m.nota ? ' · <span class="mut">' + esc(m.nota) + '</span>' : '') +
     '<br><small class="mut">' + esc(m.us_nom || '') + (m.aut_nom && m.aut_nom !== m.us_nom ? ' · autorizó ' + esc(m.aut_nom) : '') + '</small></span>' +
     '<b class="' + (m.tipo === 'egreso' ? 'mal' : 'bien') + '">' + (m.tipo === 'egreso' ? '−' : '+') + plata(m.monto) + '</b>' +
@@ -2581,8 +2649,8 @@ function cierreFilas(c) {
 async function abrirCierre() {
   const id = uuid(); // uno por pantalla: si se corta internet y se reintenta, no se duplica
   const cja = cajaAct();
-  ventana('<h2>🔒 Cierre de caja · ' + esc(cja.nom) + '</h2><div id="kCuerpo" class="vacio">Cargando…</div>' +
-    '<div class="botones"><button onclick="cerrarVentana()">Volver</button><button id="kHist">Cierres anteriores</button><button class="pri" id="kOk" disabled>Cerrar caja</button></div>');
+  ventana('<h2>' + ico('candado') + ' Cierre de caja · ' + esc(cja.nom) + '</h2><div id="kCuerpo" class="vacio">Cargando…</div>' +
+    '<div class="botones"><button onclick="cerrarVentana()">Volver</button><button id="kHist">Cierres anteriores</button><button class="pri" id="kOk" disabled>Cerrar caja</button></div>', 'ancha');
   $('kHist').onclick = () => abrirCierres();
   let cj;
   try { cj = await rpc('pos_caja', { p_caja: cja.id }); }
@@ -2591,39 +2659,37 @@ async function abrirCierre() {
   const a = cj.abierta, u = cj.ultimo, N = Number, fondo0 = u ? N(u.deja) : 0;
   const pend = cola.filter(v => v.estado === 'pendiente' && (v.venta.caja || 'principal') === cja.id).length;
   const vend = a.por_vendedor || [], otras = (cj.cajas || []).filter(x => x.id !== cja.id);
-  const caja = (t, v) => '<div><span class="mut">' + t + '</span><b>' + v + '</b></div>';
+  const caja = (t, v, ini) => '<div class="fila">' + (ini ? '<i class="ini">' + esc(inicial(ini)) + '</i>' : '') + '<span>' + t + '</span> <b>' + v + '</b></div>';
   $('kCuerpo').className = '';
   $('kCuerpo').innerHTML =
     '<p class="mut">' + (a.desde ? 'Turno abierto desde el ' + fechaHora(a.desde) : 'Sin ventas desde ' + (u ? 'el cierre N° ' + u.numero + ' (' + fechaHora(u.hasta) + ')' : 'que se empezó a usar la caja')) + '</p>' +
     avisoStockHTML(stockPendiente(), 'Antes de terminar, ingresa el stock de estos productos en la app de inventario:') +
     (pend ? '<div class="estado">⏳ Hay ' + pend + (pend === 1 ? ' venta' : ' ventas') + ' por enviar. Conéctate a internet para que entren en este cierre.</div>' : '') +
-    '<div class="resumen">' + caja('Total vendido', plata(a.total)) + caja('Ventas', a.ventas) +
-    Object.keys(MEDIOS).filter(k => a.por_medio[k]).map(k => caja(MEDIOS[k], plata(a.por_medio[k].total))).join('') +
-    (N(a.anuladas) ? caja('Anuladas', a.anuladas + ' (' + plata(a.anulado_total) + ')') : '') +
-    (N(a.devoluciones) ? caja('Devoluciones', '-' + plata(a.devoluciones_total)) : '') + '</div>' +
-    ivaResumenHTML(a.total, a.exento) +
-    (vend.length > 1 ? '<div class="titulo">Por vendedor</div><div class="resumen">' + vend.map(x => caja(esc(x.nom) + ' (' + x.ventas + ')', plata(x.total))).join('') + '</div>' : '') +
-    (esAdmin() && otras.length ? '<div class="titulo">Otras cajas (turno abierto)</div><div class="resumen" id="kOtras">' +
-      otras.map(x => caja(esc(x.nom), plata(x.abierta.total) + ' · ' + x.abierta.ventas + (N(x.abierta.ventas) === 1 ? ' venta' : ' ventas'))).join('') +
-      caja('Todas las cajas', plata((cj.cajas || []).reduce((s, x) => s + N(x.abierta.total), 0))) + '</div>' : '') +
+    '<div class="dos-col"><div>' + resumenHero(a) + '</div><div>' + ivaResumenHTML(a.total, a.exento) + '</div></div>' +
+    (vend.length > 1 ? '<div class="titulo">Por vendedor</div><div class="filas">' + vend.map(x => caja(esc(x.nom) + ' <small class="mut">(' + x.ventas + ')</small>', plata(x.total), x.nom)).join('') + '</div>' : '') +
+    (esAdmin() && otras.length ? '<div class="titulo">Otras cajas (turno abierto)</div><div class="filas" id="kOtras">' +
+      otras.map(x => caja(esc(x.nom) + ' <small class="mut">· ' + x.abierta.ventas + (N(x.abierta.ventas) === 1 ? ' venta' : ' ventas') + '</small>', plata(x.abierta.total))).join('') +
+      '<div class="fila tot"><span>Todas las cajas</span> <b>' + plata((cj.cajas || []).reduce((s, x) => s + N(x.abierta.total), 0)) + '</b></div></div>' : '') +
     movsHTML(a) +
     (movCola.some(m => (m.p.caja || 'principal') === cja.id) ? '<div class="estado">⏳ Hay ingresos o egresos por enviar. Conéctate a internet para que entren en este cierre.</div>' : '') +
-    '<div class="titulo">Efectivo</div>' +
+    '<div class="titulo">Efectivo</div><div class="cuadre-caja">' +
     '<label for="kFondo">Fondo inicial (dinero con que partió la caja)</label><input id="kFondo" inputmode="decimal" autocomplete="off" value="' + fondo0 + '">' +
-    '<label for="kCont">Efectivo contado ahora en la caja</label><input id="kCont" inputmode="decimal" autocomplete="off" placeholder="Cuenta billetes y monedas">' +
-    '<div class="estado" id="kCuadre"></div>' +
-    '<label for="kDeja">Dejar en la caja para el próximo turno</label><input id="kDeja" inputmode="decimal" autocomplete="off" value="' + fondo0 + '">' +
-    '<label for="kNota">Nota (opcional)</label><input id="kNota" autocomplete="off" maxlength="200">' +
+    '<label for="kCont">Efectivo contado ahora en la caja</label><input id="kCont" class="grande" inputmode="decimal" autocomplete="off" placeholder="Cuenta billetes y monedas">' +
+    '<div id="kCuadre"></div></div>' +
+    '<div class="dos-col"><div><label for="kDeja">Dejar en la caja para el próximo turno</label><input id="kDeja" inputmode="decimal" autocomplete="off" value="' + fondo0 + '"></div>' +
+    '<div><label for="kNota">Nota (opcional)</label><input id="kNota" autocomplete="off" maxlength="200"></div></div>' +
     '<div class="aviso" id="kAv"></div>';
   const calc = () => {
     const f = leerNum($('kFondo').value) || 0, c = leerNum($('kCont').value), d = leerNum($('kDeja').value) || 0;
     const esp = f + N(a.efectivo) - N(a.devoluciones_efectivo) + N(a.ingresos || 0) - N(a.egresos || 0), dif = c == null ? null : c - esp;
-    $('kCuadre').innerHTML = 'Fondo ' + plata(f) + ' + ventas en efectivo ' + plata(a.efectivo) +
-      (N(a.devoluciones_efectivo) ? ' − devoluciones ' + plata(a.devoluciones_efectivo) : '') +
-      (N(a.ingresos) ? ' + ingresos ' + plata(a.ingresos) : '') + (N(a.egresos) ? ' − egresos ' + plata(a.egresos) : '') +
-      ' = <b>debería haber ' + plata(esp) + '</b>' +
-      (dif == null ? '' : '<br><b class="' + (dif === 0 ? 'bien' : dif < 0 ? 'mal' : '') + '">' + (dif === 0 ? '✅ Cuadra' : dif > 0 ? 'Sobran ' + plata(dif) : 'Faltan ' + plata(-dif)) + '</b>' +
-        (c >= d ? ' · Retiro: ' + plata(c - d) : ''));
+    const fl = (t, v, cl) => '<div class="fila' + (cl ? ' ' + cl : '') + '"><span>' + t + '</span> <b>' + v + '</b></div>';
+    $('kCuadre').innerHTML = '<div class="filas">' + fl('Fondo', plata(f)) + fl('+ ventas en efectivo', plata(a.efectivo)) +
+      (N(a.devoluciones_efectivo) ? fl('− devoluciones', plata(a.devoluciones_efectivo), 'mal') : '') +
+      (N(a.ingresos) ? fl('+ ingresos', plata(a.ingresos), 'bien') : '') + (N(a.egresos) ? fl('− egresos', plata(a.egresos), 'mal') : '') +
+      fl('= debería haber', plata(esp), 'tot') + (c == null ? '' : fl('Contado', plata(c))) + '</div>' +
+      (dif == null ? '<div class="sello">Cuenta el efectivo para ver si cuadra</div>' :
+        '<div class="sello ' + (dif === 0 ? 'bien' : dif < 0 ? 'mal' : 'ambar') + '"><b>' + (dif === 0 ? '✅ Cuadra' : dif > 0 ? 'Sobran ' + plata(dif) : 'Faltan ' + plata(-dif)) + '</b>' +
+        (c >= d ? '<span>Retiro: ' + plata(c - d) + '</span>' : '') + '</div>');
     $('kOk').disabled = c == null;
   };
   ['kFondo', 'kCont', 'kDeja'].forEach(k => $(k).oninput = calc); calc();
@@ -3050,7 +3116,7 @@ function aplicarTema() {
 }
 
 // ---------- ventanas ----------
-function ventana(html) { $('ventanaIn').innerHTML = html; $('ventana').classList.remove('oculto'); }
+function ventana(html, cls) { $('ventanaIn').className = 'ventana' + (cls ? ' ' + cls : ''); $('ventanaIn').innerHTML = html; $('ventana').classList.remove('oculto'); }
 function cerrarVentana() { $('ventana').classList.add('oculto'); $('ventanaIn').innerHTML = ''; comprobanteAbierto = null; }
 function confirmar(txt, si, fn) {
   ventana('<h2>¿Seguro?</h2><p>' + esc(txt) + '</p><div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="cfSi">' + esc(si) + '</button></div>');

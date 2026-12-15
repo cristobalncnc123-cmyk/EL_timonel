@@ -116,6 +116,11 @@ cajón, Abrir cajón, Datos del comprobante, cerrar sesión) va en el Menú ☰ 
 Pruebas: el ayudante `pin()` entra a Vender y `recargarVenta(page, nombre?)` recarga, pone el PIN (`PINES`) y entra; `pruebaInicio` prueba el Inicio.
 Diseño (Caja 1.23): íconos SVG propios (`<symbol id="i-…">`, `ico(n)`) en vez de emojis en encabezado, Inicio y venta; `nomCabecera(el)`
 ("Negocio · Caja" en dos líneas en el celular), `pintarUsuarioCab()` (chip con la inicial, `data-ini`), tonos `.t-verde/.t-rojo/…` en el Inicio.
+Ventas del día y Cierre (1.23): `ventana(html, 'ancha')` (760 px), `resumenHero(r)` (tarjeta `.resumen.hero`: total, N° de ventas, chip por
+medio de pago, anuladas/devoluciones), `ivaResumenHTML` como tabla `.filas`, cuadre del efectivo en `.cuadre-caja` (#kCuadre: filas Fondo /
++ ventas / ± movimientos / = debería haber / Contado y sello de color Cuadra/Sobran/Faltan), lista `.lista-ventas.lv` (hora, N°, pastilla
+"Anulada", medio · vendedor · boleta). Las pruebas leen textos como "debería haber $X", "Sobran $X", "🧾 Boleta 1 · NC 1": mantenlos.
+Fotos: `FOTOS=1` (capturas sin animaciones; incluye cel-6-ventas, cel-7-cierre, cel-8-cuadre, cierre-0-arriba).
 Ingresos y egresos de efectivo (`abrirMov(tipo)`, tabla `caja_movs`, `pos_caja_mov` idempotente por id): ingreso (sencillo, aporte),
 egreso = pago a proveedor (pide proveedor; se recuerdan en `pos.prov.v1`) o retiro de caja (si lo hace un vendedor, lo autoriza un
 admin con su PIN, como los descuentos: `aut`/`aut_nom`). Sin internet quedan en `movCola` (`pos.movs.v1`) y `enviarMovs` los manda con

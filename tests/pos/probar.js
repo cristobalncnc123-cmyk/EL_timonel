@@ -277,7 +277,7 @@ async function conectar(page, S) {
 
 const visible = async (page, sel) => page.locator(sel).first().isVisible();
 const texto = async (page, sel) => (await page.locator(sel).first().textContent()) || '';
-const foto = async (page, nombre) => { if (FOTOS) { fs.mkdirSync(path.join(__dirname, 'capturas'), { recursive: true }); await page.screenshot({ path: path.join(__dirname, 'capturas', nombre + '.png') }); } };
+const foto = async (page, nombre) => { if (FOTOS) { fs.mkdirSync(path.join(__dirname, 'capturas'), { recursive: true }); await page.screenshot({ path: path.join(__dirname, 'capturas', nombre + '.png'), animations: 'disabled' }); } };
 const esperar = ms => new Promise(r => setTimeout(r, ms));
 
 async function ingresar(page) {
@@ -443,6 +443,7 @@ async function pruebaPC(browser) {
   await page.waitForFunction(() => document.querySelector('.ventana h2') && document.querySelector('.ventana h2').textContent.includes('Ventas del día'));
   ok(S.anulada && S.anulada.p_mot.includes('Cliente devolvió') && S.anulada.p_us === 'adm1', 'el administrador puede anular con motivo');
   await foto(page, 'pc-4-ventas');
+  if (FOTOS) { await page.setViewportSize({ width: 390, height: 844 }); await esperar(150); await foto(page, 'cel-6-ventas'); await page.setViewportSize({ width: 1280, height: 800 }); await esperar(150); }
   ok(await page.evaluate(() => ticketFilas({ numero: 1, t: Date.now(), items: [], total: 0, medio: 'efectivo', estado: 'anulada', anul_mot: 'x' })
      .some(f => f.s === '*** VENTA ANULADA ***')), 'la imagen de una venta anulada lleva "*** VENTA ANULADA ***"');
   await page.locator('.lista-ventas [data-id]').first().click();
@@ -645,6 +646,13 @@ async function pruebaCierre(browser) {
   ok((await texto(page, '#kAv')).includes('más de lo que contaste') && !S.cierres.length, 'cierre: no deja dejar en caja más de lo contado');
   await page.fill('#kDeja', '10000'); await page.fill('#kNota', 'Todo bien');
   await foto(page, 'cierre-1-cuadre');
+  if (FOTOS) {   // arriba de la ventana y la versión celular
+    await page.evaluate(() => { document.getElementById('ventanaIn').scrollTop = 0; }); await foto(page, 'cierre-0-arriba');
+    await page.setViewportSize({ width: 390, height: 844 }); await esperar(150);
+    await page.evaluate(() => { document.getElementById('ventanaIn').scrollTop = 0; }); await foto(page, 'cel-7-cierre');
+    await page.evaluate(() => document.getElementById('kCuadre').scrollIntoView({ block: 'center' })); await foto(page, 'cel-8-cuadre');
+    await page.setViewportSize({ width: 1280, height: 900 }); await esperar(150);
+  }
   S.cortarCierre = true; await page.click('#kOk');
   await page.waitForFunction(() => document.getElementById('kAv') && document.getElementById('kAv').textContent.includes('conexión'));
   ok(S.cierres.length === 1, 'cierre: si se corta internet al cerrar, avisa (el cierre sí quedó en la base)');
