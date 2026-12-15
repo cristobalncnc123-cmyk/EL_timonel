@@ -455,6 +455,11 @@ async function pruebaPC(browser) {
   await page.click('#cVaciar'); await page.click('#cfSi');
 
   // Ventas del día
+  await page.click('#hMenu'); await page.waitForSelector('.menu-cab');
+  ok((await texto(page, '.menu-cab')).includes('Cristobal') && (await texto(page, '.menu-cab')).includes('Administrador · Caja 1') && await page.isVisible('#mUsuarios'),
+     'menú: muestra quién atiende, su rol y la caja; el admin ve Administración');
+  await foto(page, 'pc-5-menu');
+  await page.click('.menu-cab .ib'); ok(!(await page.isVisible('.menu-cab')), 'menú: la ✕ lo cierra');
   await page.click('#hMenu'); await page.click('#mVentas');
   await page.waitForSelector('.resumen');
   ok((await texto(page, '.resumen')).includes('$' + (total + 1990).toLocaleString('es-CL')), 'ventas del día: total vendido');
@@ -528,6 +533,7 @@ async function pruebaCelular(browser) {
   ok((await texto(page, '#mCant')) === '2 productos', 'celular: la barra cuenta los productos');
   await foto(page, 'cel-2-caja');
   if (FOTOS) { await page.click('#hInicio'); await esperar(200); await foto(page, 'cel-5-inicio'); await page.click('#iVender'); await esperar(200); }
+  if (FOTOS) { await page.tap('#hMenu'); await esperar(200); await foto(page, 'cel-9-menu'); await page.tap('.menu-cab .ib'); await esperar(150); }
   await page.tap('#mVer'); await esperar(300);
   ok(await page.evaluate(() => document.getElementById('carro').getBoundingClientRect().top < innerHeight / 2), 'celular: "Ver carro" abre el carro');
   await foto(page, 'cel-3-carro');
@@ -748,7 +754,7 @@ async function pruebaCajas(browser) {
 
   // El administrador agrega la Caja 2 y la elige para este equipo
   await page.click('#hMenu');
-  ok((await texto(page, '#mCajas')).includes('este equipo: Caja 1'), 'menú (admin): Cajas, mostrando la de este equipo');
+  ok((await texto(page, '#mCajas')).includes('Este equipo: Caja 1'), 'menú (admin): Cajas, mostrando la de este equipo');
   await page.click('#mCajas'); await page.waitForSelector('#cjL .item');
   ok((await texto(page, '#cjL')).includes('Caja 1') && (await texto(page, '#cjL')).includes('Caja Bodega') && (await page.inputValue('#cjNom')) === 'Caja 3',
      'cajas: lista las del negocio y sugiere el nombre de la siguiente');

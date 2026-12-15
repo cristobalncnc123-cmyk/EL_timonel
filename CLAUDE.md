@@ -121,6 +121,12 @@ medio de pago, anuladas/devoluciones), `ivaResumenHTML` como tabla `.filas`, cua
 + ventas / ± movimientos / = debería haber / Contado y sello de color Cuadra/Sobran/Faltan), lista `.lista-ventas.lv` (hora, N°, pastilla
 "Anulada", medio · vendedor · boleta). Las pruebas leen textos como "debería haber $X", "Sobran $X", "🧾 Boleta 1 · NC 1": mantenlos.
 Fotos: `FOTOS=1` (capturas sin animaciones; incluye cel-6-ventas, cel-7-cierre, cel-8-cuadre, cierre-0-arriba).
+Menú (1.23): ventana `menu-v` con cabecera (inicial, nombre, rol · caja, ✕ `.menu-cab .ib`), secciones Día a día (`.menu-grid`), Administración,
+Este equipo y Cuenta (`.menu-lista`); cada ítem `it(id, icono, nombre, detalle, tono)` → `button.mi`. Los ids (`mVentas`, `mCierre`, …) no cambian.
+Los nombres van sin emojis: ayuda/ los cita igual (tests/paginas busca "'Usuarios'", etc.). Comprobante de venta (`verComprobante`): ventana
+`ancha comp-v` en dos columnas (`.comp-lado`: estado `.comp-est`, Total y Vuelto `.comp-montos`, avisos, Nueva venta + Imagen/PDF/Imprimir;
+`.comp-papel`: el ticket como papel). En el celular una columna con los botones fijos abajo (sticky). Con una ventana abierta el aviso (`#toast`)
+va arriba en el celular y abajo en el PC.
 Revisión de la caja (pedido del usuario, Caja 1.23): al cerrar la caja se vuelve a "¿Quién atiende?" (detrás del comprobante del cierre);
 después de cada PIN `cajaPorRevisar()` (pos_caja, máx. 5 s) y si el último cierre de esta caja no está revisado abre `abrirRevision`
 (ventana `fija`: no se cierra tocando afuera ni con Escape): debería haber = `en_caja`, cuenta, sello Cuadra/Sobran/Faltan, nota obligatoria si
