@@ -483,8 +483,58 @@ label.tarjeta-check{background:var(--card);border:1px solid var(--bd);border-rad
 label.tarjeta-check span{display:flex;flex-direction:column}
 label.tarjeta-check small{font-weight:400;color:var(--mut);font-size:.85em}
 label.tarjeta-check:has(input:checked){border-color:var(--acc);background:var(--acc-suave)}
+/* Ventanas de administración (Caja 1.23) */
+.v-intro{font-size:.88em;margin:.1em 0 .8em}
+.lista.tarj{margin-top:.3em}
+.lista.tarj .item{background:var(--card);border:1px solid var(--bd);border-radius:12px;box-shadow:var(--sombra2);padding:.6em .8em;margin-bottom:.45em;gap:.8em;flex-wrap:wrap}
+.lista.tarj .item.yo{border-color:var(--acc)}
+.lista.tarj .ini{flex:none;width:38px;height:38px;border-radius:50%;background:var(--acc-suave);color:var(--acc);display:grid;place-items:center;font-style:normal;font-weight:700}
+.lista.tarj .ini.ico-ini{border-radius:10px}
+.lista.tarj .it-d{flex:1;min-width:8em}
+.lista.tarj .it-d>b{font-weight:600}
+.lista.tarj .it-d small{display:block;color:var(--mut);font-size:.85em}
+.lista.tarj .it-d small.rol-adm{color:var(--acc);font-weight:600}
+.lista.tarj .pill{vertical-align:.1em}
+.lp .ini.bcol{color:#fff;border-radius:50%}
+/* Cierres anteriores */
+.lc .lv-h{font-weight:700;color:var(--tx)}
+.pill.bien{background:#e3f7ef;color:#0a6b49}.pill.ambar{background:#fdf0dc;color:#8a4b06}
+[data-tema=oscuro] .pill.bien{background:#123527;color:#7fe3b9}[data-tema=oscuro] .pill.ambar{background:#3a2a10;color:#f7c77a}
+/* Datos del comprobante */
+.logo-fila{display:flex;gap:1em;align-items:center;flex-wrap:wrap}
+.logo-fila .logo-vista{flex:1;min-width:10em;margin:0}
+.logo-acc{display:flex;flex-direction:column;gap:.4em}
+.logo-acc button{display:inline-flex;align-items:center;gap:.4em;margin:0}
+/* Ingreso y egreso */
+.mv-cab{flex-wrap:nowrap}
+.mv-cab .mv-ic{flex:none;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:var(--tono-s);color:var(--tono);font-style:normal}
+.mv-cab .mv-ic svg{width:24px;height:24px}
+.mv-cab h2 small{display:block;background:none;padding:0;font-size:.68em;font-weight:500;margin-top:.15em}
+.mv-hay{display:flex;align-items:center;gap:.5em;flex-wrap:wrap}
+.mv-mot button{display:inline-flex;align-items:center;justify-content:center;gap:.4em}
+input.mv-monto{font-size:1.6em;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+[data-tema=oscuro] .mv-cab .mv-ic{background:var(--card2)}
+.cobro-bot button.peligro,.comp-bot button.peligro{background:var(--mal);color:#fff;border-color:var(--mal)}
+button.enlace-mal{color:var(--mal)}
+.cobro-bill button{border-radius:999px;font-weight:600;flex:1 0 16%}
+.imp-prueba{display:flex;gap:.5em;margin-top:.7em;flex-wrap:wrap}
+.imp-prueba button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:.4em;margin:0;background:var(--card)}
+.ed-sec label.tarjeta-check{margin-top:.5em}
+.ventana.dialogo-v{max-width:420px}
+.dialogo{text-align:center;padding-top:.3em}
+.dialogo .mv-ic{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;margin:0 auto .7em;background:var(--tono-s);color:var(--tono);font-style:normal}
+.dialogo .mv-ic svg{width:28px;height:28px}
+.dialogo h2{margin-bottom:.3em}
+.dialogo p{color:var(--mut);margin:.2em 0 0}
+[data-tema=oscuro] .dialogo .mv-ic{background:var(--card2)}
+.vr-asig{width:100%;margin-top:.7em}
+.sub-total{font-variant-numeric:tabular-nums;margin:.4em 0 .2em}
+#acL{max-height:45vh;overflow:auto}
+.pill.azul{background:var(--acc-suave);color:var(--acc)}
 @media (max-width:640px){
+  .lista.tarj .acc{width:100%;justify-content:flex-start}
   .lp .ini{display:none}
+  .lp .ini.bcol{display:grid;width:30px;height:30px}
   .lp .lp-s{min-width:2.8em}
 }
 </style>
@@ -847,9 +897,9 @@ function errorAuth(d, r) {
   return m || ('Error ' + r.status);
 }
 $('lOlvide').onclick = () => {
-  ventana('<h2>¿Olvidaste la contraseña?</h2><p>Escribe el correo de la cuenta del negocio. Te enviaremos un enlace para crear una contraseña nueva.</p>' +
+  ventana('<div class="dialogo t-azul"><i class="mv-ic">' + ico('candado') + '</i><h2>¿Olvidaste la contraseña?</h2><p>Escribe el correo de la cuenta del negocio. Te enviaremos un enlace para crear una contraseña nueva.</p></div>' +
     '<label for="oCorreo">Correo</label><input id="oCorreo" type="email" autocomplete="username"><div class="aviso" id="oAv"></div>' +
-    '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="oEnviar">Enviar enlace</button></div>');
+    '<div class="botones cobro-bot"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="oEnviar">Enviar enlace</button></div>', 'dialogo-v');
   $('oCorreo').value = $('lCorreo').value.trim(); $('oCorreo').focus();
   $('oCorreo').onkeydown = ev => { if (ev.key === 'Enter') $('oEnviar').click(); };
   $('oEnviar').onclick = async () => {
@@ -860,9 +910,9 @@ $('lOlvide').onclick = () => {
       const r = await pedir(SB_URL + '/auth/v1/recover?redirect_to=' + encodeURIComponent(urlRegreso()), {
         method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: correo }) });
       if (!r.ok) throw new Error(errorAuth(await r.json().catch(() => ({})), r));
-      ventana('<h2>📧 Revisa tu correo</h2><p>Si <b>' + esc(correo) + '</b> es la cuenta del negocio, te llegará un correo con un enlace para crear la contraseña nueva. Revisa también la carpeta de Spam.</p>' +
+      ventana('<div class="dialogo t-verde"><i class="mv-ic">' + ico('check') + '</i><h2>Revisa tu correo</h2></div><p>Si <b>' + esc(correo) + '</b> es la cuenta del negocio, te llegará un correo con un enlace para crear la contraseña nueva. Revisa también la carpeta de Spam.</p>' +
         (nativo() ? '<p>El enlace se abre en el navegador. Cuando termines, vuelve a esta app y entra con la contraseña nueva.</p>' : '') +
-        '<p class="mut">El enlace sirve una sola vez y vence en 1 hora.</p><div class="botones"><button class="pri" onclick="cerrarVentana()">Entendido</button></div>');
+        '<p class="mut">El enlace sirve una sola vez y vence en 1 hora.</p><div class="botones"><button class="pri" onclick="cerrarVentana()">Entendido</button></div>', 'dialogo-v');
     } catch (e) { $('oAv').textContent = e.message; $('oEnviar').disabled = false; }
   };
 };
@@ -1092,8 +1142,10 @@ async function probarPin() {
   }
 }
 function crearPrimerAdmin() {
-  ventana('<h2>Primer administrador</h2><label>Nombre</label><input id="nNom" autocomplete="off"><label>PIN (4 números)</label><input id="nPin" inputmode="numeric" type="password" maxlength="4"><label>Repite el PIN</label><input id="nPin2" inputmode="numeric" type="password"><div class="aviso" id="nAviso"></div>' +
-    '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="nOk">Crear</button></div>');
+  ventana('<div class="dialogo t-azul"><i class="mv-ic">' + ico('usuario') + '</i><h2>Primer administrador</h2><p>Quien maneja la Caja: crea usuarios, productos y ve los cierres.</p></div>' +
+    '<label for="nNom">Nombre</label><input id="nNom" autocomplete="off"><div class="dos-col"><div><label for="nPin">PIN (4 números)</label><input id="nPin" inputmode="numeric" type="password" maxlength="4"></div>' +
+    '<div><label for="nPin2">Repite el PIN</label><input id="nPin2" inputmode="numeric" type="password" maxlength="4"></div></div><div class="aviso" id="nAviso"></div>' +
+    '<div class="botones cobro-bot"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="nOk">Crear</button></div>', 'dialogo-v');
   $('nOk').onclick = async () => {
     const nom = $('nNom').value.trim(), pin = $('nPin').value;
     if (!nom) return $('nAviso').textContent = 'Escribe un nombre';
@@ -1357,13 +1409,13 @@ function usarBoton(b) {
 function pedirCantidad(base) {
   const pidePre = base.pre == null, pideCant = decimal(base.uni);
   const u = base.uni === 'kilo' ? 'kilos' : base.uni === 'litro' ? 'litros' : 'unidades';
-  ventana('<h2>' + esc(base.nom) + '</h2>' +
-    (pideCant ? '<label>Cantidad (' + u + ', ej.: 0,5)</label><input id="aCant" inputmode="decimal" autocomplete="off">' +
-      '<div class="billetes">' + ['0,25', '0,5', '1', '1,5', '2'].map(x => '<button data-c="' + x + '">' + x + '</button>').join('') + '</div>' : '') +
-    (pidePre ? '<label>Precio' + (pideCant ? ' por ' + (base.uni === 'kilo' ? 'kilo' : 'litro') : '') + '</label><input id="aPre" inputmode="numeric" autocomplete="off">'
-             : '<p class="mut">' + plata(base.pre) + (pideCant ? ' por ' + (base.uni === 'kilo' ? 'kilo' : 'litro') : '') + '</p>') +
-    '<p id="aSub" class="grande"></p><div class="aviso" id="aAviso"></div>' +
-    '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="aOk">Agregar</button></div>');
+  ventana('<div class="v-cab mv-cab t-azul"><i class="mv-ic">' + ico(pideCant ? 'etiqueta' : 'carro') + '</i><h2>' + esc(base.nom) +
+    '<small class="mut">' + (pidePre ? 'Escribe el precio' : plata(base.pre) + (pideCant ? ' por ' + (base.uni === 'kilo' ? 'kilo' : 'litro') : '')) + '</small></h2></div>' +
+    (pideCant ? '<label for="aCant">Cantidad (' + u + ', ej.: 0,5)</label><input id="aCant" class="mv-monto" inputmode="decimal" autocomplete="off">' +
+      '<div class="billetes cobro-bill">' + ['0,25', '0,5', '1', '1,5', '2'].map(x => '<button data-c="' + x + '">' + x + '</button>').join('') + '</div>' : '') +
+    (pidePre ? '<label for="aPre">Precio' + (pideCant ? ' por ' + (base.uni === 'kilo' ? 'kilo' : 'litro') : '') + '</label><input id="aPre" class="mv-monto" inputmode="numeric" autocomplete="off">' : '') +
+    '<p id="aSub" class="grande sub-total"></p><div class="aviso" id="aAviso"></div>' +
+    '<div class="botones cobro-bot"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="aOk">' + ico('carro') + ' Agregar</button></div>', 'cobro-v');
   const sub = () => { const c = pideCant ? leerNum($('aCant').value) : 1, p = pidePre ? leerNum($('aPre').value) : base.pre;
     $('aSub').textContent = c > 0 && p != null ? plata(Math.round(c * p)) : ''; };
   document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { $('aCant').value = b.dataset.c; sub(); });
@@ -1381,15 +1433,16 @@ function pedirCantidad(base) {
 function ventaLibre(nom, cod) {
   const crear = !!cod && esAdmin() && !errorCodigoPrincipal(cod); // solo un administrador, y con un código de barras
   const asignar = crear && sinCodigoBarras().length > 0;
-  ventana('<h2>Venta rápida</h2>' + (cod ? '<p class="mut">Código ' + esc(cod) + ' (no está en el inventario)</p>' : '') +
-    '<label>Nombre</label><input id="vNom" autocomplete="off" value="' + esc(nom || '') + '">' +
-    '<label>Precio</label><input id="vPre" inputmode="numeric" autocomplete="off">' +
-    '<label>Cantidad</label><input id="vCant" inputmode="decimal" value="1" autocomplete="off">' +
-    (crear ? '<label class="check"><input type="checkbox" id="vGuardar" checked> Guardar también como producto</label>' +
-      '<p class="mut" style="font-size:.9em;margin:.3em 0 0">Queda con este código, nombre y precio' + (tieneInventario() ? '. Después ingresa su stock en la app de inventario.' : '.') + '</p>' : '') +
-    (asignar ? '<button id="vAsignar" style="width:100%;margin-top:.6em">🔗 Es un producto que ya existe (sin código de barras)</button>' : '') +
+  ventana('<div class="v-cab mv-cab t-ambar"><i class="mv-ic">' + ico(cod ? 'scan' : 'rayo') + '</i><h2>Venta rápida' +
+    (cod ? '<small class="mut">Código ' + esc(cod) + ' (no está en el inventario)</small>' : '<small class="mut">Un producto que no está en la lista</small>') + '</h2></div>' +
+    '<label for="vNom">Nombre</label><input id="vNom" autocomplete="off" value="' + esc(nom || '') + '">' +
+    '<div class="dos-col"><div><label for="vPre">Precio</label><input id="vPre" class="precio" inputmode="numeric" autocomplete="off"></div>' +
+    '<div><label for="vCant">Cantidad</label><input id="vCant" inputmode="decimal" value="1" autocomplete="off"></div></div>' +
+    (crear ? '<label class="check tarjeta-check"><input type="checkbox" id="vGuardar" checked><span>Guardar también como producto' +
+      '<small>Queda con este código, nombre y precio' + (tieneInventario() ? '. Después ingresa su stock en la app de inventario.' : '.') + '</small></span></label>' : '') +
+    (asignar ? '<button id="vAsignar" class="vr-asig">🔗 Es un producto que ya existe (sin código de barras)</button>' : '') +
     '<div class="aviso" id="vAviso"></div>' +
-    '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="vOk">Agregar</button></div>');
+    '<div class="botones cobro-bot"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="vOk">' + ico('carro') + ' Agregar</button></div>', 'cobro-v');
   $(nom ? 'vPre' : 'vNom').focus();
   if (asignar) $('vAsignar').onclick = () => asignarCodigo(cod, p => { agregarProducto(p); enfocar(); }, () => ventaLibre(nom, cod));
   ['vNom', 'vPre', 'vCant'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') $('vOk').click(); });
@@ -1414,14 +1467,14 @@ function ventaLibre(nom, cod) {
 function asignarCodigo(cod, listo, volver) {
   if (!esAdmin()) return toast('Solo un administrador puede cambiar los productos');
   const err = errorCodigoPrincipal(cod); if (err) return toast(err, 5000);
-  ventana('<h2>¿De qué producto es este código?</h2><p class="mut">Código de barras <b>' + esc(cod) + '</b>. Queda como código principal del producto que elijas.</p>' +
-    '<input id="acQ" autocomplete="off" placeholder="Buscar producto">' +
-    '<div class="lista-ventas" id="acL" style="max-height:45vh;overflow:auto;margin-top:.5em"></div>' +
+  ventana('<div class="v-cab"><h2>' + ico('scan') + ' ¿De qué producto es este código?</h2></div><p class="mut v-intro">Código de barras <b>' + esc(cod) + '</b>. Queda como código principal del producto que elijas.</p>' +
+    '<label class="buscar-v">' + ico('buscar') + '<input id="acQ" autocomplete="off" placeholder="Buscar producto"></label>' +
+    '<div class="lista-ventas lp" id="acL"></div>' +
     '<div class="aviso" id="acAviso"></div><div class="botones"><button id="acVolver">Volver</button></div>');
   const pintar = () => {
     const q = norm($('acQ').value), l = sinCodigoBarras().filter(p => !q || norm(p.nom + ' ' + (p.cod || '')).includes(q));
-    $('acL').innerHTML = l.length ? l.map(p => '<button data-ac="' + esc(p.id) + '"><b>' + esc(p.nom) + '</b><span class="mut">' +
-      (p.cod ? 'Código actual ' + esc(p.cod) : 'Sin código') + '</span></button>').join('') : '<div class="vacio">No hay productos sin código de barras' + (q ? ' con ese nombre' : '') + '.</div>';
+    $('acL').innerHTML = l.length ? l.map(p => '<button data-ac="' + esc(p.id) + '"><i class="ini">' + esc(inicial(p.nom)) + '</i><span class="lp-d"><b>' + esc(p.nom) + '</b><small>' +
+      (p.cod ? 'Código actual ' + esc(p.cod) : 'Sin código') + '</small></span><b class="lp-p">' + (p.pre == null ? '' : plata(p.pre)) + '</b></button>').join('') : '<div class="vacio">No hay productos sin código de barras' + (q ? ' con ese nombre' : '') + '.</div>';
   };
   pintar(); $('acQ').oninput = pintar; $('acQ').focus();
   $('acVolver').onclick = () => volver ? volver() : cerrarVentana();
@@ -1463,9 +1516,10 @@ $('items').onclick = ev => {
 };
 
 function editarItem(it) {
-  ventana('<h2>' + esc(it.nom) + '</h2><label>Cantidad' + (decimal(it.uni) ? ' (' + (it.uni === 'kilo' ? 'kilos' : 'litros') + ')' : '') + '</label><input id="eCant" inputmode="decimal" value="' + num(it.cant) + '">' +
-    '<label>Precio unitario</label><input id="ePre" inputmode="numeric" value="' + it.pre + '"><div class="aviso" id="eAviso"></div>' +
-    '<div class="botones"><button class="peligro" id="eQuitar">Quitar</button><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="eOk">Guardar</button></div>');
+  ventana('<div class="v-cab mv-cab t-azul"><i class="mv-ic">' + ico('carro') + '</i><h2>' + esc(it.nom) + '<small class="mut">En el carro: ' + plata(Math.round(it.pre * it.cant)) + '</small></h2></div>' +
+    '<div class="dos-col"><div><label for="eCant">Cantidad' + (decimal(it.uni) ? ' (' + (it.uni === 'kilo' ? 'kilos' : 'litros') + ')' : '') + '</label><input id="eCant" class="precio" inputmode="decimal" value="' + num(it.cant) + '"></div>' +
+    '<div><label for="ePre">Precio unitario</label><input id="ePre" class="precio" inputmode="numeric" value="' + it.pre + '"></div></div><div class="aviso" id="eAviso"></div>' +
+    '<div class="botones cobro-bot"><button class="enlace-mal" id="eQuitar">Quitar del carro</button><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="eOk">Guardar</button></div>', 'cobro-v');
   $('eQuitar').onclick = () => { carro = carro.filter(i => i !== it); guardarCarro(); cerrarVentana(); };
   $('eOk').onclick = () => {
     const c = leerNum($('eCant').value), p = leerNum($('ePre').value);
@@ -1682,7 +1736,8 @@ const rutBonito = r => { const m = /^(\d+)-([\dkK])$/.exec(String(r || '')); ret
 // Integración SII (administrador): certificado, datos de la empresa, folios y envíos. Como en otras cajas: se hace una vez por local.
 async function abrirSii() {
   if (!esAdmin()) return toast('Solo un administrador puede configurar la boleta electrónica');
-  ventana('<h2>🧾 Integración SII</h2><div id="sCuerpo" class="vacio">Cargando…</div><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
+  ventana('<div class="v-cab"><h2>' + ico('sello') + ' Integración SII</h2></div><p class="mut v-intro">Boleta electrónica con timbre del SII, emitida por el servidor.</p>' +
+    '<div id="sCuerpo" class="vacio">Cargando…</div><div class="botones ed-bot"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha ed-v');
   try { pintarSii(await fnSii({ accion: 'estado' })); }
   catch (e) { if ($('sCuerpo')) { $('sCuerpo').className = 'estado mal'; $('sCuerpo').textContent = e.message; } }
 }
@@ -1711,39 +1766,39 @@ function pintarSii(e) {
       Object.keys(notas).map(k => '<div><span class="mut">Notas de crédito ' + (docTxt[k] || k) + '</span><b>' + notas[k] + '</b></div>').join('') +
     '</div>' +
     (c.activo && (!libresNC || !c.acteco) ? '<p class="aviso">⚠ Para anular ventas con boleta falta ' + [!c.acteco ? 'el código de actividad económica' : '', !libresNC ? 'subir folios de nota de crédito (tipo 61)' : ''].filter(Boolean).join(' y ') + '. La nota de crédito se emitirá sola cuando estén.</p>' : '') +
-    '<label class="fila-check"><input type="checkbox" id="sActivo"' + (c.activo ? ' checked' : '') + (listo || c.activo ? '' : ' disabled') + '> Emitir boleta electrónica al cobrar</label>' +
-    (listo ? '' : '<p class="mut">Para activarla: datos de la empresa, certificado y folios.</p>') +
-    '<div class="titulo">Certificado digital (.pfx)</div>' +
+    '<label class="check tarjeta-check"><input type="checkbox" id="sActivo"' + (c.activo ? ' checked' : '') + (listo || c.activo ? '' : ' disabled') + '><span>Emitir boleta electrónica al cobrar' +
+    '<small>' + (listo ? 'Cada venta sale con su boleta y timbre.' : 'Para activarla: datos de la empresa, certificado y folios.') + '</small></span></label>' +
+    '<div class="ed-sec"><div class="titulo">Certificado digital (.pfx)</div>' +
     '<p class="mut">Se guarda cifrado en el servidor; no queda en este equipo.</p>' +
     '<label>RUT del certificado</label><input id="sRutC" autocomplete="off" placeholder="12.345.678-9" value="' + esc(c.cert_rut ? rutBonito(c.cert_rut) : '') + '">' +
     '<label>Contraseña del certificado</label><input id="sClave" type="password" autocomplete="new-password">' +
     '<label>Archivo del certificado</label><input id="sPfx" type="file" accept=".pfx,.p12,application/x-pkcs12">' +
     '<div class="botones"><button class="pri" id="sCert">Guardar certificado</button></div>' +
-    '<div class="titulo">Datos de la empresa (como están en el SII)</div>' +
+    '</div><div class="ed-sec"><div class="titulo">Datos de la empresa (como están en el SII)</div>' +
     '<label>RUT de la empresa</label><input id="sRut" autocomplete="off" value="' + esc(c.rut_emisor ? rutBonito(c.rut_emisor) : '') + '">' +
     '<label>Razón social</label><input id="sRazon" maxlength="100" value="' + v('razon') + '">' +
     '<label>Giro</label><input id="sGiro" maxlength="80" value="' + v('giro') + '">' +
     '<label>Código de actividad económica (Acteco, 6 números; lo pide la nota de crédito)</label><input id="sActeco" inputmode="numeric" maxlength="6" value="' + v('acteco') + '">' +
     '<label>Dirección</label><input id="sDir" maxlength="70" value="' + v('direccion') + '">' +
-    '<label>Comuna</label><input id="sComuna" maxlength="20" value="' + v('comuna') + '">' +
-    '<label>Ciudad</label><input id="sCiudad" maxlength="20" value="' + v('ciudad') + '">' +
+    '<div class="dos-col"><div><label>Comuna</label><input id="sComuna" maxlength="20" value="' + v('comuna') + '"></div>' +
+    '<div><label>Ciudad</label><input id="sCiudad" maxlength="20" value="' + v('ciudad') + '"></div></div>' +
     '<label>Oficina del SII (sale en la boleta, p. ej. SANTIAGO ORIENTE)</label><input id="sUnidad" maxlength="40" value="' + v('unidad') + '">' +
-    '<label>Fecha de la resolución del SII</label><input id="sFch" type="date" value="' + v('fch_resol') + '">' +
-    '<label>Número de la resolución (en certificación es 0)</label><input id="sNro" inputmode="numeric" value="' + v('nro_resol') + '">' +
+    '<div class="dos-col"><div><label>Fecha de la resolución del SII</label><input id="sFch" type="date" value="' + v('fch_resol') + '"></div>' +
+    '<div><label>Número de la resolución (en certificación es 0)</label><input id="sNro" inputmode="numeric" value="' + v('nro_resol') + '"></div></div>' +
     '<label>Ambiente</label><select id="sAmb"><option value="certificacion">Certificación (pruebas con el SII)</option><option value="produccion">Producción (boletas reales)</option></select>' +
     '<div class="botones"><button class="pri" id="sDatos">Guardar datos</button></div>' +
-    '<div class="titulo">Folios (archivo CAF que entrega el SII)</div>' +
+    '</div><div class="ed-sec"><div class="titulo">Folios (archivo CAF que entrega el SII)</div>' +
     '<p class="mut">Sube folios de boleta (tipo 39) y de nota de crédito (tipo 61, para anular ventas con boleta).</p>' +
     ((e.folios || []).length ? '<div class="lista-ventas">' + e.folios.map(f => '<button disabled><span>' + (tipoNom[f.tipo] || 'Tipo ' + f.tipo) + ' · ' + f.desde + ' a ' + f.hasta +
       '<br><small class="mut">' + (f.ambiente === 'produccion' ? 'Producción' : 'Certificación') + (f.fecha ? ' · ' + esc(f.fecha) : '') + '</small></span><b>' + f.usados + ' usados</b></button>').join('') + '</div>' : '') +
     '<input id="sCaf" type="file" accept=".xml,text/xml"><div class="botones"><button class="pri" id="sSubirCaf">Subir folios</button></div>' +
-    '<div class="titulo">Envíos al SII</div><div class="botones"><button id="sEnviar">📤 Enviar pendientes</button><button id="sRevisar">🔄 Revisar estado</button></div>' +
+    '</div><div class="ed-sec"><div class="titulo">Envíos al SII</div><div class="botones"><button id="sEnviar">' + ico('sale') + ' Enviar pendientes</button><button id="sRevisar">' + ico('actualizar') + ' Revisar estado</button></div></div>' +
     '<div class="aviso" id="sAviso"></div>';
   $('sAmb').value = c.ambiente || 'certificacion';
   const aviso = (t, bien) => { $('sAviso').textContent = t; $('sAviso').style.color = bien ? 'var(--bien)' : ''; };
   const ocupado = async (b, fn) => {
-    const txt = b.textContent; b.disabled = true; b.textContent = 'Un momento…'; aviso('');
-    try { await fn(); } catch (x) { if ($('sAviso')) aviso(x.message); } finally { if (document.body.contains(b)) { b.disabled = false; b.textContent = txt; } }
+    const txt = b.innerHTML; b.disabled = true; b.textContent = 'Un momento…'; aviso('');
+    try { await fn(); } catch (x) { if ($('sAviso')) aviso(x.message); } finally { if (document.body.contains(b)) { b.disabled = false; b.innerHTML = txt; } }
   };
   $('sActivo').onchange = async () => {
     const x = $('sActivo'), si = x.checked; x.disabled = true; aviso('');
@@ -1821,12 +1876,12 @@ function avisoStockHTML(lista, titulo) {
 }
 function abrirStockPendiente() {
   const l = stockPendiente();
-  ventana('<h2>📦 Stock por completar</h2><p>Ingresa una <b>entrada</b> de estos productos en la app de inventario para mantener el orden. ' +
+  ventana('<div class="v-cab"><h2>' + ico('caja') + ' Stock por completar <small class="mut">' + l.length + '</small></h2></div><p class="mut v-intro">Ingresa una <b>entrada</b> de estos productos en la app de inventario para mantener el orden. ' +
     'Salen solos de esta lista cuando tienen stock.</p>' +
-    (l.length ? '<div class="lista-ventas">' + l.map(p => '<button data-sp="' + esc(p.id) + '"><span>' + esc(p.nom) + '<br><small class="mut">' +
-      (p.cod ? 'Código ' + esc(p.cod) + ' · ' : '') + motivoStock(p) + '</small></span><b>' + num(p.stock) + '</b></button>').join('') + '</div>'
+    (l.length ? '<div class="lista-ventas lp">' + l.map(p => '<button data-sp="' + esc(p.id) + '"><i class="ini">' + esc(inicial(p.nom)) + '</i><span class="lp-d"><b>' + esc(p.nom) + '</b><small>' +
+      (p.cod ? 'Código ' + esc(p.cod) + ' · ' : '') + motivoStock(p) + '</small></span><b class="lp-s' + (p.stock <= 0 ? ' mal' : '') + '">' + num(p.stock) + '<small>stock</small></b></button>').join('') + '</div>'
       : '<div class="vacio">Todo en orden 👍</div>') +
-    '<div class="botones"><button id="spAct">🔄 Actualizar</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
+    '<div class="botones"><button id="spAct">' + ico('actualizar') + ' Actualizar</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
   $('spAct').onclick = () => { toast('Actualizando…'); cargarDatos().then(abrirStockPendiente).catch(e => toast(e.message)); };
   document.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { if (esAdmin() && productos.p[b.dataset.sp]) editarProducto(productos.p[b.dataset.sp], abrirStockPendiente); });
 }
@@ -2065,15 +2120,18 @@ async function imprimirPendientes() {
 async function abrirImpresora() {
   if (!esAdmin()) return toast('Solo un administrador puede cambiar la impresora');
   const ai = ajustesImp();
-  ventana('<h2>🖨 Impresora y cajón</h2><p class="mut" style="margin-top:0">Se guarda solo en este equipo (' + esc(cajaAct().nom) + ').</p>' +
-    '<label>Impresora del ticket</label><select id="iNom"><option value="">Cargando…</option></select>' +
-    '<label class="check"><input type="checkbox" id="iAuto"' + (ai.auto ? ' checked' : '') + '> Imprimir el ticket al cobrar</label>' +
-    '<label class="check"><input type="checkbox" id="iCajon"' + (ai.cajon ? ' checked' : '') + '> Abrir el cajón al cobrar en efectivo</label>' +
-    '<label class="check"><input type="checkbox" id="iInicio"> Abrir la Caja al prender el computador</label>' +
-    '<label class="check"><input type="checkbox" id="iCompleta"' + (leer('pos.completa.v1', false) ? ' checked' : '') + '> Pantalla completa (sin bordes de ventana)</label>' +
+  const chk = (id, txt, sub, on) => '<label class="check tarjeta-check"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '><span>' + txt + '<small>' + sub + '</small></span></label>';
+  ventana('<div class="v-cab"><h2>' + ico('imprimir') + ' Impresora y cajón</h2></div><p class="mut v-intro">Se guarda solo en este equipo (' + esc(cajaAct().nom) + ').</p>' +
+    '<div class="ed-sec"><div class="titulo">Impresora</div><label for="iNom">Impresora del ticket</label><select id="iNom"><option value="">Cargando…</option></select>' +
+    '<div class="imp-prueba"><button id="iProbar">' + ico('recibo') + ' Probar impresión</button><button id="iCajonP">' + ico('billete') + ' Probar cajón</button></div></div>' +
+    '<div class="ed-sec"><div class="titulo">Al cobrar</div>' +
+    chk('iAuto', 'Imprimir el ticket al cobrar', 'Sale solo, sin tocar Imprimir.', ai.auto) +
+    chk('iCajon', 'Abrir el cajón al cobrar en efectivo', 'El cajón va conectado a la impresora.', ai.cajon) + '</div>' +
+    '<div class="ed-sec"><div class="titulo">Este computador</div>' +
+    chk('iInicio', 'Abrir la Caja al prender el computador', 'Se abre sola al iniciar Windows.', false) +
+    chk('iCompleta', 'Pantalla completa', 'Sin bordes de ventana.', leer('pos.completa.v1', false)) + '</div>' +
     '<div class="aviso" id="iAv"></div>' +
-    '<div class="botones"><button id="iProbar">🧾 Probar impresión</button><button id="iCajonP">💰 Probar cajón</button></div>' +
-    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="iGuardar">Guardar</button></div>');
+    '<div class="botones ed-bot"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="iGuardar">Guardar</button></div>', 'ancha ed-v');
   try {
     const r = await invocar('impresoras');
     const lista = (r && r.lista) || [], sel = ai.nom || '';
@@ -2428,9 +2486,20 @@ function verVenta(v, dia) {
   const puedeBoleta = siiActivo() && !v.bol && v.estado !== 'anulada';
   const faltaNota = v.estado === 'anulada' && v.bol && !v.nc;
   const notaTxt = v.estado === 'anulada' && v.bol ? '<div class="' + (v.nc ? 'aut-ok' : 'aviso') + '">' + (v.nc ? '🧾 Boleta anulada con la nota de crédito N° ' + v.nc.folio : '⚠ Falta la nota de crédito que anula la boleta N° ' + v.bol.folio) + '</div>' : '';
-  ventana('<h2>' + (v.bol ? 'Boleta N° ' + v.bol.folio + ' · Venta N° ' + v.numero : 'Comprobante N° ' + v.numero) + '</h2>' + ticketHTML(datos) + autTxt + notaTxt +
-    '<div class="aviso" id="vAviso"></div><div class="botones"><button id="vVolver">Volver</button>' + (puedeBoleta ? '<button id="vBoleta">🧾 Emitir boleta</button>' : '') + (faltaNota && esAdmin() ? '<button id="vNota">🧾 Emitir nota de crédito</button>' : '') + '<button id="vImagen">🖼 Imagen</button><button id="vPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="vImprimir">Imprimir</button>') +
-    (v.estado !== 'anulada' && esAdmin() ? '<button class="peligro" id="vAnular">Anular</button>' : '') + '</div>');
+  const anul = v.estado === 'anulada';
+  // Mismo diseño que el comprobante al cobrar: a la izquierda estado, total y acciones; a la derecha el papel.
+  ventana('<div class="comp"><div class="comp-lado">' +
+    '<div class="comp-est ' + (anul ? 'mal' : 'bien') + '"><i class="i">' + ico(anul ? 'alerta' : 'recibo') + '</i>' +
+      '<div><h2>' + (v.bol ? 'Boleta N° ' + v.bol.folio + ' · Venta N° ' + v.numero : 'Comprobante N° ' + v.numero) + '</h2><small>' +
+      (anul ? 'Anulada · ' : '') + fechaHora(v.t) + ' · ' + esc(MEDIOS[v.medio] || v.medio || '') + (v.us_nom ? ' · ' + esc(v.us_nom) : '') + '</small></div></div>' +
+    '<div class="comp-montos"><div><span>Total</span><b>' + plata(v.total) + '</b></div></div>' +
+    autTxt + notaTxt + '<div class="aviso" id="vAviso"></div>' +
+    '<div class="botones comp-bot"><button class="pri" id="vVolver">Volver a las ventas</button>' +
+      (puedeBoleta ? '<button id="vBoleta">🧾 Emitir boleta</button>' : '') + (faltaNota && esAdmin() ? '<button id="vNota">🧾 Emitir nota de crédito</button>' : '') +
+      '<div class="comp-acc"><button id="vImagen">' + ico('imagen') + ' Imagen</button><button id="vPDF">' + ico('pdf') + ' PDF</button>' +
+      (nativo() ? '' : '<button id="vImprimir">' + ico('imprimir') + ' Imprimir</button>') + '</div>' +
+      (!anul && esAdmin() ? '<button class="peligro" id="vAnular">Anular venta</button>' : '') + '</div>' +
+    '</div><div class="comp-papel">' + ticketHTML(datos) + '</div></div>', 'ancha comp-v');
   $('vVolver').onclick = () => abrirVentas(dia);
   if ($('vBoleta')) $('vBoleta').onclick = async () => {
     $('vBoleta').disabled = true;
@@ -2449,8 +2518,10 @@ function verVenta(v, dia) {
   $('vPDF').onclick = e => compartirComprobante(datos, 'pdf', e.currentTarget);
   if ($('vImprimir')) $('vImprimir').onclick = () => imprimir(datos);
   if ($('vAnular')) $('vAnular').onclick = () => {
-    ventana('<h2>Anular venta N° ' + v.numero + '</h2><p>Se devolverá el stock de los productos. Esta acción no se puede deshacer.</p><label>Motivo</label><input id="aMot" autocomplete="off"><div class="aviso" id="aAv"></div>' +
-      '<div class="botones"><button id="aNo">Volver</button><button class="pri" id="aSi">Anular</button></div>');
+    ventana('<div class="v-cab mv-cab t-rojo"><i class="mv-ic">' + ico('alerta') + '</i><h2>Anular venta N° ' + v.numero + '<small class="mut">' + plata(v.total) + ' · ' + fechaHora(v.t) + '</small></h2></div>' +
+      '<div class="estado mal">Se devolverá el stock de los productos' + (v.medio === 'efectivo' ? ' y el efectivo sale de esta caja' : '') + '. Esta acción no se puede deshacer.</div>' +
+      '<label for="aMot">Motivo</label><input id="aMot" autocomplete="off" placeholder="Ej.: el cliente devolvió el producto"><div class="aviso" id="aAv"></div>' +
+      '<div class="botones cobro-bot"><button id="aNo">Volver</button><button class="peligro" id="aSi">Anular venta</button></div>', 'cobro-v');
     $('aMot').focus();
     $('aNo').onclick = () => verVenta(v, dia);
     $('aSi').onclick = async () => {
@@ -2473,24 +2544,29 @@ function verVenta(v, dia) {
 const esAdmin = () => usuario && usuario.rol === 'admin';
 function abrirBotones() {
   if (!esAdmin()) return toast('Solo un administrador puede configurar los botones');
-  ventana('<h2>Botones rápidos</h2><p class="mut">Para lo que no tiene código: pan, bolsas, hielo… Se ven en todos los equipos.</p><div class="lista-ventas">' +
-    (botones.length ? botones.map(b => '<button data-id="' + esc(b.id) + '"><span><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + esc(b.color || COLORES[0]) + '"></span> ' + esc(b.nom) + '</span><b>' + (b.pre == null ? 'precio libre' : plata(b.pre)) + '</b></button>').join('') : '<div class="vacio">Aún no hay botones.</div>') +
-    '</div><div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="bNuevo">＋ Nuevo botón</button></div>');
+  const uniB = u => u === 'kilo' ? ' / kg' : u === 'litro' ? ' / litro' : '';
+  ventana('<div class="v-cab"><h2>' + ico('rayo') + ' Botones rápidos <small class="mut">' + botones.length + '</small></h2><button class="pri" id="bNuevo">＋ Nuevo botón</button></div>' +
+    '<p class="mut v-intro">Para lo que no tiene código: pan, bolsas, hielo… Se ven en todos los equipos.</p><div class="lista-ventas lp">' +
+    (botones.length ? botones.map(b => '<button data-id="' + esc(b.id) + '"><i class="ini bcol" style="background:' + esc(b.color || COLORES[0]) + '">' + esc(inicial(b.nom)) + '</i><span class="lp-d"><b>' + esc(b.nom) + '</b>' +
+      '<small>' + (b.pid && productos.p[b.pid] ? 'Descuenta stock de ' + esc(productos.p[b.pid].nom) : 'Sin stock asociado') + '</small></span>' +
+      '<b class="lp-p">' + (b.pre == null ? '<small>precio libre</small>' : plata(b.pre) + '<small>' + uniB(b.uni) + '</small>') + '</b></button>').join('') : '<div class="vacio">Aún no hay botones.</div>') +
+    '</div><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
   $('bNuevo').onclick = () => editarBoton(null);
-  document.querySelectorAll('.lista-ventas [data-id]').forEach(el => el.onclick = () => editarBoton(botones.find(b => b.id === el.dataset.id)));
+  document.querySelectorAll('.lista-ventas.lp [data-id]').forEach(el => el.onclick = () => editarBoton(botones.find(b => b.id === el.dataset.id)));
 }
 function editarBoton(b) {
   const nuevo = !b; b = b || { id: uuid(), nom: '', pre: null, uni: 'unidad', pid: null, color: COLORES[botones.length % COLORES.length], orden: botones.length };
   let color = b.color || COLORES[0];
   const prods = Object.values(productos.p).sort((x, y) => norm(x.nom).localeCompare(norm(y.nom)));
-  ventana('<h2>' + (nuevo ? 'Nuevo botón' : 'Editar botón') + '</h2>' +
-    '<label>Nombre</label><input id="bNom" value="' + esc(b.nom) + '" autocomplete="off" placeholder="Ej.: Pan corriente">' +
-    '<label>Se vende por</label><select id="bUni"><option value="unidad">Unidad</option><option value="kilo">Kilo (pide los kilos)</option><option value="litro">Litro (pide los litros)</option></select>' +
-    '<label>Precio (déjalo vacío para escribirlo en cada venta)</label><input id="bPre" inputmode="numeric" value="' + (b.pre == null ? '' : b.pre) + '" autocomplete="off">' +
-    '<label>Descontar stock de este producto (opcional)</label><select id="bPid"><option value="">— Ninguno —</option>' + prods.map(p => '<option value="' + esc(p.id) + '">' + esc(p.nom) + '</option>').join('') + '</select>' +
-    '<label>Color</label><div class="colores">' + COLORES.map(c => '<button data-col="' + c + '" style="background:' + c + '"></button>').join('') + '</div>' +
-    '<div class="aviso" id="bAviso"></div><div class="botones">' + (nuevo ? '' : '<button class="peligro" id="bBorrar">Borrar</button>') +
-    '<button id="bVolver">Volver</button><button class="pri" id="bGuardar">Guardar</button></div>');
+  ventana('<div class="v-cab"><h2>' + ico('rayo') + ' ' + (nuevo ? 'Nuevo botón' : 'Editar botón') + '</h2></div>' +
+    '<div class="ed-sec"><div class="titulo">Botón</div><label for="bNom">Nombre</label><input id="bNom" value="' + esc(b.nom) + '" autocomplete="off" placeholder="Ej.: Pan corriente">' +
+    '<div class="dos-col"><div><label for="bUni">Se vende por</label><select id="bUni"><option value="unidad">Unidad</option><option value="kilo">Kilo (pide los kilos)</option><option value="litro">Litro (pide los litros)</option></select></div>' +
+    '<div><label for="bPre">Precio</label><input id="bPre" class="precio" inputmode="numeric" value="' + (b.pre == null ? '' : b.pre) + '" autocomplete="off" placeholder="Precio libre"></div></div>' +
+    '<small class="mut ayuda-campo">Deja el precio vacío para escribirlo en cada venta.</small>' +
+    '<label>Color</label><div class="colores">' + COLORES.map(c => '<button data-col="' + c + '" style="background:' + c + '"></button>').join('') + '</div></div>' +
+    '<div class="ed-sec"><div class="titulo">Stock (opcional)</div><label for="bPid">Descontar stock de este producto</label><select id="bPid"><option value="">— Ninguno —</option>' + prods.map(p => '<option value="' + esc(p.id) + '">' + esc(p.nom) + '</option>').join('') + '</select></div>' +
+    '<div class="aviso" id="bAviso"></div><div class="botones ed-bot">' + (nuevo ? '' : '<button class="peligro" id="bBorrar">Borrar</button>') +
+    '<button id="bVolver">Volver</button><button class="pri" id="bGuardar">Guardar</button></div>', 'ancha ed-v');
   $('bUni').value = b.uni || 'unidad'; $('bPid').value = b.pid || '';
   const marcar = () => document.querySelectorAll('[data-col]').forEach(x => x.classList.toggle('sel', x.dataset.col === color));
   document.querySelectorAll('[data-col]').forEach(x => x.onclick = () => { color = x.dataset.col; marcar(); }); marcar();
@@ -2587,8 +2663,8 @@ function editarProducto(p, volver) {
   $('gCod').onchange = () => { if (!revisarCodigo()) { const m = errorCodigoPrincipal($('gCod').value); if (m) $('gAviso').textContent = 'Ojo: ' + m; } };
   if (!nuevo) otrosCodigos(p);
   if (!nuevo) $('gBorrar').onclick = () => {
-    ventana('<h2>¿Borrar producto?</h2><p>"' + esc(p.nom) + '" deja de aparecer en la Caja' + (inv ? ' y en el inventario' : '') + '. Las ventas ya hechas no cambian.</p>' +
-      '<div class="aviso" id="gbAviso"></div><div class="botones"><button id="gbNo">Cancelar</button><button class="pri peligro" id="gbSi">Borrar</button></div>');
+    ventana('<div class="dialogo t-rojo"><i class="mv-ic">' + ico('alerta') + '</i><h2>¿Borrar producto?</h2><p>"' + esc(p.nom) + '" deja de aparecer en la Caja' + (inv ? ' y en el inventario' : '') + '. Las ventas ya hechas no cambian.</p></div>' +
+      '<div class="aviso" id="gbAviso"></div><div class="botones cobro-bot"><button id="gbNo">Cancelar</button><button class="peligro" id="gbSi">Borrar</button></div>', 'dialogo-v');
     $('gbNo').onclick = () => editarProducto(p, volver);
     $('gbSi').onclick = async () => {
       $('gbSi').disabled = true;
@@ -2698,13 +2774,15 @@ function abrirNegocio() {
   const n = (negocio && negocio.negocio) || {};
   const campo = (id, txt, ph) => '<label>' + txt + '</label><input id="n_' + id + '" value="' + esc(n[id] || '') + '" placeholder="' + (ph || '') + '" autocomplete="off">';
   let logoNuevo = n.logo || null;
-  ventana('<h2>Datos del comprobante</h2>' +
-    '<label>Logo (opcional, sale arriba del comprobante)</label><div class="logo-vista" id="nLogoVista"></div>' +
-    '<div class="fila" style="margin-top:.4em"><button type="button" id="nLogoElegir">🖼 Elegir imagen</button><button type="button" id="nLogoQuitar">Quitar logo</button></div>' +
-    '<input type="file" id="nLogoArchivo" accept="image/*" class="oculto">' +
-    campo('nombre', 'Nombre del negocio') + campo('rut', 'RUT', '12.345.678-9') + campo('giro', 'Giro') +
-    campo('direccion', 'Dirección') + campo('comuna', 'Comuna') + campo('telefono', 'Teléfono') + campo('pie', 'Mensaje al pie', '¡Gracias por su compra!') +
-    '<div class="aviso" id="nAv"></div><div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="nGuardar">Guardar</button></div>');
+  const dos = (a, b) => '<div class="dos-col"><div>' + a + '</div><div>' + b + '</div></div>';
+  ventana('<div class="v-cab"><h2>' + ico('recibo') + ' Datos del comprobante</h2></div><p class="mut v-intro">Salen arriba y al pie de cada comprobante que entrega la Caja.</p>' +
+    '<div class="ed-sec"><div class="titulo">Logo (opcional)</div><div class="logo-fila"><div class="logo-vista" id="nLogoVista"></div>' +
+    '<div class="logo-acc"><button type="button" id="nLogoElegir">' + ico('imagen') + ' Elegir imagen</button><button type="button" id="nLogoQuitar">Quitar logo</button></div></div>' +
+    '<input type="file" id="nLogoArchivo" accept="image/*" class="oculto"></div>' +
+    '<div class="ed-sec"><div class="titulo">Negocio</div>' + campo('nombre', 'Nombre del negocio') + dos(campo('rut', 'RUT', '12.345.678-9'), campo('giro', 'Giro')) + '</div>' +
+    '<div class="ed-sec"><div class="titulo">Dirección y contacto</div>' + campo('direccion', 'Dirección') + dos(campo('comuna', 'Comuna'), campo('telefono', 'Teléfono')) + '</div>' +
+    '<div class="ed-sec"><div class="titulo">Pie del comprobante</div>' + campo('pie', 'Mensaje al pie', '¡Gracias por su compra!') + '</div>' +
+    '<div class="aviso" id="nAv"></div><div class="botones ed-bot"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="nGuardar">Guardar</button></div>', 'ancha ed-v');
   const vista = () => {
     $('nLogoVista').innerHTML = logoNuevo ? '<img alt="Logo" src="' + esc(logoNuevo) + '">' : '<span class="mut">Sin logo</span>';
     $('nLogoQuitar').classList.toggle('oculto', !logoNuevo);
@@ -2957,19 +3035,20 @@ function verCierre(c, recien) {
 }
 async function abrirCierres(todas) {
   const cja = cajaAct();
-  ventana('<h2>Cierres anteriores</h2>' +
-    (esAdmin() ? '<div class="seg" id="kFiltro"><button data-v="1" class="' + (todas ? '' : 'sel') + '">' + esc(cja.nom) + '</button><button data-v="0" class="' + (todas ? 'sel' : '') + '">Todas las cajas</button></div>' : '<p class="mut">' + esc(cja.nom) + '</p>') +
-    '<div id="kLista" class="vacio">Cargando…</div><div class="botones"><button id="kNuevo">Volver al cierre</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
+  ventana('<div class="v-cab"><h2>' + ico('reloj') + ' Cierres anteriores</h2></div>' +
+    (esAdmin() ? '<div class="seg" id="kFiltro"><button data-v="1" class="' + (todas ? '' : 'sel') + '">' + esc(cja.nom) + '</button><button data-v="0" class="' + (todas ? 'sel' : '') + '">Todas las cajas</button></div>' : '<p class="mut v-intro">' + esc(cja.nom) + '</p>') +
+    '<div id="kLista" class="vacio">Cargando…</div><div class="botones"><button id="kNuevo">Volver al cierre</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
   $('kNuevo').onclick = () => abrirCierre();
   if ($('kFiltro')) $('kFiltro').onclick = ev => { const b = ev.target.closest('button'); if (b) abrirCierres(b.dataset.v === '0'); };
   try {
     const l = await api('pos_cierres?select=*' + (todas ? '' : '&caja=eq.' + encodeURIComponent(cja.id)) + '&order=numero.desc&limit=60');
     if (!$('kLista')) return;
-    $('kLista').className = l.length ? 'lista-ventas' : 'vacio';
+    $('kLista').className = l.length ? 'lista-ventas lv lc' : 'vacio';
     $('kLista').innerHTML = l.length ? l.map(c => { const dif = Number(c.diferencia);
-      return '<button data-c="' + esc(c.id) + '"><span>N° ' + c.numero + (todas && c.caja_nom ? ' · ' + esc(c.caja_nom) : '') + ' · ' + fechaHora(c.hasta) +
-        (dif ? ' · <span class="' + (dif > 0 ? '' : 'mal') + '">' + (dif > 0 ? 'sobró ' : 'faltó ') + plata(Math.abs(dif)) + '</span>' : '') +
-        '</span><b>' + plata(c.total) + '</b></button>'; }).join('') : 'Todavía no hay cierres' + (todas ? '.' : ' de esta caja.');
+      return '<button data-c="' + esc(c.id) + '"><span class="lv-h">N° ' + c.numero + '</span><span class="lv-d"><b>' + fechaHora(c.hasta) + '</b> ' +
+        (dif ? '<span class="pill ' + (dif > 0 ? 'ambar' : 'mal') + '">' + (dif > 0 ? 'sobró ' : 'faltó ') + plata(Math.abs(dif)) + '</span>' : '<span class="pill bien">cuadró</span>') +
+        '<small>' + [todas && c.caja_nom ? esc(c.caja_nom) : '', c.us_nom ? esc(c.us_nom) : '', c.rev_t ? 'revisada por ' + esc(c.rev_us_nom || '') : ''].filter(Boolean).join(' · ') + '</small>' +
+        '</span><b class="lv-t">' + plata(c.total) + '</b></button>'; }).join('') : 'Todavía no hay cierres' + (todas ? '.' : ' de esta caja.');
     $('kLista').querySelectorAll('[data-c]').forEach(b => b.onclick = () => verCierre(l.find(c => c.id === b.dataset.c)));
   } catch (e) { if ($('kLista')) { $('kLista').className = ''; $('kLista').innerHTML = '<div class="estado mal">' + esc(e.message) + '</div>'; } }
 }
@@ -2977,11 +3056,11 @@ async function abrirCierres(todas) {
 // ---------- cajas (administrador): crear, renombrar, quitar y elegir la de este equipo ----------
 function abrirCajas() {
   if (!esAdmin()) return;
-  ventana('<h2>🖥 Cajas</h2><p class="mut" style="font-size:.88em">Cada computador o teléfono que vende es una <b>caja</b>, con su propio cajón, ' +
+  ventana('<div class="v-cab"><h2>' + ico('monitor') + ' Cajas</h2></div><p class="mut v-intro">Cada computador o teléfono que vende es una <b>caja</b>, con su propio cajón, ' +
     'turno y cierre. Elige cuál es <b>este equipo</b>; los vendedores pueden turnarse entre cajas.</p>' +
-    '<div id="cjL" class="lista"></div><div class="aviso" id="cjAv"></div>' +
-    '<div class="titulo">Agregar caja</div><label for="cjNom">Nombre</label><input id="cjNom" autocomplete="off" maxlength="40">' +
-    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="cjCrear">Agregar caja</button></div>');
+    '<div id="cjL" class="lista tarj"></div><div class="aviso" id="cjAv"></div>' +
+    '<div class="ed-sec"><div class="titulo">Agregar caja</div><label for="cjNom">Nombre</label><input id="cjNom" autocomplete="off" maxlength="40"></div>' +
+    '<div class="botones ed-bot"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="cjCrear">Agregar caja</button></div>', 'ancha ed-v');
   const l = listaCajas(); let k = l.length + 1;
   while (l.some(c => norm(c.nom) === norm('Caja ' + k))) k++;
   $('cjNom').value = 'Caja ' + k;
@@ -3003,8 +3082,8 @@ async function guardarCaja(d, ok) {
 }
 function pintarCajas() {
   const yo = cajaAct().id;
-  $('cjL').innerHTML = listaCajas().map(c => '<div class="item us"><div><b>' + esc(c.nom) + '</b>' +
-    (c.id === yo ? ' <span class="mut">(este equipo)</span>' : '') + '</div><div class="acc">' +
+  $('cjL').innerHTML = listaCajas().map(c => '<div class="item us' + (c.id === yo ? ' yo' : '') + '"><i class="ini ico-ini">' + ico('monitor') + '</i><div class="it-d"><b>' + esc(c.nom) + '</b>' +
+    (c.id === yo ? ' <span class="pill azul">este equipo</span>' : '') + '</div><div class="acc">' +
     (c.id === yo ? '' : '<button data-a="usar" data-id="' + esc(c.id) + '" class="pri">Usar en este equipo</button>') +
     '<button data-a="nom" data-id="' + esc(c.id) + '">Nombre</button>' +
     (c.id === 'principal' || c.id === yo ? '' : '<button data-a="del" data-id="' + esc(c.id) + '" class="peligro">Quitar</button>') + '</div></div>').join('');
@@ -3023,7 +3102,7 @@ function accionCaja(a, id) {
       async () => { if (await guardarCaja({ id: c.id, del: true }, '✔ ' + c.nom + ' quitada')) abrirCajas(); });
   }
   if (a === 'nom') {
-    ventana('<h2>Nombre de ' + esc(c.nom) + '</h2><label for="cjNom2">Nombre</label><input id="cjNom2" autocomplete="off" maxlength="40">' +
+    ventana('<div class="v-cab"><h2>' + ico('monitor') + ' Nombre de ' + esc(c.nom) + '</h2></div><label for="cjNom2">Nombre</label><input id="cjNom2" autocomplete="off" maxlength="40">' +
       '<div class="aviso" id="cjAv"></div><div class="botones"><button id="cjVolver">Volver</button><button class="pri" id="cjOk">Guardar</button></div>');
     $('cjNom2').value = c.nom;
     $('cjVolver').onclick = abrirCajas;
@@ -3054,14 +3133,14 @@ async function subirUsuario(u, pin) {
 }
 function abrirUsuarios() {
   if (!esAdmin()) return;
-  ventana('<h2>👥 Usuarios</h2><p class="mut" style="font-size:.88em">Son los mismos usuarios del Inventario y de Guías. ' +
+  ventana('<div class="v-cab"><h2>' + ico('grupo') + ' Usuarios <small class="mut" id="usN"></small></h2></div><p class="mut v-intro">Son los mismos usuarios del Inventario y de Guías. ' +
     'El <b>vendedor</b> vende y hace el cierre de caja; el <b>administrador</b> además anula ventas, autoriza descuentos y maneja productos, botones y usuarios.</p>' +
-    '<div id="usL" class="lista"></div><div class="aviso" id="usAv"></div>' +
-    '<div class="titulo">Agregar usuario</div><label for="usNom">Nombre</label><input id="usNom" autocomplete="off">' +
+    '<div id="usL" class="lista tarj"></div><div class="aviso" id="usAv"></div>' +
+    '<div class="ed-sec"><div class="titulo">Agregar usuario</div><label for="usNom">Nombre</label><input id="usNom" autocomplete="off">' +
     '<label>Rol</label><div class="seg" id="usRol"><button data-v="empleado" class="sel">Vendedor</button><button data-v="admin">Administrador</button></div>' +
-    '<label for="usPin">PIN (4 números)</label><input id="usPin" inputmode="numeric" type="password" maxlength="4" autocomplete="off">' +
-    '<label for="usPin2">Repite el PIN</label><input id="usPin2" inputmode="numeric" type="password" maxlength="4" autocomplete="off">' +
-    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="usCrear">Crear usuario</button></div>');
+    '<div class="dos-col"><div><label for="usPin">PIN (4 números)</label><input id="usPin" inputmode="numeric" type="password" maxlength="4" autocomplete="off"></div>' +
+    '<div><label for="usPin2">Repite el PIN</label><input id="usPin2" inputmode="numeric" type="password" maxlength="4" autocomplete="off"></div></div></div>' +
+    '<div class="botones ed-bot"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="usCrear">Crear usuario</button></div>', 'ancha ed-v');
   $('usRol').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; $('usRol').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); };
   pintarUsuarios();
   $('usCrear').onclick = async () => {
@@ -3082,8 +3161,10 @@ function abrirUsuarios() {
 }
 function pintarUsuarios() {
   const l = vivosUs();
-  $('usL').innerHTML = l.map(u => '<div class="item us"><div><b>' + esc(u.nom) + '</b>' + (usuario && u.id === usuario.id ? ' <span class="mut">(tú)</span>' : '') +
-    '<div class="st">' + rolTxt(u.rol) + '</div></div><div class="acc">' +
+  if ($('usN')) $('usN').textContent = l.length;
+  $('usL').innerHTML = l.map(u => '<div class="item us' + (usuario && u.id === usuario.id ? ' yo' : '') + '"><i class="ini">' + esc(inicial(u.nom)) + '</i><div class="it-d"><b>' + esc(u.nom) + '</b>' +
+    (usuario && u.id === usuario.id ? ' <span class="pill gris">tú</span>' : '') +
+    '<small class="' + (u.rol === 'admin' ? 'rol-adm' : '') + '">' + rolTxt(u.rol) + '</small></div><div class="acc">' +
     '<button data-a="nom" data-id="' + esc(u.id) + '">Nombre</button><button data-a="pin" data-id="' + esc(u.id) + '">PIN</button>' +
     '<button data-a="rol" data-id="' + esc(u.id) + '">' + (u.rol === 'admin' ? 'Hacer vendedor' : 'Hacer admin') + '</button>' +
     (usuario && u.id === usuario.id ? '' : '<button data-a="del" data-id="' + esc(u.id) + '" class="peligro">Quitar</button>') + '</div></div>').join('') ||
@@ -3111,7 +3192,7 @@ async function accionUsuario(a, id) {
       () => guardarU({ del: true }, '✔ ' + u.nom + ' quitado'));
   }
   if (a === 'nom' || a === 'pin') {
-    ventana('<h2>' + (a === 'nom' ? 'Nombre de ' : 'Nuevo PIN de ') + esc(u.nom) + '</h2>' +
+    ventana('<div class="v-cab"><h2>' + ico(a === 'nom' ? 'usuario' : 'candado') + ' ' + (a === 'nom' ? 'Nombre de ' : 'Nuevo PIN de ') + esc(u.nom) + '</h2></div>' +
       (a === 'nom' ? '<label for="ueNom">Nombre</label><input id="ueNom" autocomplete="off">'
         : '<label for="uePin">PIN (4 números)</label><input id="uePin" inputmode="numeric" type="password" maxlength="4" autocomplete="off"><label for="uePin2">Repite el PIN</label><input id="uePin2" inputmode="numeric" type="password" maxlength="4" autocomplete="off">') +
       '<div class="aviso" id="ueAv"></div><div class="botones"><button id="ueVolver">Volver</button><button class="pri" id="ueOk">Guardar</button></div>');
@@ -3143,27 +3224,27 @@ function abrirMov(tipo, motivo) {
   let aut = esAdmin() ? { id: usuario.id, nom: usuario.nom } : null, autSel = admins.length === 1 ? admins[0].id : null, autFallas = 0, autEspera = 0;
   const provs = leer(K.prov, []);
   let hay = null, sinRed = false;   // efectivo que hay en la caja (null = aún no se sabe)
-  ventana('<h2>' + (egreso ? '💸 Egreso de efectivo' : '💵 Ingreso de efectivo') + '</h2><p class="mut" style="margin-top:0">' + esc(cajaAct().nom) +
-    ' · ' + esc(usuario ? usuario.nom : '') + '</p>' +
-    (egreso ? '<div class="estado" id="mvHay">Revisando el efectivo de la caja…</div>' : '') +
-    (egreso ? '<div class="seg" id="mvMot"><button data-v="proveedor">🚚 Pago a proveedor</button><button data-v="retiro">🏦 Retiro de caja</button></div>' : '') +
+  ventana('<div class="v-cab mv-cab ' + (egreso ? 't-rojo' : 't-verde') + '"><i class="mv-ic">' + ico(egreso ? 'sale' : 'entra') + '</i><h2>' + (egreso ? 'Egreso de efectivo' : 'Ingreso de efectivo') +
+    '<small class="mut">' + esc(cajaAct().nom) + ' · ' + esc(usuario ? usuario.nom : '') + '</small></h2></div>' +
+    (egreso ? '<div class="estado mv-hay" id="mvHay">Revisando el efectivo de la caja…</div>' : '') +
+    (egreso ? '<div class="seg mv-mot" id="mvMot"><button data-v="proveedor">' + ico('tienda') + ' Pago a proveedor</button><button data-v="retiro">' + ico('caja') + ' Retiro de caja</button></div>' : '') +
     '<div id="mvProvZ"><label for="mvProv">Proveedor</label><input id="mvProv" list="mvProvL" autocomplete="off" maxlength="80" placeholder="Ej.: Distribuidora Sur">' +
     '<datalist id="mvProvL">' + provs.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist></div>' +
-    '<label for="mvMonto">Monto</label><input id="mvMonto" inputmode="numeric" autocomplete="off" placeholder="$0">' +
+    '<label for="mvMonto">Monto</label><input id="mvMonto" class="mv-monto" inputmode="numeric" autocomplete="off" placeholder="$0">' +
     '<label for="mvNota">' + (egreso ? 'Nota (opcional)' : 'Motivo o nota (opcional)') + '</label><input id="mvNota" maxlength="200" autocomplete="off" placeholder="' +
     (egreso ? 'Ej.: factura 1234' : 'Ej.: sencillo para vuelto') + '">' +
     '<div id="mvAut" class="aut oculto"><div class="titulo">Autorización del retiro</div><div class="mut">Un administrador debe autorizar el retiro con su PIN.</div>' +
     '<div class="aut-quien" id="mvAutQuien"></div><div class="fila"><input id="mvAutPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN del administrador">' +
     '<button type="button" class="pri" id="mvAutOk" style="flex:none">Autorizar</button></div></div><div id="mvAutListo" class="aut-ok oculto"></div>' +
     '<div class="aviso" id="mvAv"></div>' +
-    '<div class="botones"><button onclick="cerrarVentana()">Volver</button><button class="pri" id="mvOk">Registrar</button></div>');
+    '<div class="botones cobro-bot"><button onclick="cerrarVentana()">Volver</button><button class="pri" id="mvOk">Registrar</button></div>', 'cobro-v');
   const pintar = () => {
     if ($('mvMot')) $('mvMot').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.v === motivo));
     $('mvProvZ').classList.toggle('oculto', motivo !== 'proveedor');
     const m = leerNum($('mvMonto').value);
     if (egreso && hay != null) {
       $('mvHay').className = 'estado' + (m > hay ? ' mal' : '');
-      $('mvHay').innerHTML = '💰 Efectivo en la caja: <b>' + plata(hay) + '</b>' + (m > hay ? '<br>No alcanza: no puedes sacar más de lo que hay.' : '');
+      $('mvHay').innerHTML = ico('billete') + ' Efectivo en la caja: <b>' + plata(hay) + '</b>' + (m > hay ? '<br>No alcanza: no puedes sacar más de lo que hay.' : '');
     }
     $('mvOk').textContent = 'Registrar ' + (egreso ? (motivo === 'retiro' ? 'retiro' : 'pago') : 'ingreso') + (m > 0 ? ' ' + plata(m) : '');
     $('mvAutListo').classList.toggle('oculto', !(motivo === 'retiro' && aut && !esAdmin()));
@@ -3354,7 +3435,9 @@ function aplicarTema() {
 function ventana(html, cls) { $('ventanaIn').className = 'ventana' + (cls ? ' ' + cls : ''); $('ventanaIn').innerHTML = html; $('ventana').classList.remove('oculto'); }
 function cerrarVentana() { $('ventana').classList.add('oculto'); $('ventanaIn').innerHTML = ''; comprobanteAbierto = null; }
 function confirmar(txt, si, fn) {
-  ventana('<h2>¿Seguro?</h2><p>' + esc(txt) + '</p><div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="cfSi">' + esc(si) + '</button></div>');
+  const peligro = /quitar|borrar|anular|vaciar|cerrar sesi/i.test(si);
+  ventana('<div class="dialogo ' + (peligro ? 't-rojo' : 't-azul') + '"><i class="mv-ic">' + ico(peligro ? 'alerta' : 'check') + '</i><h2>¿Seguro?</h2><p>' + esc(txt) + '</p></div>' +
+    '<div class="botones cobro-bot"><button onclick="cerrarVentana()">Cancelar</button><button class="' + (peligro ? 'peligro' : 'pri') + '" id="cfSi">' + esc(si) + '</button></div>', 'dialogo-v');
   $('cfSi').onclick = () => { cerrarVentana(); fn(); };
 }
 const ventanaFija = () => $('ventanaIn').classList.contains('fija');   // la revisión de la caja: hay que terminarla

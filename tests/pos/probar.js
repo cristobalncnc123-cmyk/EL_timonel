@@ -452,7 +452,9 @@ async function pruebaPC(browser) {
   await page.click('#tRecuperar');
   ok((await page.locator('#items .item').count()) === 1, '"Volver al carro" recupera los productos');
   S.licenciaPos = true;
-  await page.click('#cVaciar'); await page.click('#cfSi');
+  await page.click('#cVaciar'); await page.waitForSelector('#cfSi');
+  ok(await visible(page, '.dialogo.t-rojo') && (await page.getAttribute('#cfSi', 'class')) === 'peligro', 'confirmar: vaciar el carro se muestra en rojo (acción que borra)');
+  await foto(page, 'confirmar'); await page.click('#cfSi');
 
   // Ventas del día
   await page.click('#hMenu'); await page.waitForSelector('.menu-cab');
@@ -464,8 +466,14 @@ async function pruebaPC(browser) {
   await page.waitForSelector('.resumen');
   ok((await texto(page, '.resumen')).includes('$' + (total + 1990).toLocaleString('es-CL')), 'ventas del día: total vendido');
   ok((await page.locator('.lista-ventas [data-id]').count()) === 2, 'ventas del día: lista los 2 comprobantes');
-  await page.locator('.lista-ventas [data-id]').first().click();
-  await page.click('#vAnular'); await page.fill('#aMot', 'Cliente devolvió'); await page.click('#aSi');
+  await page.locator('.lista-ventas [data-id]').first().click(); await page.waitForSelector('#vVolver');
+  ok(await visible(page, '.comp-est.bien') && await visible(page, '.comp-papel') && (await texto(page, '.comp-montos')).includes('Total'), 'ver venta: mismo diseño que el comprobante (estado, total y papel)');
+  await foto(page, 'venta-1-ver');
+  if (FOTOS) { await page.setViewportSize({ width: 390, height: 844 }); await esperar(150); await foto(page, 'cel-13-venta'); await page.setViewportSize({ width: 1280, height: 800 }); await esperar(150); }
+  await page.click('#vAnular'); await page.waitForSelector('#aMot');
+  ok((await texto(page, '.mv-cab')).includes('Anular venta') && (await page.getAttribute('#aSi', 'class')) === 'peligro', 'anular venta: ventana en rojo con el monto');
+  await foto(page, 'venta-2-anular');
+  await page.fill('#aMot', 'Cliente devolvió'); await page.click('#aSi');
   await page.waitForFunction(() => document.querySelector('.ventana h2') && document.querySelector('.ventana h2').textContent.includes('Ventas del día'));
   ok(S.anulada && S.anulada.p_mot.includes('Cliente devolvió') && S.anulada.p_us === 'adm1', 'el administrador puede anular con motivo');
   await foto(page, 'pc-4-ventas');
@@ -479,7 +487,10 @@ async function pruebaPC(browser) {
   await page.keyboard.press('Escape');
 
   // Botones rápidos (administrador)
-  await page.click('#hMenu'); await page.click('#mBotones'); await page.click('#bNuevo');
+  await page.click('#hMenu'); await page.click('#mBotones'); await page.waitForSelector('#bNuevo');
+  ok((await page.locator('.lista-ventas.lp [data-id] .bcol').count()) === 1 && (await texto(page, '.lista-ventas.lp')).includes('Pan'), 'botones rápidos: lista con color, nombre y precio');
+  await foto(page, 'botones-1-lista');
+  await page.click('#bNuevo'); await foto(page, 'botones-2-editar');
   await page.fill('#bNom', 'Bolsa'); await page.fill('#bPre', '50'); await page.click('[data-col="#0f9d6b"]'); await page.click('#bGuardar');
   await page.waitForFunction(() => document.querySelectorAll('#zRapidos .rapidos button').length === 2);
   ok(S.ultimoBoton.nom === 'Bolsa' && S.ultimoBoton.pre === 50 && S.ultimoBoton.color === '#0f9d6b' && S.ultimoBoton.u > 0, 'crear botón rápido lo guarda en la nube');
@@ -734,6 +745,8 @@ async function pruebaCierre(browser) {
   ok((await texto(page, '#kCuerpo')).includes('Cristobal revisó la caja: cuadraba'), 'cierre: muestra la revisión del inicio del turno');
   await page.evaluate(() => { cola = cola.filter(v => v.venta.id !== 'pend'); });
   await page.click('#kHist'); await page.waitForSelector('[data-c]');
+  ok((await page.locator('#kLista .pill').count()) >= 1, 'cierres anteriores: sobrante/faltante como pastilla');
+  await foto(page, 'cierres-anteriores');
   ok((await texto(page, '#kLista')).includes('sobró $1.000'), 'cierres anteriores: lista con sobrante/faltante');
   await page.click('[data-c]'); await page.waitForSelector('#kVolver');
   ok((await texto(page, '.ventana h2')) === 'Cierre N° 1' && await visible(page, '#kImprimir'), 'cierres anteriores: se puede ver, compartir e imprimir');
@@ -1382,6 +1395,8 @@ async function pruebaMovimientos(browser) {
   await page.click('#mvMot button[data-v="retiro"]');
   await page.waitForFunction(() => /Efectivo en la caja/.test(document.getElementById('mvHay').textContent));
   ok((await texto(page, '#mvHay')).includes('$7.000'), 'egreso: muestra el efectivo que hay en la caja ($7.000)');
+  ok(await visible(page, '.mv-cab.t-rojo') && (await texto(page, '.mv-cab')).includes('Egreso de efectivo'), 'egreso: encabezado rojo con caja y usuario');
+  await foto(page, 'egreso');
   await page.fill('#mvMonto', '7001');
   ok((await texto(page, '#mvHay')).includes('No alcanza'), 'egreso: avisa al escribir un monto mayor al que hay');
   const antes = S.movLlamadas; await page.click('#mvOk');
@@ -1626,6 +1641,8 @@ async function pruebaTicket(browser) {
   ok((await texto(page, '#nLogoVista')).includes('Sin logo'), 'logo: al principio dice "Sin logo"');
   await page.setInputFiles('#nLogoArchivo', { name: 'logo.png', mimeType: 'image/png', buffer: logo });
   await page.waitForSelector('#nLogoVista img');
+  ok((await page.locator('.ventana .ed-sec').count()) === 4, 'datos del comprobante: en secciones (logo, negocio, dirección, pie)');
+  await foto(page, 'datos-comprobante');
   const tam = await page.evaluate(() => new Promise(r => { const i = new Image(); i.onload = () => r([i.naturalWidth, i.naturalHeight]); i.src = document.querySelector('#nLogoVista img').src; }));
   ok(tam[0] <= 600 && tam[1] <= 240 && Math.abs(tam[0] / tam[1] - 1.5) < 0.02, 'logo: se achica (' + tam.join('×') + ') sin deformarse');
   await page.click('#nGuardar'); await page.waitForFunction(() => document.getElementById('ventana').classList.contains('oculto'));
@@ -2027,6 +2044,7 @@ async function pruebaUsuarios(browser) {
   const lista = await texto(page, '#usL');
   ok(lista.includes('Cristobal') && lista.includes('Ana') && lista.includes('Vendedor') && lista.includes('Administrador'), 'usuarios: lista con roles');
   ok((await page.locator('#usL button[data-a="del"]').count()) === 1, 'usuarios: no puedes quitarte a ti mismo');
+  ok((await page.locator('#usL .item.yo').count()) === 1 && (await texto(page, '#usL .item.yo')).includes('tú') && (await page.locator('#usL .ini').count()) >= 2, 'usuarios: tarjetas con inicial y "tú" en el usuario actual');
   await page.fill('#usNom', 'ANA'); await page.fill('#usPin', '1111'); await page.fill('#usPin2', '1111'); await page.click('#usCrear');
   ok((await av()).includes('Ya existe'), 'usuarios: no repite nombres');
   await page.fill('#usNom', 'Pedro'); await page.fill('#usPin', '12'); await page.fill('#usPin2', '12'); await page.click('#usCrear');
@@ -2317,6 +2335,8 @@ async function pruebaBoleta(browser) {
   // 4. Integración SII (administrador)
   await page.click('#hMenu'); await page.click('#mSii'); await page.waitForSelector('#sRutC');
   const si = await texto(page, '#sCuerpo');
+  ok((await page.locator('#sCuerpo .ed-sec').count()) === 4, 'Integración SII: en secciones (certificado, empresa, folios, envíos)');
+  await foto(page, 'sii');
   ok(si.includes('Certificación (pruebas)') && si.includes('JUAN PEREZ') && si.includes('Folios de boleta disponibles') && await page.isChecked('#sActivo'), 'Integración SII: muestra ambiente, certificado, folios y si está activa');
   await page.fill('#sRutC', '22.222.222-2'); await page.fill('#sClave', 'mala');
   await page.setInputFiles('#sPfx', { name: 'cert.pfx', mimeType: 'application/x-pkcs12', buffer: Buffer.from([0x30, 0x82, 1, 2, 3, 4, 250]) });

@@ -132,6 +132,14 @@ Cobro (1.23, `abrirCobro`, ventana `cobro-v`): tarjeta `.cobro-tot` (total `#cTo
 Productos (1.23): lista `abrirProductos` en ventana ancha (`.lista-ventas.lp`: inicial, nombre + pastilla "Exento de IVA", código · marca · familia,
 stock `.lp-s` solo con inventario, precio); "＋ Nuevo producto" (`#gpNuevo`) arriba junto al título. Editor `editarProducto` (`ancha ed-v`) en
 secciones `.ed-sec` (Producto; Orden y tributación; Otros códigos), cámara con ícono (`.ib-cam`), exento como tarjeta (`label.tarjeta-check`).
+Resto de ventanas (1.23, mismo estilo): encabezado `.v-cab` con ícono (sin emojis en los títulos), texto `.v-intro`, formularios en
+secciones `.ed-sec` (ventana `ancha ed-v`): Usuarios y Cajas (lista `.lista.tarj`: tarjetas con inicial `.ini`, `.yo` = tú / este equipo),
+Botones rápidos (`.lista-ventas.lp` con el color `.bcol`; "＋ Nuevo botón" arriba), Datos del comprobante (Logo, Negocio, Dirección, Pie),
+Impresora y cajón (casillas `tarjeta-check`), Integración SII (Certificado, Empresa, Folios, Envíos). Ventanas cortas `cobro-v` con
+cabecera `.mv-cab` de color (`.mv-ic`): Ingreso (verde) / Egreso (rojo), Anular venta, Venta rápida, cantidad/precio, editar ítem del carro.
+Ver una venta (`verVenta`) usa el diseño del comprobante (`comp-v`). Cierres anteriores: `.lista-ventas.lv.lc` con pastilla sobró/faltó/cuadró.
+`confirmar()` y ¿Borrar producto? son `.dialogo` (ventana `dialogo-v`; rojo si el botón quita/borra/anula/vacía). Fotos nuevas: confirmar,
+venta-1-ver, venta-2-anular, botones-1-lista, botones-2-editar, cierres-anteriores, egreso, datos-comprobante, sii.
 Revisión de la caja (pedido del usuario, Caja 1.23): al cerrar la caja se vuelve a "¿Quién atiende?" (detrás del comprobante del cierre);
 después de cada PIN `cajaPorRevisar()` (pos_caja, máx. 5 s) y si el último cierre de esta caja no está revisado abre `abrirRevision`
 (ventana `fija`: no se cierra tocando afuera ni con Escape): debería haber = `en_caja`, cuenta, sello Cuadra/Sobran/Faltan, nota obligatoria si
