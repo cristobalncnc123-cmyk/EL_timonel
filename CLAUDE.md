@@ -41,7 +41,7 @@ ayuda/               instrucciones para clientes nuevos (16 pasos con índice). 
                      releases/download/<caja-android|guias-android|caja-windows|guias-windows>/ElTimonel-<Caja|Guias>[-Windows].<apk|exe>
 tests/paginas/       pruebas de presentacion/ y ayuda/ (node tests/paginas/probar.js): anclas, enlaces, descargas = workflows,
                      contacto, sin desborde en celular
-supabase/            nucleo.sql, seguridad.sql, pos.sql, admin.sql, inventario.sql, guias.sql y seguridad_estricta.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
+supabase/            nucleo.sql, seguridad.sql, pos.sql, informe.sql, admin.sql, inventario.sql, guias.sql y seguridad_estricta.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
 supabase/functions/admin-clientes/  Edge Function (publicada) que crea cuentas con la clave secreta
 guias/               app de Guías de despacho y consignación (una página; web en
                      https://cristobalncnc123-cmyk.github.io/EL_timonel/guias/)
@@ -136,6 +136,13 @@ Aviso de versión nueva (pedido del usuario, Caja 1.24; `revisarVersion`, al abr
 por `github.run_number`) contra "compilación N" de las notas de la descarga pública (`REL_API`, api.github.com); web/Windows → huella del texto de
 la página publicada contra la primera que vio (`verBase`). `#avisoVer` (Descargar = enlace del APK / Actualizar = recargar; "Más tarde" 12 h por
 versión en `pos.verdesc.v1`). Pruebas: `pruebaVersion` (`__probarVersion`, `__compilacionPrueba`).
+Informe de ventas (Caja 1.25, pedido del usuario; solo admin, necesita internet): Menú → Administración "Informe de ventas" (`mInforme`)
+e Inicio (`iInforme`) → `abrirInforme` (ventana `inf-v`, 960 px). Periodos `PERIODOS` (hoy, ayer, 7, 30, mes, mesant, otro con #iDesde/#iHasta),
+caja `#iCaja` (si hay varias). Pide `pos_informe` (supabase/informe.sql, hora del negocio, máx. 366 días; devuelve totales, `anterior`,
+por_dia, por_hora, por_medio, por_vendedor, por_caja, productos (top 300 por pid con el nombre actual), por_familia). `pintarInforme`: tarjetas
+`.inf-kpi` (total con ▲/▼ frente al periodo anterior, ventas, promedio, unidades), gráficos de barras SVG propios (`barrasSVG`, un color,
+tooltip `#iTip` con `data-tip`, tabla en `<details>`), barras horizontales (`barrasLista`), productos top 10 (Por monto / Por unidades, "Ver los N").
+"Descargar planilla" (`csvInforme`, `;` y BOM; `compartirArchivo`). Pruebas: `pruebaInforme` (tests/pos) y tests/sql escenario "informe".
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas

@@ -555,6 +555,56 @@ button.enlace-mal{color:var(--mal)}
   .lp .ini.bcol{display:grid;width:30px;height:30px}
   .lp .lp-s{min-width:2.8em}
 }
+/* Informe de ventas */
+.ventana.inf-v{max-width:960px}
+.inf-per{display:flex;gap:.4em;flex-wrap:wrap;margin:.2em 0 .6em}
+.inf-per button{min-height:38px;padding:.35em .85em;border-radius:999px;font-size:.92em}
+.inf-per button.sel{background:var(--acc);color:var(--acc-tx);border-color:var(--acc);font-weight:600}
+.inf-fechas{display:flex;gap:.8em;margin-bottom:.4em}.inf-fechas label{flex:1;margin:0}
+.inf-v .v-cab select{width:auto;min-height:40px;padding:.4em .8em}
+.inf-nom{margin:.1em 0 .6em;font-weight:600;color:var(--mut)}
+.inf-kpi{display:grid;grid-template-columns:1.6fr 1fr 1fr 1fr;gap:.6em}
+.inf-kpi .k{background:var(--card2);border-radius:14px;padding:.75em .9em;min-width:0}
+.inf-kpi .k span{display:block;font-size:.8em;color:var(--mut)}
+.inf-kpi .k b{display:block;font-size:1.45em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.inf-kpi .k small{display:block;font-size:.78em;color:var(--mut)}
+.inf-kpi .k-tot{background:linear-gradient(135deg,var(--acc),#6d64f0);color:#fff}
+.inf-kpi .k-tot span,.inf-kpi .k-tot small{color:rgba(255,255,255,.85)}
+.inf-kpi .k-tot b{font-size:1.9em}
+.k-cmp{display:flex;flex-wrap:wrap;align-items:center;gap:.4em;margin-top:.15em}
+.inf-cmp{font-size:.8em;font-weight:700;border-radius:999px;padding:.1em .55em;background:rgba(255,255,255,.2)}
+.inf-cmp.sube{background:#d1fae5;color:#065f46}.inf-cmp.baja{background:#fee2e2;color:#991b1b}
+.inf-ex{font-size:.85em;margin:.5em 0 0}
+.inf-caja{background:var(--card2);border-radius:14px;padding:.6em .7em .3em;margin:.4em 0}
+svg.inf-g{width:100%;height:auto;display:block;overflow:visible}
+svg.inf-g .gl{stroke:var(--bd);stroke-width:1}svg.inf-g .gb{stroke:var(--mut);stroke-width:1;opacity:.5}
+svg.inf-g .ge{fill:var(--mut);font-size:11px}
+svg.inf-g .gbar{fill:var(--acc)}svg.inf-g .ghit{fill:transparent;cursor:pointer}
+svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
+.inf-pico{text-transform:none;letter-spacing:0;font-weight:600;color:var(--acc);margin-left:.4em}
+.inf-hb{display:flex;flex-direction:column;gap:.15em;margin:.4em 0}
+.inf-hb .hb{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;align-items:center;gap:.7em;padding:.4em .2em;border-bottom:1px solid var(--bd)}
+.inf-hb .hb:last-child{border-bottom:0}
+.hb-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb-b{height:10px;background:var(--card2);border-radius:999px;overflow:hidden}.hb-b i{display:block;height:100%;background:var(--acc);border-radius:999px}
+.hb-v{text-align:right;white-space:nowrap}.hb-v small{display:block;font-size:.75em;color:var(--mut)}
+.inf-rk{font-style:normal;display:inline-block;min-width:1.6em;color:var(--mut);font-size:.85em}
+.inf-tp{display:flex;align-items:center;gap:.6em;flex-wrap:wrap}
+.seg-inf{display:inline-flex;gap:.25em;text-transform:none;letter-spacing:0}
+.seg-inf button{min-height:30px;padding:.15em .7em;border-radius:999px;font-size:.95em}
+.seg-inf button.sel{background:var(--acc);color:var(--acc-tx);border-color:var(--acc)}
+.inf-mas{padding-top:.3em}
+.inf-tabla summary{cursor:pointer;color:var(--acc);font-size:.88em;padding:.3em 0}
+.inf-tabla .filas{max-height:260px;overflow:auto;background:var(--card)}
+.inf-v{position:relative}
+.inf-tip{position:absolute;z-index:3;pointer-events:none;background:var(--tx);color:var(--bg);font-size:.82em;padding:.35em .65em;border-radius:8px;white-space:nowrap;box-shadow:var(--sombra)}
+@media (max-width:700px){
+  .inf-kpi{grid-template-columns:1fr 1fr 1fr;gap:.45em}.inf-kpi .k-tot{grid-column:1/-1}
+  .inf-kpi .k{padding:.6em .65em}.inf-kpi .k b{font-size:1.15em}.inf-kpi .k-tot b{font-size:1.8em}
+  .inf-v .v-cab select{width:100%;order:3}
+  .inf-per{flex-wrap:nowrap;overflow-x:auto;padding-bottom:.2em}.inf-per button{flex:none}
+  .inf-hb .hb{grid-template-columns:minmax(0,1fr) auto}.hb-b{grid-column:1/-1;grid-row:2}
+}
 </style>
 </head>
 <body>
@@ -567,6 +617,7 @@ button.enlace-mal{color:var(--mal)}
   <symbol id="i-carro" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3h2.8l2.4 11.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 1.9-1.4L21 8H6.2"/></symbol>
   <symbol id="i-entra" viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
   <symbol id="i-sale" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-grafico" viewBox="0 0 24 24"><path d="M4 20.5h16M6.5 17V11M11 17V6.5M15.5 17v-8M20 17v-4"/></symbol>
   <symbol id="i-recibo" viewBox="0 0 24 24"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2zM9.5 7.5h5M9.5 11h5M9.5 14.5h3"/></symbol>
   <symbol id="i-candado" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5M12 15v2"/></symbol>
   <symbol id="i-caja" viewBox="0 0 24 24"><path d="m21 7.5-9-4.5-9 4.5v9l9 4.5 9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9"/></symbol>
@@ -711,7 +762,7 @@ button.enlace-mal{color:var(--mal)}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.24';
+const VERSION = '1.25';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
@@ -2463,6 +2514,209 @@ async function compartirFilas(F, base, tipo, boton) {
   }
 }
 
+// ---------- informe de ventas (solo administrador; pos_informe en supabase/informe.sql) ----------
+// Periodos rápidos o fechas elegidas (máx. 1 año), filtro por caja, totales con comparación con el periodo anterior
+// del mismo largo, gráfico por día (o por hora si es un solo día), medios de pago, vendedores, cajas, productos y familias.
+const INF = { per: '7', desde: '', hasta: '', caja: '', orden: 'total', todos: false, r: null, sec: 0 };
+const PERIODOS = [['hoy', 'Hoy'], ['ayer', 'Ayer'], ['7', '7 días'], ['30', '30 días'], ['mes', 'Este mes'], ['mesant', 'Mes anterior'], ['otro', 'Elegir fechas']];
+function rangoInforme(per) {
+  const h = new Date(), menos = n => new Date(h.getFullYear(), h.getMonth(), h.getDate() - n);
+  switch (per) {
+    case 'hoy': return [hoyISO(h), hoyISO(h)];
+    case 'ayer': return [hoyISO(menos(1)), hoyISO(menos(1))];
+    case '30': return [hoyISO(menos(29)), hoyISO(h)];
+    case 'mes': return [hoyISO(new Date(h.getFullYear(), h.getMonth(), 1)), hoyISO(h)];
+    case 'mesant': return [hoyISO(new Date(h.getFullYear(), h.getMonth() - 1, 1)), hoyISO(new Date(h.getFullYear(), h.getMonth(), 0))];
+    case 'otro': return [INF.desde || hoyISO(menos(6)), INF.hasta || hoyISO(h)];
+    default: return [hoyISO(menos(6)), hoyISO(h)];
+  }
+}
+const fechaD = iso => { const [a, m, d] = String(iso).split('-').map(Number); return new Date(a, m - 1, d); };
+const fechaCorta = iso => fechaD(iso).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }).replace('.', '');
+// $1,2 M · $350 mil · $900 (para los ejes de los gráficos)
+function plataCorta(n) {
+  n = Math.round(Number(n) || 0); const a = Math.abs(n);
+  if (a >= 1e6) return '$' + (n / 1e6).toLocaleString('es-CL', { maximumFractionDigits: a >= 1e7 ? 0 : 1 }) + ' M';
+  if (a >= 1e3) return '$' + Math.round(n / 1e3).toLocaleString('es-CL') + ' mil';
+  return plata(n);
+}
+// Gráfico de barras verticales (una serie, un color): eje con 3 líneas suaves, barras finas con la punta redondeada,
+// cada barra con su aviso al pasar el dedo o el mouse (data-tip).
+function barrasSVG(datos, etqCada) {
+  // el ancho del dibujo es el de la pantalla: así las letras del eje quedan siempre del mismo tamaño
+  const W = Math.max(300, Math.min(900, (($('iCuerpo') && $('iCuerpo').clientWidth) || 660) - 22)), H = W < 500 ? 170 : 190, iz = 54, ab = 24, ar = 8, n = datos.length || 1, max = Math.max(1, ...datos.map(d => d.v));
+  const paso = (() => { const b = Math.pow(10, Math.floor(Math.log10(max))); for (const k of [1, 2, 2.5, 5, 10]) if (k * b * 3 >= max) return k * b; return 10 * b; })();
+  const tope = paso * 3, ancho = (W - iz - 4) / n, bw = Math.max(2, Math.min(38, ancho - 2)), y = v => H - ab - (H - ab - ar) * v / tope;
+  let s = '<svg class="inf-g" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Gráfico de ventas">';
+  for (let k = 0; k <= 3; k++) {
+    const yy = y(paso * k);
+    s += '<line x1="' + iz + '" x2="' + W + '" y1="' + yy + '" y2="' + yy + '" class="' + (k ? 'gl' : 'gb') + '"/>' +
+      '<text x="' + (iz - 6) + '" y="' + (yy + 4) + '" class="ge" text-anchor="end">' + esc(k ? plataCorta(paso * k) : '$0') + '</text>';
+  }
+  datos.forEach((d, i) => {
+    const x = iz + 2 + i * ancho + (ancho - bw) / 2, y0 = H - ab, y1 = y(d.v), r = Math.min(4, bw / 2, y0 - y1);
+    if (d.v > 0) s += '<path class="gbar" d="M' + x + ' ' + y0 + 'V' + (y1 + r) + 'Q' + x + ' ' + y1 + ' ' + (x + r) + ' ' + y1 + 'H' + (x + bw - r) +
+      'Q' + (x + bw) + ' ' + y1 + ' ' + (x + bw) + ' ' + (y1 + r) + 'V' + y0 + 'Z"/>';
+    s += '<rect class="ghit" x="' + (iz + 2 + i * ancho) + '" y="' + ar + '" width="' + ancho + '" height="' + (H - ab - ar) + '" data-tip="' + esc(d.tip) + '"/>';
+    if (i % etqCada === 0) s += '<text x="' + (x + bw / 2) + '" y="' + (H - 7) + '" class="ge" text-anchor="middle">' + esc(d.l) + '</text>';
+  });
+  return s + '</svg>';
+}
+// Lista con barras horizontales (nombre, barra proporcional, monto y detalle)
+function barrasLista(filas) {
+  const max = Math.max(1, ...filas.map(f => Number(f.v) || 0));
+  return '<div class="inf-hb">' + filas.map(f => '<div class="hb" data-tip="' + esc(f.tip || '') + '"><span class="hb-n">' + f.n + '</span>' +
+    '<span class="hb-b"><i style="width:' + Math.max(1.5, 100 * (Number(f.v) || 0) / max).toFixed(1) + '%"></i></span>' +
+    '<span class="hb-v"><b>' + f.val + '</b>' + (f.sub ? '<small>' + f.sub + '</small>' : '') + '</span></div>').join('') + '</div>';
+}
+const pct = (a, b) => b > 0 ? Math.round(100 * a / b) : 0;
+async function abrirInforme() {
+  if (!esAdmin()) return toast('Solo un administrador puede ver el informe de ventas');
+  const cjs = listaCajas();
+  ventana('<div class="v-cab"><h2>' + ico('grafico') + ' Informe de ventas</h2>' +
+    (cjs.length > 1 ? '<select id="iCaja" aria-label="Caja"><option value="">Todas las cajas</option>' + cjs.map(c => '<option value="' + esc(c.id) + '">' + esc(c.nom) + '</option>').join('') + '</select>' : '') + '</div>' +
+    '<div class="inf-per" id="iPer">' + PERIODOS.map(([k, t]) => '<button data-p="' + k + '">' + t + '</button>').join('') + '</div>' +
+    '<div class="inf-fechas oculto" id="iFechas"><label>Desde<input type="date" id="iDesde"></label><label>Hasta<input type="date" id="iHasta"></label></div>' +
+    '<div id="iCuerpo" class="vacio">Cargando…</div>' +
+    '<div class="botones"><button id="iCsv">' + ico('pdf') + ' Descargar planilla</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>' +
+    '<div class="inf-tip oculto" id="iTip"></div>', 'ancha inf-v');
+  if ($('iCaja')) { $('iCaja').value = INF.caja; $('iCaja').onchange = () => { INF.caja = $('iCaja').value; cargarInforme(); }; }
+  $('iPer').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; INF.per = b.dataset.p; INF.todos = false; cargarInforme(); };
+  const fch = () => { if ($('iDesde').value && $('iHasta').value) { INF.desde = $('iDesde').value; INF.hasta = $('iHasta').value; cargarInforme(); } };
+  $('iDesde').onchange = fch; $('iHasta').onchange = fch;
+  $('iCsv').onclick = () => INF.r ? compartirArchivo(new Blob(['﻿' + csvInforme(INF.r)], { type: 'text/csv;charset=utf-8' }),
+    'Informe-ventas-' + INF.r.desde + (INF.r.hasta !== INF.r.desde ? '-a-' + INF.r.hasta : '') + '.csv', 'Informe de ventas', $('iCsv')) : toast('Espera que cargue el informe');
+  // aviso al pasar sobre una barra (mouse) o al tocarla (celular)
+  const tip = $('iTip'), vin = $('ventanaIn');
+  const mostrar = ev => {
+    const t = ev.target.closest && ev.target.closest('[data-tip]');
+    if (!t || !t.dataset.tip || !$('iTip')) { tip.classList.add('oculto'); return; }
+    tip.textContent = t.dataset.tip; tip.classList.remove('oculto');
+    const r = vin.getBoundingClientRect(), x = ev.clientX - r.left + vin.scrollLeft, yy = ev.clientY - r.top + vin.scrollTop;
+    tip.style.left = Math.max(8, Math.min(x - tip.offsetWidth / 2, vin.clientWidth - tip.offsetWidth - 8)) + 'px'; tip.style.top = (yy - tip.offsetHeight - 12) + 'px';
+  };
+  const cu = $('iCuerpo');   // en el cuerpo del informe (la ventana se reutiliza en otras pantallas)
+  cu.addEventListener('mousemove', mostrar); cu.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('[data-tip]')) mostrar(ev); });
+  cu.addEventListener('mouseleave', () => tip.classList.add('oculto'));
+  cargarInforme();
+}
+async function cargarInforme() {
+  const [desde, hasta] = rangoInforme(INF.per), sec = ++INF.sec;
+  $('iPer').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.p === INF.per));
+  $('iFechas').classList.toggle('oculto', INF.per !== 'otro');
+  $('iDesde').value = desde; $('iHasta').value = hasta;
+  if (hasta < desde) { $('iCuerpo').className = 'vacio'; $('iCuerpo').textContent = 'La fecha "Hasta" debe ser igual o posterior a "Desde".'; return; }
+  $('iCuerpo').className = 'vacio'; $('iCuerpo').textContent = 'Cargando…';
+  try {
+    const r = await rpc('pos_informe', { p: conPase({ us: usuario && usuario.id, desde, hasta, caja: INF.caja || null }) });
+    if (sec !== INF.sec || !$('iCuerpo')) return;   // se cerró la ventana o se pidió otro periodo
+    INF.r = r; pintarInforme(r);
+  } catch (e) {
+    if (sec !== INF.sec || !$('iCuerpo')) return;
+    INF.r = null; $('iCuerpo').className = 'vacio';
+    $('iCuerpo').textContent = e instanceof ErrorRed ? 'Necesitas internet para ver el informe de ventas.' : e.message;
+  }
+}
+function pintarInforme(r) {
+  const T = r.totales || {}, N = Number, n = N(T.ventas) || 0, tot = N(T.total) || 0, A = r.anterior || {}, dias = N(r.dias) || 1;
+  const nomP = r.desde === r.hasta ? fechaD(r.desde).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' }) : fechaCorta(r.desde) + ' al ' + fechaCorta(r.hasta);
+  let cmp = '';
+  if (N(A.total) > 0) {
+    const d = Math.round(100 * (tot - N(A.total)) / N(A.total));
+    cmp = '<span class="inf-cmp ' + (d > 0 ? 'sube' : d < 0 ? 'baja' : '') + '">' + (d > 0 ? '▲ ' : d < 0 ? '▼ ' : '') + Math.abs(d) + ' %</span><small>frente a ' +
+      (dias === 1 ? 'el día anterior' : 'los ' + dias + ' días anteriores') + ' (' + plata(A.total) + ')</small>';
+  } else cmp = '<small>' + (dias === 1 ? 'El día anterior' : 'Los ' + dias + ' días anteriores') + ' no tuvo ventas</small>';
+  let h = '<p class="inf-nom">' + esc(nomP.replace(/^./, c => c.toUpperCase())) + (INF.caja ? ' · ' + esc((listaCajas().find(c => c.id === INF.caja) || {}).nom || '') : '') + '</p>';
+  h += '<div class="inf-kpi"><div class="k k-tot"><span>Total vendido</span><b>' + plata(tot) + '</b><div class="k-cmp">' + cmp + '</div></div>' +
+    '<div class="k"><span>Ventas</span><b>' + n.toLocaleString('es-CL') + '</b><small>' + (dias > 1 ? (Math.round(10 * n / dias) / 10).toLocaleString('es-CL') + ' por día' : '&nbsp;') + '</small></div>' +
+    '<div class="k"><span>Venta promedio</span><b>' + plata(n ? tot / n : 0) + '</b><small>por cliente</small></div>' +
+    '<div class="k"><span>Unidades</span><b>' + Math.round(N(T.unidades) || 0).toLocaleString('es-CL') + '</b><small>vendidas</small></div></div>';
+  const ex = [N(T.descuento) ? 'Descuentos ' + plata(T.descuento) : '', N(T.anuladas) ? 'Anuladas: ' + T.anuladas + ' (' + plata(T.anulado_total) + ')' : '', N(T.exento) ? 'Exento de IVA ' + plata(T.exento) : ''].filter(Boolean);
+  if (ex.length) h += '<p class="mut inf-ex">' + ex.join(' · ') + '</p>';
+  if (!n) { $('iCuerpo').className = ''; $('iCuerpo').innerHTML = h + '<div class="vacio">' + ico('grafico') + '<br>No hay ventas en este periodo.</div>'; return; }
+  // Gráfico principal: por día; un solo día → por hora (solo el horario con ventas)
+  const pd = r.por_dia || [], ph = r.por_hora || [];
+  if (dias > 1) {
+    const anchoG = ($('iCuerpo').clientWidth || 660) - 80, corto = dias <= 10 && anchoG / dias > 52;
+    const cada = [1, 2, 3, 7, 14, 30, 60].find(k => anchoG / dias * k >= (corto ? 52 : 26)) || 60;
+    h += '<div class="titulo">Ventas por día</div><div class="inf-caja">' + barrasSVG(pd.map(d => ({
+      v: N(d.total), l: corto ? fechaD(d.d).toLocaleDateString('es-CL', { weekday: 'short', day: 'numeric' }).replace('.', '') : String(fechaD(d.d).getDate()),
+      tip: fechaD(d.d).toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'short' }) + ': ' + plata(d.total) + ' · ' + d.ventas + (N(d.ventas) === 1 ? ' venta' : ' ventas') })), cada) +
+      '<details class="inf-tabla"><summary>Ver los números por día</summary><div class="filas">' + pd.map(d => '<div class="fila"><span>' + esc(fechaD(d.d).toLocaleDateString('es-CL', { weekday: 'short', day: 'numeric', month: 'short' })) +
+      '</span><small class="mut">' + d.ventas + ' ventas</small> <b>' + plata(d.total) + '</b></div>').join('') + '</div></details></div>';
+  }
+  const conV = ph.filter(x => N(x.ventas) > 0), h0 = conV.length ? Math.max(0, conV[0].h - 1) : 8, h1 = conV.length ? Math.min(23, conV[conV.length - 1].h + 1) : 20;
+  const horas = ph.filter(x => x.h >= h0 && x.h <= h1);
+  const pico = conV.slice().sort((a, b) => N(b.total) - N(a.total))[0];
+  h += '<div class="titulo">' + (dias > 1 ? 'Horas con más ventas' : 'Ventas por hora') + (pico ? ' <span class="inf-pico">más vendida: ' + pico.h + ':00 a ' + (pico.h + 1) + ':00</span>' : '') + '</div>' +
+    '<div class="inf-caja">' + barrasSVG(horas.map(x => ({ v: N(x.total), l: x.h + 'h', tip: x.h + ':00 a ' + (x.h + 1) + ':00: ' + plata(x.total) + ' · ' + x.ventas + (N(x.ventas) === 1 ? ' venta' : ' ventas') })),
+      (($('iCuerpo').clientWidth || 660) - 80) / horas.length >= 30 ? 1 : 2) + '</div>';
+  // Medios de pago y vendedores
+  const pm = r.por_medio || [], pv = r.por_vendedor || [];
+  h += '<div class="dos-col"><div><div class="titulo">Medios de pago</div>' + barrasLista(pm.map(m => ({ n: esc(MEDIOS[m.medio] || m.medio), v: m.total, val: plata(m.total),
+    sub: pct(N(m.total), tot) + ' % · ' + m.ventas + (N(m.ventas) === 1 ? ' venta' : ' ventas'), tip: (MEDIOS[m.medio] || m.medio) + ': ' + plata(m.total) + ' (' + pct(N(m.total), tot) + ' %)' }))) + '</div>' +
+    '<div><div class="titulo">Vendedores</div>' + barrasLista(pv.map(v => ({ n: esc(v.nom), v: v.total, val: plata(v.total),
+    sub: v.ventas + (N(v.ventas) === 1 ? ' venta' : ' ventas') + ' · prom. ' + plata(N(v.total) / Math.max(1, N(v.ventas))) + (N(v.descuento) ? ' · desc. ' + plata(v.descuento) : ''),
+    tip: v.nom + ': ' + plata(v.total) + ' (' + pct(N(v.total), tot) + ' %)' }))) + '</div></div>';
+  const pc = r.por_caja || [];
+  if (pc.length > 1) h += '<div class="titulo">Cajas</div>' + barrasLista(pc.map(c => ({ n: esc(c.nom), v: c.total, val: plata(c.total), sub: pct(N(c.total), tot) + ' % · ' + c.ventas + ' ventas', tip: c.nom + ': ' + plata(c.total) })));
+  // Productos
+  const ps = (r.productos || []).slice().sort((a, b) => INF.orden === 'unidades' ? N(b.unidades) - N(a.unidades) || N(b.total) - N(a.total) : N(b.total) - N(a.total));
+  const ver = INF.todos ? ps : ps.slice(0, 10), nP = N(r.productos_n) || ps.length;
+  h += '<div class="titulo inf-tp">Productos más vendidos <span class="seg-inf" id="iOrden"><button data-o="total"' + (INF.orden === 'total' ? ' class="sel"' : '') + '>Por monto</button>' +
+    '<button data-o="unidades"' + (INF.orden === 'unidades' ? ' class="sel"' : '') + '>Por unidades</button></span></div>' +
+    barrasLista(ver.map((p, i) => {
+      const u = Math.round(N(p.unidades) * 1000) / 1000;
+      return { n: '<em class="inf-rk">' + (i + 1) + '</em>' + esc(p.nom), v: INF.orden === 'unidades' ? p.unidades : p.total,
+        val: INF.orden === 'unidades' ? u.toLocaleString('es-CL') + ' u.' : plata(p.total),
+        sub: (INF.orden === 'unidades' ? plata(p.total) : u.toLocaleString('es-CL') + ' u.') + ' · ' + pct(N(p.total), tot) + ' %', tip: p.nom + ': ' + plata(p.total) + ' · ' + u.toLocaleString('es-CL') + ' unidades' };
+    })) +
+    (ps.length > 10 ? '<button class="enlace inf-mas" id="iTodos">' + (INF.todos ? 'Ver solo los 10 primeros' : 'Ver los ' + ps.length + ' productos' + (nP > ps.length ? ' (de ' + nP + ')' : '')) + '</button>' : '');
+  const pf = r.por_familia || [];
+  if (pf.length > 1) h += '<div class="titulo">Familias</div>' + barrasLista(pf.map(f => ({ n: esc(f.fam), v: f.total, val: plata(f.total),
+    sub: pct(N(f.total), tot) + ' % · ' + Math.round(N(f.unidades)).toLocaleString('es-CL') + ' u.', tip: f.fam + ': ' + plata(f.total) })));
+  $('iCuerpo').className = ''; $('iCuerpo').innerHTML = h;
+  $('iOrden').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; INF.orden = b.dataset.o; pintarInforme(r); };
+  if ($('iTodos')) $('iTodos').onclick = () => { INF.todos = !INF.todos; pintarInforme(r); };
+}
+// Planilla (CSV con ; para Excel en español)
+function csvInforme(r) {
+  const c = v => { const s = String(v == null ? '' : v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }, f = a => a.map(c).join(';'), T = r.totales || {}, L = [];
+  const cj = INF.caja ? (listaCajas().find(x => x.id === INF.caja) || {}).nom : 'Todas las cajas';
+  L.push(f(['Informe de ventas', (negocio && negocio.negocio && negocio.negocio.nombre) || '']), f(['Desde', r.desde]), f(['Hasta', r.hasta]), f(['Caja', cj]), '');
+  L.push(f(['Total vendido', Math.round(T.total)]), f(['Ventas', T.ventas]), f(['Venta promedio', Math.round(Number(T.ventas) ? T.total / T.ventas : 0)]), f(['Unidades', T.unidades]),
+    f(['Descuentos', Math.round(T.descuento)]), f(['Exento de IVA', Math.round(T.exento)]), f(['Anuladas', T.anuladas]), f(['Monto anulado', Math.round(T.anulado_total)]),
+    f(['Periodo anterior (' + (r.anterior || {}).desde + ' a ' + (r.anterior || {}).hasta + ')', Math.round((r.anterior || {}).total || 0)]), '');
+  L.push(f(['Día', 'Ventas', 'Total']), ...(r.por_dia || []).map(d => f([d.d, d.ventas, Math.round(d.total)])), '');
+  L.push(f(['Hora', 'Ventas', 'Total']), ...(r.por_hora || []).filter(x => Number(x.ventas)).map(x => f([x.h + ':00', x.ventas, Math.round(x.total)])), '');
+  L.push(f(['Medio de pago', 'Ventas', 'Total']), ...(r.por_medio || []).map(m => f([MEDIOS[m.medio] || m.medio, m.ventas, Math.round(m.total)])), '');
+  L.push(f(['Vendedor', 'Ventas', 'Total', 'Descuentos']), ...(r.por_vendedor || []).map(v => f([v.nom, v.ventas, Math.round(v.total), Math.round(v.descuento || 0)])), '');
+  L.push(f(['Caja', 'Ventas', 'Total']), ...(r.por_caja || []).map(x => f([x.nom, x.ventas, Math.round(x.total)])), '');
+  L.push(f(['Producto', 'Código', 'Unidades', 'Total', 'Ventas']), ...(r.productos || []).map(p => f([p.nom, p.cod || '', p.unidades, Math.round(p.total), p.ventas])), '');
+  L.push(f(['Familia', 'Unidades', 'Total']), ...(r.por_familia || []).map(x => f([x.fam, x.unidades, Math.round(x.total)])));
+  return L.join('\r\n') + '\r\n';
+}
+// Compartir (celular) o descargar (PC) un archivo cualquiera
+async function compartirArchivo(blob, nombre, titulo, boton) {
+  if (compartiendo) return; compartiendo = true;
+  const txt = boton && boton.innerHTML; if (boton) { boton.disabled = true; boton.textContent = 'Preparando…'; }
+  try {
+    const P = (window.Capacitor && Capacitor.Plugins) || {};
+    if (nativo() && P.Filesystem && P.Share) {
+      const r = await P.Filesystem.writeFile({ path: nombre, data: aBase64(new Uint8Array(await blob.arrayBuffer())), directory: 'CACHE' });
+      await P.Share.share({ title: titulo, files: [r.uri], dialogTitle: titulo });
+    } else {
+      const f = typeof File === 'function' ? new File([blob], nombre, { type: blob.type }) : null;
+      if (!esPC() && f && navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: titulo });
+      else { descargar(blob, nombre); toast('Guardado en Descargas: ' + nombre); }
+    }
+  } catch (e) {
+    if (!(e && (e.name === 'AbortError' || /cancel/i.test(e.message || '')))) toast('No se pudo compartir: ' + ((e && e.message) || e));
+  } finally {
+    compartiendo = false; if (boton) { boton.disabled = false; boton.innerHTML = txt; }
+  }
+}
+
 // ---------- ventas del día ----------
 function hoyISO(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 async function abrirVentas(dia) {
@@ -3390,14 +3644,14 @@ function pintarInicio() {
     b('iEgreso', 'sale', 'Egreso de efectivo', 'Pago a proveedor o retiro' + (movCola.length ? ' · ' + movCola.length + ' por enviar' : ''), 't-rojo') +
     b('iVentas', 'recibo', 'Ventas del día', pend ? pend + ' por enviar' : '', 't-azul') +
     b('iCierre', 'candado', 'Cierre de caja', cajaAct().nom, 't-gris') +
-    (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') : '') +
+    (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') : '') +
     (sinStock ? b('iStock', 'alerta', 'Stock por completar', sinStock + (sinStock === 1 ? ' producto' : ' productos'), 'aviso-i t-ambar') : '') +
     b('iUsuario', 'usuario', 'Cambiar de usuario', usuario ? usuario.nom : '', 't-gris');
   $('iVender').onclick = () => pantalla('pVenta');
   $('iVentas').onclick = () => abrirVentas();
   $('iCierre').onclick = () => abrirCierre();
   const si = (id, f) => { if ($(id)) $(id).onclick = f; };
-  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos());
+  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme);
   $('iIngreso').onclick = () => abrirMov('ingreso'); $('iEgreso').onclick = () => abrirMov('egreso');
   $('iUsuario').onclick = () => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
 }
@@ -3420,7 +3674,7 @@ $('hMenu').onclick = () => {
     it('mVentas', 'recibo', 'Ventas del día', 'Comprobantes', 't-azul') +
     it('mIngreso', 'entra', 'Ingreso de efectivo', 'Sencillo, aporte…', 't-verde') + it('mEgreso', 'sale', 'Egreso de efectivo', 'Proveedor o retiro', 't-rojo') +
     it('mCierre', 'candado', 'Cierre de caja', cj, 't-gris') + '</div>' +
-    (adm ? '<div class="titulo">Administración</div><div class="menu-lista">' + it('mCajas', 'monitor', 'Cajas', 'Este equipo: ' + cj, 't-azul') +
+    (adm ? '<div class="titulo">Administración</div><div class="menu-lista">' + it('mInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') + it('mCajas', 'monitor', 'Cajas', 'Este equipo: ' + cj, 't-azul') +
       (escritorio() ? it('mImpresora', 'imprimir', 'Impresora y cajón', '', 't-gris') + it('mCajon', 'billete', 'Abrir cajón', '', 't-verde') : '') +
       it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') +
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
@@ -3436,6 +3690,7 @@ $('hMenu').onclick = () => {
   $('mIngreso').onclick = () => abrirMov('ingreso'); $('mEgreso').onclick = () => abrirMov('egreso');
   $('mCierre').onclick = () => abrirCierre();
   if ($('mCajas')) $('mCajas').onclick = abrirCajas;
+  if ($('mInforme')) $('mInforme').onclick = abrirInforme;
   if ($('mImpresora')) $('mImpresora').onclick = abrirImpresora;
   if ($('mCajon')) $('mCajon').onclick = () => { cerrarVentana(); abrirCajon(); };
   if ($('mBotones')) $('mBotones').onclick = abrirBotones;

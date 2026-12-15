@@ -142,6 +142,13 @@ def versiones(base):
     return resultados(psql(base, "-f", os.path.join(AQUI, "versiones.sql")).stderr)
 
 
+def informe(base):
+    for _ in range(2):  # dos veces: el script se puede repetir sin daño
+        for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "informe.sql"):
+            archivo(base, os.path.join(SQL, f))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "informe.sql")).stderr)
+
+
 def cajas(base):
     for f in ("nucleo.sql", "seguridad.sql", "pos.sql"):
         archivo(base, os.path.join(SQL, f))
@@ -187,6 +194,7 @@ if __name__ == "__main__":
     ok &= escenario("varias_cuentas", varias_cuentas)
     ok &= escenario("dos_cajas", dos_cajas)
     ok &= escenario("guias", guias)
+    ok &= escenario("informe", informe)
     ok &= escenario("seguridad", seguridad)
     ok &= escenario("cajas", cajas)
     ok &= escenario("estricta", estricta)

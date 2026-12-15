@@ -181,6 +181,23 @@ async function conectar(page, S) {
       S.ventas.push({ id: p.id, p, res, estado: 'ok' });
       return json(res);
     }
+    if (ruta === '/rest/v1/rpc/pos_informe') {   // informe de ventas: datos de ejemplo según el periodo pedido
+      const p = cuerpo.p; S.informes = (S.informes || []).concat([p]);
+      { const [, err] = quien(p.us, p.pase, true); if (err) return prohibido(err); }
+      const d0 = new Date(p.desde + 'T12:00:00'), d1 = new Date(p.hasta + 'T12:00:00'), dias = Math.round((d1 - d0) / 864e5) + 1, pd = [];
+      for (let i = 0; i < dias; i++) { const d = new Date(d0); d.setDate(d.getDate() + i); const v = i % 3 === 1 ? 0 : 2 + (i % 4); pd.push({ d: d.toISOString().slice(0, 10), ventas: v, total: v * 4500 }); }
+      const total = pd.reduce((a, x) => a + x.total, 0), ventas = pd.reduce((a, x) => a + x.ventas, 0), f = total / 100000;
+      const prods = Array.from({ length: 14 }, (_, i) => ({ pid: 'x' + i, nom: 'Producto ' + (i + 1), cod: '78' + i, unidades: i === 13 ? 500 : 20 - i, total: Math.round((14 - i) * 1000 * f + 1), ventas: 3 }));
+      return json(p.caja === 'k2' ? { desde: p.desde, hasta: p.hasta, dias, caja: 'k2', totales: { ventas: 0, total: 0, unidades: 0, descuento: 0, exento: 0, anuladas: 0, anulado_total: 0 }, anterior: { total: 0, ventas: 0 }, por_dia: [], por_hora: [], por_medio: [], por_vendedor: [], por_caja: [], productos: [], productos_n: 0, por_familia: [] } : {
+        desde: p.desde, hasta: p.hasta, dias, caja: p.caja || null,
+        totales: { ventas, total, unidades: 321, descuento: 1500, exento: 4000, anuladas: 1, anulado_total: 990 },
+        anterior: { desde: '2000-01-01', hasta: '2000-01-07', ventas: 10, total: Math.round(total / 1.25) },
+        por_dia: pd, por_hora: Array.from({ length: 24 }, (_, h) => ({ h, ventas: h >= 9 && h <= 20 ? (h === 18 ? 9 : 2) : 0, total: h >= 9 && h <= 20 ? (h === 18 ? 40000 : 9000) : 0 })),
+        por_medio: [{ medio: 'efectivo', ventas: 10, total: Math.round(total * 0.6) }, { medio: 'debito', ventas: 6, total: total - Math.round(total * 0.6) }],
+        por_vendedor: [{ us: 'adm1', nom: 'Cristobal', ventas: 9, total: Math.round(total * 0.7), descuento: 1500 }, { us: 'emp1', nom: 'Ana', ventas: 7, total: total - Math.round(total * 0.7), descuento: 0 }],
+        por_caja: [{ caja: 'principal', nom: 'Caja 1', ventas: 12, total: Math.round(total * 0.8) }, { caja: 'k2', nom: 'Caja 2', ventas: 4, total: total - Math.round(total * 0.8) }],
+        productos: prods, productos_n: 14, por_familia: [{ fam: 'Bebidas', total: Math.round(total * 0.5), unidades: 200 }, { fam: 'Galletas', total: total - Math.round(total * 0.5), unidades: 121 }] });
+    }
     if (ruta === '/rest/v1/rpc/pos_resumen') {
       const ok = S.ventas.filter(v => v.estado === 'ok'), por = {};
       for (const v of ok) { por[v.p.medio] = por[v.p.medio] || { ventas: 0, total: 0 }; por[v.p.medio].ventas++; por[v.p.medio].total += v.res.total; }
@@ -2429,6 +2446,89 @@ async function pruebaBoleta(browser) {
   await ctx.close();
 }
 
+// Informe de ventas (solo administrador): periodos, comparación, gráficos, productos, cajas y planilla
+async function pruebaInforme(browser) {
+  const S = nuevoServidor(); S.cajas = [{ id: 'k2', nom: 'Caja 2', del: false }];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  await page.click('#pinUsuarios button:has-text("Cristobal")');
+  for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  ok(await page.isVisible('#iInforme'), 'informe: el administrador lo tiene en el Inicio');
+  await page.click('#iInforme'); await page.waitForSelector('.inf-kpi');
+  const hoy = await page.evaluate(() => hoyISO()), hace6 = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() - 6); return hoyISO(d); });
+  let p = S.informes.slice(-1)[0];
+  ok(p.desde === hace6 && p.hasta === hoy && p.us === 'adm1' && !!p.pase && !p.caja, 'informe: parte con los últimos 7 días, con el pase del administrador');
+  const kpi = await texto(page, '.inf-kpi');
+  ok(/Total vendido\$[\d.]+/.test(kpi) && kpi.includes('▲ 25 %') && kpi.includes('frente a los 7 días anteriores') && kpi.includes('Venta promedio') && kpi.includes('321'),
+     'informe: total, comparación con los 7 días anteriores (▲ 25 %), ventas, promedio y unidades');
+  ok((await texto(page, '#iCuerpo')).includes('Descuentos $1.500') && (await texto(page, '#iCuerpo')).includes('Anuladas: 1 ($990)'), 'informe: descuentos y anuladas');
+  ok(await page.locator('.titulo:has-text("Ventas por día") + .inf-caja .gbar').count() === 5, 'informe: gráfico por día (7 días, 2 sin ventas = 5 barras)');
+  ok((await texto(page, '.inf-pico')).includes('18:00 a 19:00'), 'informe: marca la hora con más ventas');
+  await page.hover('.titulo:has-text("Ventas por día") + .inf-caja .ghit >> nth=0');
+  ok(await page.isVisible('#iTip') && /: \$[\d.]+ · \d+ ventas/.test(await texto(page, '#iTip')), 'informe: al pasar sobre una barra muestra el día, el monto y las ventas');
+  ok((await page.locator('.inf-tabla .fila').count()) === 7, 'informe: los números por día también en una lista');
+  const cuerpo = await texto(page, '#iCuerpo');
+  ok(cuerpo.includes('Efectivo') && cuerpo.includes('60 %') && cuerpo.includes('Cristobal') && cuerpo.includes('Caja 2') && cuerpo.includes('Bebidas'),
+     'informe: medios de pago (%), vendedores, cajas y familias');
+  ok((await page.locator('.inf-hb .hb:has(.inf-rk)').count()) === 10 && (await texto(page, '#iTodos')).includes('Ver los 14 productos'), 'informe: 10 productos más vendidos y "Ver los 14"');
+  await page.click('#iTodos'); ok((await page.locator('.inf-hb .hb:has(.inf-rk)').count()) === 14, 'informe: ver todos los productos');
+  await page.click('#iOrden button[data-o="unidades"]');
+  ok((await texto(page, '.inf-hb .hb:has(.inf-rk) >> nth=0')).includes('Producto 14') && (await texto(page, '.inf-hb .hb:has(.inf-rk) >> nth=0')).includes('500 u.'),
+     'informe: ordenar por unidades');
+  await page.evaluate(() => { document.getElementById('ventanaIn').scrollTop = 0; }); await page.mouse.move(5, 5);
+  await foto(page, 'informe-pc');
+  await page.evaluate(() => document.querySelector('.titulo.inf-tp').scrollIntoView()); await foto(page, 'informe-pc-2');
+  // Planilla
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#iCsv')]);
+  const csv = fs.readFileSync(await dl.path(), 'utf8');
+  ok(dl.suggestedFilename() === 'Informe-ventas-' + hace6 + '-a-' + hoy + '.csv' && csv.startsWith('\ufeff') && csv.includes('Total vendido;') && csv.includes('Producto;Código;Unidades;Total;Ventas') &&
+     csv.includes('Vendedor;Ventas;Total;Descuentos') && csv.includes('Efectivo;10;'), 'informe: descarga la planilla (CSV para Excel) con todo el detalle');
+  // Hoy: por hora
+  await page.click('#iPer button[data-p="hoy"]'); await page.waitForFunction(() => /Ventas por hora/.test(document.getElementById('iCuerpo').textContent));
+  p = S.informes.slice(-1)[0];
+  ok(p.desde === hoy && p.hasta === hoy && (await texto(page, '#iCuerpo')).includes('Ventas por hora') && !(await texto(page, '#iCuerpo')).includes('Ventas por día')
+     && (await texto(page, '.k-cmp')).includes('el día anterior'), 'informe: "Hoy" muestra las ventas por hora y compara con el día anterior');
+  await page.click('#iPer button[data-p="mesant"]'); await page.waitForTimeout(150);
+  p = S.informes.slice(-1)[0];
+  ok(await page.evaluate(([a, b]) => { const h = new Date(), x = new Date(h.getFullYear(), h.getMonth() - 1, 1), y = new Date(h.getFullYear(), h.getMonth(), 0); return a === hoyISO(x) && b === hoyISO(y); }, [p.desde, p.hasta]),
+     'informe: "Mes anterior" pide del 1 al último día del mes pasado');
+  await page.click('#iPer button[data-p="otro"]');
+  ok(await page.isVisible('#iDesde'), 'informe: "Elegir fechas" muestra Desde y Hasta');
+  await page.fill('#iDesde', '2026-11-01'); await page.dispatchEvent('#iDesde', 'change');
+  await page.fill('#iHasta', '2026-11-30'); await page.dispatchEvent('#iHasta', 'change'); await page.waitForTimeout(150);
+  p = S.informes.slice(-1)[0];
+  ok(p.desde === '2026-11-01' && p.hasta === '2026-11-30', 'informe: con fechas elegidas');
+  await page.selectOption('#iCaja', 'k2'); await page.waitForTimeout(150);
+  ok(S.informes.slice(-1)[0].caja === 'k2' && (await texto(page, '#iCuerpo')).includes('No hay ventas en este periodo'), 'informe: filtro por caja (sin ventas: lo dice)');
+  S.caido = true; await page.selectOption('#iCaja', ''); await page.waitForTimeout(200);
+  ok((await texto(page, '#iCuerpo')).includes('Necesitas internet'), 'informe: sin internet lo avisa');
+  S.caido = false;
+  await page.evaluate(() => cerrarVentana());
+  // Menú → Informe de ventas
+  await page.click('#iMenu'); ok(await page.isVisible('#mInforme'), 'informe: también en el Menú (Administración)'); await page.click('#mInforme');
+  await page.waitForSelector('.inf-kpi'); await page.evaluate(() => cerrarVentana());
+  // Celular
+  await page.setViewportSize({ width: 390, height: 844 });
+  { await page.click('#iInforme'); await page.waitForSelector('.inf-kpi');
+    ok(await page.evaluate(() => document.getElementById('ventanaIn').scrollWidth <= document.getElementById('ventanaIn').clientWidth + 1), 'informe (celular): sin desborde a lo ancho');
+    await page.click('#iPer button[data-p="30"]'); await page.waitForTimeout(200);
+    await foto(page, 'cel-14-informe');
+    await page.evaluate(() => document.querySelector('.titulo.inf-tp').scrollIntoView()); await foto(page, 'cel-15-informe'); await page.evaluate(() => cerrarVentana()); }
+  // Vendedor: no lo ve
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); });
+  await page.click('#pinUsuarios button:has-text("Ana")');
+  for (const d of '5555') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  ok(!(await page.isVisible('#iInforme')), 'informe: un vendedor no lo tiene en el Inicio');
+  await page.click('#iMenu'); ok(!(await page.isVisible('#mInforme')), 'informe: ni en el Menú');
+  ok(!errores.length, 'informe: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaVersion(browser) {
   // Web / programa de Windows: si la página publicada cambia, avisa para actualizar
   let S = nuevoServidor(), pagina = '<html>caja v1</html>', pedidas = 0;
@@ -2487,7 +2587,7 @@ async function pruebaVersion(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

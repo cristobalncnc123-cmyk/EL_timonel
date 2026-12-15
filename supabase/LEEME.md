@@ -7,6 +7,7 @@ Cada app se vende por separado. Si un negocio tiene más de una, se conectan sol
 |--------------|---------------------------------------------------------------|-------|
 | `nucleo.sql` | Negocios, licencias, seguridad por negocio. Migra lo que ya hay. | 1     |
 | `pos.sql`    | Punto de venta: ventas, comprobante interno, cobro, anular, resumen. | 2     |
+| `informe.sql` | Informe de ventas de la Caja: `pos_informe(p)` (solo lectura, admin con pase): totales, comparación con el periodo anterior, por día, hora, medio de pago, vendedor, caja, producto y familia (hasta 366 días). Va después de `pos.sql` y `seguridad.sql`. | 2b |
 | `admin.sql`  | Panel de administración: operadores y funciones `op_*`.        | 3     |
 | `inventario.sql` | Stock por movimientos (trigger `inv_mov_stock`).            | 4     |
 | `guias.sql`  | Guías de despacho y consignación: clientes, listas de precios, guías, auditoría. | 5     |
