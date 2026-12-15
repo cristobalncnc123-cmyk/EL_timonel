@@ -120,6 +120,10 @@ create table if not exists public.guias (
   srv         bigint not null default 0,
   unique (negocio_id, tipo, numero)
 );
+-- IVA (precios brutos, con IVA incluido). Exento: el del producto enlazado (productos.exento, lo marcan la Caja o el
+-- Inventario) o, sin producto, el del precio (guia_precios.exento). guias.exento = parte exenta del total (abono repartido).
+alter table public.guia_precios add column if not exists exento boolean not null default false;
+alter table public.guias        add column if not exists exento numeric(14, 0) not null default 0;
 create index if not exists guias_negocio_t   on public.guias (negocio_id, t desc);
 create index if not exists guias_negocio_f   on public.guias (negocio_id, fecha);
 
@@ -137,6 +141,7 @@ create table if not exists public.guia_items (
   pack       int not null default 1,
   primary key (guia_id, n)
 );
+alter table public.guia_items add column if not exists exento boolean not null default false;
 
 create table if not exists public.auditoria (
   id         bigint generated always as identity primary key,
@@ -307,6 +312,9 @@ declare
   v_k      text;
   v_pos    int;
   v_sub    numeric := 0;
+  v_exsub  numeric := 0;
+  v_exi    boolean;
+  v_exento numeric := 0;
   v_abono  numeric := round(coalesce(nullif(p->>'abono', '')::numeric, 0));
   v_cli    public.clientes;
   v_c      jsonb := coalesce(p->'cliente', '{}'::jsonb);
@@ -326,7 +334,7 @@ begin
   end if;
   if found and not v_editar then        -- reintento de una guía ya creada
     return jsonb_build_object('id', v_ex.id, 'numero', v_ex.numero, 'tipo', v_ex.tipo, 'subtotal', v_ex.subtotal,
-                              'abono', v_ex.abono, 'total', v_ex.total, 'inv', v_ex.inv,
+                              'abono', v_ex.abono, 'total', v_ex.total, 'exento', v_ex.exento, 'inv', v_ex.inv,
                               'repetida', true, 'alertas', '[]'::jsonb);
   end if;
   if v_editar and v_ex.id is null then
@@ -390,17 +398,21 @@ begin
       raise exception 'Producto no encontrado: %.', coalesce(v_it->>'cod', '?') using errcode = '22023';
     end if;
     v_pre := coalesce((v_keep->>v_k)::numeric, v_pr.pre);
+    v_exi := coalesce((select exento from public.productos where id = v_pr.pid and negocio_id = v_neg), v_pr.exento, false);
     select i - 1 into v_pos from jsonb_array_elements(v_items) with ordinality a(x, i)
      where x->>'k' = v_k;
     if v_pos is not null then
       v_items := jsonb_set(v_items, array[v_pos::text, 'cant'], to_jsonb((v_items->v_pos->>'cant')::numeric + v_cant));
     else
       v_items := v_items || jsonb_build_object('k', v_k, 'lista', v_pr.lista, 'cod', v_pr.cod, 'nom', v_pr.nom,
-                                               'cant', v_cant, 'pre', v_pre, 'pid', v_pr.pid, 'pack', v_pr.pack);
+                                               'cant', v_cant, 'pre', v_pre, 'pid', v_pr.pid, 'pack', v_pr.pack,
+                                               'exento', v_exi);
     end if;
     v_pos := null; v_pr := null;
   end loop;
-  select sum(round((x->>'cant')::numeric * (x->>'pre')::numeric)) into v_sub from jsonb_array_elements(v_items) x;
+  select sum(round((x->>'cant')::numeric * (x->>'pre')::numeric)),
+         coalesce(sum(round((x->>'cant')::numeric * (x->>'pre')::numeric)) filter (where (x->>'exento')::boolean), 0)
+    into v_sub, v_exsub from jsonb_array_elements(v_items) x;
 
   if v_sub < 0 then
     raise exception 'El total de la guía no puede quedar negativo.' using errcode = '22023';
@@ -409,6 +421,8 @@ begin
   if v_abono < 0 or v_abono > v_sub then
     raise exception 'Abono inválido: debe estar entre $0 y el subtotal.' using errcode = '22023';
   end if;
+  -- parte exenta del total: el abono se reparte en proporción entre lo afecto y lo exento
+  v_exento := case when v_sub > 0 then least(greatest(round(v_exsub * (v_sub - v_abono) / v_sub), 0), v_sub - v_abono) else 0 end;
 
   -- Cliente: el guardado (si viene su id) o los datos escritos en la guía
   if nullif(v_c->>'id', '') is not null then
@@ -429,7 +443,7 @@ begin
       cli_dir = coalesce(v_cli.dir, left(trim(v_c->>'dir'), 150)),
       cli_tel = coalesce(v_cli.tel, left(trim(v_c->>'tel'), 40)),
       cli_pago = coalesce(v_cli.pago, left(trim(v_c->>'pago'), 40)),
-      doc = v_doc, subtotal = v_sub, abono = v_abono, total = v_sub - v_abono,
+      doc = v_doc, subtotal = v_sub, abono = v_abono, total = v_sub - v_abono, exento = v_exento,
       edit_t = now(), edit_us_nom = v_u.nom, srv = public.ahora_ms()
     where id = v_id;
     -- Stock: solo la diferencia, y solo si la guía movió inventario
@@ -450,7 +464,7 @@ begin
     v_inv := public.tiene_modulo('inventario');
     v_num := public.siguiente_numero(v_neg, 'guia_' || v_tipo);
     insert into public.guias (id, negocio_id, tipo, numero, fecha, cli_id, cli_cod, cli_nom, cli_rut, cli_dir, cli_tel,
-                              cli_pago, doc, subtotal, abono, total, pago, us, us_nom, inv, srv)
+                              cli_pago, doc, subtotal, abono, total, exento, pago, us, us_nom, inv, srv)
     values (v_id, v_neg, v_tipo, v_num, (now() at time zone coalesce(v_zona, 'America/Santiago'))::date,
             v_cli.id,
             coalesce(v_cli.cod::text, left(nullif(trim(v_c->>'cod'), ''), 50)),
@@ -459,7 +473,7 @@ begin
             coalesce(v_cli.dir, left(trim(v_c->>'dir'), 150)),
             coalesce(v_cli.tel, left(trim(v_c->>'tel'), 40)),
             coalesce(v_cli.pago, left(trim(v_c->>'pago'), 40)),
-            v_doc, v_sub, v_abono, v_sub - v_abono,
+            v_doc, v_sub, v_abono, v_sub - v_abono, v_exento,
             case when v_tipo = 'consignacion' then 'pendiente' end,
             v_u.id, v_u.nom, v_inv, public.ahora_ms());
     v_ref := public.guia_tipo_txt(v_tipo) || ' N° ' || v_num;
@@ -468,16 +482,17 @@ begin
     end if;
   end if;
 
-  insert into public.guia_items (guia_id, n, negocio_id, lista, cod, nom, cant, pre, total, pid, pack)
+  insert into public.guia_items (guia_id, n, negocio_id, lista, cod, nom, cant, pre, total, pid, pack, exento)
   select v_id, i, v_neg, x->>'lista', x->>'cod', x->>'nom', (x->>'cant')::numeric, (x->>'pre')::numeric,
-         round((x->>'cant')::numeric * (x->>'pre')::numeric), nullif(x->>'pid', ''), coalesce((x->>'pack')::int, 1)
+         round((x->>'cant')::numeric * (x->>'pre')::numeric), nullif(x->>'pid', ''), coalesce((x->>'pack')::int, 1),
+         coalesce((x->>'exento')::boolean, false)
     from jsonb_array_elements(v_items) with ordinality a(x, i);
 
   perform public.guia_auditar(v_neg, v_u, case when v_editar then 'GUIA_EDITADA' else 'GUIA_CREADA' end,
                               v_ref || ' total ' || (v_sub - v_abono));
 
   return jsonb_build_object('id', v_id, 'numero', v_num, 'tipo', v_tipo, 'subtotal', v_sub, 'abono', v_abono,
-                            'total', v_sub - v_abono, 'inv', v_inv, 'repetida', false, 'alertas', v_al);
+                            'total', v_sub - v_abono, 'exento', v_exento, 'inv', v_inv, 'repetida', false, 'alertas', v_al);
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -648,6 +663,7 @@ declare
   v_pu    numeric;
   v_pre   numeric;
   v_pid   text := nullif(p->>'pid', '');
+  v_exe   boolean;
   v_pct   numeric;
   v_r     public.guia_precios;
 begin
@@ -676,6 +692,7 @@ begin
   v_pack := coalesce(nullif(p->>'pack', '')::int, v_ant.pack, 1);
   v_pu   := nullif(p->>'pu', '')::numeric;
   v_pre  := case when v_pu is not null then v_pu * v_pack else nullif(p->>'pre', '')::numeric end;
+  v_exe  := coalesce(nullif(p->>'exento', '')::boolean, v_ant.exento, false);   -- sin dato: se mantiene
   if v_nom = '' then
     raise exception 'Escribe el nombre del producto.' using errcode = '22023';
   end if;
@@ -699,10 +716,10 @@ begin
     end if;
   end if;
 
-  insert into public.guia_precios (negocio_id, lista, cod, nom, pre, pu, pack, pid, u, del)
-  values (v_neg, v_l, v_cod, v_nom, v_pre, v_pu, v_pack, v_pid, public.ahora_ms(), false)
+  insert into public.guia_precios (negocio_id, lista, cod, nom, pre, pu, pack, pid, exento, u, del)
+  values (v_neg, v_l, v_cod, v_nom, v_pre, v_pu, v_pack, v_pid, v_exe, public.ahora_ms(), false)
   on conflict (negocio_id, lista, cod) do update
-    set nom = excluded.nom, pre = excluded.pre, pu = excluded.pu, pack = excluded.pack, pid = excluded.pid,
+    set nom = excluded.nom, pre = excluded.pre, pu = excluded.pu, pack = excluded.pack, pid = excluded.pid, exento = excluded.exento,
         del = false, u = greatest(public.guia_precios.u + 1, excluded.u)
   returning * into v_r;
 

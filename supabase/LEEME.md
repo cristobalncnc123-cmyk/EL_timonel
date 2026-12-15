@@ -126,6 +126,10 @@ las licencias vencidas y 20 cobros simultáneos.
 
 ## Guías de despacho (guias.sql, aplicado el 2026-12-09)
 
+IVA exento (aplicado el 2026-12-15, migración `guias_iva_exento`): `guia_precios.exento`, `guia_items.exento`, `guias.exento`
+(parte exenta del total, abono repartido en proporción). `guia_guardar` toma el exento del producto enlazado y, sin producto, el del
+precio; `guia_lista` recibe `exento` (sin dato lo mantiene). Precios brutos: neto = round(afecto / 1,19).
+
 App: `guias/index.html` → https://cristobalncnc123-cmyk.github.io/EL_timonel/guias/ (y APK `app.eltimonel.guias`).
 Licencia `guias`. La app solo lee; todo cambio pasa por funciones que revisan licencia, usuario (PIN) y permisos:
 

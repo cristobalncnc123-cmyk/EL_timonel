@@ -85,6 +85,7 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 .lista .anulada{opacity:.6}
 .lista .anulada b{text-decoration:line-through}
 .resultados{margin-top:.5em;max-height:22em;overflow:auto}
+.etq.ex{background:#fef3c7;color:#92400e}
 .etq{display:inline-block;font-size:.75em;padding:.05em .5em;border-radius:999px;background:var(--card2);color:var(--mut);margin-left:.3em;font-weight:600;vertical-align:middle}
 .etq.oferta{background:#fff1e6;color:#b45309}.etq.retorno{background:#fde8e8;color:#b91c1c}.etq.consignacion{background:#e8f0ff;color:#1d4ed8}
 [data-tema=oscuro] .etq.oferta{background:#3a2510;color:#fbbf24}[data-tema=oscuro] .etq.retorno{background:#3a1414;color:#fca5a5}[data-tema=oscuro] .etq.consignacion{background:#14213a;color:#93c5fd}
@@ -251,7 +252,7 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.10';
+const VERSION = '1.11';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
@@ -547,13 +548,13 @@ function cargarDatos() {
       catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; us = await rpc('usuario_lista'); }
       usuarios = us.filter(u => u.id !== '__rec' && u.rol !== 'rec');
       guardar(K.us, usuarios); usuariosDeNube = true;
-      precios = await todas('guia_precios?select=lista,cod,nom,pre,pu,pack,pid&del=eq.false&order=cod.asc,lista.asc');
+      precios = await todas('guia_precios?select=lista,cod,nom,pre,pu,pack,pid,exento&del=eq.false&order=cod.asc,lista.asc');
       guardar(K.pre, precios);
       clientes = await todas('clientes?select=id,cod,rut,nom,dir,tel,pago&del=eq.false&order=cod.asc');
       guardar(K.cli, clientes);
       cfg = (await api('guia_config?select=*'))[0] || null; guardar(K.cfg, cfg);
       prods = {};
-      if (tieneInv()) for (const p of await todas('productos?select=id,cod,nom,stock,min,uni&del=eq.false&order=nom.asc')) prods[p.id] = p;
+      if (tieneInv()) for (const p of await todas('productos?select=id,cod,nom,stock,min,uni,exento&del=eq.false&order=nom.asc')) prods[p.id] = p;
       guardar(K.prod, prods);
       if (usuario && !usuarios.some(u => u.id === usuario.id && !u.del)) { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); }
       estadoNube(true);
@@ -736,10 +737,41 @@ function errTxt(e) {
 
 // ---------- nueva guía / edición ----------
 let nLista = 'todas';
+// IVA (19 %): los precios de las guías son BRUTOS (IVA incluido). Exento: el del producto del inventario enlazado
+// (lo marcan la Caja o el Inventario) o, sin producto, el del precio (Precios → "Exento de IVA"). Igual que guia_guardar.
+function exentoPrecio(p) {
+  const pr = p && p.pid && prods[p.pid];
+  if (pr && pr.exento != null) return !!pr.exento;
+  return !!(p && p.exento);
+}
+function exentoItem(it) {
+  const p = precios.find(x => x.lista === it.lista && x.cod === it.cod);
+  return p ? exentoPrecio(p) : !!it.exento;
+}
+// Desglose del total: el abono se reparte en proporción entre lo afecto y lo exento (como guias.exento en la base)
+function ivaGuia(sub, total, exsub) {
+  const exento = sub > 0 ? Math.min(Math.max(Math.round(exsub * total / sub), 0), total) : 0;
+  const afecto = total - exento, neto = Math.round(afecto / 1.19);
+  return { exento, afecto, neto, iva: afecto - neto };
+}
+// Filas de totales de una guía (pantalla y PDF). Solo las guías para Factura llevan Neto / IVA / Exento (pedido del usuario).
+function filasTotales(doc, sub, abono, total, exento) {
+  const f = [];
+  if (abono) f.push(['Subtotal', plata(sub)], ['Abono', '−' + plata(abono)]);
+  if (doc === 'Factura') {
+    const afecto = total - exento, neto = Math.round(afecto / 1.19);
+    f.push(['Neto', plata(neto)], ['IVA 19 %', plata(afecto - neto)]);
+    if (exento) f.push(['Exento', plata(exento)]);
+  }
+  f.push(['TOTAL', plata(total)]);
+  return f;
+}
 function totalesBorrador() {
   const sub = bor.items.reduce((s, i) => s + Math.round(i.cant * i.pre), 0);
+  const exsub = bor.items.reduce((s, i) => s + (exentoItem(i) ? Math.round(i.cant * i.pre) : 0), 0);
   const abono = bor.tipo === 'consignacion' ? Math.round(Number(bor.abono) || 0) : 0;
-  return { sub, abono, total: sub - abono, lineas: bor.items.length, unidades: bor.items.reduce((s, i) => s + Number(i.cant), 0) };
+  const total = sub - abono;
+  return { sub, abono, total, exento: ivaGuia(sub, total, exsub).exento, lineas: bor.items.length, unidades: bor.items.reduce((s, i) => s + Number(i.cant), 0) };
 }
 function verNueva() {
   const tieneTipos = !bor.editar;
@@ -760,7 +792,7 @@ function verNueva() {
     '<div class="botones"><button class="peligro" id="nDescartar">' + (bor.editar ? 'Cancelar edición' : 'Vaciar guía') + '</button></div>' +
     '<div class="barra-guardar"><div class="info"><span class="mut" id="nbCant"></span><b id="nbTot"></b></div><button class="pri" id="nGuardar">' + (bor.editar ? 'Guardar cambios' : 'Guardar guía') + '</button></div>';
   $('nTipo').onclick = ev => { const b = ev.target.closest('button'); if (b && !b.disabled) cambiarTipo(b.dataset.v); };
-  $('nDoc').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; bor.doc = b.dataset.v; guardarBorrador(); $('nDoc').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); };
+  $('nDoc').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; bor.doc = b.dataset.v; guardarBorrador(); $('nDoc').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); pintarTotales(); };
   $('nQ').oninput = pintarResultados;
   $('nQ').onkeydown = ev => {
     if (ev.key !== 'Enter') return;
@@ -817,14 +849,14 @@ function pintarResultados() {
   const q = $('nQ').value.trim(), r = buscarPrecios(q);
   if (!q) { $('nRes').innerHTML = precios.length ? '' : '<div class="vacio">Aún no hay listas de precios.' + (esAdmin() ? ' Créalas en la pestaña 🏷️ Precios.' : ' Pide a un administrador que las cree.') + '</div>'; return; }
   $('nRes').innerHTML = r.length ? r.map((p, i) => '<button data-i="' + i + '"><span><b>' + esc(p.nom) + '</b><small>' + esc(p.cod) + ' ' + etq(p.lista) +
-    (Number(p.pack) > 1 ? ' · pack ' + p.pack : '') + ' ' + stockTxt(p) + '</small></span><span class="der">' + plata(p.pre) + '</span></button>').join('')
+    (Number(p.pack) > 1 ? ' · pack ' + p.pack : '') + (exentoPrecio(p) ? ' · Exento' : '') + ' ' + stockTxt(p) + '</small></span><span class="der">' + plata(p.pre) + '</span></button>').join('')
     : '<div class="vacio">No hay productos con "' + esc(q) + '" en ' + (nLista === 'todas' ? 'las listas de ' + esc(TIPOS[bor.tipo]) : 'la lista ' + esc(LISTAS[nLista])) + '.</div>';
   $('nRes').querySelectorAll('button').forEach(b => b.onclick = () => pedirCantidad(r[b.dataset.i]));
 }
 function pintarItems() {
   const t = totalesBorrador();
   $('nItems').innerHTML = bor.items.length ? bor.items.map((it, i) =>
-    '<div class="item"><div class="nom" data-i="' + i + '"><b>' + esc(it.nom) + '</b><span>' + esc(it.cod) + ' ' + etq(it.lista) + ' · ' + plata(it.pre) + '</span></div>' +
+    '<div class="item"><div class="nom" data-i="' + i + '"><b>' + esc(it.nom) + (exentoItem(it) ? ' <span class="etq ex">(E) Exento</span>' : '') + '</b><span>' + esc(it.cod) + ' ' + etq(it.lista) + ' · ' + plata(it.pre) + '</span></div>' +
     '<div class="cant"><button data-m="' + i + '" aria-label="Menos">−</button><output>' + num(it.cant) + '</output><button data-p="' + i + '" aria-label="Más">＋</button></div>' +
     '<div class="sub">' + plata(Math.round(it.cant * it.pre)) + '</div></div>').join('')
     : '<div class="vacio">Busca un producto por código o nombre y agrégalo.</div>';
@@ -843,7 +875,8 @@ function pintarItems() {
 function pintarTotales() {
   const t = totalesBorrador(), l = (a, b, cl) => '<div class="l' + (cl ? ' ' + cl : '') + '"><span>' + a + '</span><b>' + b + '</b></div>';
   $('nTot').innerHTML = '<div class="mut" style="margin-bottom:.3em">' + t.lineas + ' producto' + (t.lineas === 1 ? '' : 's') + ' · ' + num(t.unidades) + ' unidades</div>' +
-    (t.abono ? l('Subtotal', plata(t.sub)) + l('Abono', '−' + plata(t.abono)) : '') + l('Total', plata(t.total), 'grande') +
+    filasTotales(bor.doc, t.sub, t.abono, t.total, t.exento).map(f => f[0] === 'TOTAL' ? l('Total', f[1], 'grande') : l(f[0], f[1])).join('') +
+    (bor.doc === 'Factura' ? '<div class="mut" style="font-size:.8em">Precios con IVA incluido' + (t.exento ? ' · (E) = exento de IVA' : '') + '</div>' : '') +
     (t.abono > t.sub ? '<div class="mal">El abono no puede ser mayor que el subtotal.</div>' : '') +
     (t.sub < 0 ? '<div class="mal">El total no puede quedar negativo.</div>' : '');
   $('nbCant').textContent = t.lineas ? t.lineas + ' producto' + (t.lineas === 1 ? '' : 's') : 'Guía vacía';
@@ -871,7 +904,7 @@ function pedirCantidad(p, idx) {
     if (n == null || n <= 0) { $('qAv').textContent = 'Escribe una cantidad mayor que cero.'; return; }
     if (it) it.cant = n;
     else if (ya) ya.cant = Math.round((Number(ya.cant) + n) * 1000) / 1000;
-    else bor.items.push({ lista: p.lista, cod: p.cod, nom: p.nom, cant: n, pre: Number(p.pre), pid: p.pid || null, pack });
+    else bor.items.push({ lista: p.lista, cod: p.cod, nom: p.nom, cant: n, pre: Number(p.pre), pid: p.pid || null, pack, exento: exentoPrecio(p) });
     guardarBorrador(); cerrarVentana(); $('nQ').value = ''; pintarResultados(); pintarItems();
     if (matchMedia('(pointer:fine)').matches) $('nQ').focus();
   };
@@ -1151,7 +1184,7 @@ function editarGuia(g) {
     bor = { id: g.id, editar: true, numero: g.numero, tipo: g.tipo, doc: g.doc, abono: Number(g.abono) || 0,
             cliente: c ? { id: c.id, cod: c.cod, nom: c.nom, rut: c.rut, dir: c.dir, tel: c.tel, pago: c.pago }
                        : { cod: g.cli_cod || '', nom: g.cli_nom, rut: g.cli_rut || '', dir: g.cli_dir || '', tel: g.cli_tel || '', pago: g.cli_pago || '' },
-            items: g.guia_items.map(i => ({ lista: i.lista, cod: i.cod, nom: i.nom, cant: Number(i.cant), pre: Number(i.pre), pid: i.pid, pack: i.pack })) };
+            items: g.guia_items.map(i => ({ lista: i.lista, cod: i.cod, nom: i.nom, cant: Number(i.cant), pre: Number(i.pre), pid: i.pid, pack: i.pack, exento: !!i.exento })) };
     guardarBorrador(); cerrarVentana(); irA('nueva');
     toast('Los productos que ya estaban conservan su precio original');
   };
@@ -1316,11 +1349,14 @@ function emisor() {
            correo: c.correo || n.correo || '', logo: c.logo || n.logo || '', catalogo: c.catalogo || '' };
 }
 // Alto del pie (cantidad de productos, totales, QR del catálogo y firma); debe calzar con lo que dibuja paginasGuia
-function altoPie(abono, catalogo) {
-  const izq = catalogo ? (qr(catalogo) ? 26 + 70 : 36) : 16, der = abono ? 65 : 31;
+// nFilas = filas de totales (filasTotales); si no viene: 1 (TOTAL) o 3 con abono
+function altoPie(abono, catalogo, nFilas) {
+  const n = nFilas || (abono ? 3 : 1);
+  const izq = catalogo ? (qr(catalogo) ? 26 + 70 : 36) : 16, der = 31 + 17 * (n - 1);
   return Math.max(izq, der) + 12 + 66;
 }
 // Reparte n filas en páginas llenando cada hoja; la última lleva el pie (que nunca queda solo)
+function filasGuia(g) { return filasTotales(g.doc, Number(g.subtotal), Number(g.abono) || 0, Number(g.total), Number(g.exento) || 0); }
 function paginar(n, pie) {
   if (pie == null) pie = altoPie(false, 'https://catalogo.ejemplo.cl/productos');
   const pags = [];
@@ -1356,7 +1392,7 @@ function rect(cx, x, y, w, h, o) {
 const COLS = [{ t: 'Código', x: 36, w: 72 }, { t: 'Producto', x: 108, w: 246 }, { t: 'Cantidad', x: 354, w: 62, a: 'right' },
               { t: 'Precio unit.', x: 416, w: 80, a: 'right' }, { t: 'Total', x: 496, w: 80, a: 'right' }];
 async function paginasGuia(g) {
-  const E = emisor(), logo = await imagen(E.logo), items = g.guia_items || [], pags = paginar(items.length, altoPie(Number(g.abono), E.catalogo));
+  const E = emisor(), logo = await imagen(E.logo), items = g.guia_items || [], filasT = filasGuia(g), pags = paginar(items.length, altoPie(Number(g.abono), E.catalogo, filasT.length));
   const titulo = (TIPOS[g.tipo] || 'Guía').toUpperCase(), nro = 'N° ' + numGuia(g.numero);
   const unidades = items.reduce((s, i) => s + Number(i.cant), 0);
   return pags.map((pg, k) => {
@@ -1403,7 +1439,7 @@ async function paginasGuia(g) {
     for (const c of COLS) texto(cx, c.t, c.a === 'right' ? c.x + c.w - 5 : c.x + 5, y + 15, { b: 1, s: 10.5, a: c.a || 'left', w: c.w - 6 });
     y += 22;
     for (let i = pg.desde; i < pg.hasta; i++) {
-      const it = items[i], nom = it.nom + (it.lista && it.lista !== 'mayorista' && it.lista !== 'consignacion' ? ' (' + (LISTAS[it.lista] || it.lista) + ')' : '');
+      const it = items[i], nom = it.nom + (it.lista && it.lista !== 'mayorista' && it.lista !== 'consignacion' ? ' (' + (LISTAS[it.lista] || it.lista) + ')' : '') + (it.exento ? ' (E)' : '');
       const v = [it.cod || '', nom, num(it.cant), plata(it.pre), plata(it.total != null ? it.total : Math.round(it.cant * it.pre))];
       COLS.forEach((c, j) => texto(cx, v[j], c.a === 'right' ? c.x + c.w - 5 : c.x + 5, y + 13.5, { s: 11, a: c.a || 'left', w: c.w - 10 }));
       linea(cx, 36, y + FILA, 576, y + FILA, 0.4, '#999');
@@ -1414,7 +1450,7 @@ async function paginasGuia(g) {
       const y0 = y;
       texto(cx, items.length + ' producto' + (items.length === 1 ? '' : 's') + ' · ' + num(unidades) + ' unidades', 36, y0 + 16, { s: 11 });
       // Totales (derecha)
-      const filas = Number(g.abono) ? [['Subtotal', plata(g.subtotal)], ['Abono', '−' + plata(g.abono)], ['TOTAL', plata(g.total)]] : [['TOTAL', plata(g.total)]];
+      const filas = filasT;
       let ty = y0 + 6;
       filas.forEach((f, j) => {
         const fin = j === filas.length - 1;
@@ -1554,7 +1590,7 @@ async function enlazarPrecio(x, pid) {
   const d = { us: usuario.id, lista: x.lista, cod: x.cod, nom: x.nom, pack: Number(x.pack) || 1, pid: pid || '', confirmar: true };
   if (x.pu != null) d.pu = Number(x.pu); else d.pre = Number(x.pre);
   const r = await rpc('guia_lista', { p: d });
-  const f = { lista: r.lista, cod: r.cod, nom: r.nom, pre: Number(r.pre), pu: r.pu == null ? null : Number(r.pu), pack: r.pack, pid: r.pid };
+  const f = { lista: r.lista, cod: r.cod, nom: r.nom, pre: Number(r.pre), pu: r.pu == null ? null : Number(r.pu), pack: r.pack, pid: r.pid, exento: !!r.exento };
   const i = precios.findIndex(y => y.lista === r.lista && y.cod === r.cod);
   if (i >= 0) precios[i] = f; else precios.push(f);
 }
@@ -1580,7 +1616,7 @@ function verPrecios() {
       $('prAuto').textContent = '🔗 Enlazar automáticamente (' + prop + ')'; $('prAuto').classList.toggle('oculto', !prop);
     }
     $('prL').innerHTML = r.length ? r.slice(0, 400).map((p, i) => '<button data-i="' + i + '"><span><b>' + esc(p.nom) + '</b><small>' + esc(p.cod) + ' ' + etq(p.lista) +
-      (p.pu != null && Number(p.pack) > 1 ? ' · ' + plata(p.pu) + ' × ' + p.pack : Number(p.pack) > 1 ? ' · pack ' + p.pack : '') + (p.pid ? ' · 📦 ' + esc((prods[p.pid] || {}).nom || 'inventario') : '') + '</small></span><span class="der">' + plata(p.pre) + '</span></button>').join('') +
+      (p.pu != null && Number(p.pack) > 1 ? ' · ' + plata(p.pu) + ' × ' + p.pack : Number(p.pack) > 1 ? ' · pack ' + p.pack : '') + (p.pid ? ' · 📦 ' + esc((prods[p.pid] || {}).nom || 'inventario') : '') + (exentoPrecio(p) ? ' · Exento de IVA' : '') + '</small></span><span class="der">' + plata(p.pre) + '</span></button>').join('') +
       (r.length > 400 ? '<div class="vacio">Hay ' + (r.length - 400) + ' más: escribe para buscar.</div>' : '')
       : '<div class="vacio">' + (precios.length ? 'No hay precios con esa búsqueda.' : 'Aún no hay listas de precios.') + '</div>';
     $('prL').querySelectorAll('button').forEach(b => b.onclick = () => adm ? formPrecio(r[b.dataset.i]) : historialPrecio(r[b.dataset.i]));
@@ -1614,7 +1650,7 @@ function enlazarAuto() {
   };
 }
 function formPrecio(p) {
-  const nuevo = !p; p = p || { lista: pLista === 'todas' ? 'mayorista' : pLista, cod: '', nom: '', pre: '', pu: null, pack: 1, pid: null };
+  const nuevo = !p; p = p || { lista: pLista === 'todas' ? 'mayorista' : pLista, cod: '', nom: '', pre: '', pu: null, pack: 1, pid: null, exento: false };
   const ps = Object.values(prods).sort((a, b) => a.nom.localeCompare(b.nom));
   const conUnit = p.pu != null || nuevo;
   ventana('<h2>' + (nuevo ? 'Producto nuevo en una lista' : esc(p.nom)) + '</h2>' +
@@ -1626,6 +1662,7 @@ function formPrecio(p) {
     '<div id="fpUZ"><label for="fpPu">Precio unitario ($)</label><input id="fpPu" inputmode="numeric"></div>' +
     '<div id="fpTZ"><label for="fpPre">Precio ($)</label><input id="fpPre" inputmode="numeric"></div>' +
     '<div class="estado" id="fpCalc"></div>' +
+    '<label class="check"><input type="checkbox" id="fpEx"> Exento de IVA (por ejemplo, cigarros)</label><p class="mut oculto" id="fpExNota" style="font-size:.85em;margin-top:0"></p>' +
     (tieneInv() ? '<label for="fpPid">Producto del inventario que descuenta</label>' +
       '<input id="fpPidQ" placeholder="Buscar producto del inventario…" autocomplete="off"><select id="fpPid" style="margin-top:.4em"></select>' +
       '<button id="fpSug" class="oculto" style="margin-top:.4em;width:100%"></button>' +
@@ -1635,6 +1672,16 @@ function formPrecio(p) {
     (nuevo ? '' : '<button class="peligro" id="fpBorrar">Borrar</button><button id="fpHist">Historial</button>') +
     '<button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="fpOk">Guardar</button></div>');
   $('fpLista').value = p.lista; $('fpCod').value = p.cod; $('fpNom').value = p.nom; $('fpPack').value = p.pack || 1;
+  $('fpEx').checked = !!p.exento;
+  // Enlazado a un producto del inventario: el exento lo define el producto (Caja o Inventario), aquí solo se muestra
+  const exPid = () => {
+    const pid = $('fpPid') ? $('fpPid').value : p.pid, pr = pid && prods[pid];
+    const fijo = !!(pr && pr.exento != null);
+    if (fijo) $('fpEx').checked = !!pr.exento; else if ($('fpEx').disabled) $('fpEx').checked = !!p.exento;
+    $('fpEx').disabled = fijo;
+    $('fpExNota').classList.toggle('oculto', !fijo);
+    $('fpExNota').textContent = fijo ? 'Lo define el producto del inventario «' + pr.nom + '» (se cambia en la Caja o el Inventario).' : '';
+  };
   $('fpUnit').checked = conUnit; $('fpPu').value = p.pu != null ? p.pu : ''; $('fpPre').value = p.pre === '' ? '' : String(p.pre);
   if ($('fpPid')) {
     const opciones = (q, elegido) => {
@@ -1653,14 +1700,17 @@ function formPrecio(p) {
     formPrecio.otras = otras;
     opciones('', p.pid || '');
     $('fpPidQ').oninput = () => { opciones($('fpPidQ').value, $('fpPid').value); if (!$('fpPid').value && $('fpPid').options.length === 2) $('fpPid').selectedIndex = 1; otras(); };
-    $('fpPid').onchange = otras; $('fpNom').addEventListener('input', otras); $('fpPack').addEventListener('input', otras);
+    $('fpPid').onchange = () => { otras(); exPid(); }; $('fpNom').addEventListener('input', otras); $('fpPack').addEventListener('input', otras);
     const sug = !p.pid && !nuevo ? sugerirProducto(p) : null;
     if (sug) {
       $('fpSug').textContent = '💡 ¿Es «' + sug.nom + '»? Tócalo para elegirlo'; $('fpSug').classList.remove('oculto');
       $('fpSug').onclick = () => { opciones('', sug.id); $('fpPidQ').value = ''; $('fpSug').classList.add('oculto'); otras(); };
     }
     otras();
+    $('fpPidQ').addEventListener('input', exPid);
+    if (sug) $('fpSug').addEventListener('click', exPid);
   }
+  exPid();
   const calc = () => {
     const u = $('fpUnit').checked, pack = Math.round(leerNum($('fpPack').value) || 0);
     $('fpUZ').classList.toggle('oculto', !u); $('fpTZ').classList.toggle('oculto', u);
@@ -1673,7 +1723,7 @@ function formPrecio(p) {
   const enviar = async confirmado => {
     const u = $('fpUnit').checked, pack = leerNum($('fpPack').value), pu = leerNum($('fpPu').value), pre = leerNum($('fpPre').value);
     const d = { us: usuario.id, lista: $('fpLista').value, cod: $('fpCod').value.trim(), nom: $('fpNom').value.trim(), pack: pack == null ? 1 : pack,
-                pid: $('fpPid') ? $('fpPid').value : (p.pid || ''), confirmar: !!confirmado };
+                pid: $('fpPid') ? $('fpPid').value : (p.pid || ''), exento: $('fpEx').checked, confirmar: !!confirmado };
     if (!d.cod) { $('fpAv').textContent = 'Escribe el código.'; return; }
     if (!d.nom) { $('fpAv').textContent = 'Escribe el nombre.'; return; }
     if (!Number.isInteger(d.pack) || d.pack < 1) { $('fpAv').textContent = 'Las unidades por pack deben ser un número entero (1 o más).'; return; }
@@ -1685,7 +1735,7 @@ function formPrecio(p) {
     try {
       const r = await rpc('guia_lista', { p: d });
       const i = precios.findIndex(x => x.lista === r.lista && x.cod === r.cod);
-      const f = { lista: r.lista, cod: r.cod, nom: r.nom, pre: Number(r.pre), pu: r.pu == null ? null : Number(r.pu), pack: r.pack, pid: r.pid };
+      const f = { lista: r.lista, cod: r.cod, nom: r.nom, pre: Number(r.pre), pu: r.pu == null ? null : Number(r.pu), pack: r.pack, pid: r.pid, exento: !!r.exento };
       if (i >= 0) precios[i] = f; else precios.push(f);
       let n = 0, fallo = '';
       for (const x of otrasL) { try { await enlazarPrecio(x, d.pid); n++; } catch (e2) { fallo = errTxt(e2); break; } }

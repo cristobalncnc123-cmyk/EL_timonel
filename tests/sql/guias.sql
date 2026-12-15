@@ -214,3 +214,28 @@ select prueba.ok((select not inv from guias where id = 'g5') and (select stock f
 select guia_anular('{"id":"g5","us":"adm"}');
 select prueba.ok((select stock from productos where id = 'pc') = 60 - 12, 'sin inventario: anular no devuelve stock');
 reset role;
+
+-- 13. IVA exento (precios brutos): el del producto enlazado o, sin producto, el del precio; el abono se reparte
+update productos set exento = true, u = u + 1000 where id = 'pf';
+update guia_precios set exento = true, u = u + 1000 where cod = '6000';   -- enlazado a pc (no exento): manda el producto
+set role authenticated;
+select prueba.como('g@prueba.cl');
+select prueba.ok((guia_lista('{"us":"adm","lista":"oferta","cod":"6290","nom":"Coca-Cola 3L","pu":2650,"pack":6,"exento":true,"confirmar":true}')->>'exento')::boolean,
+                 'precio sin producto: se marca exento');
+select prueba.ok((guia_lista('{"us":"adm","lista":"oferta","cod":"6290","nom":"Coca-Cola 3L oferta","pu":2650,"pack":6,"confirmar":true}')->>'exento')::boolean,
+                 'editar sin mandar exento lo mantiene');
+select prueba.ok((guia_guardar('{"id":"x1","tipo":"despacho","doc":"Factura","us":"adm","cliente":{"nom":"x"},
+        "items":[{"lista":"mayorista","cod":"6000","cant":1},{"lista":"mayorista","cod":"6002","cant":1},{"lista":"oferta","cod":"6290","cant":1}]}')->>'exento')::numeric
+                 = 16140 + 15900, 'guía: exento = producto exento + precio exento (no el precio de un producto afecto)');
+select prueba.ok((select string_agg(cod || ':' || exento, ',' order by n) from guia_items where guia_id = 'x1') = '6000:false,6002:true,6290:true',
+                 'cada línea guarda si es exenta');
+select prueba.ok((select exento from guias where id = 'x1') = 32040 and (select total from guias where id = 'x1') = 48840, 'guias.exento guardado');
+select guia_lista('{"us":"adm","lista":"consignacion","cod":"6653","nom":"Coca-Cola 3L","pu":2950,"pack":6,"exento":true}');
+select prueba.ok((guia_guardar('{"id":"x2","tipo":"consignacion","doc":"Factura","us":"adm","abono":6650,"cliente":{"nom":"x"},
+        "items":[{"lista":"consignacion","cod":"6653","cant":1},{"lista":"retorno","cod":"6654","cant":1}]}')->>'exento')::numeric
+                 = 12000, 'abono repartido: 17.700 exento de 20.650, total 14.000 → exento 12.000');
+select prueba.ok((guia_guardar('{"id":"x1","editar":true,"tipo":"despacho","doc":"Factura","us":"adm","cliente":{"nom":"x"},
+        "items":[{"lista":"mayorista","cod":"6000","cant":2}]}')->>'exento')::numeric = 0, 'al editar se recalcula el exento');
+select prueba.ok((guia_guardar('{"id":"x2","tipo":"consignacion","doc":"Factura","us":"adm","cliente":{"nom":"x"},"items":[{"lista":"retorno","cod":"6654","cant":1}]}')->>'exento')::numeric = 12000,
+                 'reintento devuelve el exento guardado');
+reset role;

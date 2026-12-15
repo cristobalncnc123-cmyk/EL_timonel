@@ -62,10 +62,14 @@ function guardarGuia(S, p) {
     const pr = S.precios.find(x => x.lista === it.lista && x.cod === it.cod);
     if (!pr) throw { st: 400, d: { code: '22023', message: 'Producto no encontrado: ' + it.cod + '.' } };
     const k = it.lista + '|' + it.cod, pre = keep[k] != null ? keep[k] : pr.pre, ya = items.find(x => x.k === k);
-    if (ya) ya.cant += it.cant; else items.push({ k, lista: it.lista, cod: it.cod, nom: pr.nom, cant: it.cant, pre, pid: pr.pid, pack: pr.pack });
+    const prod = pr.pid && S.productos.find(x => x.id === pr.pid);
+    const exento = prod && prod.exento != null ? !!prod.exento : !!pr.exento;   // como guia_guardar: manda el producto
+    if (ya) ya.cant += it.cant; else items.push({ k, lista: it.lista, cod: it.cod, nom: pr.nom, cant: it.cant, pre, pid: pr.pid, pack: pr.pack, exento });
   }
   const sub = items.reduce((s, i) => s + Math.round(i.cant * i.pre), 0), abono = p.tipo === 'consignacion' ? p.abono || 0 : 0;
   if (sub < 0) throw { st: 400, d: { code: '22023', message: 'El total de la guía no puede quedar negativo.' } };
+  const exsub = items.filter(i => i.exento).reduce((s, i) => s + Math.round(i.cant * i.pre), 0);
+  const exento = sub > 0 ? Math.min(Math.max(Math.round(exsub * (sub - abono) / sub), 0), sub - abono) : 0;
   const c = p.cliente.id ? S.clientes.find(x => x.id === p.cliente.id) : p.cliente;
   const alertas = [];
   const mover = (lista, signo) => lista.filter(i => i.pid && i.lista === 'mayorista').forEach(i => {
@@ -76,10 +80,10 @@ function guardarGuia(S, p) {
                     pago: p.tipo === 'consignacion' ? 'pendiente' : null, us: u.id, us_nom: u.nom, inv: S.modulos.includes('inventario') };
   if (ex) { mover(ex.guia_items, 1); g.edit_t = new Date().toISOString(); g.edit_us_nom = u.nom; }
   Object.assign(g, { cli_id: p.cliente.id || null, cli_cod: String(c.cod || ''), cli_nom: c.nom, cli_rut: c.rut || '', cli_dir: c.dir || '', cli_tel: c.tel || '', cli_pago: c.pago || '',
-                     doc: p.doc, subtotal: sub, abono, total: sub - abono,
-                     guia_items: items.map((i, n) => ({ guia_id: p.id, n: n + 1, lista: i.lista, cod: i.cod, nom: i.nom, cant: i.cant, pre: i.pre, total: Math.round(i.cant * i.pre), pid: i.pid, pack: i.pack })) });
+                     doc: p.doc, subtotal: sub, abono, total: sub - abono, exento,
+                     guia_items: items.map((i, n) => ({ guia_id: p.id, n: n + 1, lista: i.lista, cod: i.cod, nom: i.nom, cant: i.cant, pre: i.pre, total: Math.round(i.cant * i.pre), pid: i.pid, pack: i.pack, exento: i.exento })) });
   if (g.inv) mover(g.guia_items, -1);
-  g.res = { id: g.id, numero: g.numero, tipo: g.tipo, subtotal: sub, abono, total: sub - abono, inv: g.inv, repetida: false, alertas };
+  g.res = { id: g.id, numero: g.numero, tipo: g.tipo, subtotal: sub, abono, total: sub - abono, exento, inv: g.inv, repetida: false, alertas };
   if (!ex) S.guias.push(g);
   return g.res;
 }
@@ -181,7 +185,7 @@ async function conectar(page, S) {
           S.log.push({ t: new Date().toISOString(), us_nom: quien().nom, lista: p.lista, cod: p.cod, antes: r.pre, despues: pre });
         }
         if (!r) { r = { lista: p.lista, cod: p.cod }; S.precios.push(r); }
-        Object.assign(r, { nom: p.nom, pre, pu: p.pu != null ? p.pu : null, pack, pid: p.pid || null, del: false });
+        Object.assign(r, { nom: p.nom, pre, pu: p.pu != null ? p.pu : null, pack, pid: p.pid || null, exento: p.exento != null ? !!p.exento : !!r.exento, del: false });
         return json(r);
       }
       if (fn === 'guia_informe') {
@@ -590,7 +594,7 @@ async function prueba(browser) {
     const cv = (await paginasGuia(g)).slice(-1)[0];
     const lee = c => { try { return new ZXing.QRCodeReader().decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText(); } catch (e) { return 'ERROR ' + e; } };
     // recorta la zona del pie a la izquierda (bajo la tabla), donde va el QR, como lo vería la cámara del celular
-    const pg = paginar((g.guia_items || []).length, altoPie(Number(g.abono), emisor().catalogo)).slice(-1)[0], n = pg.hasta - pg.desde, y0 = Math.round(((pg.desde ? YN : Y1) + n * FILA) * PT), r = document.createElement('canvas');
+    const pg = paginar((g.guia_items || []).length, altoPie(Number(g.abono), emisor().catalogo, filasGuia(g).length)).slice(-1)[0], n = pg.hasta - pg.desde, y0 = Math.round(((pg.desde ? YN : Y1) + n * FILA) * PT), r = document.createElement('canvas');
     r.width = Math.round(300 * PT); r.height = Math.round(130 * PT);
     r.getContext('2d').drawImage(cv, 0, y0, r.width, r.height, 0, 0, r.width, r.height);
     return lee(r);
@@ -898,6 +902,67 @@ async function pruebaSinInternet(browser) {
   ok(!cap.remote && cap.permissions.join() === 'core:default', 'Windows: la página web no recibe permisos especiales');
 }
 
+// IVA exento (precios brutos): Factura muestra Neto / IVA 19 % / Exento; Boleta solo el total
+async function pruebaExento(browser) {
+  const S = nuevoServidor();
+  S.productos.find(x => x.id === 'pf').exento = true;                     // Fanta exenta (lo marcó la Caja o el Inventario)
+  S.productos.find(x => x.id === 'pc').exento = false;
+  S.precios.push({ lista: 'mayorista', cod: 'C9', nom: 'Cigarros', pre: 5000, pu: null, pack: 1, pid: null, exento: true, del: false });
+  S.precios.find(x => x.lista === 'mayorista' && x.cod === '101').exento = true;   // enlazado a un producto afecto: manda el producto
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }); const page = await ctx.newPage();
+  const errores = []; page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pApp:not(.oculto)');
+  await page.click('#iNueva');
+  await page.click('#nDoc button[data-v="Factura"]');
+  await page.click('#nElegir'); await page.click('#ecLista button >> nth=0');
+  await page.click('#nListas button[data-v="mayorista"]');
+  await agregar(page, '101', 1); await agregar(page, '102', 1); await agregar(page, 'C9', 1);
+  const it = await texto(page, '#nItems'), tot = await texto(page, '#nTot');
+  ok((it.match(/\(E\) Exento/g) || []).length === 2, 'los productos exentos se marcan (E) en la guía (2 de 3)');
+  // 9.000 afecto (bruto) + 8.400 + 5.000 exentos: neto = round(9.000 / 1,19) = 7.563, IVA = 1.437
+  ok(tot.includes('Neto$7.563') && tot.includes('IVA 19 %$1.437') && tot.includes('Exento$13.400') && tot.includes('Total$22.400'),
+     'Factura: Neto, IVA 19 % (incluido en el precio) y Exento' + (tot.includes('Neto$7.563') ? '' : ': ' + tot));
+  ok(tot.includes('Precios con IVA incluido'), 'Factura: aclara que los precios son con IVA');
+  await page.click('#nDoc button[data-v="Boleta"]');
+  ok(!(await texto(page, '#nTot')).includes('Neto'), 'Boleta: solo el total, sin desglose');
+  await page.click('#nDoc button[data-v="Factura"]');
+  await foto(page, '13-factura-iva');
+  await page.click('#nGuardar');
+  await page.waitForFunction(() => document.querySelector('#gPdf'));
+  const g = S.guias.slice(-1)[0];
+  ok(g.exento === 13400 && g.guia_items.map(i => i.exento).join() === 'false,true,true', 'la base guarda el exento de la guía y de cada línea');
+  const f = await page.evaluate(() => filasGuia(guiaAbierta).map(x => x.join(' ')).join(' | '));
+  ok(f === 'Neto $7.563 | IVA 19 % $1.437 | Exento $13.400 | TOTAL $22.400', 'PDF de la Factura con el desglose: ' + f);
+  ok(await page.evaluate(() => { const g = guiaAbierta, pie = altoPie(0, emisor().catalogo, filasGuia(g).length); return pie > altoPie(0, emisor().catalogo) && paginar(20, pie).every(p => p.hasta > p.desde); }),
+     'el pie de la Factura es más alto y ninguna hoja queda sin productos');
+  await foto(page, '14-factura-pdf');
+  const fb = await page.evaluate(() => filasTotales('Boleta', 1000, 0, 1000, 500).map(x => x[0]).join());
+  ok(fb === 'TOTAL', 'PDF de Boleta: solo TOTAL');
+  const fa = await page.evaluate(() => filasTotales('Factura', 20650, 6650, 14000, 12000).map(x => x.join(' ')).join(' | '));
+  ok(fa === 'Subtotal $20.650 | Abono −$6.650 | Neto $1.681 | IVA 19 % $319 | Exento $12.000 | TOTAL $14.000', 'consignación con abono: desglose del total ' + fa);
+  await page.evaluate(() => cerrarVentana());
+  // Precios: casilla Exento de IVA
+  await page.click('#tabs button[data-t="precios"]');
+  const abrir = async (lista, cod) => { await page.evaluate(([l, c]) => formPrecio(precios.find(x => x.lista === l && x.cod === c)), [lista, cod]); await page.waitForSelector('#fpEx'); };
+  await abrir('mayorista', 'C9');
+  ok(await page.evaluate(() => $('fpEx').checked && !$('fpEx').disabled), 'precio sin producto: la casilla Exento se puede marcar');
+  await page.evaluate(() => cerrarVentana());
+  await abrir('mayorista', '102');
+  ok(await page.evaluate(() => $('fpEx').checked && $('fpEx').disabled && $('fpExNota').textContent.includes('Fanta')), 'enlazado: el exento lo define el producto (casilla fija)');
+  await page.selectOption('#fpPid', '');
+  ok(await page.evaluate(() => !$('fpEx').disabled), 'al desenlazar se puede cambiar');
+  await page.evaluate(() => cerrarVentana());
+  await abrir('oferta', '101');
+  await page.check('#fpEx'); await page.click('#fpOk');
+  await page.waitForFunction(() => document.getElementById('ventana').classList.contains('oculto'));
+  ok(S.llamadas.guia_lista.slice(-1)[0].p.exento === true && S.precios.find(x => x.lista === 'oferta' && x.cod === '101').exento === true, 'guardar el precio envía Exento de IVA');
+  ok((await texto(page, '#prL')).includes('Exento de IVA'), 'la lista de precios muestra cuáles son exentos');
+  ok(!errores.length, 'IVA: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaVersion(browser) {
   // Web / programa de Windows: si la página publicada cambia, avisa para actualizar
   let S = nuevoServidor(), pagina = '<html>caja v1</html>', pedidas = 0;
@@ -964,6 +1029,7 @@ async function pruebaVersion(browser) {
     await pruebaSeguridad(browser);
     await pruebaSinInternet(browser);
     await pruebaVersion(browser);
+    await pruebaExento(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');

@@ -186,7 +186,7 @@ Prioridad: código principal > otro código de la Caja > código de Guías (mayo
 (`otrosCodigos`, formulario `#gxForm` dentro del mismo editor; muestra también los de Guías, solo lectura).
 IVA: en 📦 Productos la casilla "Exento de IVA" (`#gExento`). El ticket marca los exentos con "(E)" y muestra Afecto,
 Exento, Neto e IVA 19 % (incluido) (`partirIVA`, `ivaVenta`); el cierre y Ventas del día muestran el desglose
-(`ivaResumenHTML`). Guías e Inventario no usan el IVA exento por ahora.
+(`ivaResumenHTML`). El Inventario también marca "Exento de IVA" en la ficha (`#eExe`) y Guías lo usa (ver Guías).
 Código principal = código de barras (`errorCodigoPrincipal`): 8 a 14 caracteres y que no sea un código de las Guías. Los códigos
 cortos (los de 4 números de las Guías, internos) van como otros códigos y descuentan su pack. Un código antiguo sin cambios se respeta
 al editar. Productos sin código de barras (`sinCodigoBarras`: vacío o corto): al leer un código de barras desconocido, un admin puede
@@ -229,6 +229,11 @@ revisa el encabezado Origin, sin la ruta (con `/EL_timonel/pos/*` todo da "not a
 algo de src-tauri exige reinstalar el programa en cada PC; `errImp` avisa en español si el instalado es antiguo. Compilar/verificar aquí: `cargo check --target x86_64-pc-windows-msvc`.
 
 ## Guías (guias/index.html)
+IVA exento (Guías 1.11, pedido del usuario; precios BRUTOS, IVA incluido): cada línea es exenta según el producto enlazado
+(`productos.exento`) o, sin producto, `guia_precios.exento` (casilla `#fpEx` en Precios; fija si está enlazado) → `exentoPrecio`/`exentoItem`,
+igual que `guia_guardar` (guarda `guia_items.exento` y `guias.exento` = parte exenta del total con el abono repartido). Solo las guías para
+**Factura** muestran Neto / IVA 19 % / Exento (`filasTotales`, pantalla y PDF; `altoPie(abono, catalogo, nFilas)`); Boleta solo TOTAL.
+Exentos con "(E)". Prueba: `pruebaExento` (tests/guias) y tests/sql/guias.sql sección 13.
 Aviso de versión nueva (Guías 1.10): el mismo de la Caja (`revisarVersion`, `COMPILACION` que pone guias.yml, release `guias-android`,
 `guias.verdesc.v1`; prueba `pruebaVersion`). Si cambias uno, cambia el otro.
 Mismo ingreso que la Caja (cuenta del negocio → usuario con PIN; claves `guias.*` en localStorage) y licencia `guias`.
