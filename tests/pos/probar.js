@@ -2465,6 +2465,7 @@ async function pruebaBoleta(browser) {
 async function pruebaStock(browser) {
   const S = nuevoServidor();
   S.productos.push({ id: 'p5', cod: '7800000000017', nom: 'Hielo 2 kg', fam: '', uni: 'unidad', pre: 1500, stock: 0, min: 0, del: false, srv: 1004, origen: 'caja' });
+  S.productos.find(p => p.id === 'p2').min = 5;   // Galletas: 4 de stock con mínimo 5 → bajo el mínimo
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage(); const errores = [];
   page.on('pageerror', e => errores.push(e.message));
@@ -2480,9 +2481,17 @@ async function pruebaStock(browser) {
   await page.click('#iMenu'); ok(await page.isVisible('#mInv'), 'stock: también en el Menú (Administración)'); await page.click('#mInv');
   await page.waitForSelector('#sbLista');
   ok(await page.locator('#sbLista [data-sb]').count() === 4 && !(await texto(page, '#sbLista')).includes('Producto borrado'), 'stock: lista los productos (sin los borrados)');
-  ok((await texto(page, '#sbFil')).includes('Sin stock 1') && (await texto(page, '#sbFil')).includes('Quedan 5 o menos 2'), 'stock: filtros con cuántos hay sin stock y con poco');
-  await page.click('#sbFil [data-f="poco"]');
-  ok((await page.locator('#sbLista [data-sb]').count()) === 2 && (await texto(page, '#sbLista [data-sb] >> nth=0')).includes('Queso'), 'stock: "Quedan 5 o menos" ordena del que tiene menos');
+  ok((await texto(page, '#sbFil')).includes('Sin stock 1') && (await texto(page, '#sbFil')).includes('Bajo el mínimo 2'), 'stock: filtros con cuántos hay sin stock y bajo el mínimo');
+  ok(!(await page.isVisible('#sbPedido')), 'stock: la lista para el pedido solo aparece en "Bajo el mínimo"');
+  await page.click('#sbFil [data-f="bajo"]');
+  ok((await page.locator('#sbLista [data-sb]').count()) === 2 && (await texto(page, '#sbLista [data-sb] >> nth=0')).includes('Hielo') &&
+     (await texto(page, '#sbLista [data-sb="p2"]')).includes('mín. 5'), 'stock: "Bajo el mínimo" (stock ≤ mínimo, como Inventario), del que tiene menos, con su mínimo');
+  await foto(page, 'stock-0-bajo');
+  await page.click('#sbPedido'); await page.waitForFunction(() => !!window.__ultimoTexto);
+  const ped = await page.evaluate(() => window.__ultimoTexto);
+  ok(ped.startsWith('Pedido · El Timonel · ') && ped.includes('• Hielo 2 kg: quedan 0') && ped.includes('• Galletas Agua: quedan 4, mínimo 5') && ped.indexOf('Hielo') < ped.indexOf('Galletas') && ped.trim().endsWith('2 productos'),
+     'stock: "Compartir lista para el pedido" arma el texto para el proveedor (en el PC lo copia)');
+  ok((await texto(page, '#toast')).includes('Lista copiada'), 'stock: avisa que la lista quedó copiada');
   await page.click('#sbFil [data-f="todos"]');
   await page.fill('#sbQ', 'galle'); ok((await page.locator('#sbLista [data-sb]').count()) === 1, 'stock: el buscador filtra');
   await foto(page, 'stock-1-lista');
@@ -2543,6 +2552,25 @@ async function pruebaStock(browser) {
   await page.fill('#msCant', '20'); await page.click('#msOk'); await page.waitForSelector('#sbLista');
   ok(stockDe('p5') === 20, 'stock por completar: el ingreso suma el stock (0 → 20)');
   await page.evaluate(() => cerrarVentana());
+  // Cambiar el mínimo (sin mover stock)
+  await page.evaluate(() => abrirInvStock()); await page.click('#sbLista [data-sb="p1"]'); await page.waitForSelector('#msMin');
+  const nMov = S.movs.length;
+  await page.fill('#msMin', 'abc'); await page.click('#msOk'); ok((await texto(page, '#msAv')).includes('Revisa el mínimo'), 'mínimo: un texto que no es número avisa');
+  await page.fill('#msMin', '12'); await page.click('#msOk'); await page.waitForSelector('#sbLista');
+  const pm = S.patchesProducto.slice(-1)[0];
+  ok(pm.id === 'p1' && pm.cuerpo.min === 12 && !('stock' in pm.cuerpo) && S.movs.length === nMov, 'mínimo: se guarda en el producto (solo el mínimo, sin movimiento de stock)');
+  ok((await texto(page, '#toast')).includes('Mínimo de Bebida Cola 1,5 L: 12'), 'mínimo: avisa el mínimo nuevo');
+  // Con mínimo y cantidad a la vez: guarda los dos
+  await page.click('#sbLista [data-sb="p3"]'); await page.waitForSelector('#msMin');
+  await page.fill('#msMin', '1'); await page.fill('#msCant', '0,5'); await page.click('#msOk'); await page.waitForSelector('#sbLista');
+  ok(S.patchesProducto.slice(-1)[0].cuerpo.min === 1 && ultimo().cant === 0.5 && ultimo().pid === 'p3', 'mínimo: junto con un ingreso guarda los dos');
+  await page.evaluate(() => cerrarVentana()); await page.evaluate(() => pintarInicio());
+  ok((await texto(page, '#iInv')).includes('1 producto bajo el mínimo') && await page.evaluate(() => document.getElementById('iInv').classList.contains('aviso-i')),
+     'Inicio: el botón Stock avisa "1 producto bajo el mínimo" (Bebida Cola: 6 con mínimo 12)');
+  await foto(page, 'stock-4-inicio');
+  await page.click('#iInv'); await page.waitForSelector('#sbLista');
+  ok((await page.locator('#sbLista [data-sb]').count()) === 1 && await page.evaluate(() => invFiltro === 'bajo'), 'Inicio: tocarlo abre directo los que están bajo el mínimo');
+  await page.click('#iMenu').catch(() => {}); await page.evaluate(() => cerrarVentana());
   // Vendedor: no lo ve
   await page.evaluate(() => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); });
   await entrar('Ana', '5555');

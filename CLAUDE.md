@@ -155,7 +155,10 @@ Carro (`agregarItem`, Caja 1.27, pedido del usuario): lo mismo otra vez suma en 
 rápido de pan sin stock), mismo nombre, precio, pack y unidad; si algo cambia va en otra línea.
 Stock (Caja 1.28, pedido del usuario; solo admin y solo con la licencia de Inventario: `puedeStock()`): Inicio `#iInv` y Menú `#mInv` →
 `abrirInvStock(q)` (lista `.lista-ventas.lp`, buscador `#sbQ` donde la pistola + Enter abre el producto, filtros `#sbFil` Todos / Sin stock /
-Quedan 5 o menos (`POCO_STOCK`)) → `moverStock(p, modo)`: "Ingresar mercadería" (entrada, `MOT_ENTRADA`) o "Corregir (conteo)" (número real:
+Bajo el mínimo (Caja 1.29: `bajoMinimo` = stock ≤ `min`, la regla de la app de Inventario; `stockBajo()`), "Compartir lista para el pedido"
+(`#sbPedido`, `listaPedido` → `compartirTexto`: Share en el APK / navigator.share en el celular / copia en el PC)). El Inicio marca `#iInv`
+("N productos bajo el mínimo", `aviso-i`) y lo abre en ese filtro. En `moverStock` el campo `#msMin` ("Avisar cuando queden") guarda `min`
+con `guardarProducto` (solo, o junto con el movimiento) → `moverStock(p, modo)`: "Ingresar mercadería" (entrada, `MOT_ENTRADA`) o "Corregir (conteo)" (número real:
 compara con `stockNube` justo al guardar → entrada "Ajuste" o merma con motivo `MOT_MERMA`, nota "Conteo: había X, se contaron Y"). Se guarda en
 `movimientos` igual que la app de Inventario (us = nombre) y el trigger `inv_mov_stock` mueve el stock (solo con licencia de Inventario).
 Escanear otro código en la cantidad abre ese producto. Necesita internet. "Stock por completar" abre `moverStock`. Prueba: `pruebaStock`.

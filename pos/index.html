@@ -613,6 +613,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 #rAvance{min-height:1.3em;text-align:center}
 .inv-fil{margin:.6em 0}.inv-fil b{opacity:.7;margin-left:.2em}.lp-s.poco{color:#b45309}
 #msModo{margin-bottom:.4em}
+.ms-min{margin-top:.5em;padding-top:.5em;border-top:1px dashed var(--bd)}.ms-min input{max-width:9em}
 </style>
 </head>
 <body>
@@ -771,7 +772,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.28';
+const VERSION = '1.29';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
@@ -2729,32 +2730,35 @@ async function compartirArchivo(blob, nombre, titulo, boton) {
 }
 
 // ---------- stock (solo con la licencia de Inventario, solo administradores) ----------
-// Menú / Inicio → Stock (`abrirInvStock`): lista con buscador (la pistola abre el producto), filtros Todos / Sin stock / Quedan 5 o menos.
+// Menú / Inicio → Stock (`abrirInvStock`): lista con buscador (la pistola abre el producto), filtros Todos / Sin stock / Bajo el mínimo
+// (`bajoMinimo`: stock ≤ mínimo, la misma regla de la app de Inventario) y "Compartir lista para el pedido" (`listaPedido`).
 // Tocar un producto (`moverStock`): "Ingresar mercadería" (entrada) o "Corregir (conteo)" (deja el número contado: entrada "Ajuste" o merma).
 // Se guarda como movimiento en `movimientos` (igual que la app de Inventario: tipo entrada/merma, mot, nota, us = nombre) y la base
 // (trigger inv_mov_stock) suma o resta el stock. Necesita internet: el conteo se compara con el stock de la nube en ese momento.
 const MOT_ENTRADA = ['Compra a proveedor', 'Devolución de cliente', 'Ajuste'];
 const MOT_MERMA = ['Error de conteo', 'Vencido', 'Dañado', 'Robo o pérdida', 'Otro'];
-const POCO_STOCK = 5;
+const bajoMinimo = p => (Number(p.stock) || 0) <= (Number(p.min) || 0);
+const stockBajo = () => tieneInventario() ? Object.values(productos.p).filter(p => !p.del && bajoMinimo(p)) : [];
 const puedeStock = () => esAdmin() && tieneInventario();
 let invFiltro = 'todos';
 function abrirInvStock(q) {
   if (!puedeStock()) return toast(tieneInventario() ? 'Solo un administrador puede mover el stock.' : 'El stock se maneja con la app de Inventario.');
   const todos = Object.values(productos.p).filter(p => !p.del), n0 = todos.filter(p => (Number(p.stock) || 0) <= 0).length,
-        nPoco = todos.filter(p => { const s = Number(p.stock) || 0; return s > 0 && s <= POCO_STOCK; }).length;
+        nBajo = todos.filter(bajoMinimo).length;
+  if (invFiltro === 'poco') invFiltro = 'bajo';
   ventana('<div class="v-cab"><h2>' + ico('caja') + ' Stock <small class="mut">' + todos.length + '</small></h2></div>' +
     '<p class="mut v-intro">Toca un producto para <b>ingresar mercadería</b> o <b>corregir el stock</b> después de contar. También puedes escanear el código con la pistola.</p>' +
     '<input id="sbQ" type="search" autocomplete="off" placeholder="Buscar o escanear código…" value="' + esc(q || '') + '">' +
     '<div class="seg inv-fil" id="sbFil"><button data-f="todos">Todos</button><button data-f="cero">Sin stock <b>' + n0 + '</b></button>' +
-    '<button data-f="poco">Quedan ' + POCO_STOCK + ' o menos <b>' + nPoco + '</b></button></div>' +
-    '<div id="sbLista"></div><div class="botones"><button id="sbAct">' + ico('actualizar') + ' Actualizar</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+    '<button data-f="bajo">Bajo el mínimo <b>' + nBajo + '</b></button></div>' +
+    '<div id="sbLista"></div><div class="botones"><button id="sbPedido">' + ico('recibo') + ' Compartir lista para el pedido</button><button id="sbAct">' + ico('actualizar') + ' Actualizar</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
   const pintar = () => {
     $('sbFil').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.f === invFiltro));
     const t = norm($('sbQ').value.trim());
     let l = todos.filter(p => {
       const s = Number(p.stock) || 0;
       if (invFiltro === 'cero' && s > 0) return false;
-      if (invFiltro === 'poco' && !(s > 0 && s <= POCO_STOCK)) return false;
+      if (invFiltro === 'bajo' && !bajoMinimo(p)) return false;
       return !t || t.split(/\s+/).every(w => norm(p.nom + ' ' + (p.cod || '') + ' ' + (p.marca || '') + ' ' + (p.fam || '')).includes(w));
     });
     l.sort((a, b) => invFiltro === 'todos' ? a.nom.localeCompare(b.nom, 'es') : (Number(a.stock) || 0) - (Number(b.stock) || 0) || a.nom.localeCompare(b.nom, 'es'));
@@ -2762,11 +2766,14 @@ function abrirInvStock(q) {
     $('sbLista').innerHTML = l.length ? '<div class="lista-ventas lp">' + l.map(p => { const s = Number(p.stock) || 0;
       return '<button data-sb="' + esc(p.id) + '"><i class="ini">' + esc(inicial(p.nom)) + '</i><span class="lp-d"><b>' + esc(p.nom) + '</b><small>' +
         [p.cod ? 'Código ' + esc(p.cod) : '', esc(p.marca || ''), esc(p.fam || '')].filter(Boolean).join(' · ') + '</small></span>' +
-        '<b class="lp-s' + (s <= 0 ? ' mal' : s <= POCO_STOCK ? ' poco' : '') + '">' + num(s) + '<small>' + (decimal(p.uni) ? (p.uni === 'kilo' ? 'kilos' : 'litros') : 'stock') + '</small></b></button>'; }).join('') + '</div>' +
+        '<b class="lp-s' + (s <= 0 ? ' mal' : bajoMinimo(p) ? ' poco' : '') + '">' + num(s) + '<small>' + (decimal(p.uni) ? (p.uni === 'kilo' ? 'kilos' : 'litros') : 'stock') +
+        (Number(p.min) > 0 ? ' · mín. ' + num(p.min) : '') + '</small></b></button>'; }).join('') + '</div>' +
       (mas ? '<p class="mut">Se muestran 200: escribe para buscar.</p>' : '')
       : '<div class="vacio">' + (t ? 'No hay productos con "' + esc($('sbQ').value.trim()) + '".' : invFiltro === 'todos' ? 'Todavía no hay productos.' : 'Ninguno 👍') + '</div>';
     document.querySelectorAll('[data-sb]').forEach(b => b.onclick = () => moverStock(productos.p[b.dataset.sb], 'entrada', $('sbQ').value));
+    $('sbPedido').classList.toggle('oculto', invFiltro !== 'bajo' || !l.length);
   };
+  $('sbPedido').onclick = () => compartirTexto(listaPedido(todos.filter(bajoMinimo)), 'Lista para el pedido');
   $('sbFil').onclick = ev => { const b = ev.target.closest('[data-f]'); if (b) { invFiltro = b.dataset.f; pintar(); } };
   $('sbQ').oninput = pintar;
   $('sbQ').onkeydown = ev => {   // pistola: código + Enter abre el producto
@@ -2779,6 +2786,27 @@ function abrirInvStock(q) {
   $('sbAct').onclick = () => { toast('Actualizando…'); cargarDatos(true).then(() => abrirInvStock($('sbQ') ? $('sbQ').value : '')).catch(e => toast(e.message)); };
   pintar();
   if (matchMedia('(pointer:fine)').matches) $('sbQ').focus();
+}
+// Texto para mandar al proveedor (WhatsApp, correo): lo que está bajo el mínimo, de menos a más
+function listaPedido(l) {
+  l = l.slice().sort((a, b) => (Number(a.stock) || 0) - (Number(b.stock) || 0) || a.nom.localeCompare(b.nom, 'es'));
+  return 'Pedido · ' + ((negocio && negocio.negocio && negocio.negocio.nombre) || 'El Timonel') + ' · ' + new Date().toLocaleDateString('es-CL') + '\n\n' +
+    l.map(p => '• ' + p.nom + (p.marca ? ' (' + p.marca + ')' : '') + ': quedan ' + num(Math.max(0, Number(p.stock) || 0)) +
+      (Number(p.min) > 0 ? ', mínimo ' + num(p.min) : '')).join('\n') + '\n\n' + l.length + (l.length === 1 ? ' producto' : ' productos');
+}
+async function compartirTexto(txt, titulo) {
+  try {
+    const P = (window.Capacitor && Capacitor.Plugins) || {};
+    if (nativo() && P.Share) return await P.Share.share({ title: titulo, text: txt, dialogTitle: titulo });
+    if (!esPC() && navigator.share) return await navigator.share({ title: titulo, text: txt });
+  } catch (e) { if (e && (e.name === 'AbortError' || /cancel/i.test(e.message || ''))) return; }
+  let ok = false;
+  try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
+    const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select();
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; } t.remove();
+  }
+  window.__ultimoTexto = txt;
+  toast(ok ? 'Lista copiada: pégala en WhatsApp o en un correo' : 'No se pudo copiar la lista');
 }
 async function stockNube(pid) {
   const r = await api('productos?select=stock&id=eq.' + encodeURIComponent(pid));
@@ -2797,6 +2825,7 @@ function moverStock(p, modo, volverQ) {
     '<div id="msCon"><label for="msReal">¿' + cu.replace('c', 'C') + ' ' + u + ' contaste?</label><input id="msReal" class="mv-monto" inputmode="' + (dec ? 'decimal' : 'numeric') + '" autocomplete="off" placeholder="0">' +
       '<div id="msMotZ"><label for="msMotM">Motivo de la diferencia</label><select id="msMotM">' + MOT_MERMA.map(m => '<option>' + m + '</option>').join('') + '</select></div></div>' +
     '<label for="msNota">Nota (opcional)</label><input id="msNota" maxlength="200" autocomplete="off" placeholder="Ej.: factura 1234, proveedor…">' +
+    '<div class="ms-min"><label for="msMin">Avisar cuando queden (mínimo)</label><input id="msMin" inputmode="' + (dec ? 'decimal' : 'numeric') + '" autocomplete="off" value="' + esc(num(p.min || 0).replace(/\./g, '')) + '"></div>' +
     '<div class="estado" id="msRes"></div><div class="aviso" id="msAv"></div>' +
     '<div class="botones cobro-bot"><button id="msVolver">Volver</button><button class="pri" id="msOk">Guardar</button></div>', 'cobro-v');
   const leerCant = id => { const v = leerNum($(id).value); return v == null ? null : Math.round(v * 1000) / 1000; };
@@ -2825,8 +2854,13 @@ function moverStock(p, modo, volverQ) {
     if (guardando) return;
     const av = $('msAv'); av.textContent = '';
     let tipo, cant, mot, nota = $('msNota').value.trim();
+    const minN = leerCant('msMin'), minCambia = minN != null && minN >= 0 && minN !== (Number(p.min) || 0);
+    const vacio = $(modo === 'entrada' ? 'msCant' : 'msReal').value.trim() === '';
     try {
       guardando = true; $('msOk').disabled = true;
+      if (minN == null && $('msMin').value.trim() !== '' || minN < 0) { av.textContent = 'Revisa el mínimo: escribe un número (0 = sin aviso).'; return; }
+      if (minCambia) { const r = await guardarProducto(p.id, { min: minN }); p.min = minN; p.u = r.u || p.u; guardar(K.prod, productos); }
+      if (vacio && minCambia) { toast('Mínimo de ' + p.nom + ': ' + num(minN), 2500); pintarTodo(); return abrirInvStock(volverQ || ''); }
       if (modo === 'entrada') {
         cant = leerCant('msCant');
         const otro = /^\d{8,14}$/.test($('msCant').value.trim()) && buscarCodigo($('msCant').value.trim());
@@ -3987,7 +4021,7 @@ function pintarInicio() {
     b('iEgreso', 'sale', 'Egreso de efectivo', 'Pago a proveedor o retiro' + (movCola.length ? ' · ' + movCola.length + ' por enviar' : ''), 't-rojo') +
     b('iVentas', 'recibo', 'Ventas del día', pend ? pend + ' por enviar' : '', 't-azul') +
     b('iCierre', 'candado', 'Cierre de caja', cajaAct().nom, 't-gris') +
-    (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + (tieneInventario() ? b('iInv', 'caja', 'Stock', 'Ingresar mercadería y contar', 't-verde') : '') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') : '') +
+    (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + (tieneInventario() ? (nBajo => b('iInv', 'caja', 'Stock', nBajo ? nBajo + (nBajo === 1 ? ' producto' : ' productos') + ' bajo el mínimo' : 'Ingresar mercadería y contar', nBajo ? 'aviso-i t-ambar' : 't-verde'))(stockBajo().length) : '') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') : '') +
     (adm && respToca() && !respaldando ? b('iRespaldo', 'respaldo', respToca() === 'nuevo' ? 'Hacer un respaldo' : 'Respaldo pendiente', respToca() === 'nuevo' ? 'Planilla con todos los datos' : 'Último: ' + respCorto(respInfo().t), 'aviso-i t-verde') : '') +
     (sinStock ? b('iStock', 'alerta', 'Stock por completar', sinStock + (sinStock === 1 ? ' producto' : ' productos'), 'aviso-i t-ambar') : '') +
     b('iUsuario', 'usuario', 'Cambiar de usuario', usuario ? usuario.nom : '', 't-gris');
@@ -3995,7 +4029,7 @@ function pintarInicio() {
   $('iVentas').onclick = () => abrirVentas();
   $('iCierre').onclick = () => abrirCierre();
   const si = (id, f) => { if ($(id)) $(id).onclick = f; };
-  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iRespaldo', abrirRespaldo); si('iInv', () => abrirInvStock());
+  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iRespaldo', abrirRespaldo); si('iInv', () => { if (stockBajo().length) invFiltro = 'bajo'; abrirInvStock(); });
   $('iIngreso').onclick = () => abrirMov('ingreso'); $('iEgreso').onclick = () => abrirMov('egreso');
   $('iUsuario').onclick = () => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
 }
@@ -4020,7 +4054,7 @@ $('hMenu').onclick = () => {
     it('mCierre', 'candado', 'Cierre de caja', cj, 't-gris') + '</div>' +
     (adm ? '<div class="titulo">Administración</div><div class="menu-lista">' + it('mInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') + it('mCajas', 'monitor', 'Cajas', 'Este equipo: ' + cj, 't-azul') +
       (escritorio() ? it('mImpresora', 'imprimir', 'Impresora y cajón', '', 't-gris') + it('mCajon', 'billete', 'Abrir cajón', '', 't-verde') : '') +
-      it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + (tieneInventario() ? it('mInv', 'caja', 'Stock', 'Ingresar mercadería y contar', 't-verde') : '') +
+      it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + (tieneInventario() ? it('mInv', 'caja', 'Stock', stockBajo().length ? stockBajo().length + ' bajo el mínimo' : 'Ingresar mercadería y contar', 't-verde') : '') +
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
       it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
