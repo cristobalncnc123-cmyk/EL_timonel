@@ -2447,6 +2447,131 @@ async function pruebaBoleta(browser) {
 }
 
 // Informe de ventas (solo administrador): periodos, comparación, gráficos, productos, cajas y planilla
+// ---------- respaldo de datos (planilla Excel) ----------
+function leerXlsx(archivo) {
+  return JSON.parse(require('child_process').execFileSync('python3', [path.join(__dirname, 'leer_xlsx.py'), archivo]).toString());
+}
+async function pruebaRespaldo(browser) {
+  // Datos de cada tabla (los sirve por partes de 1000 como PostgREST)
+  const items = Array.from({ length: 2500 }, (_, i) => ({ negocio_id: 'n1', venta_id: 'v' + Math.floor(i / 2), n: i % 2, nom: 'Producto ' + i, cant: 1, subtotal: 990 }));
+  const D = {
+    productos: [{ negocio_id: 'n1', id: 'p1', cod: '7801234567890', nom: 'Café <Señor> & "Hijos"', pre: 1990, exento: false, del: false, srv: 1765900000000 },
+                { negocio_id: 'n1', id: 'p2', cod: '0012', nom: 'Cigarros', pre: 4500, exento: true, del: false, srv: 1765900000001 }],
+    ventas: [{ negocio_id: 'n1', id: 'v0', numero: 1, t: '2026-12-15T13:00:00+00:00', total: 1980, medio: 'efectivo', estado: 'ok', extra: { a: 1 } }],
+    venta_items: items, familias: [{ negocio_id: 'n1', nombre: 'Bebidas', u: 1 }],
+    negocios: [{ id: 'n1', nombre: 'El Timonel', logo: 'data:image/png;base64,' + 'A'.repeat(50000), zona: 'America/Santiago' }]
+  };
+  const S = nuevoServidor(), pedidos = [];
+  const servir = async (page, opciones) => {
+    await page.route(SB + '/rest/v1/**', async route => {
+      const url = new URL(route.request().url()); if (!url.searchParams.has('offset')) return route.fallback();
+      const tabla = url.pathname.split('/').pop(), desde = +url.searchParams.get('offset'), lim = +url.searchParams.get('limit');
+      pedidos.push(tabla + '@' + desde + ' ' + url.searchParams.get('order'));
+      if (opciones && opciones.caido) return route.abort('internetdisconnected');
+      if (tabla === 'guia_config') return route.fulfill({ status: 403, contentType: 'application/json', body: '{"message":"permission denied"}' });
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((D[tabla] || []).slice(desde, desde + lim)) });
+    });
+  };
+  const entrar = async (page, nombre, clave) => {
+    await page.click('#pinUsuarios button:has-text("' + nombre + '")');
+    for (const d of clave) await page.click('#pinTeclas button[data-k="' + d + '"]');
+    await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)');
+  };
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await servir(page); await page.goto(URL_APP); await ingresar(page);
+  await entrar(page, 'Cristobal', '1234');
+  ok(await page.isVisible('#iRespaldo') && (await texto(page, '#iRespaldo')).includes('Hacer un respaldo'), 'respaldo: sin ninguno hecho, el Inicio (admin) invita a hacer el primero');
+  ok(pedidos.length === 0, 'respaldo: la primera vez no se descarga solo (lo pide el administrador)');
+  await page.click('#iMenu'); ok(await page.isVisible('#mRespaldo'), 'respaldo: en el Menú (Administración)');
+  await page.click('#mRespaldo'); await page.waitForSelector('#rAhora');
+  ok((await texto(page, '#rEst')).includes('Todavía no se ha hecho') && await page.inputValue('#rCada') === 'semana', 'respaldo: dice que no hay ninguno y parte "cada semana"');
+  await foto(page, 'respaldo-1');
+  const [desc] = await Promise.all([page.waitForEvent('download'), page.click('#rAhora')]);
+  const archivo = path.join(require('os').tmpdir(), 'respaldo-prueba.xlsx'); await desc.saveAs(archivo);
+  const hoy = await page.evaluate(() => hoyISO());
+  ok(desc.suggestedFilename() === 'Respaldo-ElTimonel-' + hoy + '.xlsx', 'respaldo: archivo Respaldo-ElTimonel-AAAA-MM-DD.xlsx');
+  await page.waitForFunction(() => /Listo/.test(document.getElementById('rAvance').textContent));
+  await foto(page, 'respaldo-2');
+  ok(pedidos.filter(p => p.startsWith('venta_items@')).join() === 'venta_items@0 venta_id,n,venta_items@1000 venta_id,n,venta_items@2000 venta_id,n',
+    'respaldo: lee por partes de 1000 filas con un orden fijo (2.500 filas = 3 partes)');
+  let x = null; try { x = leerXlsx(archivo); } catch (e) { console.log(String(e.stderr || e)); }
+  ok(!!x, 'respaldo: la planilla se abre con un lector de Excel (openpyxl) y el ZIP está sano');
+  if (x) {
+    ok(x.hojas[0] === 'Resumen' && ['Productos', 'Ventas', 'Detalle de ventas', 'Usuarios', 'Cierres de caja', 'Ingresos y egresos', 'Clientes', 'Guías', 'Precios de guías', 'Negocio'].every(h => x.hojas.includes(h)),
+      'respaldo: una hoja por cada tipo de dato, partiendo por el Resumen');
+    ok(!x.hojas.includes('Datos de las guías'), 'respaldo: una tabla sin permiso se salta y no corta el respaldo');
+    const res = x.datos.Resumen.map(f => f.join(' | ')).join('\n');
+    ok(res.includes('Respaldo de | ') && res.includes('Detalle de ventas | 2500') && res.includes('Hecho por | Cristobal') && res.includes('No incluidas') && res.includes('Datos de las guías') && res.includes('Total de filas | 2508')
+       || console.log(res), 'respaldo: el Resumen dice de quién, cuándo, quién lo hizo, filas por hoja y lo que no se incluyó');
+    const pr = x.datos.Productos;
+    ok(pr[0].join() === 'id,cod,nom,pre,exento,del,srv', 'respaldo: encabezados = columnas (sin negocio_id)');
+    ok(pr[1][1] === '7801234567890' && pr[2][1] === '0012' && pr[1][2] === 'Café <Señor> & "Hijos"' && pr[1][3] === 1990 && pr[2][4] === true && pr[1][6] === 1765900000000,
+      'respaldo: códigos como texto (con sus ceros), acentos y signos, números y Sí/No exactos');
+    ok(x.datos['Detalle de ventas'].length === 2501 && x.datos['Detalle de ventas'][2500][2] === 'Producto 2499', 'respaldo: las 2.500 filas del detalle, sin saltos');
+    ok(x.datos.Ventas[1].includes('{"a":1}'), 'respaldo: datos con estructura quedan como texto');
+    ok(!x.datos.Negocio[0].includes('logo') && x.datos.Negocio[1].includes('El Timonel'), 'respaldo: el logo (imagen) no va en la planilla');
+    const us = x.datos.Usuarios; ok(us.length === 1 + S.usuarios.length && !us[0].some(c => /^(h|pin|pase)$/.test(c)), 'respaldo: usuarios sin PIN ni pases');
+    ok(x.negrita.Productos && x.fijo.Productos === 'A2', 'respaldo: encabezado en negrita y fijo al bajar');
+    ok(x.comprimido, 'respaldo: la planilla va comprimida');
+  }
+  // Sin compresión (navegador antiguo): igual se abre
+  const b64 = await page.evaluate(async () => { const CS = window.CompressionStream; window.CompressionStream = undefined;
+    const b = await libroXLSX([{ nom: 'Prueba: [1]', cols: ['a', 'b'], filas: [{ a: 'ñandú', b: 2 }] }, { nom: 'Prueba: [1]', cols: [], filas: [] }]); window.CompressionStream = CS;
+    return aBase64(new Uint8Array(await b.arrayBuffer())); });
+  fs.writeFileSync(archivo, Buffer.from(b64, 'base64'));
+  try { const y = leerXlsx(archivo); ok(!y.comprimido && y.hojas.join('|') === 'Prueba   1|Prueba   1 2' && y.datos[y.hojas[0]][1].join() === 'ñandú,2', 'respaldo: sin compresión también se abre; nombres de hoja limpios y sin repetir'); }
+  catch (e) { ok(false, 'respaldo: sin compresión también se abre (' + String(e.stderr || e).slice(0, 300) + ')'); }
+  await page.evaluate(() => cerrarVentana());
+  ok(!(await page.isVisible('#iRespaldo')), 'respaldo: hecho el respaldo, el aviso sale del Inicio');
+  await page.click('#iMenu'); ok((await texto(page, '#mRespaldo')).includes('Último: hoy'), 'respaldo: el Menú dice "Último: hoy"'); await page.evaluate(() => cerrarVentana());
+  // Automático en el PC: a la semana se descarga solo al entrar un administrador
+  await page.evaluate(() => { const r = respInfo(); r.t = Date.now() - 8 * 864e5; guardar(K_RESP, r); });
+  await page.reload(); pedidos.length = 0;
+  const auto = page.waitForEvent('download', { timeout: 8000 }).catch(() => null);
+  await entrar(page, 'Cristobal', '1234');
+  const d2 = await auto;
+  ok(!!d2 && d2.suggestedFilename().endsWith('.xlsx'), 'respaldo automático (PC): pasada la semana se descarga solo al entrar el administrador');
+  await page.waitForFunction(() => /Respaldo automático guardado/.test(document.getElementById('toast').textContent)).catch(() => {});
+  ok((await texto(page, '#toast')).includes('Respaldo automático guardado en Descargas'), 'respaldo automático: avisa dónde quedó');
+  await page.waitForFunction(() => !document.getElementById('iRespaldo')).catch(() => {});
+  ok(await page.evaluate(() => Date.now() - respInfo().t < 60000) && !(await page.isVisible('#iRespaldo')), 'respaldo automático: queda anotado y no vuelve a pedirse');
+  // Vendedor: no lo ve ni lo descarga
+  await page.evaluate(() => { const r = respInfo(); r.t = Date.now() - 8 * 864e5; guardar(K_RESP, r); });
+  await page.evaluate(() => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); }); pedidos.length = 0;
+  await entrar(page, 'Ana', '5555'); await page.waitForTimeout(300);
+  await page.click('#iMenu');
+  ok(!(await page.isVisible('#mRespaldo')) && !(await page.$('#iRespaldo')) && pedidos.length === 0, 'respaldo: un vendedor no lo ve y no se descarga con él');
+  await page.evaluate(() => cerrarVentana());
+  // Sin internet: avisa y no anota
+  await page.evaluate(() => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); });
+  await page.evaluate(() => { const r = respInfo(); r.cada = 'nunca'; guardar(K_RESP, r); });
+  await entrar(page, 'Cristobal', '1234');
+  ok(!(await page.$('#iRespaldo')), 'respaldo: con "Solo cuando lo pida" no hay aviso ni descarga automática');
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); await conectar(page, S); await servir(page, { caido: true });
+  await page.click('#iMenu'); await page.click('#mRespaldo'); await page.click('#rAhora');
+  await page.waitForFunction(() => /internet/.test(document.getElementById('toast').textContent)).catch(() => {});
+  ok((await texto(page, '#toast')).includes('Necesitas internet para hacer el respaldo') && await page.isEnabled('#rAhora'), 'respaldo: sin internet avisa y se puede reintentar');
+  ok(errores.length === 0, 'respaldo: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+  // Celular / tablet: no se descarga solo; sale "Respaldo pendiente" en el Inicio
+  const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+  const p3 = await ctx3.newPage(); const err3 = []; p3.on('pageerror', e => err3.push(e.message));
+  await conectar(p3, S); await servir(p3); await p3.goto(URL_APP); await ingresar(p3);
+  await p3.evaluate(() => guardar(K_RESP, { cada: 'semana', t: Date.now() - 9 * 864e5, filas: 10, hojas: 3 }));
+  pedidos.length = 0; await entrar(p3, 'Cristobal', '1234'); await p3.waitForTimeout(400);
+  ok(pedidos.length === 0 && (await texto(p3, '#iRespaldo')).includes('Respaldo pendiente') && (await texto(p3, '#iRespaldo')).includes('Último: hace 9 días'),
+    'respaldo (celular): no se descarga solo; el Inicio muestra "Respaldo pendiente · Último: hace 9 días"');
+  await foto(p3, 'cel-16-respaldo-inicio');
+  await p3.click('#iRespaldo'); await p3.waitForSelector('#rAhora');
+  ok((await texto(p3, '.ed-sec')).includes('Respaldo pendiente') && (await texto(p3, '#rEst')).includes('hace 9 días'), 'respaldo (celular): explica el aviso del Inicio y cuándo fue el último');
+  ok(await p3.evaluate(() => document.getElementById('ventanaIn').scrollWidth <= document.getElementById('ventanaIn').clientWidth + 1), 'respaldo (celular): sin desborde a lo ancho');
+  await foto(p3, 'cel-17-respaldo');
+  ok(err3.length === 0, 'respaldo (celular): sin errores de JavaScript' + (err3.length ? ': ' + err3.join(' | ') : ''));
+  await ctx3.close();
+}
+
 async function pruebaInforme(browser) {
   const S = nuevoServidor(); S.cajas = [{ id: 'k2', nom: 'Caja 2', del: false }];
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
@@ -2587,7 +2712,7 @@ async function pruebaVersion(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

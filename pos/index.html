@@ -605,6 +605,12 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
   .inf-per{flex-wrap:nowrap;overflow-x:auto;padding-bottom:.2em}.inf-per button{flex:none}
   .inf-hb .hb{grid-template-columns:minmax(0,1fr) auto}.hb-b{grid-column:1/-1;grid-row:2}
 }
+.resp-est{display:flex;gap:.7em;align-items:center;padding:.8em 1em;border-radius:14px;margin:.6em 0;background:var(--card2)}
+.resp-est i{display:grid;place-items:center;width:2.2em;height:2.2em;border-radius:50%;flex:none}.resp-est i svg{width:1.2em;height:1.2em}
+.resp-est span{display:flex;flex-direction:column;font-weight:600}.resp-est small{font-weight:400;opacity:.75}
+.resp-est.ok i{background:#d1fae5;color:#065f46}.resp-est.pend i{background:#fef3c7;color:#92400e}
+.resp-btn{width:100%;display:flex;gap:.5em;justify-content:center;align-items:center;padding:.9em;font-size:1.05em;margin:.3em 0}.resp-btn svg{width:1.3em;height:1.3em}
+#rAvance{min-height:1.3em;text-align:center}
 </style>
 </head>
 <body>
@@ -640,6 +646,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
   <symbol id="i-sello" viewBox="0 0 24 24"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2z"/><path d="m9 11 2 2 4-4"/></symbol>
   <symbol id="i-actualizar" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L3 9M3 4v5h5M4 13a8 8 0 0 0 14.5 4.5L21 15M21 20v-5h-5"/></symbol>
   <symbol id="i-tema" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-respaldo" viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4 15.5v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
   <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M12 3 4.5 6v6c0 4.5 3.2 7.8 7.5 9 4.3-1.2 7.5-4.5 7.5-9V6z"/><path d="M9.5 12h5M12 9.5v5"/></symbol>
   <symbol id="i-salir" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h11"/></symbol>
 </svg>
@@ -762,7 +769,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.25';
+const VERSION = '1.26';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
@@ -1207,7 +1214,7 @@ async function probarPin() {
     const rev = await cajaPorRevisar();
     $('pinAviso').textContent = '';
     pantalla(carro.length ? 'pVenta' : 'pInicio');   // con una venta a medias sigue en ella
-    if (rev) abrirRevision(rev);
+    if (rev) abrirRevision(rev); else respaldoAutomatico();
   } else {
     const f = leer(K_PINF, { n: 0, hasta: 0 }); f.n++;
     if (f.n >= 5) f.hasta = Date.now() + Math.min(30000 * Math.pow(2, f.n - 5), 300000);
@@ -2717,6 +2724,206 @@ async function compartirArchivo(blob, nombre, titulo, boton) {
   }
 }
 
+// ---------- respaldo de datos (planilla Excel) ----------
+// Menú → Respaldo de datos (admin): baja TODO lo del negocio desde Supabase (por partes de 1000 filas) y arma una planilla .xlsx
+// (una hoja por tabla, sin dependencias: XML de Office dentro de un ZIP propio). Nunca incluye PIN, pases, certificado ni folios.
+// Automático (`pos.resp.v1` = {cada, t, filas}): en el PC / programa de Windows se descarga solo al entrar un admin cuando toca;
+// en el celular o la tablet sale el botón "Respaldo pendiente" en el Inicio (compartir necesita un toque).
+const K_RESP = 'pos.resp.v1';
+const RESP_CADA = { dia: ['Cada día', 1], semana: ['Cada semana', 7], mes: ['Cada mes', 30], nunca: ['Solo cuando lo pida', 0] };
+// [hoja, tabla, orden] (tabla 'rpc:...' = función; el orden debe ser único para leer por partes sin saltarse filas)
+const RESP_TABLAS = [
+  ['Productos', 'productos', 'id'], ['Otros códigos', 'producto_codigos', 'cod'], ['Familias', 'familias', 'nombre'],
+  ['Usuarios', 'rpc:usuario_lista', ''], ['Ventas', 'ventas', 'id'], ['Detalle de ventas', 'venta_items', 'venta_id,n'],
+  ['Cierres de caja', 'pos_cierres', 'id'], ['Ingresos y egresos', 'caja_movs', 'id'], ['Cajas', 'pos_cajas', 'id'],
+  ['Botones rápidos', 'pos_botones', 'id'], ['Movimientos de stock', 'movimientos', 'id'], ['Clientes', 'clientes', 'id'],
+  ['Guías', 'guias', 'id'], ['Detalle de guías', 'guia_items', 'guia_id,n'], ['Precios de guías', 'guia_precios', 'lista,cod'],
+  ['Historial de precios', 'guia_precios_log', 'id'], ['Datos de las guías', 'guia_config', 'negocio_id'], ['Auditoría', 'auditoria', 'id'],
+  ['Negocio', 'negocios', 'id'], ['Licencias', 'licencias', 'modulo']];
+const RESP_QUITAR = ['negocio_id', 'logo'];   // igual para todas las filas / imagen grande
+function respInfo() { return Object.assign({ cada: 'semana', t: 0, filas: 0 }, leer(K_RESP, {}) || {}); }
+function respToca() {
+  const r = respInfo(), d = (RESP_CADA[r.cada] || RESP_CADA.semana)[1];
+  if (r.cada === 'nunca') return '';
+  if (!r.t) return 'nuevo';                    // nunca se ha hecho en este equipo
+  return d && Date.now() - r.t >= d * 864e5 - 36e5 ? 'toca' : '';
+}
+async function leerTabla(tabla, orden, avance) {
+  if (tabla.startsWith('rpc:')) return (await rpc(tabla.slice(4))) || [];
+  const filas = [];
+  for (let desde = 0; ; desde += 1000) {
+    const parte = await api(tabla + '?select=*&order=' + orden + '&limit=1000&offset=' + desde);
+    filas.push(...(parte || [])); if (avance) avance(filas.length);
+    if (!parte || parte.length < 1000) return filas;
+  }
+}
+async function datosRespaldo(avance) {
+  const hojas = [], faltan = [];
+  for (let i = 0; i < RESP_TABLAS.length; i++) {
+    const [hoja, tabla, orden] = RESP_TABLAS[i];
+    if (avance) avance(hoja, i, 0);
+    try {
+      const filas = await leerTabla(tabla, orden, n => avance && avance(hoja, i, n));
+      const cols = [];
+      for (const f of filas) for (const k of Object.keys(f)) if (!RESP_QUITAR.includes(k) && !cols.includes(k)) cols.push(k);
+      hojas.push({ nom: hoja, cols, filas });
+    } catch (e) {
+      if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e;
+      faltan.push(hoja);          // tabla de un módulo que este negocio no tiene (o sin permiso): se sigue con las demás
+    }
+  }
+  return { hojas, faltan };
+}
+// --- planilla .xlsx ---
+const xmlEsc = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const colLetra = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; };
+function celda(v, ref, estilo) {
+  if (v == null || v === '') return '';
+  const s = estilo ? ' s="' + estilo + '"' : '';
+  if (typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '"' + s + '><v>' + v + '</v></c>';
+  if (typeof v === 'boolean') return '<c r="' + ref + '"' + s + ' t="b"><v>' + (v ? 1 : 0) + '</v></c>';
+  let t = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  if (t.length > 32000) t = t.slice(0, 32000) + '…';   // máximo de Excel por celda: 32.767
+  return '<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(t) + '</t></is></c>';
+}
+function hojaXML(cols, filas) {
+  const anchos = cols.map(c => Math.min(60, Math.max(8, c.length + 2, ...filas.slice(0, 200).map(f => f[c] == null ? 0 : String(typeof f[c] === 'object' ? JSON.stringify(f[c]) : f[c]).length + 1))));
+  const fila = (vals, r, est) => '<row r="' + r + '">' + vals.map((v, i) => celda(v, colLetra(i) + r, est)).join('') + '</row>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+    (cols.length ? '<cols>' + anchos.map((a, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + a + '" customWidth="1"/>').join('') + '</cols>' : '') +
+    '<sheetData>' + (cols.length ? fila(cols, 1, 1) : '') + filas.map((f, j) => fila(cols.map(c => f[c]), j + 2)).join('') + '</sheetData></worksheet>';
+}
+function libroXLSX(hojas) {
+  const N = 'http://schemas.openxmlformats.org/', ns = N + 'spreadsheetml/2006/main', rel = N + 'package/2006/relationships';
+  const nombres = [];
+  for (const h of hojas) {   // nombres de hoja: máx. 31, sin []:*?/\ y sin repetir
+    const base = h.nom.replace(/[\[\]:*?\/\\]/g, ' ').trim() || 'Hoja';
+    let n = base.slice(0, 31), k = 2;
+    while (nombres.some(x => x.toLowerCase() === n.toLowerCase())) n = base.slice(0, 28) + ' ' + k++;
+    nombres.push(n);
+  }
+  const arch = [
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="' + N + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      hojas.map((h, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + rel + '"><Relationship Id="rId1" Type="' + N + 'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="' + ns + '" xmlns:r="' + N + 'officeDocument/2006/relationships"><sheets>' +
+      nombres.map((n, i) => '<sheet name="' + xmlEsc(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + rel + '">' +
+      hojas.map((h, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + N + 'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') +
+      '<Relationship Id="rId' + (hojas.length + 1) + '" Type="' + N + 'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="' + ns + '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>' +
+      '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFE0E7FF"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>' +
+      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>']];
+  hojas.forEach((h, i) => arch.push(['xl/worksheets/sheet' + (i + 1) + '.xml', hojaXML(h.cols, h.filas)]));
+  return zip(arch);
+}
+// --- ZIP (comprime con deflate si el navegador puede; si no, guarda sin comprimir) ---
+let CRC_T = null;
+function crc32(b) {
+  if (!CRC_T) { CRC_T = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRC_T[n] = c >>> 0; } }
+  let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+async function comprimir(b) {
+  try {
+    if (typeof CompressionStream !== 'function') return null;
+    const s = new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(s).arrayBuffer());
+  } catch (e) { return null; }
+}
+async function zip(archivos) {
+  const enc = new TextEncoder(), partes = [], centro = [], d = new Date();
+  const hora = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dia = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  let pos = 0;
+  for (const [nombre, texto] of archivos) {
+    const nom = enc.encode(nombre), datos = enc.encode(texto), crc = crc32(datos);
+    const comp = await comprimir(datos), metodo = comp && comp.length < datos.length ? 8 : 0, cuerpo = metodo ? comp : datos;
+    const cab = (firma, extra) => {
+      const h = new DataView(new ArrayBuffer(extra ? 46 : 30)); let o = 0;
+      const u32 = v => { h.setUint32(o, v, true); o += 4; }, u16 = v => { h.setUint16(o, v, true); o += 2; };
+      u32(firma); if (extra) u16(20); u16(20); u16(0x0800); u16(metodo); u16(hora); u16(dia); u32(crc); u32(cuerpo.length); u32(datos.length); u16(nom.length); u16(0);
+      if (extra) { u16(0); u16(0); u16(0); u32(0); u32(pos); }
+      return new Uint8Array(h.buffer);
+    };
+    centro.push(cab(0x02014b50, true), nom);
+    const local = cab(0x04034b50, false);
+    partes.push(local, nom, cuerpo); pos += local.length + nom.length + cuerpo.length;
+  }
+  const largoCentro = centro.reduce((t, x) => t + x.length, 0), fin = new DataView(new ArrayBuffer(22));
+  fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, archivos.length, true); fin.setUint16(10, archivos.length, true);
+  fin.setUint32(12, largoCentro, true); fin.setUint32(16, pos, true);
+  return new Blob([...partes, ...centro, new Uint8Array(fin.buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+// --- armar y guardar ---
+async function hacerRespaldo(avance) {
+  const { hojas, faltan } = await datosRespaldo(avance);
+  const filas = hojas.reduce((t, h) => t + h.filas.length, 0), ahora = new Date();
+  const resumen = { nom: 'Resumen', cols: ['Dato', 'Valor'], filas: [
+    { Dato: 'Respaldo de', Valor: (negocio && negocio.negocio) || '' }, { Dato: 'Fecha', Valor: ahora.toLocaleString('es-CL') },
+    { Dato: 'Hecho por', Valor: (usuario && usuario.nom) || '' }, { Dato: 'Desde', Valor: 'Caja El Timonel versión ' + VERSION },
+    { Dato: 'Total de filas', Valor: filas }, {},
+    ...hojas.map(h => ({ Dato: h.nom, Valor: h.filas.length })),
+    ...(faltan.length ? [{}, { Dato: 'No incluidas (módulo no contratado o sin permiso)', Valor: faltan.join(', ') }] : []),
+    {}, { Dato: 'Nota', Valor: 'No incluye PIN, pases, certificado digital ni folios del SII (por seguridad).' }] };
+  const blob = await libroXLSX([resumen, ...hojas]);
+  const r = respInfo(); r.t = Date.now(); r.filas = filas; r.hojas = hojas.length; guardar(K_RESP, r);
+  return { blob, nombre: 'Respaldo-ElTimonel-' + hoyISO(ahora) + '.xlsx', filas, hojas, faltan };
+}
+let respaldando = false;
+async function respaldoAutomatico() {
+  if (respaldando || !esAdmin() || respToca() !== 'toca' || !(esPC() || escritorio())) return;
+  respaldando = true;
+  try { const r = await hacerRespaldo(); descargar(r.blob, r.nombre); toast('Respaldo automático guardado en Descargas: ' + r.nombre); }
+  catch (e) { /* sin internet: queda el botón "Respaldo pendiente" en el Inicio */ }
+  finally { respaldando = false; if (!$('pInicio').classList.contains('oculto')) pintarInicio(); }
+}
+function respCorto(t) {
+  const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+  return !t ? 'nunca' : d < 1 ? 'hoy' : d === 1 ? 'ayer' : 'hace ' + d + ' días';
+}
+function cuandoRespaldo(t) {
+  if (!t) return 'Todavía no se ha hecho un respaldo en este equipo.';
+  const d = Math.floor((Date.now() - t) / 864e5);
+  return 'Último respaldo: ' + new Date(t).toLocaleString('es-CL', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) +
+    (d >= 1 ? ' (hace ' + d + (d === 1 ? ' día)' : ' días)') : ' (hoy)');
+}
+function abrirRespaldo() {
+  if (!esAdmin()) return toast('Solo un administrador puede respaldar los datos.');
+  const r = respInfo(), pc = esPC() || escritorio();
+  ventana('<div class="v-cab"><h2>' + ico('respaldo') + ' Respaldo de datos</h2></div>' +
+    '<p class="v-intro">Descarga una planilla de Excel con todos los datos del negocio: productos, ventas, cierres, ingresos y egresos, clientes, guías, precios y usuarios. ' +
+    'Guárdala en un lugar seguro (un pendrive, tu correo o Google Drive).</p>' +
+    '<div class="resp-est ' + (respToca() ? 'pend' : 'ok') + '" id="rEst"><i>' + ico(respToca() ? 'alerta' : 'check') + '</i><span>' + esc(cuandoRespaldo(r.t)) +
+      (r.t && r.filas ? '<small>' + plata(r.filas).replace('$', '') + ' filas en ' + (r.hojas || 0) + ' hojas</small>' : '') + '</span></div>' +
+    '<button class="pri resp-btn" id="rAhora">' + ico('respaldo') + ' Descargar respaldo ahora</button><div class="mut" id="rAvance"></div>' +
+    '<div class="ed-sec"><h3>Respaldo automático</h3><label for="rCada">¿Cada cuánto?</label><select id="rCada">' +
+      Object.entries(RESP_CADA).map(([k, v]) => '<option value="' + k + '"' + (k === r.cada ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select>' +
+      '<p class="mut">' + (pc ? 'En este computador el respaldo se descarga solo (a la carpeta Descargas) cuando entra un administrador y ya toca hacerlo.'
+        : 'En este equipo, cuando toque hacerlo, verás el botón "Respaldo pendiente" en el Inicio: tócalo y elige dónde guardarlo.') + '</p></div>' +
+    '<p class="mut">Por seguridad no incluye los PIN, el certificado digital ni los folios del SII.</p>' +
+    '<div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha ed-v');
+  $('rCada').onchange = () => { const x = respInfo(); x.cada = $('rCada').value; guardar(K_RESP, x); toast('Respaldo: ' + RESP_CADA[x.cada][0].toLowerCase()); };
+  $('rAhora').onclick = async () => {
+    const b = $('rAhora'); if (respaldando) return; respaldando = true; b.disabled = true;
+    try {
+      const res = await hacerRespaldo((hoja, i, n) => { if ($('rAvance')) $('rAvance').textContent = 'Leyendo ' + hoja.toLowerCase() + (n ? ' (' + n + ')' : '') + '… ' + (i + 1) + ' de ' + RESP_TABLAS.length; });
+      if ($('rAvance')) $('rAvance').textContent = 'Listo: ' + res.filas + ' filas en ' + res.hojas.length + ' hojas.';
+      if ($('rEst')) { $('rEst').className = 'resp-est ok'; $('rEst').innerHTML = '<i>' + ico('check') + '</i><span>' + esc(cuandoRespaldo(Date.now())) + '</span>'; }
+      respaldando = false;
+      await compartirArchivo(res.blob, res.nombre, 'Respaldo de datos', b);
+    } catch (e) {
+      if ($('rAvance')) $('rAvance').textContent = '';
+      toast(e instanceof ErrorRed ? 'Necesitas internet para hacer el respaldo.' : 'No se pudo hacer el respaldo: ' + e.message);
+    } finally { respaldando = false; if ($('rAhora')) b.disabled = false; }
+  };
+}
+
 // ---------- ventas del día ----------
 function hoyISO(d) { d = d || new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 async function abrirVentas(dia) {
@@ -3645,13 +3852,14 @@ function pintarInicio() {
     b('iVentas', 'recibo', 'Ventas del día', pend ? pend + ' por enviar' : '', 't-azul') +
     b('iCierre', 'candado', 'Cierre de caja', cajaAct().nom, 't-gris') +
     (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') : '') +
+    (adm && respToca() && !respaldando ? b('iRespaldo', 'respaldo', respToca() === 'nuevo' ? 'Hacer un respaldo' : 'Respaldo pendiente', respToca() === 'nuevo' ? 'Planilla con todos los datos' : 'Último: ' + respCorto(respInfo().t), 'aviso-i t-verde') : '') +
     (sinStock ? b('iStock', 'alerta', 'Stock por completar', sinStock + (sinStock === 1 ? ' producto' : ' productos'), 'aviso-i t-ambar') : '') +
     b('iUsuario', 'usuario', 'Cambiar de usuario', usuario ? usuario.nom : '', 't-gris');
   $('iVender').onclick = () => pantalla('pVenta');
   $('iVentas').onclick = () => abrirVentas();
   $('iCierre').onclick = () => abrirCierre();
   const si = (id, f) => { if ($(id)) $(id).onclick = f; };
-  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme);
+  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iRespaldo', abrirRespaldo);
   $('iIngreso').onclick = () => abrirMov('ingreso'); $('iEgreso').onclick = () => abrirMov('egreso');
   $('iUsuario').onclick = () => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
 }
@@ -3676,7 +3884,7 @@ $('hMenu').onclick = () => {
     it('mCierre', 'candado', 'Cierre de caja', cj, 't-gris') + '</div>' +
     (adm ? '<div class="titulo">Administración</div><div class="menu-lista">' + it('mInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') + it('mCajas', 'monitor', 'Cajas', 'Este equipo: ' + cj, 't-azul') +
       (escritorio() ? it('mImpresora', 'imprimir', 'Impresora y cajón', '', 't-gris') + it('mCajon', 'billete', 'Abrir cajón', '', 't-verde') : '') +
-      it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') +
+      it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') +
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
       it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
@@ -3691,6 +3899,7 @@ $('hMenu').onclick = () => {
   $('mCierre').onclick = () => abrirCierre();
   if ($('mCajas')) $('mCajas').onclick = abrirCajas;
   if ($('mInforme')) $('mInforme').onclick = abrirInforme;
+  if ($('mRespaldo')) $('mRespaldo').onclick = abrirRespaldo;
   if ($('mImpresora')) $('mImpresora').onclick = abrirImpresora;
   if ($('mCajon')) $('mCajon').onclick = () => { cerrarVentana(); abrirCajon(); };
   if ($('mBotones')) $('mBotones').onclick = abrirBotones;

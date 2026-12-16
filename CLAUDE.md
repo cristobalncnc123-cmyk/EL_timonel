@@ -143,6 +143,14 @@ por_dia, por_hora, por_medio, por_vendedor, por_caja, productos (top 300 por pid
 `.inf-kpi` (total con ▲/▼ frente al periodo anterior, ventas, promedio, unidades), gráficos de barras SVG propios (`barrasSVG`, un color,
 tooltip `#iTip` con `data-tip`, tabla en `<details>`), barras horizontales (`barrasLista`), productos top 10 (Por monto / Por unidades, "Ver los N").
 "Descargar planilla" (`csvInforme`, `;` y BOM; `compartirArchivo`). Pruebas: `pruebaInforme` (tests/pos) y tests/sql escenario "informe".
+Respaldo de datos (Caja 1.26, pedido del usuario; solo admin): Menú → Administración "Respaldo de datos" (`mRespaldo`, `abrirRespaldo`).
+`hacerRespaldo` lee por REST todas las tablas de `RESP_TABLAS` (por partes de 1000 con orden único; usuarios con `rpc:usuario_lista`,
+sin `h`; quita `negocio_id` y `logo`; una tabla sin permiso se salta y se anota en el Resumen) y arma un .xlsx propio (`libroXLSX`: hojas con
+inlineStr, encabezado en negrita y fijo; `zip` con deflate por CompressionStream o sin comprimir; `crc32`). Nunca PIN, pases, certificado ni CAF.
+Automático (`pos.resp.v1` = {cada: dia|semana|mes|nunca, t, filas, hojas}; `respToca()` → 'nuevo' | 'toca' | ''): en el PC/Windows
+(`esPC() || escritorio()`) `respaldoAutomatico()` después del PIN de un admin lo descarga solo cuando toca (la primera vez no: la pide el admin);
+en el celular/tablet sale el botón `#iRespaldo` ("Hacer un respaldo" / "Respaldo pendiente · Último: hace N días") en el Inicio.
+Pruebas: `pruebaRespaldo` (abre la planilla con openpyxl: tests/pos/leer_xlsx.py).
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas
