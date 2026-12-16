@@ -531,6 +531,14 @@ async function pruebaPC(browser) {
   await page.keyboard.press('Escape');
   await page.click('#zRapidos .rapidos button:has-text("Bolsa")');
   ok((await texto(page, '#items')).includes('Bolsa'), 'botón con precio fijo agrega directo');
+  // Pedido del usuario: tocar el mismo botón rápido otra vez suma en la misma línea (no una línea nueva por toque)
+  await page.click('#zRapidos .rapidos button:has-text("Bolsa")'); await page.click('#zRapidos .rapidos button:has-text("Bolsa")');
+  { const b = await page.evaluate(() => carro.filter(i => i.nom === 'Bolsa').map(i => i.cant));
+    ok(b.length === 1 && b[0] === 3 && (await page.locator('#items .item:has-text("Bolsa")').count()) === 1, 'botón rápido sin producto: 3 toques = 1 línea con cantidad 3'); }
+  // Un producto igual pero en pack, o con otro precio, sigue en su propia línea
+  await page.evaluate(() => { agregarItem({ pid: null, cod: null, nom: 'Bolsa', pre: 80, uni: 'unidad', exento: false, cant: 1 }); });
+  ok(await page.evaluate(() => carro.filter(i => i.nom === 'Bolsa').length) === 2, 'mismo nombre con otro precio va en otra línea');
+  await page.evaluate(() => { carro = carro.filter(i => !(i.nom === 'Bolsa' && i.pre === 80)); carro.forEach(i => { if (i.nom === 'Bolsa') i.cant = 1; }); guardarCarro(); pintarTodo(); });
 
   // Empleado: no administra
   await page.click('#hMenu'); await page.click('#mUsuario'); await pin(page, 'Ana', '5555');

@@ -151,6 +151,8 @@ Automático (`pos.resp.v1` = {cada: dia|semana|mes|nunca, t, filas, hojas}; `res
 (`esPC() || escritorio()`) `respaldoAutomatico()` después del PIN de un admin lo descarga solo cuando toca (la primera vez no: la pide el admin);
 en el celular/tablet sale el botón `#iRespaldo` ("Hacer un respaldo" / "Respaldo pendiente · Último: hace N días") en el Inicio.
 Pruebas: `pruebaRespaldo` (abre la planilla con openpyxl: tests/pos/leer_xlsx.py).
+Carro (`agregarItem`, Caja 1.27, pedido del usuario): lo mismo otra vez suma en la misma línea: mismo `pid` (o ambos sin producto, como un botón
+rápido de pan sin stock), mismo nombre, precio, pack y unidad; si algo cambia va en otra línea.
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas

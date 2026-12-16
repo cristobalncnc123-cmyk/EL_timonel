@@ -769,7 +769,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.26';
+const VERSION = '1.27';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
@@ -1466,7 +1466,9 @@ const totalCarro = () => carro.reduce((s, i) => s + Math.round(i.pre * i.cant), 
 function guardarCarro() { guardar(K.carro, carro); pintarCarro(); }
 
 function agregarItem(it) {
-  const igual = carro.find(i => i.pid && i.pid === it.pid && i.pre === it.pre && i.nom === it.nom);
+  // Lo mismo otra vez (mismo producto, o botón rápido / venta sin producto con el mismo nombre y precio) suma en la misma línea.
+  const igual = carro.find(i => (i.pid || null) === (it.pid || null) && i.pre === it.pre && i.nom === it.nom &&
+                                (i.pack || 1) === (it.pack || 1) && (i.uni || 'unidad') === (it.uni || 'unidad'));
   if (igual && !decimal(it.uni)) igual.cant = Math.round((igual.cant + it.cant) * 1000) / 1000;
   else carro.push(Object.assign({ k: uuid() }, it));
   guardarCarro();
