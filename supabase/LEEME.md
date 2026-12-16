@@ -127,6 +127,9 @@ las licencias vencidas y 20 cobros simultáneos.
 
 - `ventas.desc_aut` / `desc_aut_nom`: administrador que autorizó el descuento. `pos_cobrar` los llena solo si
   `desc_aut` (o el vendedor `us`) es un usuario administrador del negocio; si no, quedan vacíos (sin autorizar).
+- `venta_items.pre_orig` / `pre_aut` / `pre_aut_nom` (Caja 1.30, migración `pos_precio_autorizado`): precio cambiado en el carro.
+  `pos_cobrar` guarda el precio de antes (si es distinto) y el administrador que lo autorizó, con la misma regla del
+  descuento: `pre_aut_pase` de un admin; sin pase, en modo transición el id `pre_aut` (o el vendedor si es admin); en estricto queda vacío.
 
 ## Guías de despacho (guias.sql, aplicado el 2026-12-09)
 

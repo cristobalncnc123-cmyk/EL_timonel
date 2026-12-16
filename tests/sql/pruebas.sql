@@ -517,5 +517,16 @@ select pos_cobrar('{"id":"da3","us":"u1","descuento":100,"items":[{"pre":1000,"c
 select prueba.ok((select desc_aut_nom from ventas where id = 'da3') = 'Admin', 'descuento: si vende un administrador, él mismo lo autoriza');
 select pos_cobrar('{"id":"da4","us":"emp9","desc_aut":"u1","items":[{"pre":1000,"cant":1}]}');
 select prueba.ok((select desc_aut from ventas where id = 'da4') is null, 'descuento: sin descuento no se guarda autorización');
+-- Precio cambiado en el carro (Caja 1.30)
+select pos_cobrar('{"id":"pc1","us":"emp9","items":[{"nom":"Pan","pre":800,"pre_orig":1000,"pre_aut":"u1","cant":1},{"nom":"Bolsa","pre":50,"cant":1}]}');
+select prueba.ok((select pre_orig from venta_items where venta_id = 'pc1' and n = 1) = 1000 and (select pre_aut from venta_items where venta_id = 'pc1' and n = 1) = 'u1'
+                 and (select pre_aut_nom from venta_items where venta_id = 'pc1' and n = 1) = 'Admin', 'precio: guarda el precio de antes y el administrador que lo autorizó');
+select prueba.ok((select pre_orig is null and pre_aut is null from venta_items where venta_id = 'pc1' and n = 2), 'precio: una línea sin cambio no guarda nada');
+select pos_cobrar('{"id":"pc2","us":"emp9","items":[{"nom":"Pan","pre":800,"pre_orig":1000,"pre_aut":"emp9","cant":1}]}');
+select prueba.ok((select pre_orig = 1000 and pre_aut is null from venta_items where venta_id = 'pc2'), 'precio: si quien "autoriza" no es administrador queda sin autorizar (con el precio de antes)');
+select pos_cobrar('{"id":"pc3","us":"u1","items":[{"nom":"Pan","pre":1200,"pre_orig":1000,"cant":1}]}');
+select prueba.ok((select pre_aut_nom from venta_items where venta_id = 'pc3') = 'Admin', 'precio: si vende un administrador, él mismo lo autoriza');
+select pos_cobrar('{"id":"pc4","us":"emp9","items":[{"nom":"Pan","pre":1000,"pre_orig":1000,"pre_aut":"u1","cant":1}]}');
+select prueba.ok((select pre_orig is null and pre_aut is null from venta_items where venta_id = 'pc4'), 'precio: si el precio no cambió no se guarda');
 select prueba.como('otro@prueba.cl');
 reset role;

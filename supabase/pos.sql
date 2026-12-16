@@ -77,6 +77,10 @@ alter table public.venta_items add column if not exists exento boolean not null 
 alter table public.ventas      add column if not exists exento numeric(14, 2) not null default 0;
 -- Pack (precio de pack de las Guías vendido en la Caja): cant = packs; descuenta cant × pack unidades del stock.
 alter table public.venta_items add column if not exists pack int not null default 1;
+-- Precio cambiado en el carro (Caja 1.30): precio de antes y el administrador que lo autorizó (vacío = sin autorizar).
+alter table public.venta_items add column if not exists pre_orig numeric;
+alter table public.venta_items add column if not exists pre_aut text;
+alter table public.venta_items add column if not exists pre_aut_nom text;
 
 -- Botones rápidos del POS (productos sin código: pan, bolsas, hielo…).
 -- Los configura el administrador desde la app y se ven en todos los equipos.
@@ -219,6 +223,10 @@ declare
   v_exsub   numeric := 0;
   v_exento  numeric := 0;
   v_pack    int;
+  v_orig    numeric;
+  v_paut    text;
+  v_paut_nom text;
+  v_estr    boolean := coalesce((select estricto from public.seguridad_ajustes where id = 1), false);
 begin
   if v_neg is null then
     raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
@@ -340,8 +348,26 @@ begin
     -- exento: lo que diga el producto; en una venta rápida (sin producto), lo que mande la app
     v_exi := coalesce(v_p_ex, (v_it->>'exento')::boolean, false);
     if v_exi then v_exsub := v_exsub + v_sub; end if;
-    insert into public.venta_items (venta_id, n, negocio_id, pid, cod, nom, pre, cant, subtotal, exento, pack)
-    values (v_id, v_n, v_neg, v_pid, v_cod, v_nom, v_pre, v_cant, v_sub, v_exi, v_pack);
+
+    -- Precio cambiado en el carro: quién lo autorizó, igual que el descuento (pase de un admin; sin pase,
+    -- en modo transición el id que manda la app o el vendedor si es admin; en estricto queda sin autorizar).
+    v_orig := nullif(v_it->>'pre_orig', '')::numeric; v_paut := null; v_paut_nom := null;
+    if v_orig is not null and (v_orig < 0 or v_orig = v_pre) then v_orig := null; end if;
+    if v_orig is not null then
+      if nullif(v_it->>'pre_aut_pase', '') is not null then
+        v_pu := public.pase_usuario(v_it->>'pre_aut_pase');
+        if v_pu.id is not null and v_pu.rol = 'admin' then
+          v_paut := v_pu.id; v_paut_nom := v_pu.nom;
+        end if;
+      elsif not v_estr then
+        select id, nom into v_paut, v_paut_nom from public.usuarios
+         where negocio_id = v_neg and rol = 'admin' and not coalesce(del, false)
+           and id = coalesce(nullif(v_it->>'pre_aut', ''), p->>'us');
+      end if;
+    end if;
+
+    insert into public.venta_items (venta_id, n, negocio_id, pid, cod, nom, pre, cant, subtotal, exento, pack, pre_orig, pre_aut, pre_aut_nom)
+    values (v_id, v_n, v_neg, v_pid, v_cod, v_nom, v_pre, v_cant, v_sub, v_exi, v_pack, v_orig, v_paut, v_paut_nom);
 
     if v_inv and v_pid is not null then
       perform public.inv_movimiento(v_neg, v_pid, v_nom, v_cod, round(v_pre / v_pack), 'salida', v_cant * v_pack,

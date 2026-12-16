@@ -80,6 +80,9 @@ select pos_cobrar(format('{"id":"v2","us":"ven","descuento":100,"desc_aut":"adm"
 select pos_cobrar(format('{"id":"v3","us":"ven","descuento":100,"desc_aut":"adm","desc_aut_pase":"%s","items":[{"pid":"p1","pre":1000,"cant":1}]}', :'pase_adm')::jsonb);
 select prueba.ok((select desc_aut from ventas where id = 'v2') is null and (select desc_aut from ventas where id = 'v3') = 'adm',
                  'descuento: solo lo autoriza el pase de un administrador (no basta con su id)');
+select pos_cobrar(format('{"id":"pv1","us":"ven","items":[{"pid":"p1","pre":800,"pre_orig":1000,"pre_aut":"adm","pre_aut_pase":"%s","cant":1},{"pid":"p1","pre":700,"pre_orig":1000,"pre_aut":"adm","pre_aut_pase":"%s","cant":1}]}', :'pase_ven', :'pase_adm')::jsonb);
+select prueba.ok((select pre_aut from venta_items where venta_id = 'pv1' and n = 1) is null and (select pre_aut from venta_items where venta_id = 'pv1' and n = 2) = 'adm',
+                 'precio: solo lo autoriza el pase de un administrador (no basta con su id)');
 
 -- 4. Pases de otro negocio, vencidos o cerrados
 select prueba.como('otro@prueba.cl');

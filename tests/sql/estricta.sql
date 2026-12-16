@@ -62,6 +62,10 @@ select prueba.ok((select count(*) from ventas where id in ('v1', 'v2')) = 2 and 
 select prueba.ok((select desc_aut from ventas where id = 'v2') is null, 'sin pase el descuento queda "sin autorizar"');
 select pos_cobrar(format('{"id":"v3","us":"ven","descuento":100,"desc_aut":"adm","desc_aut_pase":"%s","items":[{"pid":"p1","pre":1000,"cant":1}]}', :'pase_adm')::jsonb);
 select prueba.ok((select desc_aut from ventas where id = 'v3') = 'adm', 'con el pase del admin el descuento queda autorizado');
+select pos_cobrar('{"id":"pe1","us":"ven","items":[{"pid":"p1","pre":800,"pre_orig":1000,"pre_aut":"adm","cant":1}]}');
+select prueba.ok((select pre_orig = 1000 and pre_aut is null from venta_items where venta_id = 'pe1'), 'sin pase el cambio de precio queda "sin autorizar"');
+select pos_cobrar(format('{"id":"pe2","us":"ven","items":[{"pid":"p1","pre":800,"pre_orig":1000,"pre_aut":"adm","pre_aut_pase":"%s","cant":1}]}', :'pase_adm')::jsonb);
+select prueba.ok((select pre_aut_nom from venta_items where venta_id = 'pe2') is not null, 'con el pase del admin el cambio de precio queda autorizado');
 
 -- 5. Con pase todo funciona
 select prueba.ok((pos_caja_mov(format('{"id":"m2","us":"ven","pase":"%s","motivo":"ingreso","monto":1000}', :'pase_ven')::jsonb)) is not null,

@@ -162,6 +162,12 @@ con `guardarProducto` (solo, o junto con el movimiento) → `moverStock(p, modo)
 compara con `stockNube` justo al guardar → entrada "Ajuste" o merma con motivo `MOT_MERMA`, nota "Conteo: había X, se contaron Y"). Se guarda en
 `movimientos` igual que la app de Inventario (us = nombre) y el trigger `inv_mov_stock` mueve el stock (solo con licencia de Inventario).
 Escanear otro código en la cantidad abre ese producto. Necesita internet. "Stock por completar" abre `moverStock`. Prueba: `pruebaStock`.
+Cambiar el precio en el carro (Caja 1.30, pedido del usuario; `editarItem`): un vendedor necesita el PIN de un admin (recuadro `#eAut`, igual
+que el descuento: 3 intentos y 30 s); la línea guarda `pre_orig`, `pre_aut`, `pre_aut_nom`, `pre_aut_pase` (volver al precio de antes los borra;
+si se cambia otra vez se autoriza de nuevo) y el carro muestra el precio de antes tachado (`.pre-antes`). Casilla `#eFijar` "Guardar este precio
+en el producto" (solo con producto, sin pack y con el mismo nombre): `guardarProducto(pid, {pre})`, necesita internet. `pos_cobrar` guarda
+`venta_items.pre_orig/pre_aut/pre_aut_nom`; `verVenta` muestra "precio cambiado de $X a $Y · autorizado por …" o "⚠ sin autorización" (no sale
+en el comprobante del cliente). Prueba: `pruebaPrecioAutorizado` y tests/sql (pruebas, seguridad, estricta).
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas

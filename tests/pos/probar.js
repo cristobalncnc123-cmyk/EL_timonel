@@ -184,6 +184,13 @@ async function conectar(page, S) {
       const sub = i => Math.round(i.pre * i.cant), bruto = p.items.reduce((a, i) => a + sub(i), 0);
       const exs = p.items.filter(i => { const pr = S.productos.find(x => x.id === i.pid); return pr ? !!pr.exento : !!i.exento; }).reduce((a, i) => a + sub(i), 0);
       const res = { exento: bruto > 0 ? Math.round(exs * total / bruto) : 0, id: p.id, numero: ++S.num, total, descuento: desc, desc_aut_nom: ad ? ad.nom : null, vuelto: p.recibido != null ? p.recibido - total : null, t: new Date().toISOString(), inv: true, repetida: false, alertas };
+      for (const i of p.items) {   // precio cambiado en el carro: como pos_cobrar (pase de un admin; sin pase, el id en modo transición)
+        if (i.pre_orig == null || i.pre_orig === i.pre) { delete i.pre_orig; continue; }
+        let pa = null;
+        if (i.pre_aut_pase) { const u = dePase(i.pre_aut_pase); pa = u && u.rol === 'admin' ? u : null; }
+        else if (!S.estricto) pa = S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (i.pre_aut || p.us)) || null;
+        i.pre_aut_nom = pa ? pa.nom : null;
+      }
       S.ventas.push({ id: p.id, p, res, estado: 'ok' });
       return json(res);
     }
@@ -210,7 +217,7 @@ async function conectar(page, S) {
       return json({ ventas: ok.length, total: ok.reduce((s, v) => s + v.res.total, 0), anuladas: 0, anulado_total: 0, por_medio: por, productos: [] });
     }
     if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: v.res.descuento || 0, desc_aut_nom: v.res.desc_aut_nom || null, nota: v.p.nota || null, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
-      venta_items: v.p.items.map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant) })) })).reverse());
+      venta_items: v.p.items.map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant), pre_orig: i.pre_orig != null ? i.pre_orig : null, pre_aut_nom: i.pre_aut_nom || null })) })).reverse());
     const cajaDe = v => v.p.caja || 'principal';
     const nomCaja = id => ((S.cajas || []).find(c => c.id === id) || {}).nom || (id === 'principal' ? 'Caja 1' : id);
     if (ruta === '/rest/v1/pos_cajas') return json(S.cajas || []);
@@ -2462,6 +2469,99 @@ async function pruebaBoleta(browser) {
 
 // Informe de ventas (solo administrador): periodos, comparación, gráficos, productos, cajas y planilla
 // ---------- stock en la Caja (solo con Inventario, solo admin) ----------
+// Cambiar el precio en el carro (Caja 1.30): un vendedor necesita el PIN de un administrador; se puede guardar en el producto
+async function pruebaPrecioAutorizado(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Ana', '5555'); await page.waitForSelector('#pVenta:not(.oculto)');
+  const abrirLinea = async (n = 0) => { await page.click('#items .item >> nth=' + n + ' >> .nom'); await page.waitForSelector('#ePre'); };
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await abrirLinea();
+  ok(await page.isHidden('#eFijarZ') && await page.isHidden('#ePreInfo'), 'precio: sin cambiar el precio no ofrece guardarlo ni muestra el de antes');
+  await page.fill('#eCant', '2'); await page.click('#eOk');
+  ok(await page.isHidden('.ventana') || !(await page.$('#ePre')), 'precio: cambiar solo la cantidad no pide autorización');
+  await abrirLinea();
+  await page.fill('#ePre', '1500');
+  ok((await texto(page, '#ePreInfo')).includes('Precio de antes: $1.990') && (await texto(page, '#ePreInfo')).includes('baja $490') && await page.isVisible('#eFijarZ'),
+     'precio: muestra el precio de antes y ofrece "Guardar este precio en el producto"');
+  await page.click('#eOk');
+  ok(!(await page.isHidden('#eAut')) && (await texto(page, '#eAutQuien')).includes('Cristobal') && !(await texto(page, '#eAutQuien')).includes('Ana'),
+     'precio: una vendedora necesita la autorización de un administrador (solo los ofrece a ellos)');
+  ok(await page.evaluate(() => carro[0].pre) === 1990, 'precio: sin autorizar el carro no cambia');
+  await page.fill('#eAutPin', '0000'); await clicAut(page, '#eAutOk');
+  ok((await texto(page, '#eAviso')) === 'PIN incorrecto' && await page.evaluate(() => carro[0].pre) === 1990, 'precio: PIN incorrecto no autoriza');
+  await page.fill('#eAutPin', '1111'); await clicAut(page, '#eAutOk'); await page.fill('#eAutPin', '2222'); await clicAut(page, '#eAutOk');
+  ok((await texto(page, '#eAviso')).includes('Espera 30'), 'precio: después de 3 intentos hay que esperar');
+  await page.evaluate(() => { Date._n = Date.now; Date.now = () => Date._n() + 31000; });
+  await foto(page, 'precio-autorizar');
+  await page.fill('#eAutPin', '1234'); await clicAut(page, '#eAutOk');
+  await page.waitForFunction(() => !document.querySelector('#ePre'));
+  await page.evaluate(() => { Date.now = Date._n; });
+  const it = await page.evaluate(() => carro[0]);
+  ok(it.pre === 1500 && it.cant === 2 && it.pre_orig === 1990 && it.pre_aut === 'adm1' && it.pre_aut_nom === 'Cristobal' && !!it.pre_aut_pase,
+     'precio: con el PIN correcto cambia el precio y guarda el de antes y quién autorizó');
+  ok(!S.patchesProducto, 'precio: sin marcar la casilla el producto no cambia (solo esta venta)');
+  ok((await texto(page, '#items')).includes('$1.990') && (await page.locator('#items .pre-antes').count()) === 1, 'precio: el carro muestra el precio de antes tachado');
+  // volver a abrir la línea: el precio autorizado sigue autorizado
+  await abrirLinea(); ok((await texto(page, '#eAutListo')).includes('Precio autorizado por Cristobal'), 'precio: al reabrir muestra quién lo autorizó');
+  await page.fill('#ePre', '1400'); await page.click('#eOk');
+  ok(!(await page.isHidden('#eAut')), 'precio: si se cambia otra vez hay que autorizar de nuevo');
+  await page.fill('#ePre', '1990'); await page.click('#eOk'); await page.waitForFunction(() => !document.querySelector('#ePre'));
+  ok(await page.evaluate(() => carro[0].pre === 1990 && carro[0].pre_orig === undefined && carro[0].pre_aut === undefined), 'precio: volver al precio de antes no pide PIN y borra el cambio');
+  await abrirLinea(); await page.fill('#ePre', '1500'); await page.click('#eOk'); await page.fill('#eAutPin', '1234'); await clicAut(page, '#eAutOk');
+  await page.waitForFunction(() => !document.querySelector('#ePre'));
+  await page.click('#bCobrar'); await page.click('[data-m="debito"]'); await page.click('#cOk'); await page.waitForSelector('#tNueva');
+  const vi = S.ventas[0].p.items[0];
+  ok(vi.pre === 1500 && vi.pre_orig === 1990 && vi.pre_aut === 'adm1' && !!vi.pre_aut_pase && S.ventas[0].res.total === 3000, 'precio: la venta envía el precio de antes, quién autorizó y su pase');
+  ok(!(await texto(page, '.ticket')).includes('1.990') && !(await texto(page, '.ticket')).includes('autoriz'), 'precio: el comprobante del cliente no muestra el cambio');
+  await page.click('#tNueva');
+  await page.click('#hMenu'); await page.click('#mVentas'); await page.waitForSelector('#dCuerpo [data-id]');
+  await page.click('#dCuerpo [data-id="' + S.ventas[0].id + '"]');
+  ok((await texto(page, '.ventana')).includes('Bebida Cola 1,5 L: precio cambiado de $1.990 a $1.500 · autorizado por Cristobal'), 'ventas del día: muestra el precio cambiado y quién lo autorizó');
+  await page.keyboard.press('Escape');
+  // Sin autorización (venta antigua o modo estricto sin pase): lo marca
+  S.ventas[0].p.items[0].pre_aut_nom = null;
+  await page.click('#hMenu'); await page.click('#mVentas'); await page.waitForSelector('#dCuerpo [data-id]');
+  await page.click('#dCuerpo [data-id="' + S.ventas[0].id + '"]');
+  ok((await texto(page, '.ventana')).includes('⚠ sin autorización'), 'ventas del día: un precio cambiado sin autorización sale con aviso');
+  await page.keyboard.press('Escape');
+  // Guardar el precio en el producto (con autorización)
+  await page.fill('#q', 'galletas'); await page.click('#zProductos .prod');
+  await abrirLinea(); await page.fill('#ePre', '1100'); await page.check('#eFijar'); await page.click('#eOk');
+  ok(!S.patchesProducto, 'guardar precio: antes de autorizar no toca el producto');
+  await page.fill('#eAutPin', '1234'); await clicAut(page, '#eAutOk');
+  await page.waitForFunction(() => !document.querySelector('#ePre'));
+  ok(S.patchesProducto && S.patchesProducto[0].id === 'p2' && S.patchesProducto[0].cuerpo.pre === 1100 && S.productos.find(p => p.id === 'p2').pre === 1100,
+     'guardar precio: con la casilla y la autorización guarda el precio en el producto');
+  ok(await page.evaluate(() => productos.p.p2.pre === 1100 && carro[0].pre === 1100 && carro[0].pre_orig === 990), 'guardar precio: el equipo lo usa desde ya y la línea recuerda el de antes');
+  ok((await texto(page, '#zProductos')).includes('$1.100'), 'guardar precio: la tarjeta del producto muestra el precio nuevo');
+  // sin internet no se guarda en el producto (avisa y no cambia el carro)
+  await page.evaluate(() => { carro = []; guardarCarro(); });
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  S.caido = true;
+  await abrirLinea(); await page.fill('#ePre', '1800'); await page.check('#eFijar'); await page.click('#eOk');
+  await page.fill('#eAutPin', '1234'); await clicAut(page, '#eAutOk');
+  await page.waitForFunction(() => /internet|conexión|No se guardó/.test(document.querySelector('#eAviso').textContent));
+  ok(await page.evaluate(() => carro[0].pre) === 1990 && S.productos.find(p => p.id === 'p1').pre === 1990, 'guardar precio: sin internet avisa y no cambia nada');
+  S.caido = false;
+  await page.uncheck('#eFijar'); await page.click('#eOk'); await page.waitForFunction(() => !document.querySelector('#ePre'));
+  ok(await page.evaluate(() => carro[0].pre === 1800 && carro[0].pre_aut === 'adm1'), 'precio: sin la casilla se usa solo en esta venta (ya autorizado)');
+  // Un administrador cambia el precio sin PIN y queda como quien lo autorizó
+  await page.evaluate(() => { carro = []; guardarCarro(); usuario = { id: 'adm1', nom: 'Cristobal', rol: 'admin' }; });
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await abrirLinea(); await page.fill('#ePre', '2200'); await page.click('#eOk'); await page.waitForFunction(() => !document.querySelector('#ePre'));
+  ok(await page.evaluate(() => carro[0].pre === 2200 && carro[0].pre_orig === 1990 && carro[0].pre_aut === 'adm1'), 'precio: un administrador lo cambia sin PIN');
+  // Un pack o una venta rápida no ofrecen guardar en el producto
+  await page.evaluate(() => { carro = [{ k: 'x1', pid: 'p1', nom: 'Bebida Cola 1,5 L (pack x6)', pre: 10740, cant: 1, pack: 6, uni: 'unidad' }, { k: 'x2', nom: 'Venta rápida', pre: 500, cant: 1, uni: 'unidad' }]; guardarCarro(); });
+  await abrirLinea(0); ok(!(await page.$('#eFijarZ')), 'precio: un pack no ofrece guardar el precio en el producto'); await page.keyboard.press('Escape');
+  await abrirLinea(1); ok(!(await page.$('#eFijarZ')), 'precio: una venta sin producto no ofrece guardar el precio en el producto'); await page.keyboard.press('Escape');
+  ok(errores.length === 0, 'precio: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaStock(browser) {
   const S = nuevoServidor();
   S.productos.push({ id: 'p5', cod: '7800000000017', nom: 'Hielo 2 kg', fam: '', uni: 'unidad', pre: 1500, stock: 0, min: 0, del: false, srv: 1004, origen: 'caja' });
@@ -2869,7 +2969,7 @@ async function pruebaVersion(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));
