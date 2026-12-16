@@ -147,6 +147,12 @@ async function conectar(page, S) {
       Object.assign(pr, cuerpo, { srv: Math.max(...S.productos.map(p => p.srv)) + 1 });
       return json([pr]);
     }
+    if (ruta === '/rest/v1/productos' && m === 'GET' && url.searchParams.get('id')) { const id = url.searchParams.get('id').replace('eq.', ''); return json(S.productos.filter(p => p.id === id).map(p => ({ stock: p.stock }))); }
+    if (ruta === '/rest/v1/movimientos' && m === 'POST') {   // como el trigger inv_mov_stock: entrada suma, merma/salida resta (solo con Inventario)
+      S.movs = (S.movs || []).concat([cuerpo]); const p = S.productos.find(x => x.id === cuerpo.pid);
+      if (p && !S.sinInventario) { p.stock = Math.round(((Number(p.stock) || 0) + (cuerpo.tipo === 'entrada' ? 1 : -1) * cuerpo.cant) * 1000) / 1000; p.srv = (p.srv || 0) + 1000; p.u = (p.u || 0) + 1; }
+      return json(null, 201);
+    }
     if (ruta === '/rest/v1/productos') { const desde = Number((url.searchParams.get('srv') || 'gt.0').slice(3)); return json(S.productos.filter(p => p.srv > desde)); }
     if (ruta === '/rest/v1/usuarios' && m === 'GET') return S.sinHuella ? prohibido('permission denied for table usuarios') : json(S.usuarios);
     if (ruta === '/rest/v1/usuarios' && m === 'POST') {
@@ -2455,6 +2461,121 @@ async function pruebaBoleta(browser) {
 }
 
 // Informe de ventas (solo administrador): periodos, comparación, gráficos, productos, cajas y planilla
+// ---------- stock en la Caja (solo con Inventario, solo admin) ----------
+async function pruebaStock(browser) {
+  const S = nuevoServidor();
+  S.productos.push({ id: 'p5', cod: '7800000000017', nom: 'Hielo 2 kg', fam: '', uni: 'unidad', pre: 1500, stock: 0, min: 0, del: false, srv: 1004, origen: 'caja' });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  const entrar = async (nombre, clave) => {
+    await page.click('#pinUsuarios button:has-text("' + nombre + '")');
+    for (const d of clave) await page.click('#pinTeclas button[data-k="' + d + '"]');
+    await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)');
+  };
+  const stockDe = id => S.productos.find(p => p.id === id).stock, ultimo = () => S.movs[S.movs.length - 1];
+  await entrar('Cristobal', '1234');
+  ok(await page.isVisible('#iInv') && (await texto(page, '#iInv')).includes('Stock'), 'stock: con Inventario, el administrador tiene el botón Stock en el Inicio');
+  await page.click('#iMenu'); ok(await page.isVisible('#mInv'), 'stock: también en el Menú (Administración)'); await page.click('#mInv');
+  await page.waitForSelector('#sbLista');
+  ok(await page.locator('#sbLista [data-sb]').count() === 4 && !(await texto(page, '#sbLista')).includes('Producto borrado'), 'stock: lista los productos (sin los borrados)');
+  ok((await texto(page, '#sbFil')).includes('Sin stock 1') && (await texto(page, '#sbFil')).includes('Quedan 5 o menos 2'), 'stock: filtros con cuántos hay sin stock y con poco');
+  await page.click('#sbFil [data-f="poco"]');
+  ok((await page.locator('#sbLista [data-sb]').count()) === 2 && (await texto(page, '#sbLista [data-sb] >> nth=0')).includes('Queso'), 'stock: "Quedan 5 o menos" ordena del que tiene menos');
+  await page.click('#sbFil [data-f="todos"]');
+  await page.fill('#sbQ', 'galle'); ok((await page.locator('#sbLista [data-sb]').count()) === 1, 'stock: el buscador filtra');
+  await foto(page, 'stock-1-lista');
+  // Ingresar mercadería
+  await page.click('#sbLista [data-sb="p2"]'); await page.waitForSelector('#msCant');
+  await page.waitForFunction(() => /Stock: 4$/.test(document.getElementById('msHay').textContent));
+  await page.click('#msOk'); ok((await texto(page, '#msAv')).includes('Escribe cuántas unidades llegaron'), 'stock: sin cantidad avisa');
+  await page.fill('#msCant', '1,5'); await page.click('#msOk'); ok((await texto(page, '#msAv')).includes('unidades enteras'), 'stock: un producto por unidad no acepta decimales');
+  await page.fill('#msCant', '12'); ok((await texto(page, '#msRes')) === 'Quedará en 16', 'stock: muestra en cuánto quedará');
+  await page.fill('#msNota', 'factura 55'); await foto(page, 'stock-2-ingreso');
+  await page.click('#msOk'); await page.waitForSelector('#sbLista');
+  const m1 = ultimo();
+  ok(m1 && m1.tipo === 'entrada' && m1.cant === 12 && m1.pid === 'p2' && m1.mot === 'Compra a proveedor' && m1.nota === 'factura 55' && m1.us === 'Cristobal' && m1.t > 0 && !!m1.id,
+    'stock: ingresar mercadería = movimiento de entrada (como la app de Inventario)');
+  ok(stockDe('p2') === 16 && (await texto(page, '#toast')).includes('＋ 12 Galletas Agua · stock 16'), 'stock: la base suma 4 + 12 = 16 y avisa');
+  ok((await texto(page, '#sbLista [data-sb="p2"]')).includes('16'), 'stock: la lista muestra el stock nuevo');
+  // Pistola en la lista: abre el producto; conteo con faltante
+  await page.fill('#sbQ', ''); await page.focus('#sbQ'); await page.keyboard.type('7801234567890'); await page.keyboard.press('Enter');
+  await page.waitForSelector('#msCant');
+  ok((await texto(page, '.mv-cab h2')).includes('Bebida Cola'), 'stock: escanear el código en la lista abre ese producto');
+  await page.click('#msModo [data-m="conteo"]'); await page.fill('#msReal', '7');
+  ok((await texto(page, '#msRes')) === 'Faltan 3 · quedará en 7' && await page.isVisible('#msMotM'), 'stock: el conteo muestra la diferencia y pide el motivo si faltan');
+  await page.selectOption('#msMotM', 'Dañado'); await foto(page, 'stock-3-conteo');
+  await page.click('#msOk'); await page.waitForSelector('#sbLista');
+  let m = ultimo();
+  ok(m.tipo === 'merma' && m.cant === 3 && m.mot === 'Dañado' && m.nota === 'Conteo: había 10, se contaron 7' && stockDe('p1') === 7, 'stock: conteo con faltante = merma por la diferencia (10 → 7)');
+  // Si se vendió mientras contaban, la diferencia se calcula con el stock de la nube al guardar
+  await page.click('#sbLista [data-sb="p1"]'); await page.waitForSelector('#msCant'); await page.click('#msModo [data-m="conteo"]');
+  S.productos.find(p => p.id === 'p1').stock = 9; await page.fill('#msReal', '6'); await page.click('#msOk'); await page.waitForSelector('#sbLista');
+  m = ultimo(); ok(m.tipo === 'merma' && m.cant === 3 && stockDe('p1') === 6, 'stock: el conteo compara con el stock de la nube justo al guardar (9 → 6)');
+  // Conteo con sobrante (kilos) y conteo que cuadra
+  await page.click('#sbLista [data-sb="p3"]'); await page.waitForSelector('#msCant');
+  ok((await texto(page, '#ventanaIn')).includes('¿Cuántos kilos llegaron?'), 'stock: por kilo pregunta en kilos');
+  await page.click('#msModo [data-m="conteo"]'); await page.fill('#msReal', '2,5');
+  ok((await texto(page, '#msRes')).startsWith('Sobran 0,5') && !(await page.isVisible('#msMotM')), 'stock: si sobran no pide motivo de pérdida');
+  await page.click('#msOk'); await page.waitForSelector('#sbLista');
+  m = ultimo(); ok(m.tipo === 'entrada' && m.cant === 0.5 && m.mot === 'Ajuste' && stockDe('p3') === 2.5, 'stock: conteo con sobrante = entrada "Ajuste" (2 → 2,5 kg)');
+  const n = S.movs.length;
+  await page.click('#sbLista [data-sb="p3"]'); await page.waitForSelector('#msCant'); await page.click('#msModo [data-m="conteo"]');
+  await page.fill('#msReal', '2,5'); ok((await texto(page, '#msRes')) === 'Cuadra: no hay diferencia', 'stock: si cuadra lo dice');
+  await page.click('#msOk'); await page.waitForSelector('#sbLista');
+  ok(S.movs.length === n && (await texto(page, '#toast')).includes('no hay nada que corregir'), 'stock: si cuadra no guarda ningún movimiento');
+  // Escanear otro producto con la ventana abierta cambia de producto (no lo toma como cantidad)
+  await page.click('#sbLista [data-sb="p1"]'); await page.waitForSelector('#msCant');
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'msCant');
+  await page.keyboard.type('7809876543210'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => /Galletas/.test(document.querySelector('.mv-cab h2').textContent));
+  ok(S.movs.length === n, 'stock: escanear otro código en la cantidad abre ese producto (no suma 7.809.876.543.210)');
+  // Sin internet
+  S.caido = true; await page.fill('#msCant', '5'); await page.click('#msOk');
+  await page.waitForFunction(() => /internet/.test(document.getElementById('msAv').textContent));
+  ok((await texto(page, '#msAv')).includes('Necesitas internet para mover el stock') && S.movs.length === n, 'stock: sin internet avisa y no guarda');
+  S.caido = false; await page.evaluate(() => cerrarVentana());
+  // Stock por completar: tocar un producto abre el ingreso de mercadería
+  await page.evaluate(() => abrirStockPendiente()); await page.waitForSelector('[data-sp="p5"]');
+  ok((await texto(page, '.v-intro')).includes('ingresar su mercadería'), 'stock por completar: invita a ingresar la mercadería ahí mismo');
+  await page.click('[data-sp="p5"]'); await page.waitForSelector('#msCant');
+  await page.fill('#msCant', '20'); await page.click('#msOk'); await page.waitForSelector('#sbLista');
+  ok(stockDe('p5') === 20, 'stock por completar: el ingreso suma el stock (0 → 20)');
+  await page.evaluate(() => cerrarVentana());
+  // Vendedor: no lo ve
+  await page.evaluate(() => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); });
+  await entrar('Ana', '5555');
+  await page.click('#iMenu'); ok(!(await page.$('#iInv')) && !(await page.$('#mInv')), 'stock: un vendedor no ve el botón Stock');
+  await page.evaluate(() => cerrarVentana());
+  ok(await page.evaluate(() => { abrirInvStock(); return !document.getElementById('sbLista'); }), 'stock: un vendedor no puede abrirlo');
+  ok(errores.length === 0, 'stock: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+  // Sin licencia de Inventario: oculto
+  const S2 = nuevoServidor(); S2.sinInventario = true;
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p2 = await ctx2.newPage();
+  await conectar(p2, S2); await p2.goto(URL_APP); await ingresar(p2);
+  await p2.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await p2.click('#pinTeclas button[data-k="' + d + '"]');
+  await p2.click('#pinOk'); await p2.waitForSelector('#pInicio:not(.oculto)');
+  await p2.click('#iMenu');
+  ok(!(await p2.$('#iInv')) && !(await p2.$('#mInv')) && await p2.isVisible('#mProductos'), 'stock: sin la licencia de Inventario el botón no aparece (ni en el Inicio ni en el Menú)');
+  await ctx2.close();
+  // Celular con Inventario
+  const ctx3 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p3 = await ctx3.newPage();
+  await conectar(p3, nuevoServidor()); await p3.goto(URL_APP); await ingresar(p3);
+  await p3.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await p3.click('#pinTeclas button[data-k="' + d + '"]');
+  await p3.click('#pinOk'); await p3.waitForSelector('#pInicio:not(.oculto)');
+  await p3.click('#iInv'); await p3.waitForSelector('#sbLista');
+  ok(await p3.evaluate(() => document.getElementById('ventanaIn').scrollWidth <= document.getElementById('ventanaIn').clientWidth + 1), 'stock (celular): sin desborde');
+  await foto(p3, 'cel-18-stock');
+  await p3.click('#sbLista [data-sb="p2"]'); await p3.waitForSelector('#msCant'); await p3.click('#msModo [data-m="conteo"]'); await p3.fill('#msReal', '2');
+  ok(await p3.evaluate(() => document.getElementById('ventanaIn').scrollWidth <= document.getElementById('ventanaIn').clientWidth + 1), 'stock (celular): el conteo sin desborde');
+  await foto(p3, 'cel-19-stock-conteo');
+  await ctx3.close();
+}
+
 // ---------- respaldo de datos (planilla Excel) ----------
 function leerXlsx(archivo) {
   return JSON.parse(require('child_process').execFileSync('python3', [path.join(__dirname, 'leer_xlsx.py'), archivo]).toString());
@@ -2720,7 +2841,7 @@ async function pruebaVersion(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

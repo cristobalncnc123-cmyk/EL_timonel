@@ -5,7 +5,8 @@
 --    1. Usuarios y familias quedan separados por negocio: dos negocios
 --       pueden tener la familia "Bebidas" o el código de recuperación
 --       "__rec" sin chocar (antes la clave era solo el nombre / el id).
---    2. El stock se mueve SOLO con movimientos: cuando la app sube un
+--    2. El stock se mueve SOLO con movimientos (y solo con la licencia de
+--       Inventario): cuando la app sube un
 --       movimiento (entrada, salida, merma) la base suma o resta la
 --       cantidad. Así dos teléfonos y la Caja no se pisan el stock.
 --       La app ya no puede reescribir el stock de un producto existente
@@ -78,6 +79,10 @@ declare
   v_delta numeric := 0;
 begin
   if current_user <> 'authenticated' then
+    return null;
+  end if;
+  -- Solo los negocios con la licencia de Inventario mueven el stock con movimientos (la Caja sola no maneja stock).
+  if not public.tiene_modulo('inventario') then
     return null;
   end if;
   if tg_op = 'UPDATE' then

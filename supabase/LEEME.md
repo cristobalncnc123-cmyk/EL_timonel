@@ -117,6 +117,9 @@ las licencias vencidas y 20 cobros simultáneos.
   Si la app reenvía el mismo movimiento con otra cantidad (junta varios "+1"), aplica solo la diferencia.
   Los movimientos que registran `pos_cobrar` y `pos_anular` no se aplican dos veces (esas funciones ya
   movieron el stock).
+- Solo los negocios con la licencia de **Inventario** mueven el stock con movimientos (`inv_mov_stock` revisa
+  `tiene_modulo('inventario')`; aplicado en Supabase el 2026-12-16, migración `inv_mov_stock_solo_con_licencia`).
+  Ojo: si la licencia vence, los movimientos se guardan pero ya no cambian el stock.
 - `inv_proteger_stock`: la app no puede reescribir el stock de un producto que ya existe (se ignora).
   Al crear un producto sí puede enviarlo.
 

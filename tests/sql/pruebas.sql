@@ -491,6 +491,13 @@ select prueba.como('otro@prueba.cl');
 insert into movimientos (id, t, pid, nom, tipo, cant, mot) values ('im-ajeno', 5, 'inv1', 'x', 'salida', 5, 'x');
 select prueba.como('timonel@prueba.cl');
 select prueba.ok((select stock from productos where id = 'inv1') = 5, 'stock: un movimiento de otro negocio no toca mis productos');
+-- Un negocio sin la licencia de Inventario (solo Caja) no mueve el stock con movimientos
+select prueba.como('otro@prueba.cl');
+insert into productos (id, nom, pre, u) values ('otro-p', 'Pan', 220, 1) on conflict (id) do nothing;
+insert into movimientos (id, t, pid, nom, tipo, cant, mot) values ('im-sinlic', 7, 'otro-p', 'Pan', 'entrada', 10, 'Compra a proveedor');
+select prueba.ok(not tiene_modulo('inventario') and (select stock from productos where id = 'otro-p') = 0,
+                 'stock: sin la licencia de Inventario un movimiento no cambia el stock');
+select prueba.como('timonel@prueba.cl');
 insert into movimientos (id, t, pid, nom, tipo, cant, mot) values ('im4', 6, 'no-existe', 'x', 'entrada', 5, 'x');
 select prueba.ok(exists (select 1 from movimientos where id = 'im4'), 'stock: un movimiento de un producto que no existe se guarda igual (sin error)');
 reset role;

@@ -611,6 +611,8 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 .resp-est.ok i{background:#d1fae5;color:#065f46}.resp-est.pend i{background:#fef3c7;color:#92400e}
 .resp-btn{width:100%;display:flex;gap:.5em;justify-content:center;align-items:center;padding:.9em;font-size:1.05em;margin:.3em 0}.resp-btn svg{width:1.3em;height:1.3em}
 #rAvance{min-height:1.3em;text-align:center}
+.inv-fil{margin:.6em 0}.inv-fil b{opacity:.7;margin-left:.2em}.lp-s.poco{color:#b45309}
+#msModo{margin-bottom:.4em}
 </style>
 </head>
 <body>
@@ -769,7 +771,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.27';
+const VERSION = '1.28';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
@@ -1961,14 +1963,14 @@ function avisoStockHTML(lista, titulo) {
 }
 function abrirStockPendiente() {
   const l = stockPendiente();
-  ventana('<div class="v-cab"><h2>' + ico('caja') + ' Stock por completar <small class="mut">' + l.length + '</small></h2></div><p class="mut v-intro">Ingresa una <b>entrada</b> de estos productos en la app de inventario para mantener el orden. ' +
+  ventana('<div class="v-cab"><h2>' + ico('caja') + ' Stock por completar <small class="mut">' + l.length + '</small></h2></div><p class="mut v-intro">' + (puedeStock() ? 'Toca un producto para <b>ingresar su mercadería</b>.' : 'Ingresa una <b>entrada</b> de estos productos en la app de inventario para mantener el orden.') + ' ' +
     'Salen solos de esta lista cuando tienen stock.</p>' +
     (l.length ? '<div class="lista-ventas lp">' + l.map(p => '<button data-sp="' + esc(p.id) + '"><i class="ini">' + esc(inicial(p.nom)) + '</i><span class="lp-d"><b>' + esc(p.nom) + '</b><small>' +
       (p.cod ? 'Código ' + esc(p.cod) + ' · ' : '') + motivoStock(p) + '</small></span><b class="lp-s' + (p.stock <= 0 ? ' mal' : '') + '">' + num(p.stock) + '<small>stock</small></b></button>').join('') + '</div>'
       : '<div class="vacio">Todo en orden 👍</div>') +
     '<div class="botones"><button id="spAct">' + ico('actualizar') + ' Actualizar</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
   $('spAct').onclick = () => { toast('Actualizando…'); cargarDatos().then(abrirStockPendiente).catch(e => toast(e.message)); };
-  document.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { if (esAdmin() && productos.p[b.dataset.sp]) editarProducto(productos.p[b.dataset.sp], abrirStockPendiente); });
+  document.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { const p = productos.p[b.dataset.sp]; if (!p) return; if (puedeStock()) moverStock(p, 'entrada'); else if (esAdmin()) editarProducto(p, abrirStockPendiente); });
 }
 $('hStock').onclick = abrirStockPendiente;
 
@@ -2724,6 +2726,138 @@ async function compartirArchivo(blob, nombre, titulo, boton) {
   } finally {
     compartiendo = false; if (boton) { boton.disabled = false; boton.innerHTML = txt; }
   }
+}
+
+// ---------- stock (solo con la licencia de Inventario, solo administradores) ----------
+// Menú / Inicio → Stock (`abrirInvStock`): lista con buscador (la pistola abre el producto), filtros Todos / Sin stock / Quedan 5 o menos.
+// Tocar un producto (`moverStock`): "Ingresar mercadería" (entrada) o "Corregir (conteo)" (deja el número contado: entrada "Ajuste" o merma).
+// Se guarda como movimiento en `movimientos` (igual que la app de Inventario: tipo entrada/merma, mot, nota, us = nombre) y la base
+// (trigger inv_mov_stock) suma o resta el stock. Necesita internet: el conteo se compara con el stock de la nube en ese momento.
+const MOT_ENTRADA = ['Compra a proveedor', 'Devolución de cliente', 'Ajuste'];
+const MOT_MERMA = ['Error de conteo', 'Vencido', 'Dañado', 'Robo o pérdida', 'Otro'];
+const POCO_STOCK = 5;
+const puedeStock = () => esAdmin() && tieneInventario();
+let invFiltro = 'todos';
+function abrirInvStock(q) {
+  if (!puedeStock()) return toast(tieneInventario() ? 'Solo un administrador puede mover el stock.' : 'El stock se maneja con la app de Inventario.');
+  const todos = Object.values(productos.p).filter(p => !p.del), n0 = todos.filter(p => (Number(p.stock) || 0) <= 0).length,
+        nPoco = todos.filter(p => { const s = Number(p.stock) || 0; return s > 0 && s <= POCO_STOCK; }).length;
+  ventana('<div class="v-cab"><h2>' + ico('caja') + ' Stock <small class="mut">' + todos.length + '</small></h2></div>' +
+    '<p class="mut v-intro">Toca un producto para <b>ingresar mercadería</b> o <b>corregir el stock</b> después de contar. También puedes escanear el código con la pistola.</p>' +
+    '<input id="sbQ" type="search" autocomplete="off" placeholder="Buscar o escanear código…" value="' + esc(q || '') + '">' +
+    '<div class="seg inv-fil" id="sbFil"><button data-f="todos">Todos</button><button data-f="cero">Sin stock <b>' + n0 + '</b></button>' +
+    '<button data-f="poco">Quedan ' + POCO_STOCK + ' o menos <b>' + nPoco + '</b></button></div>' +
+    '<div id="sbLista"></div><div class="botones"><button id="sbAct">' + ico('actualizar') + ' Actualizar</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+  const pintar = () => {
+    $('sbFil').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.f === invFiltro));
+    const t = norm($('sbQ').value.trim());
+    let l = todos.filter(p => {
+      const s = Number(p.stock) || 0;
+      if (invFiltro === 'cero' && s > 0) return false;
+      if (invFiltro === 'poco' && !(s > 0 && s <= POCO_STOCK)) return false;
+      return !t || t.split(/\s+/).every(w => norm(p.nom + ' ' + (p.cod || '') + ' ' + (p.marca || '') + ' ' + (p.fam || '')).includes(w));
+    });
+    l.sort((a, b) => invFiltro === 'todos' ? a.nom.localeCompare(b.nom, 'es') : (Number(a.stock) || 0) - (Number(b.stock) || 0) || a.nom.localeCompare(b.nom, 'es'));
+    const mas = l.length > 200; l = l.slice(0, 200);
+    $('sbLista').innerHTML = l.length ? '<div class="lista-ventas lp">' + l.map(p => { const s = Number(p.stock) || 0;
+      return '<button data-sb="' + esc(p.id) + '"><i class="ini">' + esc(inicial(p.nom)) + '</i><span class="lp-d"><b>' + esc(p.nom) + '</b><small>' +
+        [p.cod ? 'Código ' + esc(p.cod) : '', esc(p.marca || ''), esc(p.fam || '')].filter(Boolean).join(' · ') + '</small></span>' +
+        '<b class="lp-s' + (s <= 0 ? ' mal' : s <= POCO_STOCK ? ' poco' : '') + '">' + num(s) + '<small>' + (decimal(p.uni) ? (p.uni === 'kilo' ? 'kilos' : 'litros') : 'stock') + '</small></b></button>'; }).join('') + '</div>' +
+      (mas ? '<p class="mut">Se muestran 200: escribe para buscar.</p>' : '')
+      : '<div class="vacio">' + (t ? 'No hay productos con "' + esc($('sbQ').value.trim()) + '".' : invFiltro === 'todos' ? 'Todavía no hay productos.' : 'Ninguno 👍') + '</div>';
+    document.querySelectorAll('[data-sb]').forEach(b => b.onclick = () => moverStock(productos.p[b.dataset.sb], 'entrada', $('sbQ').value));
+  };
+  $('sbFil').onclick = ev => { const b = ev.target.closest('[data-f]'); if (b) { invFiltro = b.dataset.f; pintar(); } };
+  $('sbQ').oninput = pintar;
+  $('sbQ').onkeydown = ev => {   // pistola: código + Enter abre el producto
+    if (ev.key !== 'Enter') return;
+    const c = $('sbQ').value.trim(); if (!c) return;
+    const p = buscarCodigo(c) || ((codigoExtra(c) || {}).pid && productos.p[codigoExtra(c).pid]);
+    if (p) { ev.preventDefault(); moverStock(p, 'entrada', ''); }
+    else if (/^\d{6,}$/.test(c)) toast('No hay un producto con el código ' + c);
+  };
+  $('sbAct').onclick = () => { toast('Actualizando…'); cargarDatos(true).then(() => abrirInvStock($('sbQ') ? $('sbQ').value : '')).catch(e => toast(e.message)); };
+  pintar();
+  if (matchMedia('(pointer:fine)').matches) $('sbQ').focus();
+}
+async function stockNube(pid) {
+  const r = await api('productos?select=stock&id=eq.' + encodeURIComponent(pid));
+  if (!r || !r.length) throw new Error('Ese producto ya no está en la nube.');
+  return Number(r[0].stock) || 0;
+}
+function moverStock(p, modo, volverQ) {
+  if (!p || !puedeStock()) return;
+  const dec = decimal(p.uni), u = dec ? (p.uni === 'kilo' ? 'kilos' : 'litros') : 'unidades', cu = dec ? 'cuántos' : 'cuántas';
+  let s = Number(p.stock) || 0, nube = null, guardando = false;
+  ventana('<div class="v-cab mv-cab t-ambar"><i class="mv-ic">' + ico('caja') + '</i><h2>' + esc(p.nom) +
+    '<small class="mut">' + (p.cod ? 'Código ' + esc(p.cod) + ' · ' : '') + '<span id="msHay">Stock: ' + num(s) + '</span></small></h2></div>' +
+    '<div class="seg" id="msModo"><button data-m="entrada">' + ico('entra') + ' Ingresar mercadería</button><button data-m="conteo">' + ico('check') + ' Corregir (conteo)</button></div>' +
+    '<div id="msEnt"><label for="msCant">¿' + cu.replace('c', 'C') + ' ' + u + ' llegaron?</label><input id="msCant" class="mv-monto" inputmode="' + (dec ? 'decimal' : 'numeric') + '" autocomplete="off" placeholder="0">' +
+      '<label for="msMotE">Motivo</label><select id="msMotE">' + MOT_ENTRADA.map(m => '<option>' + m + '</option>').join('') + '</select></div>' +
+    '<div id="msCon"><label for="msReal">¿' + cu.replace('c', 'C') + ' ' + u + ' contaste?</label><input id="msReal" class="mv-monto" inputmode="' + (dec ? 'decimal' : 'numeric') + '" autocomplete="off" placeholder="0">' +
+      '<div id="msMotZ"><label for="msMotM">Motivo de la diferencia</label><select id="msMotM">' + MOT_MERMA.map(m => '<option>' + m + '</option>').join('') + '</select></div></div>' +
+    '<label for="msNota">Nota (opcional)</label><input id="msNota" maxlength="200" autocomplete="off" placeholder="Ej.: factura 1234, proveedor…">' +
+    '<div class="estado" id="msRes"></div><div class="aviso" id="msAv"></div>' +
+    '<div class="botones cobro-bot"><button id="msVolver">Volver</button><button class="pri" id="msOk">Guardar</button></div>', 'cobro-v');
+  const leerCant = id => { const v = leerNum($(id).value); return v == null ? null : Math.round(v * 1000) / 1000; };
+  const pintar = () => {
+    $('msModo').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.m === modo));
+    $('msEnt').classList.toggle('oculto', modo !== 'entrada'); $('msCon').classList.toggle('oculto', modo !== 'conteo');
+    $('msHay').textContent = 'Stock: ' + num(nube == null ? s : nube) + (nube == null && modo === 'conteo' ? ' (revisando…)' : '');
+    let txt = '', mal = false;
+    if (modo === 'entrada') { const c = leerCant('msCant'); if (c > 0) txt = 'Quedará en ' + num(s + c); }
+    else {
+      const r = leerCant('msReal'), base = nube == null ? s : nube;
+      if (r != null) {
+        const d = Math.round((r - base) * 1000) / 1000;
+        txt = d === 0 ? 'Cuadra: no hay diferencia' : (d > 0 ? 'Sobran ' : 'Faltan ') + num(Math.abs(d)) + ' · quedará en ' + num(r); mal = d < 0;
+        $('msMotZ').classList.toggle('oculto', !(d < 0));
+      } else $('msMotZ').classList.add('oculto');
+    }
+    $('msRes').textContent = txt; $('msRes').className = 'estado' + (txt ? '' : ' oculto') + (mal ? ' mal' : '');
+  };
+  $('msModo').onclick = ev => { const b = ev.target.closest('[data-m]'); if (!b) return; modo = b.dataset.m; $('msAv').textContent = ''; pintar(); $(modo === 'entrada' ? 'msCant' : 'msReal').focus(); };
+  $('msCant').oninput = $('msReal').oninput = pintar;
+  $('msCant').onkeydown = $('msReal').onkeydown = ev => { if (ev.key === 'Enter') $('msOk').click(); };
+  $('msVolver').onclick = () => abrirInvStock(volverQ || '');
+  stockNube(p.id).then(v => { nube = v; s = v; p.stock = v; if ($('msHay')) pintar(); }).catch(() => { if ($('msHay')) pintar(); });
+  $('msOk').onclick = async () => {
+    if (guardando) return;
+    const av = $('msAv'); av.textContent = '';
+    let tipo, cant, mot, nota = $('msNota').value.trim();
+    try {
+      guardando = true; $('msOk').disabled = true;
+      if (modo === 'entrada') {
+        cant = leerCant('msCant');
+        const otro = /^\d{8,14}$/.test($('msCant').value.trim()) && buscarCodigo($('msCant').value.trim());
+        if (otro) { guardando = false; return moverStock(otro, 'entrada', volverQ); }   // escanearon otro producto con la pistola
+        if (!(cant > 0)) { av.textContent = 'Escribe ' + cu + ' ' + u + ' llegaron.'; return; }
+        if (!dec && cant !== Math.round(cant)) { av.textContent = 'Este producto se cuenta por unidades enteras.'; return; }
+        if (cant > 100000) { av.textContent = 'Revisa la cantidad: es demasiado grande.'; return; }
+        tipo = 'entrada'; mot = $('msMotE').value;
+      } else {
+        const r = leerCant('msReal');
+        if (r == null || r < 0) { av.textContent = 'Escribe ' + cu + ' ' + u + ' contaste (0 si no queda nada).'; return; }
+        if (!dec && r !== Math.round(r)) { av.textContent = 'Este producto se cuenta por unidades enteras.'; return; }
+        const actual = await stockNube(p.id);   // justo antes de guardar: por si se vendió algo mientras contabas
+        const d = Math.round((r - actual) * 1000) / 1000;
+        if (d === 0) { p.stock = actual; toast('El stock ya está en ' + num(r) + ': no hay nada que corregir'); return abrirInvStock(volverQ || ''); }
+        tipo = d > 0 ? 'entrada' : 'merma'; cant = Math.abs(d); mot = d > 0 ? 'Ajuste' : $('msMotM').value;
+        nota = ('Conteo: había ' + num(actual) + ', se contaron ' + num(r) + (nota ? ' · ' + nota : '')).slice(0, 200);
+      }
+      await api('movimientos', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: {
+        id: uuid(), t: Date.now(), pid: p.id, nom: p.nom, cod: p.cod || '', pre: Number(p.pre) || 0, tipo, cant, mot, nota, us: usuario ? usuario.nom : '' } });
+      p.stock = modo === 'conteo' ? leerCant('msReal') : Math.round(((nube == null ? s : nube) + cant) * 1000) / 1000;
+      guardar(K.prod, productos);
+      toast((tipo === 'entrada' ? '＋ ' : '− ') + num(cant) + ' ' + p.nom + ' · stock ' + num(p.stock), 2500);
+      pintarTodo(); abrirInvStock(volverQ || '');
+      cargarDatos().catch(() => {});   // trae el stock que dejó la base (la lista ya muestra el nuevo)
+    } catch (e) {
+      av.textContent = e instanceof ErrorRed ? 'Necesitas internet para mover el stock.' : 'No se pudo guardar: ' + e.message;
+    } finally { guardando = false; if ($('msOk')) $('msOk').disabled = false; }
+  };
+  pintar();
+  setTimeout(() => { if ($('msCant')) $(modo === 'entrada' ? 'msCant' : 'msReal').focus(); }, 50);
 }
 
 // ---------- respaldo de datos (planilla Excel) ----------
@@ -3853,7 +3987,7 @@ function pintarInicio() {
     b('iEgreso', 'sale', 'Egreso de efectivo', 'Pago a proveedor o retiro' + (movCola.length ? ' · ' + movCola.length + ' por enviar' : ''), 't-rojo') +
     b('iVentas', 'recibo', 'Ventas del día', pend ? pend + ' por enviar' : '', 't-azul') +
     b('iCierre', 'candado', 'Cierre de caja', cajaAct().nom, 't-gris') +
-    (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') : '') +
+    (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + (tieneInventario() ? b('iInv', 'caja', 'Stock', 'Ingresar mercadería y contar', 't-verde') : '') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') : '') +
     (adm && respToca() && !respaldando ? b('iRespaldo', 'respaldo', respToca() === 'nuevo' ? 'Hacer un respaldo' : 'Respaldo pendiente', respToca() === 'nuevo' ? 'Planilla con todos los datos' : 'Último: ' + respCorto(respInfo().t), 'aviso-i t-verde') : '') +
     (sinStock ? b('iStock', 'alerta', 'Stock por completar', sinStock + (sinStock === 1 ? ' producto' : ' productos'), 'aviso-i t-ambar') : '') +
     b('iUsuario', 'usuario', 'Cambiar de usuario', usuario ? usuario.nom : '', 't-gris');
@@ -3861,7 +3995,7 @@ function pintarInicio() {
   $('iVentas').onclick = () => abrirVentas();
   $('iCierre').onclick = () => abrirCierre();
   const si = (id, f) => { if ($(id)) $(id).onclick = f; };
-  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iRespaldo', abrirRespaldo);
+  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iRespaldo', abrirRespaldo); si('iInv', () => abrirInvStock());
   $('iIngreso').onclick = () => abrirMov('ingreso'); $('iEgreso').onclick = () => abrirMov('egreso');
   $('iUsuario').onclick = () => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
 }
@@ -3886,7 +4020,7 @@ $('hMenu').onclick = () => {
     it('mCierre', 'candado', 'Cierre de caja', cj, 't-gris') + '</div>' +
     (adm ? '<div class="titulo">Administración</div><div class="menu-lista">' + it('mInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') + it('mCajas', 'monitor', 'Cajas', 'Este equipo: ' + cj, 't-azul') +
       (escritorio() ? it('mImpresora', 'imprimir', 'Impresora y cajón', '', 't-gris') + it('mCajon', 'billete', 'Abrir cajón', '', 't-verde') : '') +
-      it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') +
+      it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + (tieneInventario() ? it('mInv', 'caja', 'Stock', 'Ingresar mercadería y contar', 't-verde') : '') +
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
       it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
@@ -3902,6 +4036,7 @@ $('hMenu').onclick = () => {
   if ($('mCajas')) $('mCajas').onclick = abrirCajas;
   if ($('mInforme')) $('mInforme').onclick = abrirInforme;
   if ($('mRespaldo')) $('mRespaldo').onclick = abrirRespaldo;
+  if ($('mInv')) $('mInv').onclick = () => abrirInvStock();
   if ($('mImpresora')) $('mImpresora').onclick = abrirImpresora;
   if ($('mCajon')) $('mCajon').onclick = () => { cerrarVentana(); abrirCajon(); };
   if ($('mBotones')) $('mBotones').onclick = abrirBotones;

@@ -153,6 +153,12 @@ en el celular/tablet sale el botón `#iRespaldo` ("Hacer un respaldo" / "Respald
 Pruebas: `pruebaRespaldo` (abre la planilla con openpyxl: tests/pos/leer_xlsx.py).
 Carro (`agregarItem`, Caja 1.27, pedido del usuario): lo mismo otra vez suma en la misma línea: mismo `pid` (o ambos sin producto, como un botón
 rápido de pan sin stock), mismo nombre, precio, pack y unidad; si algo cambia va en otra línea.
+Stock (Caja 1.28, pedido del usuario; solo admin y solo con la licencia de Inventario: `puedeStock()`): Inicio `#iInv` y Menú `#mInv` →
+`abrirInvStock(q)` (lista `.lista-ventas.lp`, buscador `#sbQ` donde la pistola + Enter abre el producto, filtros `#sbFil` Todos / Sin stock /
+Quedan 5 o menos (`POCO_STOCK`)) → `moverStock(p, modo)`: "Ingresar mercadería" (entrada, `MOT_ENTRADA`) o "Corregir (conteo)" (número real:
+compara con `stockNube` justo al guardar → entrada "Ajuste" o merma con motivo `MOT_MERMA`, nota "Conteo: había X, se contaron Y"). Se guarda en
+`movimientos` igual que la app de Inventario (us = nombre) y el trigger `inv_mov_stock` mueve el stock (solo con licencia de Inventario).
+Escanear otro código en la cantidad abre ese producto. Necesita internet. "Stock por completar" abre `moverStock`. Prueba: `pruebaStock`.
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas
