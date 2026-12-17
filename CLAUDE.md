@@ -185,6 +185,10 @@ Más vendidos (Caja 1.32): `pos_mas_vendidos(p_dias, p_n)` (pos.sql; líneas de 
 (con más de `MAS_VENDIDOS_N` = 12 productos) sale arriba el grupo `.grupo.top` "Más vendidos" (`topVendidos`, mínimo 3). Prueba: `pruebaMasVendidos`.
 Tamaño de letra (Caja 1.32): Menú → Este equipo `#mLetra` → `abrirLetra` (`#lzOp`: normal 16 px / grande 18 / muy 20, `pos.letra.v1`,
 `data-letra` en `<html>`, lo aplica `aplicarTema`). Todo está en em. Prueba: `pruebaLetra` (celular, sin desbordar).
+Tema (Caja 1.33 y Guías 1.14, pedido del usuario: modo oscuro): Menú → Este equipo `#mTema` "Tema" → `abrirTema` (`#tmOp`: Automático / Claro / Oscuro,
+`TEMAS`, `temaAct()`; `pos.tema.v1` / `guias.tema.v1` = 'claro' | 'oscuro', sin valor = automático). Automático sigue a `prefers-color-scheme`
+y cambia solo (`osc.addEventListener('change')`). Colores oscuros en `[data-tema=oscuro]`. Prueba: `pruebaTema` (Caja y Guías).
+Las pruebas con `OSCURO=1` corren todo con el equipo en oscuro (fotos en `capturas-oscuro/`): sirve para revisar pantallas nuevas.
 Fiado (Caja 1.32, pedido del usuario; lista de clientes propia, no la de Guías): medio `fiado` en el cobro (`#zFiado`: buscar `#fiQ`/`#fiL`, crear
 "＋ Cliente nuevo" con teléfono, `#fiTope` avisa el saldo y si pasa el tope). Un vendedor necesita el PIN de un admin (`#cAutTit` "Autorización del fiado",
 también si pasa el tope; un admin vende sin PIN). `venta.fiado = {cliente, nom, tel?, aut, aut_nom, aut_pase}`; el ticket muestra Cliente y "Total que

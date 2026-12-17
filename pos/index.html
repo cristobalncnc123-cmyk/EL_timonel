@@ -659,6 +659,11 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 .inv-fil{margin:.6em 0}.inv-fil b{opacity:.7;margin-left:.2em}.lp-s.poco{color:#b45309}
 #msModo{margin-bottom:.4em}
 .ms-min{margin-top:.5em;padding-top:.5em;border-top:1px dashed var(--bd)}.ms-min input{max-width:9em}
+.tema-op{display:grid;grid-template-columns:repeat(3,1fr);gap:.6em;margin:.4em 0 .8em}
+.tema-op button{display:flex;flex-direction:column;align-items:center;gap:.35em;padding:.9em .4em;border-radius:14px}
+.tema-op button .ico{width:1.6em;height:1.6em}
+.tema-op button.sel{border-color:var(--acc);background:var(--acc-suave);color:var(--acc);font-weight:700}
+.tema-op small{font-size:.75em;color:var(--mut);font-weight:400;text-align:center}
 </style>
 </head>
 <body>
@@ -697,6 +702,8 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
   <symbol id="i-tienda" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M3 9h18M5 13v8h14v-8M10 21v-5h4v5"/></symbol>
   <symbol id="i-sello" viewBox="0 0 24 24"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2z"/><path d="m9 11 2 2 4-4"/></symbol>
   <symbol id="i-actualizar" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L3 9M3 4v5h5M4 13a8 8 0 0 0 14.5 4.5L21 15M21 20v-5h-5"/></symbol>
+  <symbol id="i-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-tema" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></symbol>
   <symbol id="i-respaldo" viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/><path d="M4 15.5v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
   <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M12 3 4.5 6v6c0 4.5 3.2 7.8 7.5 9 4.3-1.2 7.5-4.5 7.5-9V6z"/><path d="M9.5 12h5M12 9.5v5"/></symbol>
@@ -822,7 +829,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.32';
+const VERSION = '1.33';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
@@ -841,6 +848,11 @@ const guardar = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plata = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CL');
 const num = n => (Math.round((Number(n) || 0) * 1000) / 1000).toLocaleString('es-CL', { maximumFractionDigits: 3 });
+const TEMAS = { auto: 'Automático', claro: 'Claro', oscuro: 'Oscuro' };
+const TEMA_ICO = { auto: 'auto', claro: 'sol', oscuro: 'tema' };
+const temaAct = () => { const t = leer(K.tema, null); return Object.prototype.hasOwnProperty.call(TEMAS, t) ? t : 'auto'; };
+const osc = matchMedia('(prefers-color-scheme: dark)');
+if (osc.addEventListener) osc.addEventListener('change', () => { if (temaAct() === 'auto') aplicarTema(); });
 const leerNum = s => { s = String(s == null ? '' : s).trim().replace(/\$/g, '').replace(/\s/g, '');
   if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // 10.000 → 10000
   s = s.replace(',', '.'); const n = Number(s); return s === '' || isNaN(n) ? null : n; };
@@ -4758,7 +4770,7 @@ $('hMenu').onclick = () => {
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
       it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
-    it('mTema', 'tema', 'Tema claro / oscuro', '', 't-gris') + it('mLetra', 'letra', 'Tamaño de letra', LETRAS[letraAct()], 't-gris') + it('mUsuario', 'usuario', 'Cambiar usuario', '', 't-gris') + '</div>' +
+    it('mTema', TEMA_ICO[temaAct()], 'Tema', TEMAS[temaAct()], 't-gris') + it('mLetra', 'letra', 'Tamaño de letra', LETRAS[letraAct()], 't-gris') + it('mUsuario', 'usuario', 'Cambiar usuario', '', 't-gris') + '</div>' +
     (adm ? '<div class="titulo">Cuenta</div><div class="menu-lista">' + it('mTodos', 'escudo', 'Cerrar sesión en todos los equipos', '', 't-rojo peligro') +
       it('mSalir', 'salir', 'Cerrar sesión de la cuenta', 'Solo en este equipo', 't-rojo peligro') + '</div>' : '') +
     '<p class="mut menu-pie">' + esc(ses && ses.email) + ' · versión ' + VERSION + '</p>', 'menu-v');
@@ -4783,15 +4795,25 @@ $('hMenu').onclick = () => {
   if ($('mSii')) $('mSii').onclick = abrirSii;
   $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); cargarDatos(true).then(() => toast('Productos al día')).catch(e => toast(e.message)); };
   $('mLetra').onclick = () => abrirLetra();
-  $('mTema').onclick = () => { guardar(K.tema, document.documentElement.dataset.tema === 'oscuro' ? 'claro' : 'oscuro'); aplicarTema(); };
+  $('mTema').onclick = () => abrirTema();
   $('mUsuario').onclick = () => { cerrarVentana(); usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
   if ($('mTodos')) $('mTodos').onclick = cerrarTodos;
   if ($('mSalir')) $('mSalir').onclick = () => confirmar('Se cerrará la sesión de la cuenta del negocio en este equipo. Las ventas por enviar se conservan.', 'Cerrar sesión', () => salirCuenta());
 };
 $('hUsuario').onclick = () => $('hMenu').onclick();
 
+// Tema (pedido del usuario, Caja 1.33 / Guías 1.14): Automático (como el teléfono o el PC, cambia solo), Claro u Oscuro; por equipo.
+function abrirTema() {
+  const pintar = () => $('tmOp').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.v === temaAct()));
+  ventana('<div class="v-cab">' + ico('tema') + '<h2>Tema</h2></div><p class="v-intro">Solo en este equipo. "Automático" usa el mismo del teléfono o del computador y cambia solo (por ejemplo, oscuro de noche).</p>' +
+    '<div class="tema-op" id="tmOp">' + Object.entries(TEMAS).map(([v, n]) => '<button data-v="' + v + '">' + ico(TEMA_ICO[v]) + '<span>' + n + '</span>' +
+      (v === 'auto' ? '<small>Como el equipo</small>' : '') + '</button>').join('') + '</div>' +
+    '<div class="botones"><button class="pri" onclick="cerrarVentana()">Listo</button></div>');
+  $('tmOp').onclick = ev => { const b = ev.target.closest('[data-v]'); if (!b) return; if (b.dataset.v === 'auto') localStorage.removeItem(K.tema); else guardar(K.tema, b.dataset.v); aplicarTema(); pintar(); };
+  pintar();
+}
 function aplicarTema() {
-  const t = leer(K.tema, null) || (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
+  const t = temaAct() === 'auto' ? (osc.matches ? 'oscuro' : 'claro') : temaAct();
   document.documentElement.dataset.tema = t;
   document.documentElement.dataset.letra = letraAct();
 }

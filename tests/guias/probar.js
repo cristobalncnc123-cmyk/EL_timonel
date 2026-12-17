@@ -13,6 +13,8 @@ const RAIZ = path.resolve(__dirname, '..', '..');
 const URL_APP = 'file://' + path.join(RAIZ, 'guias', 'index.html');
 const SB = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const FOTOS = process.env.FOTOS === '1';
+const OSCURO = process.env.OSCURO === '1';   // OSCURO=1: el teléfono/PC en modo oscuro (fotos en capturas-oscuro/)
+const CAPT = OSCURO ? 'capturas-oscuro' : 'capturas';
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
 
 let bien = 0, mal = 0;
@@ -230,7 +232,7 @@ async function conectar(page, S) {
 
 const visible = async (page, sel) => page.locator(sel).first().isVisible();
 const texto = async (page, sel) => (await page.locator(sel).first().textContent()) || '';
-const foto = async (page, nombre) => { if (FOTOS) { fs.mkdirSync(path.join(__dirname, 'capturas'), { recursive: true }); await page.screenshot({ path: path.join(__dirname, 'capturas', nombre + '.png'), fullPage: true }); } };
+const foto = async (page, nombre) => { if (FOTOS) { fs.mkdirSync(path.join(__dirname, CAPT), { recursive: true }); await page.screenshot({ path: path.join(__dirname, CAPT, nombre + '.png'), fullPage: true }); } };
 const esperar = ms => new Promise(r => setTimeout(r, ms));
 
 async function ingresar(page) {
@@ -363,7 +365,7 @@ async function prueba(browser) {
   let [baja] = await Promise.all([page.waitForEvent('download'), page.click('#gPdf')]);
   const pdf1 = fs.readFileSync(await baja.path());
   ok(baja.suggestedFilename() === 'Guia-Despacho-1.pdf' && paginasPDF(pdf1) === 1, 'PC: descarga Guia-Despacho-1.pdf (PDF carta válido, 1 página)');
-  if (FOTOS) fs.writeFileSync(path.join(__dirname, 'capturas', 'guia.pdf'), pdf1);
+  if (FOTOS) fs.writeFileSync(path.join(__dirname, CAPT, 'guia.pdf'), pdf1);
   ok(await visible(page, '#gImp') && await visible(page, '#gEditar') && await visible(page, '#gAnular'), 'admin: imprimir, editar y anular');
   ok((await page.evaluate(() => JSON.parse(localStorage.getItem('guias.bor.v1')).items.length)) === 0, 'después de guardar la guía en curso queda vacía');
   await page.click('#gImp');
@@ -913,6 +915,43 @@ async function pruebaSinInternet(browser) {
 function leerXlsx(archivo) {
   return JSON.parse(require('child_process').execFileSync('python3', [path.join(RAIZ, 'tests', 'pos', 'leer_xlsx.py'), archivo]).toString());
 }
+
+// Tema (Guías 1.14, pedido del usuario): Automático (como el equipo) / Claro / Oscuro
+async function pruebaTema(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, colorScheme: 'light' });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pApp:not(.oculto)');
+
+  const tema = () => page.evaluate(() => document.documentElement.dataset.tema);
+  ok(await tema() === 'claro', 'tema: sin elegir sigue al equipo (claro)');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForFunction(() => document.documentElement.dataset.tema === 'oscuro');
+  ok(true, 'tema: en Automático cambia solo cuando el equipo pasa a oscuro');
+  await page.click('#hMenu');
+  ok(/Automático/.test(await page.textContent('#mTema')), 'tema: el Menú dice el tema elegido');
+  await page.click('#mTema'); await page.waitForSelector('#tmOp');
+  ok(await page.locator('#tmOp button.sel').getAttribute('data-v') === 'auto', 'tema: la ventana marca "Automático"');
+  await foto(page, 'tema-1-ventana');
+  await page.click('#tmOp [data-v="claro"]');
+  ok(await tema() === 'claro' && await page.evaluate(() => JSON.parse(localStorage.getItem(K.tema))) === 'claro', 'tema: "Claro" se aplica y se guarda en el equipo');
+  await page.emulateMedia({ colorScheme: 'dark' }); await page.waitForTimeout(150);
+  ok(await tema() === 'claro', 'tema: con "Claro" no cambia aunque el equipo esté en oscuro');
+  await page.click('#tmOp [data-v="oscuro"]');
+  ok(await tema() === 'oscuro', 'tema: "Oscuro"');
+  await page.emulateMedia({ colorScheme: 'light' }); await page.waitForTimeout(150);
+  ok(await tema() === 'oscuro', 'tema: con "Oscuro" se queda oscuro');
+  await page.click('#tmOp [data-v="auto"]');
+  ok(await tema() === 'claro' && await page.evaluate(() => localStorage.getItem(K.tema)) === null, 'tema: volver a "Automático" sigue otra vez al equipo');
+  await page.evaluate(() => localStorage.setItem(K.tema, '"oscuro"'));   // lo que guardaba el botón antiguo se respeta
+  await page.reload(); await page.waitForFunction(() => document.documentElement.dataset.tema);
+  ok(await tema() === 'oscuro', 'tema: lo elegido con la versión anterior se mantiene');
+  ok(!errores.length || console.log(errores), 'tema: sin errores en la página');
+  await ctx.close();
+}
+
 async function pruebaRespaldo(browser) {
   const items = Array.from({ length: 1200 }, (_, i) => ({ negocio_id: 'n1', guia_id: 'g' + Math.floor(i / 3), n: i % 3, cod: '101', nom: 'Coca Cola 1,5 L x6', cant: 2, pre: 9000 }));
   const D = {
@@ -1113,6 +1152,7 @@ async function pruebaVersion(browser) {
 
 (async () => {
   const browser = await chromium.launch();
+  if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try {
     await prueba(browser);
     await pruebaSinLicencia(browser);
@@ -1124,6 +1164,7 @@ async function pruebaVersion(browser) {
     await pruebaVersion(browser);
     await pruebaExento(browser);
     await pruebaRespaldo(browser);
+    await pruebaTema(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');

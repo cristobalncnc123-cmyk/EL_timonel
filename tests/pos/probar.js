@@ -12,6 +12,8 @@ const RAIZ = path.resolve(__dirname, '..', '..');
 const URL_APP = 'file://' + path.join(RAIZ, 'pos', 'index.html');
 const SB = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const FOTOS = process.env.FOTOS === '1';
+const OSCURO = process.env.OSCURO === '1';   // OSCURO=1: el teléfono/PC en modo oscuro (fotos en capturas-oscuro/)
+const CAPT = OSCURO ? 'capturas-oscuro' : 'capturas';
 // Token de recuperación con el formato de Supabase (JWT; solo se lee el correo)
 const TOKEN_REC = 'eyJhbGciOiJIUzI1NiJ9.' + Buffer.from(JSON.stringify({ email: 'negocio@prueba.cl', amr: [{ method: 'recovery' }] })).toString('base64url') + '.firma';
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
@@ -373,7 +375,7 @@ async function conectar(page, S) {
 
 const visible = async (page, sel) => page.locator(sel).first().isVisible();
 const texto = async (page, sel) => (await page.locator(sel).first().textContent()) || '';
-const foto = async (page, nombre) => { if (FOTOS) { fs.mkdirSync(path.join(__dirname, 'capturas'), { recursive: true }); await page.screenshot({ path: path.join(__dirname, 'capturas', nombre + '.png'), animations: 'disabled' }); } };
+const foto = async (page, nombre) => { if (FOTOS) { fs.mkdirSync(path.join(__dirname, CAPT), { recursive: true }); await page.screenshot({ path: path.join(__dirname, CAPT, nombre + '.png'), animations: 'disabled' }); } };
 const esperar = ms => new Promise(r => setTimeout(r, ms));
 
 async function ingresar(page) {
@@ -504,7 +506,7 @@ async function pruebaPC(browser) {
   [baja] = await Promise.all([page.waitForEvent('download'), page.click('#tImagen')]);
   const png = fs.readFileSync(await baja.path()), ip = infoPNG(png);
   ok(baja.suggestedFilename() === 'Comprobante-000001.png' && ip && ip.ancho === 1080 && ip.alto > 1000, 'PC: "Imagen" descarga un PNG nítido (' + (ip && ip.ancho + '×' + ip.alto) + ')');
-  if (FOTOS) fs.writeFileSync(path.join(__dirname, 'capturas', 'comprobante.png'), png);
+  if (FOTOS) fs.writeFileSync(path.join(__dirname, CAPT, 'comprobante.png'), png);
   ok((await texto(page, '#toast')).includes('Descargas'), 'PC: avisa dónde quedó el archivo');
   await page.click('#tNueva');
   ok((await page.locator('#items .item').count()) === 0, 'después de cobrar, el carro queda vacío');
@@ -816,7 +818,7 @@ async function pruebaCierre(browser) {
   [baja] = await Promise.all([page.waitForEvent('download'), page.click('#kImagen')]);
   const png = fs.readFileSync(await baja.path());
   ok(baja.suggestedFilename() === 'Cierre-000001.png' && infoPNG(png), 'cierre: se descarga como imagen');
-  if (FOTOS) fs.writeFileSync(path.join(__dirname, 'capturas', 'cierre.png'), png);
+  if (FOTOS) fs.writeFileSync(path.join(__dirname, CAPT, 'cierre.png'), png);
   ok((await texto(page, '.ventana')).includes('esa persona cuenta la caja'), 'cierre: avisa que el turno siguiente revisa la caja');
   await page.click('.ventana .botones .pri');
   // Después del cierre se elige quién atiende y esa persona revisa la caja
@@ -1252,7 +1254,7 @@ async function pruebaWindows(browser) {
       filas.forEach((f, y) => { for (let px = 0; px < 576; px++) { const on = f[px >> 3] & (0x80 >> (px & 7)), k = (y * 576 + px) * 4; d.data[k] = d.data[k + 1] = d.data[k + 2] = on ? 0 : 255; d.data[k + 3] = 255; } });
       x.putImageData(d, 0, 0); return c.toDataURL();
     }, im[0].args.datos);
-    fs.writeFileSync(path.join(__dirname, 'capturas', 'windows-papel-prueba.png'), Buffer.from(url.split(',')[1], 'base64'));
+    fs.writeFileSync(path.join(__dirname, CAPT, 'windows-papel-prueba.png'), Buffer.from(url.split(',')[1], 'base64'));
   }
   await page.click('#iCajonP'); await page.waitForFunction(() => window.__inv.filter(i => i.cmd === 'imprimir').length === 2);
   im = (await inv()).filter(i => i.cmd === 'imprimir');
@@ -1270,7 +1272,7 @@ async function pruebaWindows(browser) {
   im = (await inv()).filter(i => i.cmd === 'imprimir');
   ok(bytes(im[0].args.datos).equals(Buffer.from([0x1b, 0x40, 0x1b, 0x70, 0x00, 0x19, 0xfa])), 'efectivo: primero abre el cajón');
   ok(bytes(im[1].args.datos).includes(Buffer.from([0x1d, 0x76, 0x30, 0x00])) && im.length === 2, 'efectivo: después imprime el ticket (una sola vez)');
-  if (FOTOS) fs.writeFileSync(path.join(__dirname, 'capturas', 'windows-ticket.b64'), im[1].args.datos);
+  if (FOTOS) fs.writeFileSync(path.join(__dirname, CAPT, 'windows-ticket.b64'), im[1].args.datos);
   ok(await page.evaluate(() => productos.p.p1.stock === 4), 'pack: en pantalla el stock baja 6 (10 → 4), igual que en la base');
   await page.evaluate(() => cerrarVentana());
   // Débito: no abre el cajón, sí imprime
@@ -1784,7 +1786,7 @@ async function pruebaTicket(browser) {
   const [baja] = await Promise.all([page.waitForEvent('download'), page.click('#tImagen')]);
   const png = fs.readFileSync(await baja.path()), ip = infoPNG(png);
   ok(ip && ip.ancho === 1080, 'ticket: la imagen se genera (' + (ip && ip.ancho + '×' + ip.alto) + ')');
-  if (FOTOS) fs.writeFileSync(path.join(__dirname, 'capturas', 'ticket-imagen.png'), png);
+  if (FOTOS) fs.writeFileSync(path.join(__dirname, CAPT, 'ticket-imagen.png'), png);
   // La imagen tiene el logo azul arriba
   const azul = await page.evaluate(async b64 => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode();
     const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
@@ -1852,7 +1854,7 @@ async function pruebaImpresion(browser) {
   const reglas = await page.evaluate(() => [...document.styleSheets].flatMap(h => [...h.cssRules]).filter(r => r.type === CSSRule.PAGE_RULE).map(r => r.cssText).join(' '));
   ok(/margin: 0px/.test(reglas) && !/size/.test(reglas) && !(await page.$('#pagina')),
      'imprimir: margen 0 (sin fecha ni dirección del navegador) y sin tamaño fijo de hoja (no se centra en el papel): ' + reglas);
-  if (FOTOS) { fs.mkdirSync(path.join(__dirname, 'capturas'), { recursive: true }); fs.writeFileSync(path.join(__dirname, 'capturas', 'impresion.pdf'), pdf); }
+  if (FOTOS) { fs.mkdirSync(path.join(__dirname, CAPT), { recursive: true }); fs.writeFileSync(path.join(__dirname, CAPT, 'impresion.pdf'), pdf); }
   const arriba = await page.evaluate(() => { const r = document.querySelector('#impresion img.logo').getBoundingClientRect(); return r.top; });
   ok(arriba < 20, 'imprimir: el logo queda arriba de todo (' + Math.round(arriba) + ' px)');
   await page.emulateMedia({ media: 'screen' });
@@ -2796,9 +2798,9 @@ async function pruebaEtiquetas(browser) {
   ok(JSON.stringify(await page.evaluate(() => leer(K.etiq, {}))) === JSON.stringify({ p1: 1990, p2: 990, p3: 9000 }), 'etiquetas: recuerda el precio impreso de cada producto');
   // Foto de la hoja (para revisarla)
   if (FOTOS) { const png = await page.evaluate(() => etqHojas(Object.values(productos.p).filter(p => !p.del).concat([{ nom: 'Detergente líquido para ropa concentrado 3 litros aroma lavanda', marca: 'Marca', pre: 12990, cod: '96385074' }]), 'chica')[0].toDataURL('image/png'));
-    fs.writeFileSync(path.join(__dirname, 'capturas', 'etiquetas-hoja.png'), Buffer.from(png.split(',')[1], 'base64'));
+    fs.writeFileSync(path.join(__dirname, CAPT, 'etiquetas-hoja.png'), Buffer.from(png.split(',')[1], 'base64'));
     const png2 = await page.evaluate(() => etqHojas(Object.values(productos.p).filter(p => !p.del), 'grande')[0].toDataURL('image/png'));
-    fs.writeFileSync(path.join(__dirname, 'capturas', 'etiquetas-hoja-grande.png'), Buffer.from(png2.split(',')[1], 'base64')); }
+    fs.writeFileSync(path.join(__dirname, CAPT, 'etiquetas-hoja-grande.png'), Buffer.from(png2.split(',')[1], 'base64')); }
   await page.keyboard.press('Escape');
   // Cambia un precio: la próxima vez lo ofrece primero
   const p1 = S.productos.find(p => p.id === 'p1'); p1.pre = 2190; p1.srv = 5000;
@@ -2834,6 +2836,43 @@ async function pruebaMasVendidos(browser) {
   await page.fill('#q', 'Abarrote');
   ok(!(await page.isVisible('#zProductos .grupo.top')), 'más vendidos: al buscar no se muestran aparte');
   ok(!errores.length || console.log(errores), 'más vendidos: sin errores en la página');
+  await ctx.close();
+}
+
+// Tema (Caja 1.33, pedido del usuario): Automático (como el equipo) / Claro / Oscuro
+async function pruebaTema(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme: 'light' });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Ana', '5555');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+
+  const tema = () => page.evaluate(() => document.documentElement.dataset.tema);
+  ok(await tema() === 'claro', 'tema: sin elegir sigue al equipo (claro)');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForFunction(() => document.documentElement.dataset.tema === 'oscuro');
+  ok(true, 'tema: en Automático cambia solo cuando el equipo pasa a oscuro');
+  await page.click('#hMenu');
+  ok(/Automático/.test(await page.textContent('#mTema')), 'tema: el Menú dice el tema elegido');
+  await page.click('#mTema'); await page.waitForSelector('#tmOp');
+  ok(await page.locator('#tmOp button.sel').getAttribute('data-v') === 'auto', 'tema: la ventana marca "Automático"');
+  await foto(page, 'tema-1-ventana');
+  await page.click('#tmOp [data-v="claro"]');
+  ok(await tema() === 'claro' && await page.evaluate(() => JSON.parse(localStorage.getItem(K.tema))) === 'claro', 'tema: "Claro" se aplica y se guarda en el equipo');
+  await page.emulateMedia({ colorScheme: 'dark' }); await page.waitForTimeout(150);
+  ok(await tema() === 'claro', 'tema: con "Claro" no cambia aunque el equipo esté en oscuro');
+  await page.click('#tmOp [data-v="oscuro"]');
+  ok(await tema() === 'oscuro', 'tema: "Oscuro"');
+  await page.emulateMedia({ colorScheme: 'light' }); await page.waitForTimeout(150);
+  ok(await tema() === 'oscuro', 'tema: con "Oscuro" se queda oscuro');
+  await page.click('#tmOp [data-v="auto"]');
+  ok(await tema() === 'claro' && await page.evaluate(() => localStorage.getItem(K.tema)) === null, 'tema: volver a "Automático" sigue otra vez al equipo');
+  await page.evaluate(() => localStorage.setItem(K.tema, '"oscuro"'));   // lo que guardaba el botón antiguo se respeta
+  await recargarVenta(page, 'Ana');
+  ok(await tema() === 'oscuro', 'tema: lo elegido con la versión anterior se mantiene');
+  ok(!errores.length || console.log(errores), 'tema: sin errores en la página');
   await ctx.close();
 }
 
@@ -3346,8 +3385,9 @@ async function pruebaVersion(browser) {
 
 (async () => {
   const browser = await chromium.launch();
+  if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));
