@@ -829,7 +829,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.33';
+const VERSION = '1.34';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
@@ -5047,7 +5047,46 @@ if (escritorio() && leer('pos.completa.v1', false)) invocar('pantalla_completa',
 // APK: las notas de la descarga pública (GitHub Releases) dicen "compilación N"; si N es mayor que la de esta app, avisa
 // con el botón Descargar. Web y programa de Windows: compara la página publicada con la primera que vio (huella del texto);
 // si cambió, avisa para recargar (el carro queda guardado). Se revisa al abrir y cada 30 min; "Más tarde" lo oculta 12 h.
+const APK_URL = 'https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/caja-android/ElTimonel-Caja.apk', APK_NOMBRE = 'ElTimonel-Caja.apk';
 const DESCARGA_URL = 'https://cristobalncnc123-cmyk.github.io/EL_timonel/descargar/?app=caja';   // página con el botón y los pasos (el APK directo dejaba el navegador pegado en "Descargando…")
+// Actualizar dentro de la app (pedido del usuario, 2026-12-17: el navegador dejaba la descarga pegada): el APK nuevo se baja con
+// FileTransfer a la memoria de la app y se abre el instalador de Android con FileOpener (permiso REQUEST_INSTALL_PACKAGES en el workflow).
+// Sin esos complementos (APK antiguo) el botón abre la página de descarga en el navegador.
+const puedeActualizarSola = () => nativo() && !!(Capacitor.Plugins && Capacitor.Plugins.FileTransfer && Capacitor.Plugins.FileOpener && Capacitor.Plugins.Filesystem);
+let apkBajado = null;   // ruta del APK ya descargado en esta sesión (para reabrir el instalador sin bajarlo otra vez)
+async function abrirInstalador(ruta) {
+  await Capacitor.Plugins.FileOpener.openFile({ path: ruta, mimeType: 'application/vnd.android.package-archive' });
+}
+async function actualizarApp() {
+  const P = Capacitor.Plugins, tx = $('avTx'), bot = $('avOk'), luego = $('avLuego');
+  const decir = t => { if (tx) tx.textContent = t; };
+  bot.disabled = true; luego.disabled = true; let oyente = null, etapa = 'descargar';
+  try {
+    if (!apkBajado) {
+      decir('Descargando la versión nueva… 0 %');
+      const { uri } = await P.Filesystem.getUri({ directory: 'CACHE', path: APK_NOMBRE });
+      try { await P.Filesystem.deleteFile({ directory: 'CACHE', path: APK_NOMBRE }); } catch (e) { /* no había uno anterior */ }
+      oyente = await P.FileTransfer.addListener('progress', s => {
+        if (s && s.lengthComputable && s.contentLength) decir('Descargando la versión nueva… ' + Math.min(100, Math.floor(s.bytes * 100 / s.contentLength)) + ' %');
+      });
+      const r = await P.FileTransfer.downloadFile({ url: APK_URL, path: uri, progress: true });
+      apkBajado = (r && r.path) || uri;
+    }
+    etapa = 'abrir'; decir('Abriendo el instalador…');
+    await abrirInstalador(apkBajado);
+    decir('Toca "Actualizar" en la ventana de Android. Si pide permiso para instalar apps de El Timonel, actívalo y vuelve. No se pierde nada.');
+    bot.textContent = 'Abrir instalador'; const nav = $('avNav'); if (nav) nav.remove();
+  } catch (e) {
+    if (etapa === 'descargar') apkBajado = null;
+    decir(etapa === 'abrir' ? 'No se pudo abrir el instalador. Toca "Reintentar" o descárgala con el navegador.'
+      : 'No se pudo descargar la versión nueva. Revisa el internet y toca "Reintentar", o descárgala con el navegador.');
+    bot.textContent = 'Reintentar';
+    if (!$('avNav')) bot.insertAdjacentHTML('beforebegin', '<a class="boton" id="avNav" href="' + DESCARGA_URL + '">Navegador</a>');
+  } finally {
+    if (oyente) oyente.remove();
+    bot.disabled = false; luego.disabled = false;
+  }
+}
 const REL_API = 'https://api.github.com/repos/cristobalncnc123-cmyk/EL_timonel/releases/tags/caja-android';
 let verBase = null, verRevisada = 0;
 const huellaTexto = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + ':' + t.length; };
@@ -5070,14 +5109,15 @@ async function revisarVersion(forzar) {
 function mostrarAvisoVersion(tipo, n) {
   const clave = tipo + (n || ''), d = leer('pos.verdesc.v1', null);
   if (d && d.k === clave && Date.now() - d.t < 12 * 3600e3) return;
-  const apk = tipo === 'apk', el = $('avisoVer');
-  el.innerHTML = '<i class="av-ic">' + ico('actualizar') + '</i><div class="av-tx"><b>Hay una versión nueva de la Caja</b><small>' +
-    (apk ? 'Se abre el navegador: toca Descargar y, cuando termine, toca el archivo para instalarlo encima. No se pierde nada.' : 'Actualiza para tener las últimas mejoras. La venta en curso queda guardada.') + '</small></div>' +
+  const apk = tipo === 'apk', sola = apk && puedeActualizarSola(), el = $('avisoVer');
+  el.innerHTML = '<i class="av-ic">' + ico('actualizar') + '</i><div class="av-tx"><b>Hay una versión nueva de la Caja</b><small id="avTx">' +
+    (apk ? (sola ? 'Se descarga y se instala encima de la que tienes: no se pierde nada.' : 'Se abre el navegador: toca Descargar y, cuando termine, toca el archivo para instalarlo encima. No se pierde nada.') : 'Actualiza para tener las últimas mejoras. La venta en curso queda guardada.') + '</small></div>' +
     '<div class="av-bot"><button id="avLuego">Más tarde</button>' +
-    (apk ? '<a class="boton pri" id="avOk" href="' + DESCARGA_URL + '">Descargar</a>' : '<button class="pri" id="avOk">Actualizar</button>') + '</div>';
+    (apk ? (sola ? '<button class="pri" id="avOk">Actualizar ahora</button>' : '<a class="boton pri" id="avOk" href="' + DESCARGA_URL + '">Descargar</a>') : '<button class="pri" id="avOk">Actualizar</button>') + '</div>';
   el.classList.remove('oculto');
   $('avLuego').onclick = () => { guardar('pos.verdesc.v1', { k: clave, t: Date.now() }); el.classList.add('oculto'); };
   if (!apk) $('avOk').onclick = () => location.reload();
+  if (sola) $('avOk').onclick = actualizarApp;
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarVersion(); });
 setInterval(() => { if (!document.hidden) revisarVersion(); }, 5 * 60e3);

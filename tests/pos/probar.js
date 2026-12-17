@@ -3328,6 +3328,54 @@ async function pruebaInforme(browser) {
   await ctx.close();
 }
 
+// Actualizar dentro de la app (APK con FileTransfer + FileOpener, simulados): baja el APK y abre el instalador de Android
+async function pruebaActualizarSola(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => {
+    window.__compilacionPrueba = 40; window.__ev = [];
+    let oye = null;
+    window.__falla = { bajar: 1, abrir: 0 };
+    window.Capacitor = { isNativePlatform: () => true, Plugins: {
+      Filesystem: { getUri: async o => ({ uri: 'file:///data/user/0/app/cache/' + o.path }), deleteFile: async () => { throw new Error('no existe'); } },
+      FileTransfer: {
+        addListener: async (n, f) => { oye = f; return { remove: () => { oye = null; window.__ev.push('quitar'); } }; },
+        downloadFile: async o => {
+          window.__ev.push('bajar ' + o.url + ' > ' + o.path + (o.progress ? ' con avance' : ''));
+          if (window.__falla.bajar-- > 0) throw new Error('Network error');
+          for (const b of [0, 14e6, 28e6]) { oye && oye({ type: 'download', url: o.url, bytes: b, contentLength: 28e6, lengthComputable: true }); await new Promise(r => setTimeout(r, 60)); }
+          return { path: o.path };
+        } },
+      FileOpener: { openFile: async o => { window.__ev.push('abrir ' + o.path + ' ' + o.mimeType); if (window.__falla.abrir-- > 0) throw new Error('File cannot be opened.'); } }
+    } };
+  });
+  await page.route('https://api.github.com/**', r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ body: 'Última versión (compilación 41).' }) }));
+  await conectar(page, S); await page.goto(URL_APP);
+  await page.waitForSelector('#avisoVer:not(.oculto)', { timeout: 10000 });
+  ok((await texto(page, '#avOk')) === 'Actualizar ahora' && /se instala encima/.test(await texto(page, '#avTx')), 'actualizar sola: con los complementos el aviso dice "Actualizar ahora" (sin navegador)');
+  await page.tap('#avOk');
+  await page.waitForFunction(() => /Reintentar/.test(document.getElementById('avOk').textContent));
+  ok(/No se pudo descargar/.test(await texto(page, '#avTx')) && await visible(page, '#avNav') && (await page.getAttribute('#avNav', 'href')).endsWith('/descargar/?app=caja'),
+     'actualizar sola: sin internet avisa, deja reintentar y ofrece el navegador');
+  await page.tap('#avOk');
+  await page.waitForFunction(() => /Abrir instalador/.test(document.getElementById('avOk').textContent));
+  const ev = await page.evaluate(() => window.__ev);
+  ok(ev.includes('bajar https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/caja-android/ElTimonel-Caja.apk > file:///data/user/0/app/cache/ElTimonel-Caja.apk con avance'),
+     'actualizar sola: baja el APK publicado a la memoria de la app');
+  ok(ev.includes('abrir file:///data/user/0/app/cache/ElTimonel-Caja.apk application/vnd.android.package-archive'), 'actualizar sola: abre el instalador de Android con el APK');
+  ok(/Toca "Actualizar"/.test(await texto(page, '#avTx')) && !(await page.$('#avNav')) && ev.filter(x => x === 'quitar').length === 2, 'actualizar sola: explica el último paso y deja de escuchar el avance');
+  await foto(page, 'version-actualizar-sola');
+  await page.evaluate(() => { window.__falla.abrir = 1; window.__ev = []; });
+  await page.tap('#avOk');
+  await page.waitForFunction(() => /Reintentar/.test(document.getElementById('avOk').textContent));
+  let ev2 = await page.evaluate(() => window.__ev);
+  ok(!ev2.some(x => x.startsWith('bajar')) && /No se pudo abrir el instalador/.test(await texto(page, '#avTx')), 'actualizar sola: reabrir el instalador no vuelve a bajar el archivo; si falla lo dice');
+  ok(errores.length === 0, 'actualizar sola: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaVersion(browser) {
   // Web / programa de Windows: si la página publicada cambia, avisa para actualizar
   let S = nuevoServidor(), pagina = '<html>caja v1</html>', pedidas = 0;
@@ -3387,7 +3435,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

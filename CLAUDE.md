@@ -140,6 +140,11 @@ por `github.run_number`) contra "compilación N" de las notas de la descarga pú
 la página publicada contra la primera que vio (`verBase`). `#avisoVer` (Descargar = abre en el navegador `descargar/?app=caja|guias` (`DESCARGA_URL`: botón del APK + pasos para instalar; el APK directo dejaba
 el navegador pegado en "Descargando…", 2026-12-17) / Actualizar = recargar; "Más tarde" 12 h por
 versión en `pos.verdesc.v1`). Pruebas: `pruebaVersion` (`__probarVersion`, `__compilacionPrueba`).
+Actualizar dentro de la app (Caja 1.34 y Guías 1.15, pedido del usuario): en el APK con los complementos `@capacitor/file-transfer` y
+`@capawesome-team/capacitor-file-opener` (`puedeActualizarSola()`) el aviso dice "Actualizar ahora" → `actualizarApp`: baja `APK_URL` (release) a
+CACHE con avance en % (`#avTx`) y abre el instalador de Android (`FileOpener.openFile`, mimeType APK; caja.yml/guias.yml agregan el permiso
+`REQUEST_INSTALL_PACKAGES` al manifiesto). Si falla: "Reintentar" + enlace "Navegador" (`#avNav` → `DESCARGA_URL`). Un APK sin esos complementos
+(1.33 / 1.14 o anterior) sigue con "Descargar". Prueba: `pruebaActualizarSola` (complementos simulados; en un teléfono real no se puede probar aquí).
 Informe de ventas (Caja 1.25, pedido del usuario; solo admin, necesita internet): Menú → Administración "Informe de ventas" (`mInforme`)
 e Inicio (`iInforme`) → `abrirInforme` (ventana `inf-v`, 960 px). Periodos `PERIODOS` (hoy, ayer, 7, 30, mes, mesant, otro con #iDesde/#iHasta),
 caja `#iCaja` (si hay varias). Pide `pos_informe` (supabase/informe.sql, hora del negocio, máx. 366 días; devuelve totales, `anterior`,

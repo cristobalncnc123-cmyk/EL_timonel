@@ -46,6 +46,13 @@ jobs:
       - name: Crear el proyecto Android
         run: npx cap add android
 
+      - name: Permiso para instalar la versión nueva desde la app
+        run: |
+          # Actualizar dentro de la app: la app baja el APK y abre el instalador de Android (FileOpener).
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />|' $M
+          grep -q "REQUEST_INSTALL_PACKAGES" $M || (echo "No se pudo agregar el permiso para instalar" && exit 1)
+
       - name: Firma fija y número de versión
         run: |
           # Firma siempre con la misma llave (apps/guias/debug.keystore): así el APK nuevo se instala encima del anterior.

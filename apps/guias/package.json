@@ -10,8 +10,10 @@
   "dependencies": {
     "@capacitor/android": "7.6.11",
     "@capacitor/core": "7.6.11",
+    "@capacitor/file-transfer": "1.0.12",
     "@capacitor/filesystem": "7.1.9",
-    "@capacitor/share": "7.0.4"
+    "@capacitor/share": "7.0.4",
+    "@capawesome-team/capacitor-file-opener": "7.0.1"
   },
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",
