@@ -143,6 +143,23 @@ async function sinDesborde(page, nombre) {
     await p2.close();
   }
 
+  // Página de descarga (la abre el botón "Descargar" del aviso de versión nueva en el APK de la Caja y de Guías)
+  {
+    const pag = await nav.newPage({ viewport: { width: 390, height: 800 } });
+    for (const [app, k, nom] of [['caja', 'caja-android', 'Descargar la Caja'], ['guias', 'guias-android', 'Descargar Guías']]) {
+      await pag.goto(url('descargar/index.html') + '?app=' + app);
+      ok(await pag.getAttribute('#dBtn', 'href') === REL + W[k], 'descargar (' + app + '): el botón baja lo que publica su workflow');
+      ok((await pag.textContent('#dTxt')) === nom && (await pag.textContent('#dArch')) === W[k].split('/')[1], 'descargar (' + app + '): dice qué app y qué archivo buscar en Descargas');
+      await sinDesborde(pag, 'descargar (' + app + ')');
+      await foto(pag, 'descargar-' + app);
+    }
+    const txt = await pag.evaluate(() => document.documentElement.outerHTML);
+    ok(!/gallardo|@gmail\.com|supabase\.co/i.test(txt) && /Mis archivos/.test(txt) && fs.existsSync(path.join(RAIZ, 'ayuda', 'index.html')), 'descargar: explica cómo instalar, sin datos internos');
+    for (const [f, app] of [['pos/index.html', 'caja'], ['guias/index.html', 'guias']])
+      ok(fs.readFileSync(path.join(RAIZ, f), 'utf8').includes("https://cristobalncnc123-cmyk.github.io/EL_timonel/descargar/?app=" + app + "'"), f + ': el aviso de versión abre la página de descarga');
+    await pag.close();
+  }
+
   await nav.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');
   process.exit(mal ? 1 : 0);

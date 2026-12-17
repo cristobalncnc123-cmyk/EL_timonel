@@ -33,6 +33,7 @@ admin/               panel de administración (solo web, no va en el APK): dar d
 presentacion/        página pública para vender las apps (https://cristobalncnc123-cmyk.github.io/EL_timonel/presentacion/).
                      Contacto: constante CONTACTO {whatsapp, correo} al final (El Timonel: +56 9 3297 3931, eltimonel.app@gmail.com; vacía = "Muy pronto…"). Sin precios
                      ("Pide tu cotización"). Inventario: "se entrega al contratarla" (su repositorio es privado).
+descargar/           página corta para bajar e instalar el APK nuevo (?app=caja|guias); la abre el aviso de versión nueva
 ayuda/               instrucciones para clientes nuevos (16 pasos con índice). iPhone/iPad (#iphone): Caja y Guías desde Safari →
                      "Agregar a pantalla de inicio" (pos/ y guias/ tienen icono-180.png como apple-touch-icon); Inventario solo Android
                      (el usuario decidió mantener privado su repositorio, sin versión web). Si cambias un botón o menú de las apps, actualízalas;
@@ -136,7 +137,8 @@ Cobro (1.23, `abrirCobro`, ventana `cobro-v`): tarjeta `.cobro-tot` (total `#cTo
 `[data-m]`), recibido grande, billetes en pastillas ("Exacto" primero; en el celular solo 3 sugeridos) y `#cVuelto` como tarjeta `.vu bien/mal`.
 Aviso de versión nueva (pedido del usuario, Caja 1.24; `revisarVersion`, al abrir y cada 30 min): APK → `COMPILACION` (caja.yml cambia el 0
 por `github.run_number`) contra "compilación N" de las notas de la descarga pública (`REL_API`, api.github.com); web/Windows → huella del texto de
-la página publicada contra la primera que vio (`verBase`). `#avisoVer` (Descargar = enlace del APK / Actualizar = recargar; "Más tarde" 12 h por
+la página publicada contra la primera que vio (`verBase`). `#avisoVer` (Descargar = abre en el navegador `descargar/?app=caja|guias` (`DESCARGA_URL`: botón del APK + pasos para instalar; el APK directo dejaba
+el navegador pegado en "Descargando…", 2026-12-17) / Actualizar = recargar; "Más tarde" 12 h por
 versión en `pos.verdesc.v1`). Pruebas: `pruebaVersion` (`__probarVersion`, `__compilacionPrueba`).
 Informe de ventas (Caja 1.25, pedido del usuario; solo admin, necesita internet): Menú → Administración "Informe de ventas" (`mInforme`)
 e Inicio (`iInforme`) → `abrirInforme` (ventana `inf-v`, 960 px). Periodos `PERIODOS` (hoy, ayer, 7, 30, mes, mesant, otro con #iDesde/#iHasta),

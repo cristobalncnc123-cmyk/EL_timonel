@@ -5047,7 +5047,7 @@ if (escritorio() && leer('pos.completa.v1', false)) invocar('pantalla_completa',
 // APK: las notas de la descarga pública (GitHub Releases) dicen "compilación N"; si N es mayor que la de esta app, avisa
 // con el botón Descargar. Web y programa de Windows: compara la página publicada con la primera que vio (huella del texto);
 // si cambió, avisa para recargar (el carro queda guardado). Se revisa al abrir y cada 30 min; "Más tarde" lo oculta 12 h.
-const APK_URL = 'https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/caja-android/ElTimonel-Caja.apk';
+const DESCARGA_URL = 'https://cristobalncnc123-cmyk.github.io/EL_timonel/descargar/?app=caja';   // página con el botón y los pasos (el APK directo dejaba el navegador pegado en "Descargando…")
 const REL_API = 'https://api.github.com/repos/cristobalncnc123-cmyk/EL_timonel/releases/tags/caja-android';
 let verBase = null, verRevisada = 0;
 const huellaTexto = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + ':' + t.length; };
@@ -5072,9 +5072,9 @@ function mostrarAvisoVersion(tipo, n) {
   if (d && d.k === clave && Date.now() - d.t < 12 * 3600e3) return;
   const apk = tipo === 'apk', el = $('avisoVer');
   el.innerHTML = '<i class="av-ic">' + ico('actualizar') + '</i><div class="av-tx"><b>Hay una versión nueva de la Caja</b><small>' +
-    (apk ? 'Descarga e instala el APK nuevo encima del que tienes: no se pierde nada.' : 'Actualiza para tener las últimas mejoras. La venta en curso queda guardada.') + '</small></div>' +
+    (apk ? 'Se abre el navegador: toca Descargar y, cuando termine, toca el archivo para instalarlo encima. No se pierde nada.' : 'Actualiza para tener las últimas mejoras. La venta en curso queda guardada.') + '</small></div>' +
     '<div class="av-bot"><button id="avLuego">Más tarde</button>' +
-    (apk ? '<a class="boton pri" id="avOk" href="' + APK_URL + '">Descargar</a>' : '<button class="pri" id="avOk">Actualizar</button>') + '</div>';
+    (apk ? '<a class="boton pri" id="avOk" href="' + DESCARGA_URL + '">Descargar</a>' : '<button class="pri" id="avOk">Actualizar</button>') + '</div>';
   el.classList.remove('oculto');
   $('avLuego').onclick = () => { guardar('pos.verdesc.v1', { k: clave, t: Date.now() }); el.classList.add('oculto'); };
   if (!apk) $('avOk').onclick = () => location.reload();

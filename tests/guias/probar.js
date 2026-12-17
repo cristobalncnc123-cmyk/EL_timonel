@@ -1139,8 +1139,8 @@ async function pruebaVersion(browser) {
   notas = 'Última versión (compilación 41). Instrucciones: …';
   await page.evaluate(() => revisarVersion(true));
   await page.waitForSelector('#avisoVer:not(.oculto)');
-  ok((await texto(page, '#avOk')) === 'Descargar' && (await page.getAttribute('#avOk', 'href')).endsWith('/releases/download/guias-android/ElTimonel-Guias.apk'),
-     'versión APK: si hay una compilación más nueva avisa con "Descargar" (enlace del APK)');
+  ok((await texto(page, '#avOk')) === 'Descargar' && (await page.getAttribute('#avOk', 'href')) === 'https://cristobalncnc123-cmyk.github.io/EL_timonel/descargar/?app=guias',
+     'versión APK: si hay una compilación más nueva avisa con "Descargar" (abre en el navegador la página de descarga con los pasos)');
   await foto(page, 'version-apk');
   await page.tap('#avLuego');
   notas = 'Última versión (compilación 42).';
