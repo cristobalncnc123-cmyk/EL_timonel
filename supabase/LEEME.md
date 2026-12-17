@@ -122,6 +122,9 @@ las licencias vencidas y 20 cobros simultáneos.
   Ojo: si la licencia vence, los movimientos se guardan pero ya no cambian el stock.
 - `inv_proteger_stock`: la app no puede reescribir el stock de un producto que ya existe (se ignora).
   Al crear un producto sí puede enviarlo.
+- `productos.costo` (2026-12-17, migración `productos_costo`): lo que costó cada unidad, con IVA; 0 = sin costo. Lo escribe la ficha del Inventario.
+- `inv_informe(p_dias)` (migración `inv_informe`): por producto `pri` (primer movimiento), `ult` (última venta) y `vendido` en los últimos
+  `p_dias` (máx. 365). Venta = salida que no es ajuste (Caja, Guías, a mano) menos las anulaciones; no cuenta mermas. Lo usa el informe del Inventario.
 
 ## Descuentos autorizados
 

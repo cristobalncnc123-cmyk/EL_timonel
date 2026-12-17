@@ -530,3 +530,33 @@ select pos_cobrar('{"id":"pc4","us":"emp9","items":[{"nom":"Pan","pre":1000,"pre
 select prueba.ok((select pre_orig is null and pre_aut is null from venta_items where venta_id = 'pc4'), 'precio: si el precio no cambió no se guarda');
 select prueba.como('otro@prueba.cl');
 reset role;
+
+-- ===================== 16. Informe del Inventario (inv_informe) y costo =====================
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+insert into productos (id, nom, pre, costo, stock, u) values ('inf1', 'Arroz', 1500, 1000, 50, 1), ('inf2', 'Fideos', 900, 0, 20, 1);
+select prueba.ok((select costo from productos where id = 'inf1') = 1000 and (select costo from productos where id = 'inf2') = 0, 'informe: productos.costo se guarda (0 = sin costo)');
+insert into movimientos (id, t, pid, tipo, cant, mot) values
+  ('infm1', (extract(epoch from now()) * 1000)::bigint - 100 * 86400000::bigint, 'inf1', 'entrada', 60, 'Stock inicial'),
+  ('infm2', (extract(epoch from now()) * 1000)::bigint - 40 * 86400000::bigint, 'inf1', 'salida', 5, 'venta'),
+  ('infm3', (extract(epoch from now()) * 1000)::bigint - 10 * 86400000::bigint, 'inf1', 'salida', 4, 'venta'),
+  ('infm4', (extract(epoch from now()) * 1000)::bigint - 9 * 86400000::bigint, 'inf1', 'entrada', 1, 'anulación venta'),
+  ('infm5', (extract(epoch from now()) * 1000)::bigint - 5 * 86400000::bigint, 'inf1', 'salida', 2, 'Guía de Despacho'),
+  ('infm6', (extract(epoch from now()) * 1000)::bigint - 2 * 86400000::bigint, 'inf1', 'salida', 7, 'Ajuste manual'),
+  ('infm7', (extract(epoch from now()) * 1000)::bigint - 1 * 86400000::bigint, 'inf1', 'merma', 1, 'Vencido'),
+  ('infm8', (extract(epoch from now()) * 1000)::bigint - 80 * 86400000::bigint, 'inf2', 'entrada', 20, 'Stock inicial');
+select prueba.ok((select (e->>'vendido')::numeric from jsonb_array_elements(inv_informe(30)->'productos') e where e->>'pid' = 'inf1') = 5,
+                 'informe: vendido en 30 días = ventas + guías − anuladas, sin ajustes ni mermas (4 − 1 + 2 = 5)');
+select prueba.ok((select (e->>'vendido')::numeric from jsonb_array_elements(inv_informe(60)->'productos') e where e->>'pid' = 'inf1') = 10,
+                 'informe: en 60 días cuenta también la venta de hace 40 días');
+select prueba.ok((select (extract(epoch from now()) * 1000)::bigint - (e->>'ult')::bigint between 5 * 86400000::bigint - 60000 and 5 * 86400000::bigint + 60000
+                    from jsonb_array_elements(inv_informe(30)->'productos') e where e->>'pid' = 'inf1'),
+                 'informe: la última salida es la guía de hace 5 días (el ajuste no cuenta)');
+select prueba.ok((select e->'ult' = 'null'::jsonb and (e->>'vendido')::numeric = 0 and (e->>'pri')::bigint > 0
+                    from jsonb_array_elements(inv_informe(30)->'productos') e where e->>'pid' = 'inf2'),
+                 'informe: un producto sin ventas trae ult vacío, vendido 0 y su primer movimiento');
+select prueba.ok((inv_informe(5000)->>'dias')::int = 365, 'informe: el periodo se limita a 365 días');
+select prueba.como('otro@prueba.cl');
+select prueba.ok(not exists (select 1 from jsonb_array_elements(inv_informe(30)->'productos') e where e->>'pid' like 'inf%'),
+                 'informe: otro negocio no ve estos movimientos');
+reset role;

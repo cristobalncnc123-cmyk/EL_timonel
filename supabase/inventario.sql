@@ -117,6 +117,46 @@ drop trigger if exists inv_mov_stock on public.movimientos;
 create trigger inv_mov_stock after insert or update on public.movimientos
   for each row execute function public.inv_mov_stock();
 
+-- ---------------------------------------------------------------------
+-- Costo del producto (pedido del usuario, 2026-12-17): lo que costó cada unidad, con IVA, igual que el precio.
+-- 0 = sin costo. Lo escribe la ficha del Inventario; el informe del Inventario calcula el valor del stock a costo.
+-- ---------------------------------------------------------------------
+alter table public.productos add column if not exists costo numeric not null default 0;
+
+-- ---------------------------------------------------------------------
+-- Informe del Inventario (pedido del usuario, 2026-12-17): por producto, cuándo salió por última vez y cuánto
+-- salió en los últimos p_dias. Cuenta como venta toda salida que no sea un ajuste (Caja, Guías, ventas a mano)
+-- menos lo devuelto al anular una venta. El teléfono guarda solo los últimos 3000 movimientos: por eso se
+-- calcula aquí, con todo el historial. t en milisegundos.
+-- ---------------------------------------------------------------------
+create index if not exists movimientos_negocio_pid_t on public.movimientos (negocio_id, pid, t);
+
+create or replace function public.inv_informe(p_dias int default 30)
+returns jsonb language sql stable security invoker set search_path = public as $$
+  with m as (
+    select pid, t, cant,
+           case when tipo = 'salida' and lower(coalesce(mot, '')) not like 'ajuste%' then 1
+                when tipo = 'entrada' and lower(coalesce(mot, '')) like 'anulación venta%' then -1
+                else 0 end as v
+      from public.movimientos
+     where negocio_id = public.mi_negocio() and coalesce(pid, '') <> ''
+  ), desde as (
+    select (extract(epoch from now()) * 1000)::bigint - greatest(1, least(coalesce(p_dias, 30), 365))::bigint * 86400000 as t0
+  )
+  select jsonb_build_object(
+    'ahora', (extract(epoch from now()) * 1000)::bigint,
+    'dias', greatest(1, least(coalesce(p_dias, 30), 365)),
+    'productos', coalesce(jsonb_agg(jsonb_build_object('pid', pid, 'pri', pri, 'ult', ult, 'vendido', vendido)), '[]'::jsonb))
+    from (
+      select pid, min(t) as pri,
+             max(t) filter (where v = 1) as ult,
+             greatest(0, coalesce(sum(v * cant) filter (where v <> 0 and t >= (select t0 from desde)), 0)) as vendido
+        from m group by pid
+    ) x
+$$;
+revoke all on function public.inv_informe(int) from public, anon;
+grant execute on function public.inv_informe(int) to authenticated;
+
 revoke all on function public.inv_signo(text), public.inv_proteger_stock(), public.inv_mov_stock() from public, anon;
 grant execute on function public.inv_signo(text) to authenticated;
 

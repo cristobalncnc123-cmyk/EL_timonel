@@ -86,6 +86,8 @@ al hacer push a main; pruebas: `node tests/probar.js`). Ver su CLAUDE.md.
   (donde se anuló: de ahí sale la devolución), `pos_cierres.caja`/`caja_nom`. La caja `'principal'` (se muestra "Caja 1")
   tiene las ventas antiguas y las de apps que no envían caja. Cada caja tiene su turno y cierre; `pos_caja` devuelve
   además `cajas` (turno abierto de todas, para el admin) y `por_vendedor`.
+- `productos.costo` (costo con IVA, 0 = sin costo; lo escribe la ficha del Inventario) e `inv_informe(p_dias)` (informe del Inventario,
+  inventario.sql; tests/sql sección 16 de pruebas.sql).
 - IVA (19 %, incluido en los precios): `productos.exento` (p. ej. cigarros), `venta_items.exento` y `ventas.exento`
   (monto exento de la venta, con el descuento repartido en proporción). `pos_cobrar` toma `exento` del producto (o del
   ítem si no tiene pid); `pos_resumen` y `pos_caja_datos` devuelven `exento`. Neto = round(afecto / 1,19).
