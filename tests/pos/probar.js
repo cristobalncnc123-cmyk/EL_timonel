@@ -194,6 +194,7 @@ async function conectar(page, S) {
       S.ventas.push({ id: p.id, p, res, estado: 'ok' });
       return json(res);
     }
+    if (ruta === '/rest/v1/rpc/pos_mas_vendidos') { S.pedidosMasV = (S.pedidosMasV || 0) + 1; return json((S.masVendidos || []).map(pid => ({ pid, n: 1, cant: 1 }))); }
     if (ruta === '/rest/v1/rpc/pos_informe') {   // informe de ventas: datos de ejemplo según el periodo pedido
       const p = cuerpo.p; S.informes = (S.informes || []).concat([p]);
       { const [, err] = quien(p.us, p.pase, true); if (err) return prohibido(err); }
@@ -2568,6 +2569,104 @@ async function pruebaPrecioAutorizado(browser) {
 }
 
 // Todas las cajas (Caja 1.31): el administrador ve el turno abierto de cada caja y sus cierres, también desde el celular
+// Venta en espera (Caja 1.32): guardar el carro, atender a otro y retomarlo
+async function pruebaEspera(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(!(await page.isVisible('#cEspera')) && !(await page.isVisible('#zEspera')), 'espera: con el carro vacío no aparece');
+  const tarjeta = nom => page.click('#zProductos .prod:has-text("' + nom + '")');
+  await tarjeta('Bebida Cola'); await tarjeta('Bebida Cola'); await tarjeta('Galletas Agua');
+  await page.click('#cEspera'); await page.waitForSelector('#esNom');
+  await page.fill('#esNom', 'Señora del pan'); await page.click('#esOk');
+  ok(await page.evaluate(() => carro.length) === 0 && (await texto(page, '#zEspera')).includes('Señora del pan') && (await texto(page, '#zEspera')).includes('$4.970'),
+     'espera: el carro queda vacío y la venta aparece en espera con su nombre y total');
+  await foto(page, 'espera-1');
+  await tarjeta('Galletas Agua');
+  await page.click('#zEspera .espera-ret'); await page.waitForFunction(() => carro.length === 2);
+  ok((await texto(page, '#cTotal')) === '$4.970' && (await texto(page, '#zEspera')).includes('Cliente') && (await texto(page, '#zEspera')).includes('$990'),
+     'espera: retomarla trae sus productos y la venta que había queda en espera');
+  await recargarVenta(page, 'Cristobal');
+  ok(await page.evaluate(() => enEspera.length) === 1 && (await texto(page, '#zEspera')).includes('$990'), 'espera: queda guardada al recargar');
+  await page.click('#hInicio'); await page.waitForSelector('#pInicio:not(.oculto)');
+  ok((await texto(page, '#iVender')).includes('1 en espera'), 'espera: el Inicio avisa cuántas hay');
+  await page.click('#iVender'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.click('#zEspera .espera-x'); await page.click('#cfSi');
+  ok(await page.evaluate(() => enEspera.length) === 0 && !(await page.isVisible('#zEspera')), 'espera: se puede quitar (con confirmación)');
+  await page.evaluate(() => { enEspera = Array.from({ length: 9 }, (_, i) => ({ id: 'e' + i, t: Date.now(), nom: 'C' + i, us: '', items: [{ k: 'x', nom: 'Pan', pre: 100, cant: 1 }] })); guardarEspera(); pintarCarro(); });
+  await page.click('#cEspera');
+  await page.waitForFunction(() => /Ya hay 9/.test(document.getElementById('toast').textContent));
+  ok(await page.evaluate(() => enEspera.length) === 9 && await page.evaluate(() => carro.length) > 0, 'espera: máximo 9; avisa y no pierde la venta');
+  ok((await texto(page, '#mCant')).includes('9 en espera'), 'espera: la barra del celular muestra cuántas hay');
+  await page.click('#bCobrar'); await page.waitForSelector('#cOk'); await page.click('#cOk');
+  await page.waitForSelector('.comp-v');
+  ok(S.ventas.length === 1 && S.ventas[0].p.items.length === 2 && S.ventas[0].p.items.reduce((a, i) => a + i.pre * i.cant, 0) === 4970, 'espera: la venta retomada se cobra normal');
+  ok(!errores.length || console.log(errores), 'espera: sin errores en la página');
+  await ctx.close();
+}
+
+// Más vendidos (Caja 1.32): primero en "Todas" y dentro de cada familia
+async function pruebaMasVendidos(browser) {
+  const S = nuevoServidor();
+  for (let i = 1; i <= 14; i++) S.productos.push({ id: 'x' + i, cod: '78000000000' + String(i).padStart(2, '0'), nom: 'Abarrote ' + String(i).padStart(2, '0'), fam: 'Abarrotes', uni: 'unidad', pre: 100 * i, stock: 5, min: 0, del: false, srv: 2000 + i });
+  S.masVendidos = ['x09', 'x9', 'p2', 'x3', 'p1', 'p9'];   // un pid que no existe y uno borrado se ignoran
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.click('#zFams button[data-f=""]');
+  ok(S.pedidosMasV >= 1 && await page.isVisible('#zProductos .grupo.top'), 'más vendidos: se piden a la base y salen arriba en "Todas"');
+  const nombres = await page.$$eval('#zProductos > *', l => { const r = []; let en = false; for (const e of l) { if (e.classList.contains('grupo')) { if (en) break; en = e.classList.contains('top'); continue; } if (en) r.push(e.querySelector('b').textContent); } return r; });
+  ok(nombres.join('|') === 'Abarrote 09|Galletas Agua|Abarrote 03|Bebida Cola 1,5 L' || console.log(nombres), 'más vendidos: en el orden de ventas, sin los que no existen');
+  await foto(page, 'mas-vendidos');
+  await page.click('#zFams button:has-text("Abarrotes")');
+  const fam = await page.$$eval('#zProductos .prod b', l => l.map(x => x.textContent));
+  ok(fam[0] === 'Abarrote 09' && fam[1] === 'Abarrote 03' && fam[2] === 'Abarrote 01' && !(await page.isVisible('#zProductos .grupo.top')), 'más vendidos: dentro de la familia van primero, sin el grupo aparte');
+  await page.click('#zFams button[data-f=""]');
+  await page.fill('#q', 'Abarrote');
+  ok(!(await page.isVisible('#zProductos .grupo.top')), 'más vendidos: al buscar no se muestran aparte');
+  ok(!errores.length || console.log(errores), 'más vendidos: sin errores en la página');
+  await ctx.close();
+}
+
+// Tamaño de letra (Caja 1.32): por equipo, sin desbordar en el celular
+async function pruebaLetra(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Ana', '5555');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  const tam = () => page.evaluate(() => getComputedStyle(document.body).fontSize);
+  ok(await tam() === '16px', 'letra: normal por defecto');
+  await page.click('#hMenu'); await page.click('#mLetra'); await page.waitForSelector('#lzOp');
+  await page.click('#lzOp [data-v="grande"]');
+  ok(await tam() === '18px' && await page.evaluate(() => document.documentElement.dataset.letra) === 'grande', 'letra: "Grande" agranda al instante (también para un vendedor)');
+  await page.click('#lzOp [data-v="muy"]');
+  ok(await tam() === '20px', 'letra: "Muy grande"');
+  await foto(page, 'letra-1-ventana');
+  await page.click('.ventana .botones button.pri');
+  await recargarVenta(page, 'Ana');
+  ok(await tam() === '20px', 'letra: queda guardada en el equipo');
+  await page.click('#zProductos .prod:has-text("Bebida Cola")');
+  let ancho = await page.evaluate(() => document.documentElement.scrollWidth);
+  ok(ancho <= 392, 'letra: la venta no desborda con "Muy grande" (' + ancho + ' px)');
+  await foto(page, 'letra-2-venta');
+  await page.click('#hInicio'); await page.waitForSelector('#pInicio:not(.oculto)');
+  ancho = await page.evaluate(() => document.documentElement.scrollWidth);
+  ok(ancho <= 392, 'letra: el Inicio no desborda con "Muy grande" (' + ancho + ' px)');
+  await foto(page, 'letra-3-inicio');
+  ok(!errores.length || console.log(errores), 'letra: sin errores en la página');
+  await ctx.close();
+}
+
 async function pruebaTodasCajas(browser) {
   const S = nuevoServidor(); S.licenciaPos = true;
   const venta = (id, total, caja, us_nom, medio, numero) => ({ id, p: { medio: medio || 'efectivo', items: [{ nom: 'Pan', pre: total, cant: 1 }], caja, us_nom }, res: { total, numero, t: new Date(Date.now() - 3600e3).toISOString() }, estado: 'ok' });
@@ -3046,7 +3145,7 @@ async function pruebaVersion(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

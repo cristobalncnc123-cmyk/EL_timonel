@@ -560,3 +560,26 @@ select prueba.como('otro@prueba.cl');
 select prueba.ok(not exists (select 1 from jsonb_array_elements(inv_informe(30)->'productos') e where e->>'pid' like 'inf%'),
                  'informe: otro negocio no ve estos movimientos');
 reset role;
+
+-- ===================== 17. Más vendidos (pos_mas_vendidos, Caja 1.32) =====================
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+insert into productos (id, nom, pre, stock, u) values ('mv1', 'Pan', 100, 0, 1), ('mv2', 'Leche', 900, 0, 1), ('mv3', 'Queque', 2000, 0, 1);
+select pos_cobrar('{"id":"mvv1","us":"u1","items":[{"pid":"mv1","pre":100,"cant":3},{"pid":"mv2","pre":900,"cant":1}]}');
+select pos_cobrar('{"id":"mvv2","us":"u1","items":[{"pid":"mv1","pre":100,"cant":1}]}');
+select pos_cobrar('{"id":"mvv3","us":"u1","items":[{"pid":"mv3","pre":2000,"cant":1},{"pid":"mv1","pre":100,"cant":2}]}');
+select pos_cobrar('{"id":"mvv4","us":"u1","items":[{"pid":"mv3","pre":2000,"cant":1}]}');
+select pos_cobrar('{"id":"mvv5","us":"u1","items":[{"pid":"mv3","pre":2000,"cant":1}]}');
+reset role;
+update ventas set estado = 'anulada' where id in ('mvv4', 'mvv5');
+update ventas set t = now() - interval '40 days' where id = 'mvv2';
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+select prueba.ok((select string_agg(pid, ',' order by n desc, pid) from pos_mas_vendidos(30, 40) where pid like 'mv%') = 'mv1,mv2,mv3',
+                 'más vendidos: por cantidad de ventas en el periodo, sin las anuladas');
+select prueba.ok((select n from pos_mas_vendidos(30, 40) where pid = 'mv1') = 2 and (select n from pos_mas_vendidos(60, 40) where pid = 'mv1') = 3,
+                 'más vendidos: la venta de hace 40 días cuenta solo con 60 días');
+select prueba.ok((select count(*) from pos_mas_vendidos(30, 1)) = 1, 'más vendidos: devuelve como máximo p_n');
+select prueba.como('otro@prueba.cl');
+select prueba.ok(not exists (select 1 from pos_mas_vendidos(30, 40) where pid like 'mv%'), 'más vendidos: otro negocio no los ve');
+reset role;

@@ -1102,4 +1102,24 @@ grant execute on function public.pos_cobrar(jsonb), public.pos_anular(text, text
                           public.pos_caja_guardar(jsonb), public.pos_codigo_guardar(jsonb),
                           public.pos_caja_mov(jsonb), public.pos_caja_mov_anular(jsonb), public.pos_revisar(jsonb) to authenticated;
 
+
+-- ---------------------------------------------------------------------
+-- Más vendidos (Caja 1.32, pedido del usuario): los productos con más ventas en los últimos p_dias (no cuenta
+-- las anuladas). La Caja los muestra primero. Lo puede leer cualquier usuario del negocio (RLS de venta_items).
+-- ---------------------------------------------------------------------
+create or replace function public.pos_mas_vendidos(p_dias int default 30, p_n int default 40)
+returns table (pid text, n bigint, cant numeric)
+language sql stable security invoker set search_path = public as $$
+  select vi.pid, count(*) as n, sum(vi.cant * coalesce(vi.pack, 1)) as cant
+    from public.venta_items vi join public.ventas v on v.id = vi.venta_id
+   where vi.negocio_id = public.mi_negocio() and v.negocio_id = public.mi_negocio()
+     and vi.pid is not null and v.estado = 'ok'
+     and v.t >= now() - make_interval(days => greatest(1, least(coalesce(p_dias, 30), 365)))
+   group by vi.pid
+   order by count(*) desc, sum(vi.cant) desc, vi.pid
+   limit greatest(1, least(coalesce(p_n, 40), 200))
+$$;
+revoke all on function public.pos_mas_vendidos(int, int) from public, anon;
+grant execute on function public.pos_mas_vendidos(int, int) to authenticated;
+
 commit;

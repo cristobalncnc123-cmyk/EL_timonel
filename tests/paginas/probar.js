@@ -114,10 +114,10 @@ async function sinDesborde(page, nombre) {
     const guias = fs.readFileSync(path.join(RAIZ, 'guias', 'index.html'), 'utf8');
     for (const b of ["'Usuarios'", "'Datos del comprobante'", "'Productos'", "'Botones rápidos'", "'Cajas'", "'Impresora y cajón'",
       "'Cerrar sesión en todos los equipos'", 'Crear administrador', '¿Olvidaste la contraseña?', '＋ Descuento o nota', 'Usar en este equipo',
-      'Ingreso de efectivo', 'Egreso de efectivo', 'Ventas del día', 'Cierre de caja', 'Vender']) {
+      'Ingreso de efectivo', 'Egreso de efectivo', 'Ventas del día', 'Cierre de caja', 'Vender', 'En espera', "'Tamaño de letra'"]) {
       ok(caja.includes(b), 'instrucciones: la Caja tiene "' + b + '"');
     }
-    ok(guias.includes('⚙️ Datos de las guías') || guias.includes("'⚙️', 'Datos de las guías'"), 'instrucciones: Guías tiene "Datos de las guías"');
+    ok(guias.includes("'Datos de las guías'"), 'instrucciones: Guías tiene "Datos de las guías"');
     await page.close();
   }
 

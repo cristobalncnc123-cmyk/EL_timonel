@@ -575,6 +575,12 @@ async function prueba(browser) {
   const csv = fs.readFileSync(await baja.path(), 'utf8');
   ok(csv.includes('Producto;Códigos;Unidades;Detalle') && csv.includes('"Fanta; ""light"""'), 'planilla CSV (con ; y comillas bien escapadas)');
 
+  // Menú con el diseño de la Caja (Guías 1.13): cabecera con la inicial, secciones e íconos
+  await page.click('#hMenu'); await page.waitForSelector('.menu-cab');
+  ok((await texto(page, '.menu-cab .ini')) === 'C' && (await page.locator('.ventana button.mi svg.ico').count()) >= 9 && (await texto(page, '.ventana')).includes('Administración')
+     && (await page.getAttribute('#hUsuario', 'data-ini')) === 'C', 'menú: diseño de la Caja (inicial, secciones e íconos) y usuario con su inicial');
+  await foto(page, '9-menu');
+  await page.click('.menu-cab .ib');
   // Ajustes del documento
   await page.click('#hMenu'); await page.click('#mAjustes');
   ok((await page.getAttribute('#ajNom', 'placeholder')) === 'Distribuidora Prueba', 'ajustes: lo vacío se toma del negocio');

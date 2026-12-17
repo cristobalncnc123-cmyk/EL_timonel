@@ -176,6 +176,15 @@ total `#tcTotal`) → `verCajaTurno(d)`: resumen, efectivo (`#tcEfe`), por vende
 turno (`#tcVentas`: ventas `caja=eq.X&cierre_id=is.null`; `verVenta(v, null, volverA)` vuelve ahí) y "Cierres anteriores" (`#tcCierres`).
 No cierra otra caja. `abrirCierres(filtro)`: undefined = esta caja, true = todas, 'id' = esa caja (botones `#kFiltro` data-v="1"/"0" y data-k);
 `verCierre(c, recien, filtro)` vuelve al mismo filtro. Prueba: `pruebaTodasCajas` (en celular).
+Venta en espera (Caja 1.32, pedido del usuario): botón `#cEspera` en el carro → `dejarEnEspera` (nombre opcional `#esNom`) guarda el carro en
+`enEspera` (`pos.espera.v1`, solo en este equipo, máx. `ESPERA_MAX` = 9) y lo vacía; `#zEspera` (arriba del carro) lista las ventas en espera:
+tocar = `retomarEspera` (si había otra venta a medias, se intercambian), ✕ = quitar con confirmación. `#mCant` y el Inicio (`iVender`) dicen
+"N en espera". No se cobra ni mueve stock hasta cobrarla. Prueba: `pruebaEspera`.
+Más vendidos (Caja 1.32): `pos_mas_vendidos(p_dias, p_n)` (pos.sql; líneas de venta no anuladas, por N° de ventas) → `masVendidos`
+(`pos.masv.v1`, cada 30 min en `cargarDatos`). `rangoVentas()`: sin buscar, los más vendidos van primero dentro de cada familia; en "Todas"
+(con más de `MAS_VENDIDOS_N` = 12 productos) sale arriba el grupo `.grupo.top` "Más vendidos" (`topVendidos`, mínimo 3). Prueba: `pruebaMasVendidos`.
+Tamaño de letra (Caja 1.32): Menú → Este equipo `#mLetra` → `abrirLetra` (`#lzOp`: normal 16 px / grande 18 / muy 20, `pos.letra.v1`,
+`data-letra` en `<html>`, lo aplica `aplicarTema`). Todo está en em. Prueba: `pruebaLetra` (celular, sin desbordar).
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas
@@ -269,6 +278,10 @@ revisa el encabezado Origin, sin la ruta (con `/EL_timonel/pos/*` todo da "not a
 algo de src-tauri exige reinstalar el programa en cada PC; `errImp` avisa en español si el instalado es antiguo. Compilar/verificar aquí: `cargo check --target x86_64-pc-windows-msvc`.
 
 ## Guías (guias/index.html)
+Diseño de la Caja (Guías 1.13, pedido del usuario): mismos íconos SVG (`<symbol id="i-…">` copiados de pos/ + libro, ajustes, lista, ojo;
+`ico(n)`), Inicio con íconos con tono (`.t-verde/.t-azul/…`, botón grande con degradado), pestañas con íconos, usuario con su inicial
+(`.us-chip`, `pintarUsuarioCab`) y Menú `menu-v` (`menu-cab`, secciones, `button.mi` con `it(id, icono, nombre, detalle, tono)`). Los ids no cambian.
+El Inventario usa el mismo estilo (tiles con `ic`/`to`, `.uchip`).
 Respaldo de datos (Guías 1.12, pedido del usuario): el mismo de la Caja 1.26 (`abrirRespaldo`, `hacerRespaldo`, `libroXLSX`/`zip` copiados;
 `guias.resp.v1`; Guías primero en `RESP_TABLAS`). Menú `#mRespaldo` (admin), Inicio `#iRespaldo` cuando toca; en el PC (`esPC()`) se descarga
 solo después del PIN de un admin (`respaldoAutomatico` en `probarPin`). El Inventario tiene la misma planilla (Ajustes → Respaldo, `#bXlsx`).

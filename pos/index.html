@@ -16,6 +16,11 @@
 [data-tema=oscuro]{--bg:#0b0d16;--card:#141726;--card2:#1c2034;--tx:#eceefa;--mut:#9aa1bf;--bd:#262b44;--acc:#8b93fa;--acc-tx:#0b0d16;--ok:#3ccf98;--mal:#ff6b6b;--sombra:none}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+[data-letra=grande],[data-letra=grande] body{font-size:18px}[data-letra=muy],[data-letra=muy] body{font-size:20px}
+.letra-op{display:grid;grid-template-columns:repeat(3,1fr);gap:.6em;margin:.4em 0 .8em}
+.letra-op button{display:flex;flex-direction:column;align-items:center;gap:.2em;padding:.8em .4em;border-radius:14px}
+.letra-op button.sel{border-color:var(--acc);background:var(--acc-suave);color:var(--acc);font-weight:700}
+.letra-op b{line-height:1}.lz-normal b{font-size:20px}.lz-grande b{font-size:25px}.lz-muy b{font-size:30px}.letra-op span{font-size:14px}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;border:1px solid var(--bd);background:var(--card);border-radius:12px;padding:.7em 1em;min-height:46px}
 button.pri{background:var(--acc);color:var(--acc-tx);border-color:var(--acc);font-weight:600}
@@ -102,6 +107,16 @@ div.cod-fila{padding:.5em 1em;border:1px dashed var(--bd);border-radius:12px}
 .carro-cab{display:flex;align-items:center;justify-content:space-between;padding:.8em 1em;border-bottom:1px solid var(--bd)}
 .carro-cab h2{font-size:1em;margin:0}
 .carro-cab button{min-height:36px;padding:.3em .7em}
+#cEspera{display:inline-flex;align-items:center;gap:.3em}#cEspera svg.ico{width:18px;height:18px}
+.espera-barra{display:flex;flex-wrap:wrap;gap:.4em;align-items:center;padding:.55em .8em;border-bottom:1px solid var(--bd);background:var(--card2)}
+.espera-tit{display:flex;align-items:center;gap:.3em;font-size:.8em;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;width:100%}
+.espera-tit svg.ico{width:16px;height:16px}
+.espera-chip{display:flex;align-items:stretch;border:1px solid #f0b44c;border-radius:12px;background:var(--card);overflow:hidden}
+.espera-chip button{border:0;border-radius:0;background:none;min-height:40px}
+.espera-ret{display:flex;flex-direction:column;align-items:flex-start;padding:.3em .7em;text-align:left;line-height:1.2}
+.espera-ret b{font-size:.92em}.espera-ret span{font-size:.78em;color:var(--mut)}
+.espera-x{padding:0 .5em;color:var(--mut);border-left:1px solid var(--bd)!important}.espera-x svg.ico{width:16px;height:16px}
+.grupo.top{justify-content:flex-start;gap:.4em;align-items:center}.grupo.top svg.ico{width:18px;height:18px;color:#d97706}.grupo.top small{margin-left:auto}
 #items{flex:1;overflow:auto;padding:.3em .6em}
 .item{display:flex;align-items:center;gap:.5em;padding:.55em .3em;border-bottom:1px solid var(--bd)}
 .item .nom{flex:1;min-width:0;cursor:pointer}
@@ -651,6 +666,9 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
   <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
   <symbol id="i-billete" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/></symbol>
   <symbol id="i-grupo" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></symbol>
+  <symbol id="i-letra" viewBox="0 0 24 24"><path d="M3 19 8.5 5h1L15 19M5.2 14h7.6M15.5 19l3.2-8h.6l3.2 8M16.6 16.5h4.8"/></symbol>
+  <symbol id="i-estrella" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.8-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.8z"/></symbol>
+  <symbol id="i-pausa" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
   <symbol id="i-rayo" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
   <symbol id="i-tienda" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M3 9h18M5 13v8h14v-8M10 21v-5h4v5"/></symbol>
   <symbol id="i-sello" viewBox="0 0 24 24"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2z"/><path d="m9 11 2 2 4-4"/></symbol>
@@ -742,7 +760,8 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
       <div id="zProductos" class="productos"></div>
     </div>
     <aside class="carro" id="carro">
-      <div class="carro-cab"><h2 id="cTitulo">Venta actual</h2><div class="fila" style="flex:0"><button id="cVaciar" class="peligro">Vaciar</button><button id="cCerrar" class="solo-movil" aria-label="Cerrar"><svg class="ico"><use href="#i-cerrar"/></svg></button></div></div>
+      <div class="carro-cab"><h2 id="cTitulo">Venta actual</h2><div class="fila" style="flex:0"><button id="cEspera" title="Guardar esta venta para atender a otro cliente"><svg class="ico"><use href="#i-pausa"/></svg> En espera</button><button id="cVaciar" class="peligro">Vaciar</button><button id="cCerrar" class="solo-movil" aria-label="Cerrar"><svg class="ico"><use href="#i-cerrar"/></svg></button></div></div>
+      <div id="zEspera" class="espera-barra oculto"></div>
       <div id="items"></div>
       <div class="pie-carro">
         <div class="total"><span class="mut">Total</span><b id="cTotal">$0</b></div>
@@ -779,13 +798,13 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.31';
+const VERSION = '1.32';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1',
-            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1', sii: 'pos.sii.v1' };
+            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1', sii: 'pos.sii.v1', masv: 'pos.masv.v1', espera: 'pos.espera.v1', letra: 'pos.letra.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
 const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro' };
 const TECLA_MEDIO = { F1: 'efectivo', F2: 'debito', F3: 'credito', F4: 'transferencia' };
@@ -851,10 +870,12 @@ let productos = leer(K.prod, { cur: 0, p: {} });
 let botones = leer(K.bot, []);
 let usuarios = leer(K.us, []);
 let usuario = leer(K.usr, null);       // { id, nom, rol }
-let carro = leer(K.carro, []);         // [{ k, pid, cod, nom, pre, cant, uni }]
+let carro = leer(K.carro, []);
+let enEspera = leer(K.espera, []);      // ventas en espera (Caja 1.32): [{ id, t, nom, us, items }]         // [{ k, pid, cod, nom, pre, cant, uni }]
 let movCola = leer(K.movs, []);       // ingresos/egresos de efectivo por enviar (sin internet) [{ p, err }]
 let cola = leer(K.cola, []);           // ventas por enviar [{ venta, estado, res, err, t }]
 let packs = leer(K.packs, []);         // precios de las Guías enlazados a un producto [{ cod, pid, pack, pre, lista }]
+let masVendidos = leer(K.masv, { t: 0, l: [] });   // pids de los más vendidos (pos_mas_vendidos, cada 30 min)
 let codigos = leer(K.codigos, []);     // otros códigos de un producto [{ cod, pid, nom, pre, cant }]
 let cajas = leer(K.cajas, []);         // cajas del negocio [{ id, nom, del }] (la principal solo si se renombró)
 let usuariosDeNube = false;            // true cuando la lista de usuarios vino de la nube en esta sesión
@@ -1103,6 +1124,11 @@ async function cargarDatos(todo) {
         .map(f => ({ cod: f.cod, pid: f.pid, nom: f.nom || '', pre: Number(f.pre), cant: Number(f.cant) || 1 }));
       guardar(K.codigos, codigos);
     } catch (e) { /* base aún sin otros códigos */ }
+    // Más vendidos (Caja 1.32): los muestra primero; se pide cada 30 minutos
+    if (todo || Date.now() - (masVendidos.t || 0) > 30 * 60000) {
+      try { masVendidos = { t: Date.now(), l: (await rpc('pos_mas_vendidos', { p_dias: 30, p_n: 40 })).map(f => f.pid) }; guardar(K.masv, masVendidos); }
+      catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin más vendidos */ }
+    }
     // Boleta electrónica (SII): solo los datos públicos; el certificado y los folios quedan en el servidor
     try { const e = await rpc('sii_estado'); sii = (e && e.config) || null; guardar(K.sii, sii); }
     catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin boleta electrónica */ }
@@ -1312,13 +1338,19 @@ function famSel() {
   return f && listaFams().some(x => x.clave === f) ? f : '';
 }
 
+// Más vendidos (Caja 1.32, pedido del usuario): posición de cada producto en pos_mas_vendidos (0 = el que más se vende)
+function rangoVentas() { const r = {}; (masVendidos.l || []).forEach((pid, i) => { if (!(pid in r)) r[pid] = i; }); return r; }
+const MAS_VENDIDOS_N = 12;
+function topVendidos() { return (masVendidos.l || []).map(pid => productos.p[pid]).filter(p => p && !p.del).slice(0, MAS_VENDIDOS_N); }
 function buscarProductos(q, fam) {
   let lista = Object.values(productos.p);
   if (fam) lista = lista.filter(p => famClave(p) === fam);
   q = norm(q).trim();
   const porNom = (a, b) => norm(a.nom).localeCompare(norm(b.nom));
-  if (!q) return lista.sort(fam ? porNom : (a, b) => (famClave(a) === SIN_FAM) - (famClave(b) === SIN_FAM) ||
-    famClave(a).localeCompare(famClave(b), 'es') || porNom(a, b)).slice(0, 300);
+  // Sin buscar: los más vendidos primero dentro de cada familia, después por nombre
+  const rk = rangoVentas(), porVenta = (a, b) => (rk[a.id] ?? 1e9) - (rk[b.id] ?? 1e9) || porNom(a, b);
+  if (!q) return lista.sort(fam ? porVenta : (a, b) => (famClave(a) === SIN_FAM) - (famClave(b) === SIN_FAM) ||
+    famClave(a).localeCompare(famClave(b), 'es') || porVenta(a, b)).slice(0, 300);
   const partes = q.split(/\s+/);
   return lista.filter(p => { const t = norm(p.nom + ' ' + (p.marca || '') + ' ' + (p.cod || '') + ' ' + (p.fam || '')); return partes.every(x => t.includes(x)); })
     .sort((a, b) => (norm(a.cod) === q ? -1 : 0) - (norm(b.cod) === q ? -1 : 0) || porNom(a, b)).slice(0, 80);
@@ -1430,6 +1462,11 @@ function pintarProductos() {
   const inv = tieneInventario();
   const agrupar = !busca && !fam && listaFams().length > 1;
   let html = '', grupo = null;
+  const top = !busca && !fam && lista.length > MAS_VENDIDOS_N ? topVendidos() : [];
+  if (top.length >= 3) {
+    html += '<div class="grupo top">' + ico('estrella') + '<span>Más vendidos</span><small>últimos 30 días</small></div>' + top.map(p => tarjetaProducto(p, inv, true)).join('');
+    if (!agrupar) html += '<div class="grupo"><span>Todos</span><small>' + lista.length + '</small></div>';
+  }
   for (const p of lista) {
     if (agrupar && famClave(p) !== grupo) {
       grupo = famClave(p);
@@ -1594,11 +1631,62 @@ function pintarCarro() {
     : '<div class="carro-vacio">' + ico('carro') + '<div>Escanea o toca un producto para agregarlo.</div></div>';
   $('cTotal').textContent = plata(tot); $('mTotal').textContent = plata(tot);
   const unidades = carro.reduce((s, i) => s + (decimal(i.uni) ? 1 : i.cant), 0);
-  $('mCant').textContent = n ? unidades + (unidades === 1 ? ' producto' : ' productos') : 'Carro vacío';
+  $('mCant').textContent = (n ? unidades + (unidades === 1 ? ' producto' : ' productos') : 'Carro vacío') + (enEspera.length ? ' · ' + enEspera.length + ' en espera' : '');
   $('bCobrar').disabled = $('mCobrar').disabled = !n;
   $('bCobrar').textContent = n ? 'Cobrar ' + plata(tot) : 'Cobrar';
   $('cVaciar').classList.toggle('oculto', !n);
+  $('cEspera').classList.toggle('oculto', !n);
+  pintarEspera();
 }
+
+// ---------- ventas en espera (Caja 1.32, pedido del usuario) ----------
+// Un cliente se fue a buscar algo: su carro queda guardado en este equipo y se atiende al siguiente. Al retomarla,
+// si hay otra venta a medias, esa queda en espera (se intercambian). No se cobra ni descuenta stock hasta cobrarla.
+const ESPERA_MAX = 9;
+const totalItems = l => l.reduce((s, i) => s + Math.round(i.pre * i.cant), 0);
+function guardarEspera() { guardar(K.espera, enEspera); }
+function pintarEspera() {
+  const z = $('zEspera'); if (!z) return;
+  z.classList.toggle('oculto', !enEspera.length);
+  z.innerHTML = enEspera.length ? '<div class="espera-tit">' + ico('pausa') + ' En espera</div>' + enEspera.map(e =>
+    '<div class="espera-chip" data-id="' + esc(e.id) + '"><button class="espera-ret" title="Retomar esta venta"><b>' + esc(e.nom || 'Cliente') + '</b><span>' +
+    plata(totalItems(e.items)) + ' · ' + horaCorta(e.t) + '</span></button><button class="espera-x" aria-label="Quitar">' + ico('cerrar') + '</button></div>').join('') : '';
+}
+function horaCorta(t) { return new Date(t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }); }
+function ponerEnEspera(nom) {
+  enEspera.push({ id: uuid(), t: Date.now(), nom: String(nom || '').trim().slice(0, 40), us: usuario ? usuario.nom : '', items: carro });
+  guardarEspera(); carro = []; guardarCarro();
+}
+function dejarEnEspera() {
+  if (!carro.length) return;
+  if (enEspera.length >= ESPERA_MAX) { toast('Ya hay ' + ESPERA_MAX + ' ventas en espera. Cobra o quita alguna primero.'); return; }
+  ventana('<div class="v-cab mv-cab t-ambar"><i class="mv-ic">' + ico('pausa') + '</i><h2>Dejar en espera<small class="mut">' + plata(totalCarro()) + ' · ' +
+    carro.length + (carro.length === 1 ? ' línea' : ' líneas') + '</small></h2></div>' +
+    '<p class="v-intro">La venta queda guardada en este equipo para atender a otro cliente. La retomas tocándola en "En espera".</p>' +
+    '<label for="esNom">¿De quién es? (opcional)</label><input id="esNom" maxlength="40" autocomplete="off" placeholder="Ej.: Señora del pan, polera roja">' +
+    '<div class="botones cobro-bot"><button onclick="cerrarVentana()">Volver</button><button class="pri" id="esOk">Dejar en espera</button></div>', 'cobro-v');
+  const ok = () => { ponerEnEspera($('esNom').value); cerrarVentana(); toast('Venta en espera. Atiende al siguiente cliente.'); enfocar(); };
+  $('esOk').onclick = ok;
+  $('esNom').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); ok(); } };
+  setTimeout(() => $('esNom') && $('esNom').focus(), 50);
+}
+function retomarEspera(id) {
+  const e = enEspera.find(x => x.id === id); if (!e) return;
+  enEspera = enEspera.filter(x => x !== e);
+  const habia = carro.length;
+  if (habia) enEspera.push({ id: uuid(), t: Date.now(), nom: '', us: usuario ? usuario.nom : '', items: carro });
+  guardarEspera(); carro = e.items || []; guardarCarro();
+  toast('Retomaste la venta' + (e.nom ? ' de ' + e.nom : '') + (habia ? '. La que tenías quedó en espera.' : '.'));
+  enfocar();
+}
+$('cEspera').onclick = () => dejarEnEspera();
+$('zEspera').onclick = ev => {
+  const c = ev.target.closest('.espera-chip'); if (!c) return;
+  const e = enEspera.find(x => x.id === c.dataset.id); if (!e) return;
+  if (ev.target.closest('.espera-x')) confirmar('¿Quitar la venta en espera' + (e.nom ? ' de ' + e.nom : '') + ' (' + plata(totalItems(e.items)) + ')? No se cobra.', 'Quitar',
+    () => { enEspera = enEspera.filter(x => x !== e); guardarEspera(); pintarCarro(); });
+  else retomarEspera(e.id);
+};
 
 $('items').onclick = ev => {
   const fila = ev.target.closest('.item'); if (!fila) return;
@@ -4177,7 +4265,8 @@ function pintarInicio() {
   const b = (id, i, t, sub, cls) => '<button id="' + id + '"' + (cls ? ' class="' + cls + '"' : '') + '><span class="i">' + ico(i) + '</span>' +
     (cls === 'grande' ? '<span class="tx">' + t + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' : t + (sub ? '<small>' + esc(sub) + '</small>' : '')) + '</button>';
   $('iBotones').innerHTML =
-    b('iVender', 'carro', enCarro ? 'Seguir con la venta' : 'Vender', enCarro ? enCarro + (enCarro === 1 ? ' producto en la venta' : ' productos en la venta') : 'Escanea o busca un producto', 'grande') +
+    b('iVender', 'carro', enCarro ? 'Seguir con la venta' : 'Vender', (enCarro ? enCarro + (enCarro === 1 ? ' producto en la venta' : ' productos en la venta') : 'Escanea o busca un producto') +
+      (enEspera.length ? ' · ' + enEspera.length + ' en espera' : ''), 'grande') +
     b('iIngreso', 'entra', 'Ingreso de efectivo', 'Sencillo, aporte…', 't-verde') +
     b('iEgreso', 'sale', 'Egreso de efectivo', 'Pago a proveedor o retiro' + (movCola.length ? ' · ' + movCola.length + ' por enviar' : ''), 't-rojo') +
     b('iVentas', 'recibo', 'Ventas del día', pend ? pend + ' por enviar' : '', 't-azul') +
@@ -4220,7 +4309,7 @@ $('hMenu').onclick = () => {
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
       it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
-    it('mTema', 'tema', 'Tema claro / oscuro', '', 't-gris') + it('mUsuario', 'usuario', 'Cambiar usuario', '', 't-gris') + '</div>' +
+    it('mTema', 'tema', 'Tema claro / oscuro', '', 't-gris') + it('mLetra', 'letra', 'Tamaño de letra', LETRAS[letraAct()], 't-gris') + it('mUsuario', 'usuario', 'Cambiar usuario', '', 't-gris') + '</div>' +
     (adm ? '<div class="titulo">Cuenta</div><div class="menu-lista">' + it('mTodos', 'escudo', 'Cerrar sesión en todos los equipos', '', 't-rojo peligro') +
       it('mSalir', 'salir', 'Cerrar sesión de la cuenta', 'Solo en este equipo', 't-rojo peligro') + '</div>' : '') +
     '<p class="mut menu-pie">' + esc(ses && ses.email) + ' · versión ' + VERSION + '</p>', 'menu-v');
@@ -4242,6 +4331,7 @@ $('hMenu').onclick = () => {
   if ($('mNegocio')) $('mNegocio').onclick = abrirNegocio;
   if ($('mSii')) $('mSii').onclick = abrirSii;
   $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); cargarDatos(true).then(() => toast('Productos al día')).catch(e => toast(e.message)); };
+  $('mLetra').onclick = () => abrirLetra();
   $('mTema').onclick = () => { guardar(K.tema, document.documentElement.dataset.tema === 'oscuro' ? 'claro' : 'oscuro'); aplicarTema(); };
   $('mUsuario').onclick = () => { cerrarVentana(); usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
   if ($('mTodos')) $('mTodos').onclick = cerrarTodos;
@@ -4252,6 +4342,18 @@ $('hUsuario').onclick = () => $('hMenu').onclick();
 function aplicarTema() {
   const t = leer(K.tema, null) || (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
   document.documentElement.dataset.tema = t;
+  document.documentElement.dataset.letra = letraAct();
+}
+// Tamaño de letra (Caja 1.32, pedido del usuario): por equipo (pos.letra.v1). Todo está en em: crece la letra y los botones.
+const LETRAS = { normal: 'Normal', grande: 'Grande', muy: 'Muy grande' };
+const letraAct = () => { const l = leer(K.letra, 'normal'); return l in LETRAS ? l : 'normal'; };
+function abrirLetra() {
+  const pintar = () => $('lzOp').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.v === letraAct()));
+  ventana('<div class="v-cab">' + ico('letra') + '<h2>Tamaño de letra</h2></div><p class="v-intro">Solo en este equipo. Agranda las letras y los botones de toda la Caja.</p>' +
+    '<div class="letra-op" id="lzOp">' + Object.entries(LETRAS).map(([v, n]) => '<button data-v="' + v + '" class="lz-' + v + '"><b>Aa</b><span>' + n + '</span></button>').join('') + '</div>' +
+    '<div class="botones"><button class="pri" onclick="cerrarVentana()">Listo</button></div>');
+  $('lzOp').onclick = ev => { const b = ev.target.closest('[data-v]'); if (!b) return; guardar(K.letra, b.dataset.v); aplicarTema(); pintar(); };
+  pintar();
 }
 
 // ---------- ventanas ----------

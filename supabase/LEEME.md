@@ -126,6 +126,11 @@ las licencias vencidas y 20 cobros simultáneos.
 - `inv_informe(p_dias)` (migración `inv_informe`): por producto `pri` (primer movimiento), `ult` (última venta) y `vendido` en los últimos
   `p_dias` (máx. 365). Venta = salida que no es ajuste (Caja, Guías, a mano) menos las anulaciones; no cuenta mermas. Lo usa el informe del Inventario.
 
+## Más vendidos (Caja 1.32)
+
+- `pos_mas_vendidos(p_dias, p_n)` (pos.sql, migración `pos_mas_vendidos`): los `p_n` productos (máx. 200) con más líneas de venta en los
+  últimos `p_dias` (máx. 365), sin las ventas anuladas. Lo lee cualquier usuario del negocio; la Caja los muestra primero.
+
 ## Descuentos autorizados
 
 - `ventas.desc_aut` / `desc_aut_nom`: administrador que autorizó el descuento. `pos_cobrar` los llena solo si
