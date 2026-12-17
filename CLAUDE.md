@@ -31,7 +31,7 @@ admin/               panel de administración (solo web, no va en el APK): dar d
                      licencias, contraseñas, borrar clientes de prueba (no los 🔒 protegidos).
                      https://cristobalncnc123-cmyk.github.io/EL_timonel/admin/
 presentacion/        página pública para vender las apps (https://cristobalncnc123-cmyk.github.io/EL_timonel/presentacion/).
-                     Contacto: constante CONTACTO {whatsapp, correo} al final (vacía = "Muy pronto…"; el usuario dará el dato). Sin precios
+                     Contacto: constante CONTACTO {whatsapp, correo} al final (El Timonel: +56 9 3297 3931, eltimonel.app@gmail.com; vacía = "Muy pronto…"). Sin precios
                      ("Pide tu cotización"). Inventario: "se entrega al contratarla" (su repositorio es privado).
 ayuda/               instrucciones para clientes nuevos (16 pasos con índice). iPhone/iPad (#iphone): Caja y Guías desde Safari →
                      "Agregar a pantalla de inicio" (pos/ y guias/ tienen icono-180.png como apple-touch-icon); Inventario solo Android

@@ -44,7 +44,8 @@ async function revisarComun(page, nombre) {
   // Nada de datos de clientes / otra marca
   const txt = await page.evaluate(() => document.documentElement.outerHTML);
   ok(!/gallardo/i.test(txt), nombre + ': no menciona otra marca');
-  ok(!/@gmail\.com|supabase\.co|service_role/i.test(txt), nombre + ': sin correos ni datos internos');
+  // el único correo permitido es el de contacto de El Timonel (presentación)
+  ok(!/@gmail\.com|supabase\.co|service_role/i.test(txt.replace(/eltimonel\.app@gmail\.com/gi, '')), nombre + ': sin correos ni datos internos (salvo el contacto de El Timonel)');
 }
 
 async function sinDesborde(page, nombre) {
@@ -77,24 +78,24 @@ async function sinDesborde(page, nombre) {
     }
   }
 
-  // Presentación: contacto vacío → aviso "muy pronto"; con datos → botones correctos
+  // Presentación: con el contacto de El Timonel → botones correctos; vacío → aviso "muy pronto"
   {
     const page = await nav.newPage();
     await page.goto(url('presentacion/index.html'));
-    ok(await page.isVisible('#cPronto') && !(await page.isVisible('#cWhatsapp')) && !(await page.isVisible('#cCorreo')), 'presentación: sin contacto muestra "muy pronto" y oculta los botones');
     ok((await page.$$('.app')).length === 3, 'presentación: muestra las 3 apps');
-    // Con datos de contacto (se cambia la constante antes de que corra el script)
+    const ws = await page.getAttribute('#cWhatsapp', 'href'), co = await page.getAttribute('#cCorreo', 'href');
+    ok(await page.isVisible('#cWhatsapp') && ws.startsWith('https://wa.me/56932973931?text=Hola'), 'presentación: botón de WhatsApp con el número limpio y el mensaje');
+    ok(await page.isVisible('#cCorreo') && co.startsWith('mailto:eltimonel.app@gmail.com?subject='), 'presentación: botón de correo');
+    ok(!(await page.isVisible('#cPronto')), 'presentación: con contacto no sale "muy pronto"');
+    // Sin datos de contacto (se cambia la constante antes de que corra el script)
     const html = fs.readFileSync(path.join(RAIZ, 'presentacion', 'index.html'), 'utf8')
-      .replace("const CONTACTO = { whatsapp: '', correo: '' };", "const CONTACTO = { whatsapp: '+56 9 1234 5678', correo: 'ventas@ejemplo.cl' };");
-    ok(html.includes("ventas@ejemplo.cl"), 'presentación: la constante CONTACTO se puede editar');
+      .replace(/const CONTACTO = \{[^}]*\};/, "const CONTACTO = { whatsapp: '', correo: '' };");
+    ok(html.includes("const CONTACTO = { whatsapp: '', correo: '' };"), 'presentación: la constante CONTACTO se puede editar');
     const tmp = path.join(RAIZ, 'presentacion', '_prueba.html');
     fs.writeFileSync(tmp, html);
     try {
       await page.goto(url('presentacion/_prueba.html'));
-      const ws = await page.getAttribute('#cWhatsapp', 'href'), co = await page.getAttribute('#cCorreo', 'href');
-      ok(await page.isVisible('#cWhatsapp') && ws.startsWith('https://wa.me/56912345678?text=Hola'), 'presentación: botón de WhatsApp con el número limpio y el mensaje');
-      ok(await page.isVisible('#cCorreo') && co.startsWith('mailto:ventas@ejemplo.cl?subject='), 'presentación: botón de correo');
-      ok(!(await page.isVisible('#cPronto')), 'presentación: con contacto no sale "muy pronto"');
+      ok(await page.isVisible('#cPronto') && !(await page.isVisible('#cWhatsapp')) && !(await page.isVisible('#cCorreo')), 'presentación: sin contacto muestra "muy pronto" y oculta los botones');
     } finally { fs.unlinkSync(tmp); }
     await page.close();
   }
