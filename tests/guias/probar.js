@@ -287,7 +287,7 @@ async function prueba(browser) {
 
   // Inicio con botones grandes
   ok(await visible(page, '.inicio') && (await texto(page, '.hola')).includes('Hola, Cristobal'), 'al entrar muestra el Inicio con saludo');
-  const botonesAdm = await page.locator('.inicio button').count();
+  const botonesAdm = await page.locator('.inicio button:not(#iRespaldo)').count();   // + "Hacer un respaldo" mientras no haya uno
   ok(!(await visible(page, '#tabs')), 'en Inicio no se repite la barra de pestañas');
   ok(botonesAdm === 10 && await visible(page, '#iAjustes') && await visible(page, '#iAuditoria') && await visible(page, '#iUsuarios'), 'admin: 10 botones (con Usuarios, Datos de las guías y Auditoría)');
   await page.click('#iCatalogo');
@@ -903,6 +903,93 @@ async function pruebaSinInternet(browser) {
 }
 
 // IVA exento (precios brutos): Factura muestra Neto / IVA 19 % / Exento; Boleta solo el total
+// Respaldo de datos (Guías 1.12): planilla Excel con todo, como la Caja
+function leerXlsx(archivo) {
+  return JSON.parse(require('child_process').execFileSync('python3', [path.join(RAIZ, 'tests', 'pos', 'leer_xlsx.py'), archivo]).toString());
+}
+async function pruebaRespaldo(browser) {
+  const items = Array.from({ length: 1200 }, (_, i) => ({ negocio_id: 'n1', guia_id: 'g' + Math.floor(i / 3), n: i % 3, cod: '101', nom: 'Coca Cola 1,5 L x6', cant: 2, pre: 9000 }));
+  const D = {
+    guias: Array.from({ length: 400 }, (_, i) => ({ negocio_id: 'n1', id: 'g' + i, numero: i + 1, tipo: 'despacho', doc: 'Factura', cliente: 'Almacén "Don José" & Cía', total: 54000, fecha: '2026-12-15' })),
+    guia_items: items, clientes: [{ negocio_id: 'n1', id: 'c1', nom: 'Almacén Doña Rosa', rut: '07.654.321-K', cod: '0012' }],
+    guia_precios: [{ negocio_id: 'n1', lista: 'mayorista', cod: '101', nom: 'Coca Cola 1,5 L x6', pre: 9000, pack: 6, exento: false }],
+    negocios: [{ id: 'n1', nombre: 'Distribuidora Prueba', logo: 'data:image/png;base64,' + 'A'.repeat(30000) }]
+  };
+  const S = nuevoServidor(), pedidos = [];
+  const servir = async (page, opciones) => {
+    await page.route(SB + '/rest/v1/**', async route => {
+      const url = new URL(route.request().url());   // solo las lecturas del respaldo (orden por columnas, sin .asc/.desc)
+      if (!url.searchParams.has('offset') || /\./.test(url.searchParams.get('order') || '')) return route.fallback();
+      const tabla = url.pathname.split('/').pop(), desde = +url.searchParams.get('offset'), lim = +url.searchParams.get('limit');
+      pedidos.push(tabla + '@' + desde + ' ' + url.searchParams.get('order'));
+      if (opciones && opciones.caido) return route.abort('internetdisconnected');
+      if (['ventas', 'venta_items', 'pos_cierres', 'caja_movs', 'pos_cajas', 'pos_botones'].includes(tabla)) return route.fulfill({ status: 403, contentType: 'application/json', body: '{"message":"permission denied"}' });
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((D[tabla] || []).slice(desde, desde + lim)) });
+    });
+  };
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await servir(page); await page.goto(URL_APP); await ingresar(page);
+  await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pApp:not(.oculto)');
+  ok(await visible(page, '#iRespaldo') && (await texto(page, '#iRespaldo')).includes('Hacer un respaldo'), 'respaldo: sin ninguno hecho, el Inicio (admin) invita a hacer el primero');
+  ok(pedidos.length === 0, 'respaldo: la primera vez no se descarga solo');
+  await page.click('#hMenu'); ok(await visible(page, '#mRespaldo'), 'respaldo: en el Menú');
+  await page.click('#mRespaldo'); await page.waitForSelector('#rAhora');
+  ok((await texto(page, '#rEst')).includes('Todavía no se ha hecho') && await page.inputValue('#rCada') === 'semana', 'respaldo: dice que no hay ninguno y parte "cada semana"');
+  await foto(page, 'respaldo');
+  const [desc] = await Promise.all([page.waitForEvent('download'), page.click('#rAhora')]);
+  const archivo = path.join(require('os').tmpdir(), 'respaldo-guias.xlsx'); await desc.saveAs(archivo);
+  const hoy = await page.evaluate(() => hoyISO());
+  ok(desc.suggestedFilename() === 'Respaldo-ElTimonel-' + hoy + '.xlsx', 'respaldo: archivo Respaldo-ElTimonel-AAAA-MM-DD.xlsx');
+  await page.waitForFunction(() => /Listo/.test(document.getElementById('rAvance').textContent));
+  ok(pedidos.filter(p => p.startsWith('guia_items@')).join() === 'guia_items@0 guia_id,n,guia_items@1000 guia_id,n', 'respaldo: lee por partes de 1000 filas con orden fijo');
+  let x = null; try { x = leerXlsx(archivo); } catch (e) { console.log(String(e.stderr || e)); }
+  ok(!!x, 'respaldo: la planilla se abre con un lector de Excel (openpyxl)');
+  if (x) {
+    ok(x.hojas[0] === 'Resumen' && x.hojas[1] === 'Guías' && ['Detalle de guías', 'Clientes', 'Precios de guías', 'Usuarios', 'Productos', 'Negocio'].every(h => x.hojas.includes(h)),
+       'respaldo: Resumen y luego las guías, clientes, precios, usuarios y productos');
+    ok(!x.hojas.includes('Ventas'), 'respaldo: lo que este negocio no tiene (Caja) se salta sin cortar el respaldo');
+    const res = x.datos.Resumen.map(f => f.join(' | ')).join('\n');
+    ok(res.includes('Respaldo de | Distribuidora Prueba\n') && res.includes('Hecho por | Cristobal') && res.includes('Guías El Timonel versión') && res.includes('Detalle de guías | 1200') && res.includes('No incluidas') || console.log(res),
+       'respaldo: el Resumen dice de quién, quién lo hizo, filas por hoja y lo que no se incluyó');
+    ok(x.datos['Detalle de guías'].length === 1201, 'respaldo: todas las filas del detalle');
+    const cl = x.datos.Clientes; ok(cl[1].includes('07.654.321-K') && cl[1].includes('0012'), 'respaldo: RUT y códigos como texto (con sus ceros)');
+    ok(x.datos.Guías[1].includes('Almacén "Don José" & Cía'), 'respaldo: acentos y signos');
+    ok(!x.datos.Negocio[0].includes('logo'), 'respaldo: el logo no va en la planilla');
+    ok(!x.datos.Usuarios[0].some(c => /^(h|pin|pase)$/.test(c)), 'respaldo: usuarios sin PIN ni pases');
+    ok(x.negrita.Guías && x.fijo.Guías === 'A2' && x.comprimido, 'respaldo: encabezado en negrita y fijo, comprimida');
+  }
+  await page.evaluate(() => cerrarVentana()); await page.click('#tabs button[data-t="inicio"]').catch(() => page.evaluate(() => irA('inicio')));
+  ok(!(await page.$('#iRespaldo')), 'respaldo: hecho el respaldo, el aviso sale del Inicio');
+  // Automático en el PC: pasada la semana se descarga solo al entrar un administrador
+  await page.evaluate(() => { const r = respInfo(); r.t = Date.now() - 8 * 864e5; guardar(K_RESP, r); });
+  await page.evaluate(() => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); }); pedidos.length = 0;
+  const auto = page.waitForEvent('download', { timeout: 8000 }).catch(() => null);
+  await pin(page, 'Cristobal', '1234');
+  const d2 = await auto;
+  ok(!!d2 && d2.suggestedFilename().endsWith('.xlsx'), 'respaldo automático (PC): pasada la semana se descarga solo al entrar el administrador');
+  await page.waitForFunction(() => /Respaldo automático guardado/.test(document.getElementById('toast').textContent)).catch(() => {});
+  ok(await page.evaluate(() => Date.now() - respInfo().t < 60000), 'respaldo automático: queda anotado');
+  // Vendedor: no lo ve ni lo descarga
+  await page.evaluate(() => { const r = respInfo(); r.t = Date.now() - 8 * 864e5; guardar(K_RESP, r); });
+  await page.evaluate(() => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); }); pedidos.length = 0;
+  await pin(page, 'Herbet', '5555'); await page.waitForSelector('#pApp:not(.oculto)'); await esperar(300);
+  await page.click('#hMenu');
+  ok(!(await page.$('#mRespaldo')) && !(await page.$('#iRespaldo')) && pedidos.length === 0, 'respaldo: un vendedor no lo ve y no se descarga con él');
+  await page.evaluate(() => cerrarVentana());
+  // Sin internet: avisa
+  await page.evaluate(() => { usuario = null; localStorage.removeItem(K.usr); const r = respInfo(); r.cada = 'nunca'; guardar(K_RESP, r); mostrarPin(); });
+  await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pApp:not(.oculto)');
+  ok(!(await page.$('#iRespaldo')), 'respaldo: con "Solo cuando lo pida" no hay aviso');
+  await page.unrouteAll({ behavior: 'ignoreErrors' }); await conectar(page, S); await servir(page, { caido: true });
+  await page.click('#hMenu'); await page.click('#mRespaldo'); await page.click('#rAhora');
+  await page.waitForFunction(() => /internet/.test(document.getElementById('toast').textContent)).catch(() => {});
+  ok((await texto(page, '#toast')).includes('Necesitas internet para hacer el respaldo') && await page.isEnabled('#rAhora'), 'respaldo: sin internet avisa y se puede reintentar');
+  ok(errores.length === 0, 'respaldo: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaExento(browser) {
   const S = nuevoServidor();
   S.productos.find(x => x.id === 'pf').exento = true;                     // Fanta exenta (lo marcó la Caja o el Inventario)
@@ -1030,6 +1117,7 @@ async function pruebaVersion(browser) {
     await pruebaSinInternet(browser);
     await pruebaVersion(browser);
     await pruebaExento(browser);
+    await pruebaRespaldo(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');

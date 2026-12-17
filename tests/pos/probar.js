@@ -216,6 +216,11 @@ async function conectar(page, S) {
       for (const v of ok) { por[v.p.medio] = por[v.p.medio] || { ventas: 0, total: 0 }; por[v.p.medio].ventas++; por[v.p.medio].total += v.res.total; }
       return json({ ventas: ok.length, total: ok.reduce((s, v) => s + v.res.total, 0), anuladas: 0, anulado_total: 0, por_medio: por, productos: [] });
     }
+    if (ruta === '/rest/v1/ventas' && url.searchParams.get('caja')) {   // comprobantes del turno abierto de una caja
+      const cj = url.searchParams.get('caja').replace('eq.', ''); S.ventasCaja = cj;
+      return json(S.ventas.filter(v => !v.cierre && (v.p.caja || 'principal') === cj).map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: 0, medio: v.p.medio, us_nom: v.p.us_nom, estado: v.estado,
+        venta_items: (v.p.items || []).map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant) })) })).reverse());
+    }
     if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: v.res.descuento || 0, desc_aut_nom: v.res.desc_aut_nom || null, nota: v.p.nota || null, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
       venta_items: v.p.items.map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant), pre_orig: i.pre_orig != null ? i.pre_orig : null, pre_aut_nom: i.pre_aut_nom || null })) })).reverse());
     const cajaDe = v => v.p.caja || 'principal';
@@ -2562,6 +2567,78 @@ async function pruebaPrecioAutorizado(browser) {
   await ctx.close();
 }
 
+// Todas las cajas (Caja 1.31): el administrador ve el turno abierto de cada caja y sus cierres, también desde el celular
+async function pruebaTodasCajas(browser) {
+  const S = nuevoServidor(); S.licenciaPos = true;
+  const venta = (id, total, caja, us_nom, medio, numero) => ({ id, p: { medio: medio || 'efectivo', items: [{ nom: 'Pan', pre: total, cant: 1 }], caja, us_nom }, res: { total, numero, t: new Date(Date.now() - 3600e3).toISOString() }, estado: 'ok' });
+  S.ventas.push(venta('w1', 1000, undefined, 'Ana', 'efectivo', 1), venta('w2', 2500, 'k3', 'Ana', 'debito', 2), venta('w3', 700, 'k3', 'Cristobal', 'efectivo', 3));
+  S.cajas = [{ id: 'k3', nom: 'Caja Bodega', del: false }];
+  S.cierres.push({ id: 'c1', numero: 1, caja: 'k3', caja_nom: 'Caja Bodega', hasta: new Date(Date.now() - 86400e3).toISOString(), total: 9000, diferencia: -500, deja: 20000, us_nom: 'Ana', detalle: {} },
+                 { id: 'c2', numero: 2, caja: 'principal', caja_nom: 'Caja 1', hasta: new Date(Date.now() - 86400e3).toISOString(), total: 4000, diferencia: 0, deja: 10000, us_nom: 'Cristobal', detalle: {} });
+  S.movs = [{ id: 'mv1', caja: 'k3', tipo: 'egreso', motivo: 'proveedor', proveedor: 'Distribuidora Sur', monto: 3000, us_nom: 'Ana', t: Date.now() - 1800e3 }];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page);
+  const entrar = async (nombre, clave) => {
+    await page.click('#pinUsuarios button:has-text("' + nombre + '")');
+    for (const d of clave) await page.click('#pinTeclas button[data-k="' + d + '"]');
+    await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto), .ventana');
+  };
+  await entrar('Cristobal', '1234');
+  if (await page.$('#rCont')) await revisar(page, 11000);
+  await page.waitForSelector('#pInicio:not(.oculto)');
+  ok(await page.isVisible('#iTodas') && (await texto(page, '#iTodas')).includes('2 cajas'), 'todas las cajas: el administrador tiene el botón en el Inicio (hay 2 cajas)');
+  await page.click('#iTodas'); await page.waitForSelector('#tcLista [data-tc]');
+  ok((await page.locator('#tcLista [data-tc]').count()) === 2, 'todas las cajas: lista cada caja');
+  ok((await texto(page, '#tcTotal')) === '$4.200', 'todas las cajas: total de los turnos abiertos de todas');
+  const bod = await texto(page, '#tcLista [data-tc="k3"]');
+  ok(bod.includes('Caja Bodega') && bod.includes('$3.200') && bod.includes('2 ventas') && bod.includes('Ana') && bod.includes('último cierre N° 1'), 'todas las cajas: cada una con ventas, total, vendedores y último cierre');
+  ok((await texto(page, '#tcLista [data-tc="principal"]')).includes('Este equipo'), 'todas las cajas: marca la de este equipo');
+  const ancho = await page.evaluate(() => document.documentElement.scrollWidth);
+  ok(ancho <= 392, 'todas las cajas: cabe en el celular sin desbordar (' + ancho + ' px)');
+  await foto(page, 'todas-1-lista');
+  await page.click('#tcLista [data-tc="k3"]'); await page.waitForSelector('#tcVentas [data-id]');
+  const det = await texto(page, '.ventana');
+  ok(det.includes('Caja Bodega') && det.includes('debería haber') && (await texto(page, '#tcEfe')).includes('$17.700'), 'caja: detalle con el efectivo que debería haber (fondo + efectivo − egresos)');
+  ok(det.includes('Distribuidora Sur') && !(await page.$('.ventana [data-anmov]')), 'caja: muestra los ingresos y egresos (solo para mirar, sin anular)');
+  ok(S.ventasCaja === 'k3' && (await page.locator('#tcVentas [data-id]').count()) === 2, 'caja: comprobantes del turno abierto de esa caja');
+  ok(!(await page.$('#kOk')), 'caja: solo se mira, no se cierra otra caja');
+  await foto(page, 'todas-2-caja');
+  await page.click('#tcVentas [data-id="w2"]'); await page.waitForSelector('#vVolver');
+  ok((await texto(page, '#vVolver')) === 'Volver', 'caja: abre el comprobante de una venta');
+  await page.click('#vVolver'); await page.waitForSelector('#tcVentas [data-id]');
+  ok((await texto(page, '.ventana h2')).includes('Caja Bodega'), 'caja: "Volver" regresa a la caja');
+  await page.click('#tcCierres'); await page.waitForSelector('#kLista [data-c]');
+  ok(S.filtroCierres === 'k3' && (await texto(page, '#kFiltro .sel')) === 'Caja Bodega' && (await page.locator('#kLista [data-c]').count()) === 1,
+     'cierres anteriores: los de esa caja');
+  ok((await texto(page, '#kLista')).includes('faltó $500'), 'cierres anteriores: con lo que sobró o faltó');
+  await page.click('#kLista [data-c="c1"]'); await page.waitForSelector('#kVolver');
+  await page.click('#kVolver'); await page.waitForSelector('#kLista [data-c]');
+  ok(S.filtroCierres === 'k3', 'cierres anteriores: al volver del comprobante sigue en la misma caja');
+  await page.click('#kFiltro button[data-v="1"]'); await page.waitForSelector('#kLista [data-c]');
+  ok(S.filtroCierres === 'principal', 'cierres anteriores: botón de esta caja');
+  await page.click('#kFiltro button[data-v="0"]'); await page.waitForSelector('#kLista [data-c]');
+  ok(S.filtroCierres === '' && (await page.locator('#kLista [data-c]').count()) === 2, 'cierres anteriores: todas las cajas');
+  await page.click('#kFiltro button[data-k="k3"]'); await page.waitForSelector('#kLista [data-c]');
+  await page.click('#kNuevo'); await page.waitForSelector('#tcLista');
+  ok(true, 'cierres de otra caja: "Volver a las cajas" vuelve al panel');
+  // sin internet avisa
+  await page.evaluate(() => cerrarVentana()); S.caido = true;
+  await page.click('#iTodas'); await page.waitForFunction(() => /internet/.test(document.querySelector('#tcCuerpo').textContent));
+  ok(true, 'todas las cajas: sin internet avisa'); S.caido = false;
+  await page.evaluate(() => cerrarVentana());
+  // Menú (admin) y vendedor sin acceso
+  await page.click('#iMenu'); ok(await page.isVisible('#mTodas'), 'todas las cajas: también en el Menú (Administración)');
+  await page.evaluate(() => cerrarVentana());
+  await page.click('#iUsuario'); await entrar('Ana', '5555');
+  if (!(await page.isVisible('#pInicio'))) await page.click('#hInicio');
+  ok(!(await page.$('#iTodas')), 'vendedor: no ve "Todas las cajas"');
+  ok(errores.length === 0, 'todas las cajas: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaStock(browser) {
   const S = nuevoServidor();
   S.productos.push({ id: 'p5', cod: '7800000000017', nom: 'Hielo 2 kg', fam: '', uni: 'unidad', pre: 1500, stock: 0, min: 0, del: false, srv: 1004, origen: 'caja' });
@@ -2760,7 +2837,7 @@ async function pruebaRespaldo(browser) {
       'respaldo: una hoja por cada tipo de dato, partiendo por el Resumen');
     ok(!x.hojas.includes('Datos de las guías'), 'respaldo: una tabla sin permiso se salta y no corta el respaldo');
     const res = x.datos.Resumen.map(f => f.join(' | ')).join('\n');
-    ok(res.includes('Respaldo de | ') && res.includes('Detalle de ventas | 2500') && res.includes('Hecho por | Cristobal') && res.includes('No incluidas') && res.includes('Datos de las guías') && res.includes('Total de filas | 2508')
+    ok(res.includes('Respaldo de | El Timonel\n') && res.includes('Detalle de ventas | 2500') && res.includes('Hecho por | Cristobal') && res.includes('No incluidas') && res.includes('Datos de las guías') && res.includes('Total de filas | 2508')
        || console.log(res), 'respaldo: el Resumen dice de quién, cuándo, quién lo hizo, filas por hoja y lo que no se incluyó');
     const pr = x.datos.Productos;
     ok(pr[0].join() === 'id,cod,nom,pre,exento,del,srv', 'respaldo: encabezados = columnas (sin negocio_id)');
@@ -2969,7 +3046,7 @@ async function pruebaVersion(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

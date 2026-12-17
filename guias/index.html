@@ -121,6 +121,11 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 .estado.stock{background:#fff7e6;color:#7a4a00}
 [data-tema=oscuro] .estado.stock{background:#2a1f0a;color:#fbbf24}
 .estado.mal{color:var(--mal)}
+.resp-est{display:flex;gap:.7em;align-items:center;padding:.8em 1em;border-radius:14px;margin:.6em 0;background:var(--card2)}
+.resp-est i{font-style:normal;font-size:1.4em;flex:none}
+.resp-est span{display:flex;flex-direction:column;font-weight:600}.resp-est small{font-weight:400;opacity:.75}
+.resp-btn{width:100%;padding:.9em;font-size:1.05em;margin-top:.4em}
+.inicio button.aviso-i{border-color:#16a34a;box-shadow:0 0 0 2px rgba(22,163,74,.25) inset}
 .resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:.5em;margin:.6em 0}
 .resumen div{background:var(--card2);border-radius:10px;padding:.6em .8em}
 .resumen b{display:block;font-size:1.25em}
@@ -252,7 +257,7 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.11';
+const VERSION = '1.12';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
@@ -660,6 +665,7 @@ async function probarPin() {
     localStorage.removeItem(K_PINF);
     usuario = { id: pinUsr.id, nom: pinUsr.nom, rol: pinUsr.rol }; guardar(K.usr, usuario);
     hist = null; pantalla('pApp');
+    respaldoAutomatico();
   } else {
     const f = leer(K_PINF, { n: 0, hasta: 0 }); f.n++;
     if (f.n >= 5) f.hasta = Date.now() + Math.min(30000 * Math.pow(2, f.n - 5), 300000);
@@ -715,6 +721,7 @@ function verInicio() {
     b('iPrecios', '💲', 'Precios', adm ? 'Ver y cambiar' : 'Consultar') +
     b('iInforme', '📊', 'Informe de salidas') +
     (adm ? b('iUsuarios', '👥', 'Usuarios', 'Vendedores y roles') + b('iAjustes', '⚙️', 'Datos de las guías', 'Encabezado y logo') + b('iAuditoria', '🕵️', 'Auditoría') : '') +
+    (adm && respToca() && !respaldando ? b('iRespaldo', '💾', respToca() === 'nuevo' ? 'Hacer un respaldo' : 'Respaldo pendiente', respToca() === 'nuevo' ? 'Planilla con todos los datos' : 'Último: ' + respCorto(respInfo().t), 'aviso-i') : '') +
     b('iUsuario', '👤', 'Cambiar de usuario', usuario ? usuario.nom : '') + '</div>';
   $('iNueva').onclick = () => irA('nueva');
   $('iHistorial').onclick = () => irA('historial');
@@ -725,6 +732,7 @@ function verInicio() {
   if ($('iAjustes')) $('iAjustes').onclick = () => abrirAjustes();
   if ($('iUsuarios')) $('iUsuarios').onclick = () => abrirUsuarios();
   if ($('iAuditoria')) $('iAuditoria').onclick = () => abrirAuditoria();
+  if ($('iRespaldo')) $('iRespaldo').onclick = () => abrirRespaldo();
   $('iUsuario').onclick = () => { usuario = null; hist = null; localStorage.removeItem(K.usr); mostrarPin(); };
 }
 const etq = l => '<span class="etq ' + esc(l) + '">' + esc(LISTAS[l] || l) + '</span>';
@@ -1555,6 +1563,205 @@ async function compartirBlob(hacer, nombre, titulo, boton) {
   }
 }
 
+// ---------- respaldo de datos (planilla Excel; Guías 1.12, pedido del usuario; igual que la Caja 1.26) ----------
+// Menú → Respaldo de datos (admin): baja TODO lo del negocio desde Supabase (por partes de 1000 filas) y arma una planilla .xlsx
+// (una hoja por tabla, sin dependencias). Nunca incluye PIN, pases, certificado ni folios. Automático (`guias.resp.v1` = {cada, t, filas}):
+// en el PC / programa de Windows se descarga solo al entrar un admin cuando toca; en el celular sale "Respaldo pendiente" en el Inicio.
+// Si cambias esto, cambia también el de la Caja (pos/index.html) y el del Inventario.
+const K_RESP = 'guias.resp.v1';
+const RESP_CADA = { dia: ['Cada día', 1], semana: ['Cada semana', 7], mes: ['Cada mes', 30], nunca: ['Solo cuando lo pida', 0] };
+// [hoja, tabla, orden] (tabla 'rpc:...' = función; el orden debe ser único para leer por partes sin saltarse filas)
+const RESP_TABLAS = [
+  ['Guías', 'guias', 'id'], ['Detalle de guías', 'guia_items', 'guia_id,n'], ['Clientes', 'clientes', 'id'],
+  ['Precios de guías', 'guia_precios', 'lista,cod'], ['Historial de precios', 'guia_precios_log', 'id'], ['Datos de las guías', 'guia_config', 'negocio_id'],
+  ['Auditoría', 'auditoria', 'id'], ['Usuarios', 'rpc:usuario_lista', ''], ['Productos', 'productos', 'id'], ['Otros códigos', 'producto_codigos', 'cod'],
+  ['Familias', 'familias', 'nombre'], ['Movimientos de stock', 'movimientos', 'id'], ['Ventas', 'ventas', 'id'], ['Detalle de ventas', 'venta_items', 'venta_id,n'],
+  ['Cierres de caja', 'pos_cierres', 'id'], ['Ingresos y egresos', 'caja_movs', 'id'], ['Cajas', 'pos_cajas', 'id'], ['Botones rápidos', 'pos_botones', 'id'],
+  ['Negocio', 'negocios', 'id'], ['Licencias', 'licencias', 'modulo']];
+const RESP_QUITAR = ['negocio_id', 'logo'];   // igual para todas las filas / imagen grande
+function respInfo() { return Object.assign({ cada: 'semana', t: 0, filas: 0 }, leer(K_RESP, {}) || {}); }
+function respToca() {
+  const r = respInfo(), d = (RESP_CADA[r.cada] || RESP_CADA.semana)[1];
+  if (r.cada === 'nunca') return '';
+  if (!r.t) return 'nuevo';                    // nunca se ha hecho en este equipo
+  return d && Date.now() - r.t >= d * 864e5 - 36e5 ? 'toca' : '';
+}
+async function leerTabla(tabla, orden, avance) {
+  if (tabla.startsWith('rpc:')) return (await rpc(tabla.slice(4))) || [];
+  const filas = [];
+  for (let desde = 0; ; desde += 1000) {
+    const parte = await api(tabla + '?select=*&order=' + orden + '&limit=1000&offset=' + desde);
+    filas.push(...(parte || [])); if (avance) avance(filas.length);
+    if (!parte || parte.length < 1000) return filas;
+  }
+}
+async function datosRespaldo(avance) {
+  const hojas = [], faltan = [];
+  for (let i = 0; i < RESP_TABLAS.length; i++) {
+    const [hoja, tabla, orden] = RESP_TABLAS[i];
+    if (avance) avance(hoja, i, 0);
+    try {
+      const filas = await leerTabla(tabla, orden, n => avance && avance(hoja, i, n));
+      const cols = [];
+      for (const f of filas) for (const k of Object.keys(f)) if (!RESP_QUITAR.includes(k) && !cols.includes(k)) cols.push(k);
+      hojas.push({ nom: hoja, cols, filas });
+    } catch (e) {
+      if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e;
+      faltan.push(hoja);          // tabla de un módulo que este negocio no tiene (o sin permiso): se sigue con las demás
+    }
+  }
+  return { hojas, faltan };
+}
+// --- planilla .xlsx ---
+const xmlEsc = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const colLetra = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; };
+function celda(v, ref, estilo) {
+  if (v == null || v === '') return '';
+  const s = estilo ? ' s="' + estilo + '"' : '';
+  if (typeof v === 'number' && isFinite(v)) return '<c r="' + ref + '"' + s + '><v>' + v + '</v></c>';
+  if (typeof v === 'boolean') return '<c r="' + ref + '"' + s + ' t="b"><v>' + (v ? 1 : 0) + '</v></c>';
+  let t = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  if (t.length > 32000) t = t.slice(0, 32000) + '…';   // máximo de Excel por celda: 32.767
+  return '<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(t) + '</t></is></c>';
+}
+function hojaXML(cols, filas) {
+  const anchos = cols.map(c => Math.min(60, Math.max(8, c.length + 2, ...filas.slice(0, 200).map(f => f[c] == null ? 0 : String(typeof f[c] === 'object' ? JSON.stringify(f[c]) : f[c]).length + 1))));
+  const fila = (vals, r, est) => '<row r="' + r + '">' + vals.map((v, i) => celda(v, colLetra(i) + r, est)).join('') + '</row>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+    (cols.length ? '<cols>' + anchos.map((a, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + a + '" customWidth="1"/>').join('') + '</cols>' : '') +
+    '<sheetData>' + (cols.length ? fila(cols, 1, 1) : '') + filas.map((f, j) => fila(cols.map(c => f[c]), j + 2)).join('') + '</sheetData></worksheet>';
+}
+function libroXLSX(hojas) {
+  const N = 'http://schemas.openxmlformats.org/', ns = N + 'spreadsheetml/2006/main', rel = N + 'package/2006/relationships';
+  const nombres = [];
+  for (const h of hojas) {   // nombres de hoja: máx. 31, sin []:*?/\ y sin repetir
+    const base = h.nom.replace(/[\[\]:*?\/\\]/g, ' ').trim() || 'Hoja';
+    let n = base.slice(0, 31), k = 2;
+    while (nombres.some(x => x.toLowerCase() === n.toLowerCase())) n = base.slice(0, 28) + ' ' + k++;
+    nombres.push(n);
+  }
+  const arch = [
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="' + N + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      hojas.map((h, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>'],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + rel + '"><Relationship Id="rId1" Type="' + N + 'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="' + ns + '" xmlns:r="' + N + 'officeDocument/2006/relationships"><sheets>' +
+      nombres.map((n, i) => '<sheet name="' + xmlEsc(n) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="' + rel + '">' +
+      hojas.map((h, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + N + 'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') +
+      '<Relationship Id="rId' + (hojas.length + 1) + '" Type="' + N + 'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="' + ns + '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>' +
+      '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+      '<fill><patternFill patternType="solid"><fgColor rgb="FFE0E7FF"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+      '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+      '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>' +
+      '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>']];
+  hojas.forEach((h, i) => arch.push(['xl/worksheets/sheet' + (i + 1) + '.xml', hojaXML(h.cols, h.filas)]));
+  return zip(arch);
+}
+// --- ZIP (comprime con deflate si el navegador puede; si no, guarda sin comprimir) ---
+let CRC_T = null;
+function crc32(b) {
+  if (!CRC_T) { CRC_T = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRC_T[n] = c >>> 0; } }
+  let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+async function comprimir(b) {
+  try {
+    if (typeof CompressionStream !== 'function') return null;
+    const s = new Blob([b]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(s).arrayBuffer());
+  } catch (e) { return null; }
+}
+async function zip(archivos) {
+  const enc = new TextEncoder(), partes = [], centro = [], d = new Date();
+  const hora = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dia = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  let pos = 0;
+  for (const [nombre, texto] of archivos) {
+    const nom = enc.encode(nombre), datos = enc.encode(texto), crc = crc32(datos);
+    const comp = await comprimir(datos), metodo = comp && comp.length < datos.length ? 8 : 0, cuerpo = metodo ? comp : datos;
+    const cab = (firma, extra) => {
+      const h = new DataView(new ArrayBuffer(extra ? 46 : 30)); let o = 0;
+      const u32 = v => { h.setUint32(o, v, true); o += 4; }, u16 = v => { h.setUint16(o, v, true); o += 2; };
+      u32(firma); if (extra) u16(20); u16(20); u16(0x0800); u16(metodo); u16(hora); u16(dia); u32(crc); u32(cuerpo.length); u32(datos.length); u16(nom.length); u16(0);
+      if (extra) { u16(0); u16(0); u16(0); u32(0); u32(pos); }
+      return new Uint8Array(h.buffer);
+    };
+    centro.push(cab(0x02014b50, true), nom);
+    const local = cab(0x04034b50, false);
+    partes.push(local, nom, cuerpo); pos += local.length + nom.length + cuerpo.length;
+  }
+  const largoCentro = centro.reduce((t, x) => t + x.length, 0), fin = new DataView(new ArrayBuffer(22));
+  fin.setUint32(0, 0x06054b50, true); fin.setUint16(8, archivos.length, true); fin.setUint16(10, archivos.length, true);
+  fin.setUint32(12, largoCentro, true); fin.setUint32(16, pos, true);
+  return new Blob([...partes, ...centro, new Uint8Array(fin.buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+// --- armar y guardar ---
+async function hacerRespaldo(avance) {
+  const { hojas, faltan } = await datosRespaldo(avance);
+  const filas = hojas.reduce((t, h) => t + h.filas.length, 0), ahora = new Date();
+  const resumen = { nom: 'Resumen', cols: ['Dato', 'Valor'], filas: [
+    { Dato: 'Respaldo de', Valor: (negocio && negocio.negocio && negocio.negocio.nombre) || '' }, { Dato: 'Fecha', Valor: ahora.toLocaleString('es-CL') },
+    { Dato: 'Hecho por', Valor: (usuario && usuario.nom) || '' }, { Dato: 'Desde', Valor: 'Guías El Timonel versión ' + VERSION },
+    { Dato: 'Total de filas', Valor: filas }, {},
+    ...hojas.map(h => ({ Dato: h.nom, Valor: h.filas.length })),
+    ...(faltan.length ? [{}, { Dato: 'No incluidas (módulo no contratado o sin permiso)', Valor: faltan.join(', ') }] : []),
+    {}, { Dato: 'Nota', Valor: 'No incluye PIN, pases, certificado digital ni folios del SII (por seguridad).' }] };
+  const blob = await libroXLSX([resumen, ...hojas]);
+  const r = respInfo(); r.t = Date.now(); r.filas = filas; r.hojas = hojas.length; guardar(K_RESP, r);
+  return { blob, nombre: 'Respaldo-ElTimonel-' + hoyISO(ahora) + '.xlsx', filas, hojas, faltan };
+}
+let respaldando = false;
+async function respaldoAutomatico() {
+  if (respaldando || !esAdmin() || respToca() !== 'toca' || !esPC()) return;
+  respaldando = true;
+  try { const r = await hacerRespaldo(); descargar(r.blob, r.nombre); toast('Respaldo automático guardado en Descargas: ' + r.nombre); }
+  catch (e) { /* sin internet: queda el botón "Respaldo pendiente" en el Inicio */ }
+  finally { respaldando = false; if (tab === 'inicio' && !$('pApp').classList.contains('oculto')) verInicio(); }
+}
+function respCorto(t) {
+  const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+  return !t ? 'nunca' : d < 1 ? 'hoy' : d === 1 ? 'ayer' : 'hace ' + d + ' días';
+}
+function cuandoRespaldo(t) {
+  if (!t) return 'Todavía no se ha hecho un respaldo en este equipo.';
+  const d = Math.floor((Date.now() - t) / 864e5);
+  return 'Último respaldo: ' + new Date(t).toLocaleString('es-CL', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) +
+    (d >= 1 ? ' (hace ' + d + (d === 1 ? ' día)' : ' días)') : ' (hoy)');
+}
+function abrirRespaldo() {
+  if (!esAdmin()) return toast('Solo un administrador puede respaldar los datos.');
+  const r = respInfo(), pc = esPC();
+  ventana('<h2>💾 Respaldo de datos</h2>' +
+    '<p>Descarga una planilla de Excel con todos los datos del negocio: guías, clientes, precios, usuarios y, si los tienes, productos y ventas de la Caja. ' +
+    'Guárdala en un lugar seguro (un pendrive, tu correo o Google Drive).</p>' +
+    '<div class="resp-est ' + (respToca() ? 'pend' : 'ok') + '" id="rEst"><i>' + (respToca() ? '⚠️' : '✅') + '</i><span>' + esc(cuandoRespaldo(r.t)) +
+      (r.t && r.filas ? '<small>' + plata(r.filas).replace('$', '') + ' filas en ' + (r.hojas || 0) + ' hojas</small>' : '') + '</span></div>' +
+    '<button class="pri resp-btn" id="rAhora">💾 Descargar respaldo ahora</button><div class="mut" id="rAvance"></div>' +
+    '<h3>Respaldo automático</h3><label for="rCada">¿Cada cuánto?</label><select id="rCada">' +
+      Object.entries(RESP_CADA).map(([k, v]) => '<option value="' + k + '"' + (k === r.cada ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select>' +
+      '<p class="mut">' + (pc ? 'En este computador el respaldo se descarga solo (a la carpeta Descargas) cuando entra un administrador y ya toca hacerlo.'
+        : 'En este equipo, cuando toque hacerlo, verás el botón "Respaldo pendiente" en el Inicio: tócalo y elige dónde guardarlo.') + '</p>' +
+    '<p class="mut">Por seguridad no incluye los PIN, el certificado digital ni los folios del SII.</p>' +
+    '<div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>');
+  $('rCada').onchange = () => { const x = respInfo(); x.cada = $('rCada').value; guardar(K_RESP, x); toast('Respaldo: ' + RESP_CADA[x.cada][0].toLowerCase()); };
+  $('rAhora').onclick = async () => {
+    const b = $('rAhora'); if (respaldando) return; respaldando = true; b.disabled = true;
+    try {
+      const res = await hacerRespaldo((hoja, i, n) => { if ($('rAvance')) $('rAvance').textContent = 'Leyendo ' + hoja.toLowerCase() + (n ? ' (' + n + ')' : '') + '… ' + (i + 1) + ' de ' + RESP_TABLAS.length; });
+      if ($('rAvance')) $('rAvance').textContent = 'Listo: ' + res.filas + ' filas en ' + res.hojas.length + ' hojas.';
+      if ($('rEst')) { $('rEst').className = 'resp-est ok'; $('rEst').innerHTML = '<i>✅</i><span>' + esc(cuandoRespaldo(Date.now())) + '</span>'; }
+      respaldando = false;
+      await compartirBlob(async () => res.blob, res.nombre, 'Respaldo de datos', b);
+    } catch (e) {
+      if ($('rAvance')) $('rAvance').textContent = '';
+      toast(e instanceof ErrorRed ? 'Necesitas internet para hacer el respaldo.' : 'No se pudo hacer el respaldo: ' + e.message);
+    } finally { respaldando = false; if ($('rAhora')) b.disabled = false; }
+  };
+}
+
 // ---------- listas de precios ----------
 let pLista = 'todas', pSin = false;
 // Enlazar precios con productos del inventario. "Clave" del nombre: sin tildes, sin las palabras de la lista
@@ -2014,7 +2221,7 @@ $('hMenu').onclick = () => {
   const adm = esAdmin();
   ventana('<h2>Menú</h2><div class="mut" style="margin-bottom:.8em">' + esc(usuario ? usuario.nom : '') + ' · ' + (adm ? 'Administrador' : 'Vendedor') + '</div><div class="menu">' +
     '<button id="mCatalogo">📖 Catálogo</button>' +
-    (adm ? '<button id="mUsuarios">👥 Usuarios</button><button id="mAjustes">⚙️ Datos de las guías</button><button id="mAuditoria">🕵️ Auditoría</button>' : '') +
+    (adm ? '<button id="mUsuarios">👥 Usuarios</button><button id="mAjustes">⚙️ Datos de las guías</button><button id="mAuditoria">🕵️ Auditoría</button><button id="mRespaldo">💾 Respaldo de datos</button>' : '') +
     '<button id="mActualizar">🔄 Actualizar datos</button><button id="mTema">🌓 Tema claro / oscuro</button>' +
     '<button id="mUsuario">👤 Cambiar de usuario</button>' + (adm ? '<button id="mTodos" class="peligro">🔐 Cerrar sesión en todos los equipos</button><button id="mSalir" class="peligro">Cerrar sesión del negocio</button>' : '') +
     '</div><p class="mut" style="font-size:.8em;text-align:center">El Timonel · Guías v' + VERSION + '</p><div class="botones"><button onclick="cerrarVentana()">Cerrar</button></div>');
@@ -2022,6 +2229,7 @@ $('hMenu').onclick = () => {
   if ($('mAjustes')) $('mAjustes').onclick = abrirAjustes;
   if ($('mUsuarios')) $('mUsuarios').onclick = abrirUsuarios;
   if ($('mAuditoria')) $('mAuditoria').onclick = abrirAuditoria;
+  if ($('mRespaldo')) $('mRespaldo').onclick = abrirRespaldo;
   $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); hist = null; cargarDatos().then(() => { toast('Datos al día'); pintarVista(); }).catch(e => toast(errTxt(e))); };
   $('mTema').onclick = () => { guardar(K.tema, document.documentElement.dataset.tema === 'oscuro' ? 'claro' : 'oscuro'); aplicarTema(); };
   $('mUsuario').onclick = () => { cerrarVentana(); usuario = null; hist = null; localStorage.removeItem(K.usr); mostrarPin(); };

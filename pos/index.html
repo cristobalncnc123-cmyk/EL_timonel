@@ -356,6 +356,11 @@ header .ib svg.ico{width:22px;height:22px}
 .mv-ico svg.ico{width:18px;height:18px}
 .lista-ventas.lv button{align-items:center;gap:.9em;padding:.65em .9em;border-radius:12px;background:var(--card);border:1px solid var(--bd);box-shadow:var(--sombra2)}
 .lv .lv-h{flex:none;font-variant-numeric:tabular-nums;color:var(--mut);font-size:.9em;white-space:nowrap;min-width:5.2em}
+.lv.tc .lv-h{min-width:2.4em;color:var(--acc)}
+.lv.tc .lv-h svg{width:1.5em;height:1.5em}
+#kFiltro{flex-wrap:wrap}
+.lv.tc .lv-d small{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+.lv.tc .pill{font-size:.75em;white-space:nowrap}
 .lv .lv-d{flex:1;min-width:0}
 .lv .lv-d small{display:block;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lv .lv-t{font-size:1.1em;font-variant-numeric:tabular-nums}
@@ -774,7 +779,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.30';
+const VERSION = '1.31';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
@@ -3112,7 +3117,7 @@ async function hacerRespaldo(avance) {
   const { hojas, faltan } = await datosRespaldo(avance);
   const filas = hojas.reduce((t, h) => t + h.filas.length, 0), ahora = new Date();
   const resumen = { nom: 'Resumen', cols: ['Dato', 'Valor'], filas: [
-    { Dato: 'Respaldo de', Valor: (negocio && negocio.negocio) || '' }, { Dato: 'Fecha', Valor: ahora.toLocaleString('es-CL') },
+    { Dato: 'Respaldo de', Valor: (negocio && negocio.negocio && negocio.negocio.nombre) || '' }, { Dato: 'Fecha', Valor: ahora.toLocaleString('es-CL') },
     { Dato: 'Hecho por', Valor: (usuario && usuario.nom) || '' }, { Dato: 'Desde', Valor: 'Caja El Timonel versión ' + VERSION },
     { Dato: 'Total de filas', Valor: filas }, {},
     ...hojas.map(h => ({ Dato: h.nom, Valor: h.filas.length })),
@@ -3213,7 +3218,8 @@ async function abrirVentas(dia) {
   if (!$('dCuerpo')) return;
   $('dCuerpo').querySelectorAll('[data-pend]').forEach(b => b.onclick = () => verComprobante(cola.find(r => r.venta.id === b.dataset.pend)));
 }
-function verVenta(v, dia) {
+function verVenta(v, dia, volverA) {
+  const volver = () => volverA ? volverA() : abrirVentas(dia);
   const datos = Object.assign({}, v, { t: new Date(v.t).getTime(), items: (v.venta_items || []).sort((a, b) => a.n - b.n) });
   const autTxt = Number(v.descuento) > 0 ? '<div class="' + (v.desc_aut_nom ? 'aut-ok' : 'aviso') + '">' + (v.desc_aut_nom ? 'Descuento autorizado por ' + esc(v.desc_aut_nom) : '⚠ Descuento sin autorización de un administrador') + '</div>' : '';
   // Precios cambiados en el carro (Caja 1.30): precio de antes y quién lo autorizó (no sale en el comprobante del cliente)
@@ -3231,24 +3237,24 @@ function verVenta(v, dia) {
       (anul ? 'Anulada · ' : '') + fechaHora(v.t) + ' · ' + esc(MEDIOS[v.medio] || v.medio || '') + (v.us_nom ? ' · ' + esc(v.us_nom) : '') + '</small></div></div>' +
     '<div class="comp-montos"><div><span>Total</span><b>' + plata(v.total) + '</b></div></div>' +
     autTxt + preTxt + notaTxt + '<div class="aviso" id="vAviso"></div>' +
-    '<div class="botones comp-bot"><button class="pri" id="vVolver">Volver a las ventas</button>' +
+    '<div class="botones comp-bot"><button class="pri" id="vVolver">' + (volverA ? 'Volver' : 'Volver a las ventas') + '</button>' +
       (puedeBoleta ? '<button id="vBoleta">🧾 Emitir boleta</button>' : '') + (faltaNota && esAdmin() ? '<button id="vNota">🧾 Emitir nota de crédito</button>' : '') +
       '<div class="comp-acc"><button id="vImagen">' + ico('imagen') + ' Imagen</button><button id="vPDF">' + ico('pdf') + ' PDF</button>' +
       (nativo() ? '' : '<button id="vImprimir">' + ico('imprimir') + ' Imprimir</button>') + '</div>' +
       (!anul && esAdmin() ? '<button class="peligro" id="vAnular">Anular venta</button>' : '') + '</div>' +
     '</div><div class="comp-papel">' + ticketHTML(datos) + '</div></div>', 'ancha comp-v');
-  $('vVolver').onclick = () => abrirVentas(dia);
+  $('vVolver').onclick = volver;
   if ($('vBoleta')) $('vBoleta').onclick = async () => {
     $('vBoleta').disabled = true;
     try {
       const d = await fnSii({ accion: 'emitir', venta_id: v.id, enviar: true });
       const reg = cola.find(r => r.venta.id === v.id); if (reg) { reg.bol = { tipo: d.tipo, folio: d.folio, ted: d.ted, fecha: d.fecha }; guardar(K.cola, cola); }
-      v.bol = d; toast('🧾 Boleta N° ' + d.folio + ' emitida'); verVenta(v, dia);
+      v.bol = d; toast('🧾 Boleta N° ' + d.folio + ' emitida'); verVenta(v, dia, volverA);
     } catch (e) { $('vAviso').textContent = e.message; $('vBoleta').disabled = false; }
   };
   if ($('vNota')) $('vNota').onclick = async () => {
     $('vNota').disabled = true;
-    try { const d = await emitirNota(v.id); if (d.folio) v.nc = d; verVenta(v, dia); }
+    try { const d = await emitirNota(v.id); if (d.folio) v.nc = d; verVenta(v, dia, volverA); }
     catch (e) { $('vAviso').textContent = e.message; $('vNota').disabled = false; }
   };
   $('vImagen').onclick = e => compartirComprobante(datos, 'png', e.currentTarget);
@@ -3260,7 +3266,7 @@ function verVenta(v, dia) {
       '<label for="aMot">Motivo</label><input id="aMot" autocomplete="off" placeholder="Ej.: el cliente devolvió el producto"><div class="aviso" id="aAv"></div>' +
       '<div class="botones cobro-bot"><button id="aNo">Volver</button><button class="peligro" id="aSi">Anular venta</button></div>', 'cobro-v');
     $('aMot').focus();
-    $('aNo').onclick = () => verVenta(v, dia);
+    $('aNo').onclick = () => verVenta(v, dia, volverA);
     $('aSi').onclick = async () => {
       const mot = $('aMot').value.trim(); if (!mot) return $('aAv').textContent = 'Escribe el motivo';
       $('aSi').disabled = true;
@@ -3272,7 +3278,7 @@ function verVenta(v, dia) {
         try { await emitirNota(v.id); }
         catch (e) { if (v.bol) toast('⚠ Nota de crédito: ' + e.message + '. Se volverá a intentar sola.', 7000); }
       }
-      abrirVentas(dia);
+      volver();
     };
   };
 }
@@ -3573,7 +3579,7 @@ async function achicarLogo(archivo) {
 }
 
 // ---------- cierre de caja (por turno: todo lo vendido desde el cierre anterior) ----------
-function movsHTML(a) {
+function movsHTML(a, soloVer) {
   const l = a.movs || [];
   if (!l.length) return '';
   return '<div class="titulo">Ingresos y egresos de efectivo</div><div class="lista-movs">' + l.map(m =>
@@ -3581,7 +3587,7 @@ function movsHTML(a) {
     (m.proveedor ? ' · ' + esc(m.proveedor) : '') + (m.nota ? ' · <span class="mut">' + esc(m.nota) + '</span>' : '') +
     '<br><small class="mut">' + esc(m.us_nom || '') + (m.aut_nom && m.aut_nom !== m.us_nom ? ' · autorizó ' + esc(m.aut_nom) : '') + '</small></span>' +
     '<b class="' + (m.tipo === 'egreso' ? 'mal' : 'bien') + '">' + (m.tipo === 'egreso' ? '−' : '+') + plata(m.monto) + '</b>' +
-    (esAdmin() ? '<button data-anmov="' + esc(m.id) + '" class="peligro" title="Anular">✕</button>' : '') + '</div>').join('') + '</div>';
+    (esAdmin() && !soloVer ? '<button data-anmov="' + esc(m.id) + '" class="peligro" title="Anular">✕</button>' : '') + '</div>').join('') + '</div>';
 }
 function cierreFilas(c) {
   const n = (negocio && negocio.negocio) || {}, d = c.detalle || {}, F = [], N = Number;
@@ -3755,14 +3761,14 @@ function abrirRevision(r) {
     }
   };
 }
-function verCierre(c, recien) {
+function verCierre(c, recien, filtro) {
   const F = cierreFilas(c), base = 'Cierre-' + String(c.numero).padStart(6, '0');
   ventana('<h2>' + (recien ? '✅ Caja cerrada' : 'Cierre N° ' + c.numero) + '</h2>' +
     (recien ? '<div class="estado">Al terminar se elige quién atiende el turno siguiente: esa persona cuenta la caja y confirma que esté cuadrada.</div>' : '') + filasHTML(F) +
     '<div class="botones">' + (recien ? '' : '<button id="kVolver">Volver</button>') +
     '<button id="kImagen">🖼 Imagen</button><button id="kPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="kImprimir">Imprimir</button>') +
     (recien ? '<button class="pri" onclick="cerrarVentana()">Listo</button>' : '') + '</div>');
-  if ($('kVolver')) $('kVolver').onclick = () => abrirCierres();
+  if ($('kVolver')) $('kVolver').onclick = () => abrirCierres(filtro);
   $('kImagen').onclick = e => compartirFilas(F, base, 'png', e.currentTarget);
   $('kPDF').onclick = e => compartirFilas(F, base, 'pdf', e.currentTarget);
   if ($('kImprimir')) $('kImprimir').onclick = e => {
@@ -3770,24 +3776,98 @@ function verCierre(c, recien) {
     $('impresion').innerHTML = filasHTML(F); window.print();
   };
 }
-async function abrirCierres(todas) {
-  const cja = cajaAct();
+async function abrirCierres(filtro) {
+  const cja = cajaAct(), todas = filtro === true, cid = typeof filtro === 'string' ? filtro : todas ? '' : cja.id;
+  const nomDe = id => (listaCajas().find(c => c.id === id) || { nom: id === 'principal' ? 'Caja 1' : id }).nom;
+  const otras = esAdmin() ? listaCajas().filter(c => c.id !== cja.id) : [];
   ventana('<div class="v-cab"><h2>' + ico('reloj') + ' Cierres anteriores</h2></div>' +
-    (esAdmin() ? '<div class="seg" id="kFiltro"><button data-v="1" class="' + (todas ? '' : 'sel') + '">' + esc(cja.nom) + '</button><button data-v="0" class="' + (todas ? 'sel' : '') + '">Todas las cajas</button></div>' : '<p class="mut v-intro">' + esc(cja.nom) + '</p>') +
-    '<div id="kLista" class="vacio">Cargando…</div><div class="botones"><button id="kNuevo">Volver al cierre</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
-  $('kNuevo').onclick = () => abrirCierre();
-  if ($('kFiltro')) $('kFiltro').onclick = ev => { const b = ev.target.closest('button'); if (b) abrirCierres(b.dataset.v === '0'); };
+    (esAdmin() ? '<div class="seg" id="kFiltro"><button data-v="1" class="' + (cid === cja.id ? 'sel' : '') + '">' + esc(cja.nom) + '</button>' +
+      otras.map(c => '<button data-k="' + esc(c.id) + '" class="' + (cid === c.id ? 'sel' : '') + '">' + esc(c.nom) + '</button>').join('') +
+      '<button data-v="0" class="' + (todas ? 'sel' : '') + '">Todas las cajas</button></div>' : '<p class="mut v-intro">' + esc(cja.nom) + '</p>') +
+    '<div id="kLista" class="vacio">Cargando…</div><div class="botones"><button id="kNuevo">' + (cid && cid !== cja.id ? 'Volver a las cajas' : 'Volver al cierre') + '</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+  $('kNuevo').onclick = () => cid && cid !== cja.id ? abrirTodasCajas() : abrirCierre();
+  if ($('kFiltro')) $('kFiltro').onclick = ev => { const b = ev.target.closest('button'); if (b) abrirCierres(b.dataset.k || (b.dataset.v === '0')); };
   try {
-    const l = await api('pos_cierres?select=*' + (todas ? '' : '&caja=eq.' + encodeURIComponent(cja.id)) + '&order=numero.desc&limit=60');
+    const l = await api('pos_cierres?select=*' + (cid ? '&caja=eq.' + encodeURIComponent(cid) : '') + '&order=numero.desc&limit=60');
     if (!$('kLista')) return;
     $('kLista').className = l.length ? 'lista-ventas lv lc' : 'vacio';
     $('kLista').innerHTML = l.length ? l.map(c => { const dif = Number(c.diferencia);
       return '<button data-c="' + esc(c.id) + '"><span class="lv-h">N° ' + c.numero + '</span><span class="lv-d"><b>' + fechaHora(c.hasta) + '</b> ' +
         (dif ? '<span class="pill ' + (dif > 0 ? 'ambar' : 'mal') + '">' + (dif > 0 ? 'sobró ' : 'faltó ') + plata(Math.abs(dif)) + '</span>' : '<span class="pill bien">cuadró</span>') +
         '<small>' + [todas && c.caja_nom ? esc(c.caja_nom) : '', c.us_nom ? esc(c.us_nom) : '', c.rev_t ? 'revisada por ' + esc(c.rev_us_nom || '') : ''].filter(Boolean).join(' · ') + '</small>' +
-        '</span><b class="lv-t">' + plata(c.total) + '</b></button>'; }).join('') : 'Todavía no hay cierres' + (todas ? '.' : ' de esta caja.');
-    $('kLista').querySelectorAll('[data-c]').forEach(b => b.onclick = () => verCierre(l.find(c => c.id === b.dataset.c)));
+        '</span><b class="lv-t">' + plata(c.total) + '</b></button>'; }).join('') : 'Todavía no hay cierres' + (todas ? '.' : ' de ' + (cid === cja.id ? 'esta caja' : esc(nomDe(cid))) + '.');
+    $('kLista').querySelectorAll('[data-c]').forEach(b => b.onclick = () => verCierre(l.find(c => c.id === b.dataset.c), false, filtro));
   } catch (e) { if ($('kLista')) { $('kLista').className = ''; $('kLista').innerHTML = '<div class="estado mal">' + esc(e.message) + '</div>'; } }
+}
+
+// ---------- todas las cajas (administrador, Caja 1.31; pedido del usuario: revisarlas desde el celular) ----------
+// Turno abierto de cada caja (pos_caja por caja: ventas, efectivo que debería haber, último cierre). Al tocar una: su detalle
+// (resumen, por vendedor, ingresos y egresos, comprobantes del turno) y sus cierres anteriores. Solo mira: no cierra otra caja.
+async function abrirTodasCajas() {
+  if (!esAdmin()) return;
+  const yo = cajaAct().id;
+  ventana('<div class="v-cab"><h2>' + ico('monitor') + ' Todas las cajas</h2><button id="tcAct" title="Actualizar">↻</button></div>' +
+    '<p class="mut v-intro">El turno abierto de cada caja, en vivo. Toca una para ver sus ventas, ingresos, egresos y cierres.</p>' +
+    '<div id="tcCuerpo" class="vacio">Cargando…</div><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+  $('tcAct').onclick = () => abrirTodasCajas();
+  let datos;
+  try {
+    const base = await rpc('pos_caja', { p_caja: yo });
+    const ids = [...new Set((base.cajas || []).map(c => c.id).concat(listaCajas().map(c => c.id)))];
+    datos = await Promise.all(ids.map(id => id === yo ? base : rpc('pos_caja', { p_caja: id })));
+  } catch (e) {
+    if ($('tcCuerpo')) { $('tcCuerpo').className = ''; $('tcCuerpo').innerHTML = '<div class="estado mal">' + esc(e instanceof ErrorRed ? 'Necesitas internet para ver las cajas.' : e.message) + '</div>'; }
+    return;
+  }
+  if (!$('tcCuerpo')) return;
+  const N = Number, tot = datos.reduce((s, d) => s + N(d.abierta.total), 0), nv = datos.reduce((s, d) => s + N(d.abierta.ventas), 0);
+  const efe = datos.reduce((s, d) => s + N(d.en_caja), 0);
+  $('tcCuerpo').className = '';
+  $('tcCuerpo').innerHTML =
+    '<div class="resumen hero"><div class="h-tot"><span>Todas las cajas · turnos abiertos</span><b id="tcTotal">' + plata(tot) + '</b><small>' + nv + (nv === 1 ? ' venta' : ' ventas') +
+      ' · efectivo que debería haber: ' + plata(efe) + '</small></div></div>' +
+    '<div class="lista-ventas lv tc" id="tcLista">' + datos.map(d => {
+      const a = d.abierta, u = d.ultimo, vend = (a.por_vendedor || []).map(x => x.nom).join(', ');
+      return '<button data-tc="' + esc(d.caja) + '"><span class="lv-h">' + ico('monitor') + '</span><span class="lv-d"><b>' + esc(d.nom) + '</b>' +
+        (d.caja === yo ? ' <em class="pill">Este equipo</em>' : '') +
+        (a.desde ? ' <em class="pill bien">Turno abierto</em>' : ' <em class="pill">Sin movimiento</em>') +
+        '<small>' + [a.desde ? 'Desde ' + fechaHora(a.desde) : '', N(a.ventas) + (N(a.ventas) === 1 ? ' venta' : ' ventas'), 'efectivo ' + plata(d.en_caja),
+          vend ? esc(vend) : '', u ? 'último cierre N° ' + u.numero + ' (' + fechaHora(u.hasta) + ')' : 'sin cierres'].filter(Boolean).join(' · ') + '</small></span>' +
+        '<b class="lv-t">' + plata(a.total) + '</b></button>';
+    }).join('') + '</div>';
+  $('tcLista').querySelectorAll('[data-tc]').forEach(b => b.onclick = () => verCajaTurno(datos.find(d => d.caja === b.dataset.tc)));
+}
+async function verCajaTurno(d) {
+  const a = d.abierta, u = d.ultimo, N = Number, vend = a.por_vendedor || [];
+  const fila = (t, v, cl) => '<div class="fila' + (cl ? ' ' + cl : '') + '"><span>' + t + '</span> <b>' + v + '</b></div>';
+  const fondo = u ? N(u.deja) + (u.rev_t ? N(u.rev_contado) - N(u.rev_esperado) : 0) : 0;
+  ventana('<div class="v-cab"><h2>' + ico('monitor') + ' ' + esc(d.nom) + '</h2></div><p class="mut v-intro">' + (a.desde ? 'Turno abierto desde el ' + fechaHora(a.desde) : 'Sin ventas en este turno') + '</p>' +
+    '<div class="dos-col"><div>' + resumenHero(a) + '</div><div><div class="titulo">Efectivo en la caja</div><div class="filas" id="tcEfe">' +
+      fila('Fondo (lo que quedó del último cierre)', plata(fondo)) + fila('+ ventas en efectivo', plata(a.efectivo)) +
+      (N(a.devoluciones_efectivo) ? fila('− devoluciones', plata(a.devoluciones_efectivo), 'mal') : '') +
+      (N(a.ingresos) ? fila('+ ingresos', plata(a.ingresos), 'bien') : '') + (N(a.egresos) ? fila('− egresos', plata(a.egresos), 'mal') : '') +
+      fila('= debería haber', plata(d.en_caja), 'tot') + '</div>' +
+      (u ? '<p class="mut">Último cierre: N° ' + u.numero + ' · ' + fechaHora(u.hasta) + (u.us_nom ? ' · ' + esc(u.us_nom) : '') +
+        (u.rev_t ? ' · revisado por ' + esc(u.rev_us_nom || '') : ' · sin revisar') + '</p>' : '') + '</div></div>' +
+    (vend.length ? '<div class="titulo">Por vendedor</div><div class="filas">' + vend.map(x => fila(esc(x.nom) + ' <small class="mut">(' + x.ventas + ')</small>', plata(x.total))).join('') + '</div>' : '') +
+    movsHTML(Object.assign({}, a, { movs: a.movs }), true) +
+    '<div class="titulo">Comprobantes del turno</div><div id="tcVentas" class="vacio">Cargando…</div>' +
+    '<div class="botones"><button id="tcVolver">Volver a las cajas</button><button id="tcCierres">Cierres anteriores</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+  // volver desde una venta: con los números al día (pudo anularse)
+  const volverTurno = async () => { try { verCajaTurno(await rpc('pos_caja', { p_caja: d.caja })); } catch (e) { abrirTodasCajas(); } };
+  $('tcVolver').onclick = () => abrirTodasCajas();
+  $('tcCierres').onclick = () => abrirCierres(d.caja === cajaAct().id ? undefined : d.caja);
+  try {
+    const l = await api('ventas?select=id,numero,t,total,descuento,exento,desc_aut_nom,nota,medio,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom)' +
+      '&caja=eq.' + encodeURIComponent(d.caja) + '&cierre_id=is.null&order=numero.desc&limit=200');
+    if (!$('tcVentas')) return;
+    $('tcVentas').className = l.length ? 'lista-ventas lv' : 'vacio';
+    $('tcVentas').innerHTML = l.length ? l.map(v =>
+      '<button data-id="' + v.id + '" class="' + (v.estado === 'anulada' ? 'anulada' : '') + '"><span class="lv-h">' + new Date(v.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + '</span>' +
+      '<span class="lv-d"><b>N° ' + v.numero + '</b>' + (v.estado === 'anulada' ? ' <em class="pill mal">Anulada</em>' : '') + '<small>' + esc(MEDIOS[v.medio] || v.medio) + (v.us_nom ? ' · ' + esc(v.us_nom) : '') + '</small></span>' +
+      '<b class="lv-t">' + plata(v.total) + '</b></button>').join('') : 'Todavía no hay ventas en este turno.';
+    $('tcVentas').querySelectorAll('[data-id]').forEach(b => b.onclick = () => verVenta(l.find(v => v.id === b.dataset.id), null, volverTurno));
+  } catch (e) { if ($('tcVentas')) { $('tcVentas').className = ''; $('tcVentas').innerHTML = '<div class="estado mal">' + esc(e.message) + '</div>'; } }
 }
 
 // ---------- cajas (administrador): crear, renombrar, quitar y elegir la de este equipo ----------
@@ -4102,7 +4182,8 @@ function pintarInicio() {
     b('iEgreso', 'sale', 'Egreso de efectivo', 'Pago a proveedor o retiro' + (movCola.length ? ' · ' + movCola.length + ' por enviar' : ''), 't-rojo') +
     b('iVentas', 'recibo', 'Ventas del día', pend ? pend + ' por enviar' : '', 't-azul') +
     b('iCierre', 'candado', 'Cierre de caja', cajaAct().nom, 't-gris') +
-    (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + (tieneInventario() ? (nBajo => b('iInv', 'caja', 'Stock', nBajo ? nBajo + (nBajo === 1 ? ' producto' : ' productos') + ' bajo el mínimo' : 'Ingresar mercadería y contar', nBajo ? 'aviso-i t-ambar' : 't-verde'))(stockBajo().length) : '') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') : '') +
+    (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + (tieneInventario() ? (nBajo => b('iInv', 'caja', 'Stock', nBajo ? nBajo + (nBajo === 1 ? ' producto' : ' productos') + ' bajo el mínimo' : 'Ingresar mercadería y contar', nBajo ? 'aviso-i t-ambar' : 't-verde'))(stockBajo().length) : '') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') +
+      (listaCajas().length > 1 ? b('iTodas', 'monitor', 'Todas las cajas', listaCajas().length + ' cajas · turnos y cierres', 't-azul') : '') : '') +
     (adm && respToca() && !respaldando ? b('iRespaldo', 'respaldo', respToca() === 'nuevo' ? 'Hacer un respaldo' : 'Respaldo pendiente', respToca() === 'nuevo' ? 'Planilla con todos los datos' : 'Último: ' + respCorto(respInfo().t), 'aviso-i t-verde') : '') +
     (sinStock ? b('iStock', 'alerta', 'Stock por completar', sinStock + (sinStock === 1 ? ' producto' : ' productos'), 'aviso-i t-ambar') : '') +
     b('iUsuario', 'usuario', 'Cambiar de usuario', usuario ? usuario.nom : '', 't-gris');
@@ -4110,7 +4191,7 @@ function pintarInicio() {
   $('iVentas').onclick = () => abrirVentas();
   $('iCierre').onclick = () => abrirCierre();
   const si = (id, f) => { if ($(id)) $(id).onclick = f; };
-  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iRespaldo', abrirRespaldo); si('iInv', () => { if (stockBajo().length) invFiltro = 'bajo'; abrirInvStock(); });
+  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iTodas', () => abrirTodasCajas()); si('iRespaldo', abrirRespaldo); si('iInv', () => { if (stockBajo().length) invFiltro = 'bajo'; abrirInvStock(); });
   $('iIngreso').onclick = () => abrirMov('ingreso'); $('iEgreso').onclick = () => abrirMov('egreso');
   $('iUsuario').onclick = () => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
 }
@@ -4133,7 +4214,7 @@ $('hMenu').onclick = () => {
     it('mVentas', 'recibo', 'Ventas del día', 'Comprobantes', 't-azul') +
     it('mIngreso', 'entra', 'Ingreso de efectivo', 'Sencillo, aporte…', 't-verde') + it('mEgreso', 'sale', 'Egreso de efectivo', 'Proveedor o retiro', 't-rojo') +
     it('mCierre', 'candado', 'Cierre de caja', cj, 't-gris') + '</div>' +
-    (adm ? '<div class="titulo">Administración</div><div class="menu-lista">' + it('mInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') + it('mCajas', 'monitor', 'Cajas', 'Este equipo: ' + cj, 't-azul') +
+    (adm ? '<div class="titulo">Administración</div><div class="menu-lista">' + it('mInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') + it('mTodas', 'monitor', 'Todas las cajas', 'Turno abierto y cierres de cada caja', 't-azul') + it('mCajas', 'monitor', 'Cajas', 'Este equipo: ' + cj, 't-azul') +
       (escritorio() ? it('mImpresora', 'imprimir', 'Impresora y cajón', '', 't-gris') + it('mCajon', 'billete', 'Abrir cajón', '', 't-verde') : '') +
       it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + (tieneInventario() ? it('mInv', 'caja', 'Stock', stockBajo().length ? stockBajo().length + ' bajo el mínimo' : 'Ingresar mercadería y contar', 't-verde') : '') +
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
@@ -4150,6 +4231,7 @@ $('hMenu').onclick = () => {
   $('mCierre').onclick = () => abrirCierre();
   if ($('mCajas')) $('mCajas').onclick = abrirCajas;
   if ($('mInforme')) $('mInforme').onclick = abrirInforme;
+  if ($('mTodas')) $('mTodas').onclick = () => abrirTodasCajas();
   if ($('mRespaldo')) $('mRespaldo').onclick = abrirRespaldo;
   if ($('mInv')) $('mInv').onclick = () => abrirInvStock();
   if ($('mImpresora')) $('mImpresora').onclick = abrirImpresora;

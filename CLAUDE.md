@@ -168,6 +168,12 @@ si se cambia otra vez se autoriza de nuevo) y el carro muestra el precio de ante
 en el producto" (solo con producto, sin pack y con el mismo nombre): `guardarProducto(pid, {pre})`, necesita internet. `pos_cobrar` guarda
 `venta_items.pre_orig/pre_aut/pre_aut_nom`; `verVenta` muestra "precio cambiado de $X a $Y · autorizado por …" o "⚠ sin autorización" (no sale
 en el comprobante del cliente). Prueba: `pruebaPrecioAutorizado` y tests/sql (pruebas, seguridad, estricta).
+Todas las cajas (Caja 1.31, pedido del usuario: revisarlas desde el celular; solo admin, necesita internet): Inicio `#iTodas` (si hay más de una caja)
+y Menú `#mTodas` → `abrirTodasCajas` (pide `pos_caja` de cada caja: lista `.lv.tc` con turno, ventas, efectivo `en_caja`, vendedores y último cierre;
+total `#tcTotal`) → `verCajaTurno(d)`: resumen, efectivo (`#tcEfe`), por vendedor, `movsHTML(a, true)` (solo mirar, sin anular), comprobantes del
+turno (`#tcVentas`: ventas `caja=eq.X&cierre_id=is.null`; `verVenta(v, null, volverA)` vuelve ahí) y "Cierres anteriores" (`#tcCierres`).
+No cierra otra caja. `abrirCierres(filtro)`: undefined = esta caja, true = todas, 'id' = esa caja (botones `#kFiltro` data-v="1"/"0" y data-k);
+`verCierre(c, recien, filtro)` vuelve al mismo filtro. Prueba: `pruebaTodasCajas` (en celular).
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas
@@ -261,6 +267,10 @@ revisa el encabezado Origin, sin la ruta (con `/EL_timonel/pos/*` todo da "not a
 algo de src-tauri exige reinstalar el programa en cada PC; `errImp` avisa en español si el instalado es antiguo. Compilar/verificar aquí: `cargo check --target x86_64-pc-windows-msvc`.
 
 ## Guías (guias/index.html)
+Respaldo de datos (Guías 1.12, pedido del usuario): el mismo de la Caja 1.26 (`abrirRespaldo`, `hacerRespaldo`, `libroXLSX`/`zip` copiados;
+`guias.resp.v1`; Guías primero en `RESP_TABLAS`). Menú `#mRespaldo` (admin), Inicio `#iRespaldo` cuando toca; en el PC (`esPC()`) se descarga
+solo después del PIN de un admin (`respaldoAutomatico` en `probarPin`). El Inventario tiene la misma planilla (Ajustes → Respaldo, `#bXlsx`).
+Si cambias uno, cambia los tres. Prueba: `pruebaRespaldo` (tests/guias; usa tests/pos/leer_xlsx.py).
 IVA exento (Guías 1.11, pedido del usuario; precios BRUTOS, IVA incluido): cada línea es exenta según el producto enlazado
 (`productos.exento`) o, sin producto, `guia_precios.exento` (casilla `#fpEx` en Precios; fija si está enlazado) → `exentoPrecio`/`exentoItem`,
 igual que `guia_guardar` (guarda `guia_items.exento` y `guias.exento` = parte exenta del total con el abono repartido). Solo las guías para
