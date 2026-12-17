@@ -131,6 +131,15 @@ las licencias vencidas y 20 cobros simultáneos.
 - `pos_mas_vendidos(p_dias, p_n)` (pos.sql, migración `pos_mas_vendidos`): los `p_n` productos (máx. 200) con más líneas de venta en los
   últimos `p_dias` (máx. 365), sin las ventas anuladas. Lo lee cualquier usuario del negocio; la Caja los muestra primero.
 
+## Fiado (Caja 1.32, en pos.sql; aplicado el 2026-12-17 como migración `pos_fiado`)
+- `ventas.medio` acepta `'fiado'`; `ventas.fiado` / `fiado_nom` = cliente. `caja_movs.motivo` acepta `'fiado'` (abono en efectivo).
+- Tablas `fiado_clientes` (negocio_id, id, nom, tel, nota, tope ≥ 0, del, u) y `fiado_movs` (cargo | abono, monto, medio, venta_id, caja_mov, us, aut,
+  anulado…). La app solo lee (RLS por negocio); escribe con funciones.
+- `pos_cobrar` con `p.fiado = {cliente, nom, tel?, aut, aut_pase}`: crea el cliente si no existe y anota el cargo `v:<venta>`; devuelve `fiado.saldo`.
+  `pos_anular` anula ese cargo. `pos_caja_mov_anular` no anula un abono de fiado.
+- `fiado_saldos()`, `fiado_cliente_guardar(p)` (editar, tope y quitar: admin), `fiado_abonar(p)` (idempotente por id; en efectivo entra a la caja con
+  `caja_movs` `f:<id>`), `fiado_abono_anular(p)` (admin; no si el abono ya está en un cierre). Pruebas: tests/sql/pruebas.sql sección 18.
+
 ## Descuentos autorizados
 
 - `ventas.desc_aut` / `desc_aut_nom`: administrador que autorizó el descuento. `pos_cobrar` los llena solo si

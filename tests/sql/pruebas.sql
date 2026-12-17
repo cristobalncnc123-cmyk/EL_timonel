@@ -583,3 +583,54 @@ select prueba.ok((select count(*) from pos_mas_vendidos(30, 1)) = 1, 'más vendi
 select prueba.como('otro@prueba.cl');
 select prueba.ok(not exists (select 1 from pos_mas_vendidos(30, 40) where pid like 'mv%'), 'más vendidos: otro negocio no los ve');
 reset role;
+
+-- ===================== 18. Fiado (Caja 1.32) =====================
+set role authenticated;
+select prueba.como('timonel@prueba.cl');
+select prueba.ok((pos_cobrar('{"id":"fv1","medio":"fiado","us":"emp9","us_nom":"Vendedora","fiado":{"cliente":"fc1","nom":"Don Juan","tel":"912345678","aut":"u1"},"items":[{"nom":"Pan","pre":1000,"cant":3}]}')->'fiado'->>'saldo')::numeric = 3000,
+                 'fiado: una venta al fiado crea el cliente nuevo y responde su saldo');
+select prueba.ok((select nom from fiado_clientes where id = 'fc1') = 'Don Juan' and (select fiado_nom from ventas where id = 'fv1') = 'Don Juan'
+                 and (select recibido from ventas where id = 'fv1') is null, 'fiado: la venta guarda el cliente');
+select prueba.ok((select aut_nom from fiado_movs where id = 'v:fv1') = 'Admin' and (select monto from fiado_movs where id = 'v:fv1') = 3000,
+                 'fiado: el cargo guarda el administrador que autorizó');
+select pos_cobrar('{"id":"fv1","medio":"fiado","us":"emp9","fiado":{"cliente":"fc1"},"items":[{"nom":"Pan","pre":1000,"cant":3}]}');
+select prueba.ok((select count(*) from fiado_movs where cliente = 'fc1') = 1, 'fiado: reintentar la venta no la anota dos veces');
+select pos_cobrar('{"id":"fv2","medio":"fiado","us":"emp9","fiado":{"cliente":"fc1","aut":"emp9"},"items":[{"nom":"Leche","pre":900,"cant":1}]}');
+select prueba.ok((select aut from fiado_movs where id = 'v:fv2') is null, 'fiado: si quien "autoriza" no es admin queda sin autorizar (se anota igual)');
+select prueba.falla($$select pos_cobrar('{"id":"fv3","medio":"fiado","us":"u1","items":[{"nom":"Pan","pre":1000,"cant":1}]}')$$, 'fiado: sin cliente no se puede', 'cliente');
+select prueba.ok((select (e->>'saldo')::numeric from jsonb_array_elements(fiado_saldos()) e where e->>'id' = 'fc1') = 3900, 'fiado: saldo = 3.000 + 900');
+select prueba.ok((pos_caja('principal')->'abierta'->'por_medio'->'fiado'->>'total')::numeric >= 3900
+                 and not exists (select 1 from ventas where medio = 'fiado' and recibido is not null), 'fiado: el cierre lo muestra como medio "fiado" (no es efectivo)');
+-- Abonos
+select prueba.falla($$select fiado_abonar('{"id":"fa0","cliente":"fc1","monto":5000,"us":"emp9"}')$$, 'fiado: no se puede abonar más de lo que debe', 'debe $3.900');
+select set_config('prueba.efe', (pos_caja('principal')->>'en_caja'), false);
+select prueba.ok((fiado_abonar('{"id":"fa1","cliente":"fc1","monto":2000,"medio":"efectivo","caja":"principal","us":"emp9"}')->>'saldo')::numeric = 1900,
+                 'fiado: un abono baja el saldo (3.900 → 1.900)');
+select prueba.ok((pos_caja('principal')->>'en_caja')::numeric = current_setting('prueba.efe')::numeric + 2000
+                 and (select motivo from caja_movs where id = 'f:fa1') = 'fiado', 'fiado: un abono en efectivo entra a la caja');
+select fiado_abonar('{"id":"fa1","cliente":"fc1","monto":2000,"medio":"efectivo","us":"emp9"}');
+select prueba.ok((select count(*) from fiado_movs where cliente = 'fc1' and tipo = 'abono') = 1, 'fiado: reintentar un abono no lo repite');
+select fiado_abonar('{"id":"fa2","cliente":"fc1","monto":500,"medio":"transferencia","us":"emp9"}');
+select prueba.ok(not exists (select 1 from caja_movs where id = 'f:fa2'), 'fiado: un abono por transferencia no entra al efectivo');
+select prueba.falla($$select pos_caja_mov_anular('{"id":"f:fa1","us":"u1"}')$$, 'fiado: el ingreso del abono no se anula desde la caja', 'Fiado');
+select prueba.falla($$select fiado_abono_anular('{"id":"fa1","us":"emp9"}')$$, 'fiado: un vendedor no anula abonos', 'administrador');
+select set_config('prueba.fan', fiado_abono_anular('{"id":"fa1","us":"u1"}')::text, false);
+select prueba.ok((current_setting('prueba.fan')::jsonb->>'saldo')::numeric = 3400, 'fiado: anular el abono devuelve el saldo');
+select prueba.ok((select anulado from caja_movs where id = 'f:fa1'), 'fiado: anular el abono lo saca de la caja');
+-- Anular la venta borra su deuda
+select pos_anular('fv2', 'u1', 'error');
+select prueba.ok((select (e->>'saldo')::numeric from jsonb_array_elements(fiado_saldos()) e where e->>'id' = 'fc1') = 2500, 'fiado: anular una venta al fiado borra esa deuda');
+-- Clientes
+select prueba.falla($$select fiado_cliente_guardar('{"us":"emp9","id":"fc1","nom":"Juan P"}')$$, 'fiado: un vendedor no cambia un cliente', 'administrador');
+select prueba.falla($$select fiado_cliente_guardar('{"us":"emp9","nom":"Rosa","tope":1000}')$$, 'fiado: un vendedor no pone tope', 'administrador');
+select prueba.ok(fiado_cliente_guardar('{"us":"emp9","id":"fc2","nom":"Rosa"}')->>'nom' = 'Rosa', 'fiado: un vendedor sí crea un cliente');
+select prueba.falla($$select fiado_cliente_guardar('{"us":"u1","id":"fc3","nom":"rosa "}')$$, 'fiado: no se repiten nombres', 'Ya hay');
+select prueba.ok((fiado_cliente_guardar('{"us":"u1","id":"fc1","nom":"Don Juan","tope":50000}')->>'tope')::numeric = 50000, 'fiado: un admin pone tope');
+select prueba.falla($$select fiado_cliente_guardar('{"us":"u1","id":"fc1","del":true}')$$, 'fiado: no se quita un cliente que debe', 'saldo de $2.500');
+select fiado_cliente_guardar('{"us":"u1","id":"fc2","del":true}');
+select prueba.ok(not exists (select 1 from jsonb_array_elements(fiado_saldos()) e where e->>'id' = 'fc2'), 'fiado: un cliente quitado sin deuda ya no aparece');
+select prueba.falla($$insert into fiado_movs (id, negocio_id, cliente, tipo, monto) values ('x', mi_negocio(), 'fc1', 'abono', 1)$$, 'fiado: la app no escribe directo', 'permission denied');
+select prueba.como('otro@prueba.cl');
+select prueba.ok(jsonb_array_length(fiado_saldos()) = 0 and (select count(*) from fiado_movs) = 0, 'fiado: otro negocio no ve estos clientes');
+select prueba.falla($$select fiado_abonar('{"id":"fa9","cliente":"fc1","monto":100,"us":"x"}')$$, 'fiado: otro negocio no puede abonar');
+reset role;

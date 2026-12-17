@@ -185,6 +185,20 @@ Más vendidos (Caja 1.32): `pos_mas_vendidos(p_dias, p_n)` (pos.sql; líneas de 
 (con más de `MAS_VENDIDOS_N` = 12 productos) sale arriba el grupo `.grupo.top` "Más vendidos" (`topVendidos`, mínimo 3). Prueba: `pruebaMasVendidos`.
 Tamaño de letra (Caja 1.32): Menú → Este equipo `#mLetra` → `abrirLetra` (`#lzOp`: normal 16 px / grande 18 / muy 20, `pos.letra.v1`,
 `data-letra` en `<html>`, lo aplica `aplicarTema`). Todo está en em. Prueba: `pruebaLetra` (celular, sin desbordar).
+Fiado (Caja 1.32, pedido del usuario; lista de clientes propia, no la de Guías): medio `fiado` en el cobro (`#zFiado`: buscar `#fiQ`/`#fiL`, crear
+"＋ Cliente nuevo" con teléfono, `#fiTope` avisa el saldo y si pasa el tope). Un vendedor necesita el PIN de un admin (`#cAutTit` "Autorización del fiado",
+también si pasa el tope; un admin vende sin PIN). `venta.fiado = {cliente, nom, tel?, aut, aut_nom, aut_pase}`; el ticket muestra Cliente y "Total que
+debe". Base (pos.sql, migración `pos_fiado` aplicada el 2026-12-17): `fiado_clientes` (nom, tel, nota, tope, del) y `fiado_movs` (cargo `v:<venta>` que
+crea `pos_cobrar` / abono; `pos_anular` anula el cargo), `fiado_saldos()`, `fiado_cliente_guardar(p)` (editar/tope/quitar: admin; quitar solo con saldo 0),
+`fiado_abonar(p)` (idempotente, no más que el saldo; en efectivo crea `caja_movs` `f:<id>` motivo 'fiado', que no se anula desde la caja) y
+`fiado_abono_anular(p)` (admin, no si ya está en un cierre). Caja: `fiado` (`pos.fiado.v1`, `cargarFiado` cada 30 min + ventas en cola), Inicio `#iFiado`
+y Menú `#mFiado` → `abrirFiado` (`#fdLista`) → `verClienteFiado` (`#fcSaldo`, `#fcAbono` → `abonarFiado`, `#fcCompartir`/`#fcWsp` estado de cuenta,
+`#fcEditar` → `editarClienteFiado`, movimientos `#fcMovs`, anular abono `[data-anab]`). Pruebas: `pruebaFiado` y tests/sql sección 18.
+Etiquetas de precio (Caja 1.32 e Inventario, pedido del usuario; admin): Menú → Administración `mEtiquetas` y botón `#gpEtiq` en Productos →
+`abrirEtiquetas` (filtros `#etFil` Cambiaron de precio / Nunca impresos / Todos, `#etLista`, tamaño `#etTam` chica 3×8 o grande 2×4) → PDF hoja
+carta (`etqPDF`: canvas 612×792 pt, líneas de corte, nombre, precio grande, código de barras EAN-13/EAN-8/UPC-A o Code128 propio `etqBarras`).
+Guarda el precio impreso (`pos.etiq.v1` = {pid: pre}; `etqEstado` → nuevo | cambio | igual). El mismo núcleo `etq*` está en el Inventario:
+si cambias uno, cambia el otro. Prueba: `pruebaEtiquetas` (lee los códigos con ZXing).
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas

@@ -450,7 +450,24 @@ button.mi.peligro{color:var(--mal)}
 .cobro-tot>span{font-size:.88em;opacity:.9}
 .cobro-tot .grande{margin:.05em 0 0;font-size:2.6em;line-height:1.15;font-variant-numeric:tabular-nums}
 .cobro-tot .subtot{color:#fff;opacity:.9;margin:0;font-size:.9em}
-.cobro-medios{grid-template-columns:repeat(4,1fr);margin-top:.4em}
+.cobro-medios{grid-template-columns:repeat(5,1fr);margin-top:.4em}
+.fi-cli{display:flex;align-items:center;gap:.6em;border:1px solid var(--bd);border-radius:14px;padding:.6em .8em;background:var(--card2);margin-top:.4em}
+.fi-cli .ini,.lv .lv-h .ini{flex:none;width:36px;height:36px;border-radius:50%;background:var(--acc-suave);color:var(--acc);display:grid;place-items:center;font-style:normal;font-weight:700}
+.lv .lv-h:has(.ini){min-width:0}
+.fi-cli span{flex:1;min-width:0}
+.fi-cli small{display:block;color:var(--mut)}
+.fi-lista{max-height:14em;overflow:auto;margin-top:.4em;border:1px solid var(--bd);border-radius:12px}
+.fi-lista button{display:flex;width:100%;justify-content:space-between;gap:.6em;border:0;border-bottom:1px solid var(--bd);border-radius:0;background:none;padding:.6em .8em;text-align:left}
+.fi-lista button:last-child{border-bottom:0}
+.fi-lista button small{color:var(--mut)}
+.fi-lista .fi-nuevo{color:var(--acc);font-weight:600}
+.fi-tope{margin-top:.4em}
+.lv .lv-t.debe{color:var(--mal,#dc2626)}
+.lv .lv-t.al-dia{color:var(--mut);font-size:.95em}
+.fd-movs .item{display:flex;align-items:center;gap:.6em;padding:.55em .8em;border:1px solid var(--bd);border-radius:12px;margin-bottom:.4em;background:var(--card)}
+.fd-movs .item button{flex:none}
+.fd-movs .anulado .lv-d b,.fd-movs .anulado .lv-t{text-decoration:line-through;color:var(--mut)}
+
 .cobro-medios button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.3em;min-height:68px;padding:.4em .2em;border-radius:14px;font-size:.92em}
 .cobro-medios button svg.ico{width:24px;height:24px;color:var(--mut)}
 .cobro-medios button.sel{outline:0;border:2px solid var(--acc);background:var(--acc-suave);color:var(--acc)}
@@ -471,11 +488,17 @@ button.enlace.cobro-extra{text-decoration:none;font-weight:600;padding:.8em 0 .1
 @media (max-width:520px){
   .cobro-medios{grid-template-columns:1fr 1fr}
   .cobro-medios button{flex-direction:row;min-height:52px;gap:.5em}
+  .cobro-medios button[data-m="fiado"]{grid-column:1/-1}
   #cBilletes button:nth-child(n+5){display:none}
 }
 /* Productos (Caja 1.23) */
 .v-cab h2 small{font-size:.65em;font-weight:600;background:var(--card2);border-radius:999px;padding:.15em .6em;vertical-align:.15em}
-.v-cab #gpNuevo{width:auto;flex:none}
+.v-cab #gpNuevo,.v-cab #gpEtiq{width:auto;flex:none}
+.etq-lista{max-height:22em;overflow:auto}
+.etq-lista .etq-it{display:flex;align-items:center;gap:.7em;padding:.5em .7em;border:1px solid var(--bd);border-radius:12px;margin-bottom:.35em;background:var(--card);cursor:pointer}
+.etq-lista .etq-it input{width:1.2em;height:1.2em;flex:none}
+.etq-lista .etq-it .lv-d{flex:1;min-width:0}
+.etq-lista .etq-it small{display:block;color:var(--mut)}
 .buscar-v{position:relative;display:block}
 .buscar-v svg.ico{position:absolute;left:.85em;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none}
 .buscar-v input{padding-left:2.6em;margin:0}
@@ -669,6 +692,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
   <symbol id="i-letra" viewBox="0 0 24 24"><path d="M3 19 8.5 5h1L15 19M5.2 14h7.6M15.5 19l3.2-8h.6l3.2 8M16.6 16.5h4.8"/></symbol>
   <symbol id="i-estrella" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.8-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.8z"/></symbol>
   <symbol id="i-pausa" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
+  <symbol id="i-cuaderno" viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M4 7h4M4 12h4M4 17h4M10 8h6M10 12h5"/></symbol>
   <symbol id="i-rayo" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
   <symbol id="i-tienda" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M3 9h18M5 13v8h14v-8M10 21v-5h4v5"/></symbol>
   <symbol id="i-sello" viewBox="0 0 24 24"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2z"/><path d="m9 11 2 2 4-4"/></symbol>
@@ -804,9 +828,9 @@ const COMPILACION = 0;
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1',
-            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1', sii: 'pos.sii.v1', masv: 'pos.masv.v1', espera: 'pos.espera.v1', letra: 'pos.letra.v1' };
+            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1', sii: 'pos.sii.v1', masv: 'pos.masv.v1', espera: 'pos.espera.v1', letra: 'pos.letra.v1', fiado: 'pos.fiado.v1', etiq: 'pos.etiq.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
-const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro' };
+const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro', fiado: 'Fiado' };
 const TECLA_MEDIO = { F1: 'efectivo', F2: 'debito', F3: 'credito', F4: 'transferencia' };
 const TECLA_DE = Object.fromEntries(Object.entries(TECLA_MEDIO).map(([k, v]) => [v, k]));
 
@@ -876,6 +900,7 @@ let movCola = leer(K.movs, []);       // ingresos/egresos de efectivo por enviar
 let cola = leer(K.cola, []);           // ventas por enviar [{ venta, estado, res, err, t }]
 let packs = leer(K.packs, []);         // precios de las Guías enlazados a un producto [{ cod, pid, pack, pre, lista }]
 let masVendidos = leer(K.masv, { t: 0, l: [] });   // pids de los más vendidos (pos_mas_vendidos, cada 30 min)
+let fiado = leer(K.fiado, { t: 0, l: [] });         // clientes del fiado con su saldo (fiado_saldos; Caja 1.32)
 let codigos = leer(K.codigos, []);     // otros códigos de un producto [{ cod, pid, nom, pre, cant }]
 let cajas = leer(K.cajas, []);         // cajas del negocio [{ id, nom, del }] (la principal solo si se renombró)
 let usuariosDeNube = false;            // true cuando la lista de usuarios vino de la nube en esta sesión
@@ -1082,8 +1107,8 @@ function cerrarTodos() {
   });
 }
 function salirCuenta(msg) {
-  for (const k of [K.ses, K.neg, K.prod, K.bot, K.us, K.usr, K.packs, K.codigos, K.pases, K.pinloc, K.sii]) localStorage.removeItem(k);
-  packs = []; codigos = []; pases = {}; pinLoc = {}; sii = null;
+  for (const k of [K.ses, K.neg, K.prod, K.bot, K.us, K.usr, K.packs, K.codigos, K.pases, K.pinloc, K.sii, K.fiado, K.etiq]) localStorage.removeItem(k);
+  packs = []; codigos = []; pases = {}; pinLoc = {}; sii = null; fiado = { t: 0, l: [] };
   ses = null; tok = null; negocio = null; productos = { cur: 0, p: {} }; botones = []; usuarios = []; usuario = null;
   pantalla('pLogin'); $('lAviso').classList.remove('bien'); if (msg) $('lAviso').textContent = msg;
 }
@@ -1128,6 +1153,10 @@ async function cargarDatos(todo) {
     if (todo || Date.now() - (masVendidos.t || 0) > 30 * 60000) {
       try { masVendidos = { t: Date.now(), l: (await rpc('pos_mas_vendidos', { p_dias: 30, p_n: 40 })).map(f => f.pid) }; guardar(K.masv, masVendidos); }
       catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin más vendidos */ }
+    }
+    // Fiado (Caja 1.32): saldos de los clientes, para vender al fiado sin internet
+    if (todo || Date.now() - (fiado.t || 0) > 30 * 60000) {
+      try { await cargarFiado(); } catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin fiado */ }
     }
     // Boleta electrónica (SII): solo los datos públicos; el certificado y los folios quedan en el servidor
     try { const e = await rpc('sii_estado'); sii = (e && e.config) || null; guardar(K.sii, sii); }
@@ -1797,21 +1826,29 @@ function abrirCobro(medioIni) {
   // Descuento de un vendedor: lo autoriza un administrador con su PIN (aut = { id, nom, desc })
   const admins = usuarios.filter(u => !u.del && u.rol === 'admin');
   let aut = null, autSel = admins.length === 1 ? admins[0].id : null, autFallas = 0, autEspera = 0;
-  const necesitaAut = () => desc > 0 && !esAdmin() && !(aut && aut.desc === desc);
+  // Fiado (Caja 1.32): cliente elegido (fcli) y, para un vendedor, la autorización de un admin para ese cliente y ese total
+  let fcli = null;
+  const autDesc = () => desc > 0 && !esAdmin() && !(aut && aut.desc === desc);
+  const autFiado = () => medio === 'fiado' && !esAdmin() && !(aut && fcli && aut.fcli === fcli.id && aut.ftot === tot);
+  const necesitaAut = () => autDesc() || autFiado();
   const arts = carro.reduce((a, i) => a + (i.uni === 'unidad' || !i.uni ? Number(i.cant) : 1), 0);
-  const icoMedio = { efectivo: 'billete', debito: 'tarjeta', credito: 'tarjeta', transferencia: 'transfer' };
+  const icoMedio = { efectivo: 'billete', debito: 'tarjeta', credito: 'tarjeta', transferencia: 'transfer', fiado: 'cuaderno' };
   ventana('<h2>Cobrar</h2><div class="cobro-tot"><span>Total a cobrar · ' + num(arts) + (arts === 1 ? ' artículo' : ' artículos') + '</span>' +
     '<div class="grande" id="cTot">' + plata(sub) + '</div><div class="subtot oculto" id="cSub"></div></div>' +
     '<div class="titulo">Forma de pago</div>' +
     '<div class="medios cobro-medios">' + Object.keys(MEDIOS).filter(m => m !== 'otro').map(m => '<button data-m="' + m + '">' + ico(icoMedio[m] || 'billete') + '<span>' + MEDIOS[m] + '</span>' + (TECLA_DE[m] ? '<kbd class="tecla">' + TECLA_DE[m] + '</kbd>' : '') + '</button>').join('') + '</div>' +
     '<div id="zEfectivo"><label for="cRec">Recibido</label><input id="cRec" class="cobro-rec" inputmode="numeric" autocomplete="off" placeholder="Monto que entrega el cliente">' +
     '<div class="billetes" id="cBilletes"></div><div class="vuelto" id="cVuelto"></div></div>' +
+    '<div id="zFiado" class="oculto"><label for="fiQ">Cliente que se lo lleva al fiado</label><div id="fiSel"></div>' +
+    '<div id="fiBus"><input id="fiQ" autocomplete="off" maxlength="80" placeholder="Busca o escribe el nombre del cliente"><div class="fi-lista" id="fiL"></div></div>' +
+    '<div id="fiNuevoZ" class="oculto"><label for="fiTel">Teléfono (opcional, para mandarle su cuenta)</label><input id="fiTel" inputmode="tel" maxlength="30" autocomplete="off" placeholder="9 1234 5678"></div>' +
+    '<div id="fiTope" class="fi-tope"></div></div>' +
     '<button class="enlace cobro-extra" id="cExtra" type="button">＋ Descuento o nota</button>' +
     '<div id="zExtra" class="oculto"><label>Descuento</label><div class="fila"><input id="cDesc" inputmode="decimal" autocomplete="off" placeholder="0">' +
     '<div class="tipo-desc"><button type="button" data-td="$" class="sel">$</button><button type="button" data-td="%">%</button></div></div>' +
     '<label>Nota en el comprobante (opcional)</label><input id="cNota" maxlength="200" autocomplete="off" placeholder="Ej.: Cliente Juan Pérez"></div>' +
     '<div id="cAutListo" class="aut-ok oculto"></div>' +
-    '<div id="zAut" class="aut oculto"><div class="titulo">Autorización del descuento</div><div class="mut">Un administrador debe autorizar este descuento con su PIN.</div>' +
+    '<div id="zAut" class="aut oculto"><div class="titulo" id="cAutTit">Autorización del descuento</div><div class="mut" id="cAutTxt">Un administrador debe autorizar este descuento con su PIN.</div>' +
     '<div class="aut-quien" id="cAutQuien"></div><div class="fila"><input id="cAutPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN del administrador">' +
     '<button type="button" class="pri" id="cAutOk" style="flex:none">Autorizar</button></div></div>' +
     '<div class="aviso" id="cAviso"></div>' +
@@ -1834,12 +1871,40 @@ function abrirCobro(medioIni) {
     $('cOk').textContent = 'Confirmar ' + plata(tot);
     $('cAviso').textContent = descMal;
     if (aut && aut.desc !== desc) aut = null;
-    $('cAutListo').classList.toggle('oculto', !(aut && desc));
-    $('cAutListo').textContent = aut ? '✓ Descuento autorizado por ' + aut.nom : '';
+    if (aut && aut.fcli && (medio !== 'fiado' || !fcli || aut.fcli !== fcli.id || aut.ftot !== tot)) aut = null;
+    $('cAutListo').classList.toggle('oculto', !(aut && (desc || aut.fcli)));
+    $('cAutListo').textContent = aut ? '✓ ' + (desc && aut.fcli ? 'Descuento y fiado autorizados' : desc ? 'Descuento autorizado' : 'Fiado autorizado') + ' por ' + aut.nom : '';
     if (!necesitaAut()) $('zAut').classList.add('oculto');
-    billetes(); calc();
+    billetes(); calc(); pintarFiado();
+  };
+  // Fiado: buscar o crear el cliente; muestra lo que debe y si pasa su tope
+  const pintarFiado = () => {
+    if (medio !== 'fiado') return;
+    $('fiBus').classList.toggle('oculto', !!fcli);
+    $('fiNuevoZ').classList.toggle('oculto', !(fcli && fcli.nuevo));
+    if (fcli) {
+      const queda = Number(fcli.saldo || 0) + tot, tope = Number(fcli.tope || 0), pasa = tope > 0 && queda > tope;
+      $('fiSel').innerHTML = '<div class="fi-cli"><i class="ini">' + esc(inicial(fcli.nom)) + '</i><span><b>' + esc(fcli.nom) + '</b><small>' +
+        (fcli.nuevo ? 'Cliente nuevo' : Number(fcli.saldo) > 0 ? 'Debe ' + plata(fcli.saldo) : 'No debe nada') + '</small></span>' +
+        '<button type="button" id="fiCambiar">Cambiar</button></div>';
+      $('fiTope').className = 'fi-tope ' + (pasa ? 'aviso' : 'mut');
+      $('fiTope').textContent = 'Con esta venta quedará debiendo ' + plata(queda) + (tope ? (pasa ? ' · pasa su tope de ' + plata(tope) + (esAdmin() ? '' : ': lo autoriza un administrador') : ' · tope ' + plata(tope)) : '');
+      $('fiCambiar').onclick = () => { fcli = null; aut = aut && !aut.fcli ? aut : null; totales(); $('fiQ').focus(); };
+      return;
+    }
+    $('fiSel').innerHTML = ''; $('fiTope').textContent = '';
+    const q = norm($('fiQ').value.trim()), l = fiadoLista().filter(c => !c.del && (!q || norm(c.nom).includes(q) || String(c.tel || '').includes(q))).slice(0, 8);
+    const igual = l.some(c => norm(c.nom) === q);
+    $('fiL').innerHTML = l.map(c => '<button type="button" data-fc="' + esc(c.id) + '"><span>' + esc(c.nom) + (c.tel ? ' <small>' + esc(c.tel) + '</small>' : '') + '</span><small>' +
+        (Number(c.saldo) > 0 ? 'Debe ' + plata(c.saldo) : 'Al día') + '</small></button>').join('') +
+      (q && !igual ? '<button type="button" class="fi-nuevo" id="fiNuevo">＋ Cliente nuevo: «' + esc($('fiQ').value.trim()) + '»</button>' : '') ||
+      '<div class="vacio">Escribe el nombre del cliente para buscarlo o crearlo.</div>';
+    $('fiL').querySelectorAll('[data-fc]').forEach(b => b.onclick = () => { fcli = Object.assign({}, fiadoLista().find(c => c.id === b.dataset.fc)); totales(); });
+    if ($('fiNuevo')) $('fiNuevo').onclick = () => { fcli = { id: uuid(), nom: $('fiQ').value.trim().slice(0, 80), tel: '', saldo: 0, tope: 0, nuevo: 1 }; totales(); $('fiTel').focus(); };
   };
   const pedirAut = () => {
+    $('cAutTit').textContent = autDesc() && autFiado() ? 'Autorización del descuento y del fiado' : autFiado() ? 'Autorización del fiado' : 'Autorización del descuento';
+    $('cAutTxt').textContent = 'Un administrador debe autorizar ' + (autDesc() && autFiado() ? 'el descuento y el fiado' : autFiado() ? 'este fiado' : 'este descuento') + ' con su PIN.';
     $('zAut').classList.remove('oculto');
     $('cAutQuien').innerHTML = admins.map(u => '<button type="button" data-aut="' + esc(u.id) + '" class="' + (u.id === autSel ? 'sel' : '') + '">' + esc(u.nom) + '</button>').join('');
     $('cAutQuien').querySelectorAll('[data-aut]').forEach(b => b.onclick = () => { autSel = b.dataset.aut; pedirAut(); $('cAutPin').focus(); });
@@ -1852,7 +1917,7 @@ function abrirCobro(medioIni) {
     const pin = $('cAutPin').value; $('cAutPin').value = '';
     $('cAutOk').disabled = true; const x = await autorizar(a, pin); $('cAutOk').disabled = false;
     if (x.id) {
-      autFallas = 0; aut = { id: a.id, nom: a.nom, desc, pase: x.pase }; totales();
+      autFallas = 0; aut = Object.assign({ id: a.id, nom: a.nom, desc, pase: x.pase }, medio === 'fiado' && fcli ? { fcli: fcli.id, ftot: tot } : {}); totales();
       $('cOk').click();
     } else {
       autFallas++; if (navigator.vibrate) navigator.vibrate(150);
@@ -1864,7 +1929,11 @@ function abrirCobro(medioIni) {
   $('cAutPin').onkeydown = e => { if (e.key === 'Enter') $('cAutOk').click(); };
   const marcar = () => {
     document.querySelectorAll('[data-m]').forEach(b => b.classList.toggle('sel', b.dataset.m === medio));
-    $('zEfectivo').classList.toggle('oculto', medio !== 'efectivo'); calc();
+    $('zEfectivo').classList.toggle('oculto', medio !== 'efectivo');
+    $('zFiado').classList.toggle('oculto', medio !== 'fiado');
+    if (medio === 'fiado') { cargarFiado().then(() => { if ($('zFiado')) pintarFiado(); }).catch(() => {}); pintarFiado(); }
+    if (!necesitaAut()) $('zAut').classList.add('oculto');
+    calc();
   };
   const calc = () => {
     const r = leerNum($('cRec').value);
@@ -1873,7 +1942,9 @@ function abrirCobro(medioIni) {
   };
   // Con teclado: efectivo → al monto recibido; otro medio → al botón Cobrar (Enter cobra)
   const enfocarCobro = () => { if (!matchMedia('(pointer:fine)').matches) return; if (medio === 'efectivo') $('cRec').focus(); else $('cOk').focus(); };
-  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { medio = b.dataset.m; marcar(); enfocarCobro(); });
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { medio = b.dataset.m; marcar(); if (medio === 'fiado') { if (!fcli) $('fiQ').focus(); } else enfocarCobro(); });
+  $('fiQ').oninput = pintarFiado;
+  $('fiQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); const b = $('fiL').querySelector('button'); if (b) b.click(); } };
   document.querySelectorAll('[data-td]').forEach(b => b.onclick = () => {
     tipoDesc = b.dataset.td; document.querySelectorAll('[data-td]').forEach(x => x.classList.toggle('sel', x === b)); totales(); $('cDesc').focus();
   });
@@ -1886,16 +1957,21 @@ function abrirCobro(medioIni) {
     if (descMal) return $('cAviso').textContent = descMal;
     const rec = medio === 'efectivo' ? leerNum($('cRec').value) : null;
     if (rec != null && rec < tot) return $('cAviso').textContent = 'El monto recibido es menor que el total';
+    if (medio === 'fiado' && !fcli) { $('cAviso').textContent = 'Elige o escribe el cliente que se lo lleva al fiado'; return $('fiQ').focus(); }
+    if (medio === 'fiado' && fcli.nuevo && !fcli.nom) return $('cAviso').textContent = 'Escribe el nombre del cliente';
     if (necesitaAut()) {
-      if (!admins.length) return $('cAviso').textContent = 'No hay administradores que puedan autorizar el descuento';
-      $('cAviso').textContent = 'El descuento necesita la autorización de un administrador';
+      if (!admins.length) return $('cAviso').textContent = 'No hay administradores que puedan autorizar';
+      $('cAviso').textContent = autFiado() && !autDesc() ? 'El fiado necesita la autorización de un administrador' : 'El descuento necesita la autorización de un administrador';
       return pedirAut();
     }
-    cobrar(medio, rec, desc, $('cNota').value.trim(), desc ? (aut || (esAdmin() ? { id: usuario.id, nom: usuario.nom } : null)) : null);
+    const yo = esAdmin() ? { id: usuario.id, nom: usuario.nom } : null;
+    const fiado = medio === 'fiado' ? Object.assign({ cliente: fcli.id, nom: fcli.nom }, fcli.nuevo && $('fiTel').value.trim() ? { tel: $('fiTel').value.trim() } : {},
+      (a => a ? { aut: a.id, aut_nom: a.nom } : {})(aut && aut.fcli ? aut : yo), (x => x ? { aut_pase: x } : {})(aut && aut.fcli ? aut.pase : yo ? paseDe(usuario.id) : '')) : null;
+    cobrar(medio, rec, desc, $('cNota').value.trim(), desc ? (aut || yo) : null, fiado);
   };
 }
 
-function cobrar(medio, recibido, descuento, nota, aut) {
+function cobrar(medio, recibido, descuento, nota, aut, fiado) {
   descuento = Math.round(descuento || 0);
   const venta = {
     id: uuid(), medio, recibido, caja: cajaAct().id,
@@ -1909,7 +1985,9 @@ function cobrar(medio, recibido, descuento, nota, aut) {
   const dPase = aut ? aut.pase : esAdmin() ? paseDe(usuario.id) : '';   // el servidor solo confía en el pase de un admin
   if (descuento && dPase) venta.desc_aut_pase = dPase;
   if (nota) venta.nota = nota;
+  if (medio === 'fiado') { venta.fiado = fiado; venta.recibido = null; }
   const reg = { venta, estado: 'pendiente', res: null, err: null, t: Date.now(), total: totalCarro() - descuento, uni: carro.map(i => i.uni) };
+  if (fiado) fiadoAnotar(fiado, reg.total);
   if (siiActivo()) reg.sii = 1;            // lleva boleta electrónica: se emite cuando la venta queda registrada
   const ai = ajustesImp();
   if (escritorio()) {
@@ -1931,6 +2009,7 @@ async function enviarCola() {
       try {
         const r = await rpc('pos_cobrar', { p: reg.venta });
         reg.estado = 'ok'; reg.res = r; reg.err = null;
+        if (r.fiado) fiadoSaldo(r.fiado.cliente, r.fiado.saldo);
         for (const it of reg.venta.items) if (it.pid && productos.p[it.pid] && r.inv) productos.p[it.pid].stock = Number(productos.p[it.pid].stock) - it.cant * (it.pack || 1);
         guardar(K.prod, productos);
         if (r.alertas && r.alertas.length) toast('Poco stock: ' + [...new Map(r.alertas.map(a => [a.pid, a])).values()].map(a => (productos.p[a.pid] || a).nom + ' (' + num(a.stock) + ')').join(', '), 5000);
@@ -2232,7 +2311,8 @@ function datosDeReg(reg) {
   const r = reg.res || {}, desc = r.descuento != null ? Number(r.descuento) : Number(reg.venta.descuento) || 0;
   return { numero: r.numero, t: reg.t, items: reg.venta.items, total: r.total != null ? r.total : reg.total, descuento: desc, nota: reg.venta.nota, medio: reg.venta.medio,
            recibido: reg.venta.recibido, vuelto: r.vuelto != null ? r.vuelto : (reg.venta.recibido != null ? reg.venta.recibido - reg.total : null), us_nom: reg.venta.us_nom,
-           exento: r.exento, bol: reg.bol || null, siiPend: !!(reg.sii && !reg.bol && reg.estado !== 'rechazada') };
+           exento: r.exento, bol: reg.bol || null, siiPend: !!(reg.sii && !reg.bol && reg.estado !== 'rechazada'),
+           fiado_nom: reg.venta.fiado ? reg.venta.fiado.nom : null, fiado_saldo: r.fiado ? r.fiado.saldo : null };
 }
 function verComprobante(reg) {
   comprobanteAbierto = reg;
@@ -2248,7 +2328,7 @@ function verComprobante(reg) {
   ventana('<div class="comp"><div class="comp-lado">' +
     '<div class="comp-est ' + (ok ? 'bien' : mal ? 'mal' : 'pend') + '"><i class="i">' + ico(ok ? 'check' : mal ? 'alerta' : 'reloj') + '</i>' +
       '<div><h2>' + (ok ? 'Venta registrada' : mal ? 'Venta no registrada' : 'Venta guardada') + '</h2><small>' +
-      (v.numero ? 'N° ' + String(v.numero).padStart(6, '0') + ' · ' : '') + esc(MEDIOS[v.medio] || v.medio || '') + '</small></div></div>' +
+      (v.numero ? 'N° ' + String(v.numero).padStart(6, '0') + ' · ' : '') + esc(MEDIOS[v.medio] || v.medio || '') + (v.fiado_nom ? ': ' + esc(v.fiado_nom) : '') + '</small></div></div>' +
     '<div class="comp-montos"><div><span>Total</span><b>' + plata(v.total) + '</b></div>' +
       (vuelto ? '<div class="vuelto"><span>Vuelto</span><b>' + plata(v.vuelto) + '</b></div>' : '') + '</div>' +
     est + estBol +
@@ -2490,6 +2570,7 @@ function ticketFilas(v) {
   F.push({ k: 'box', a: 'TOTAL', b: plata(v.total) });
   l(MEDIOS[v.medio] || v.medio || '', v.recibido != null ? plata(v.recibido) : '');
   if (v.vuelto != null) l('Vuelto', plata(v.vuelto));
+  if (v.medio === 'fiado' && v.fiado_nom) { l('Cliente', v.fiado_nom); if (v.fiado_saldo != null && v.estado !== 'anulada') l('Total que debe', plata(v.fiado_saldo), 1); }
   const iv = ivaVenta(v);   // los precios incluyen IVA
   hr();
   if (iv.exento) { l('Afecto', plata(iv.afecto), 0, 0.88, 1); l('Exento (E)', plata(iv.exento), 0, 0.88, 1); }
@@ -3076,7 +3157,8 @@ const RESP_TABLAS = [
   ['Productos', 'productos', 'id'], ['Otros códigos', 'producto_codigos', 'cod'], ['Familias', 'familias', 'nombre'],
   ['Usuarios', 'rpc:usuario_lista', ''], ['Ventas', 'ventas', 'id'], ['Detalle de ventas', 'venta_items', 'venta_id,n'],
   ['Cierres de caja', 'pos_cierres', 'id'], ['Ingresos y egresos', 'caja_movs', 'id'], ['Cajas', 'pos_cajas', 'id'],
-  ['Botones rápidos', 'pos_botones', 'id'], ['Movimientos de stock', 'movimientos', 'id'], ['Clientes', 'clientes', 'id'],
+  ['Botones rápidos', 'pos_botones', 'id'], ['Fiado: clientes', 'fiado_clientes', 'id'], ['Fiado: movimientos', 'fiado_movs', 'id'],
+  ['Movimientos de stock', 'movimientos', 'id'], ['Clientes', 'clientes', 'id'],
   ['Guías', 'guias', 'id'], ['Detalle de guías', 'guia_items', 'guia_id,n'], ['Precios de guías', 'guia_precios', 'lista,cod'],
   ['Historial de precios', 'guia_precios_log', 'id'], ['Datos de las guías', 'guia_config', 'negocio_id'], ['Auditoría', 'auditoria', 'id'],
   ['Negocio', 'negocios', 'id'], ['Licencias', 'licencias', 'modulo']];
@@ -3277,7 +3359,7 @@ async function abrirVentas(dia) {
     const [a, m, d] = dia.split('-').map(Number), ini = new Date(a, m - 1, d), fin = new Date(a, m - 1, d + 1);
     const [res, ventas] = await Promise.all([
       rpc('pos_resumen', { p_desde: dia }),
-      api('ventas?select=id,numero,t,total,descuento,exento,desc_aut_nom,nota,medio,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
+      api('ventas?select=id,numero,t,total,descuento,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
     ]);
     if (!$('dDia') || $('dDia').value !== dia) return;   // se cerró la ventana o se cambió el día
     if (sii && ventas.length) {   // boletas electrónicas de esas ventas (el timbre para reimprimir)
@@ -3322,7 +3404,7 @@ function verVenta(v, dia, volverA) {
   ventana('<div class="comp"><div class="comp-lado">' +
     '<div class="comp-est ' + (anul ? 'mal' : 'bien') + '"><i class="i">' + ico(anul ? 'alerta' : 'recibo') + '</i>' +
       '<div><h2>' + (v.bol ? 'Boleta N° ' + v.bol.folio + ' · Venta N° ' + v.numero : 'Comprobante N° ' + v.numero) + '</h2><small>' +
-      (anul ? 'Anulada · ' : '') + fechaHora(v.t) + ' · ' + esc(MEDIOS[v.medio] || v.medio || '') + (v.us_nom ? ' · ' + esc(v.us_nom) : '') + '</small></div></div>' +
+      (anul ? 'Anulada · ' : '') + fechaHora(v.t) + ' · ' + esc(MEDIOS[v.medio] || v.medio || '') + (v.fiado_nom ? ': ' + esc(v.fiado_nom) : '') + (v.us_nom ? ' · ' + esc(v.us_nom) : '') + '</small></div></div>' +
     '<div class="comp-montos"><div><span>Total</span><b>' + plata(v.total) + '</b></div></div>' +
     autTxt + preTxt + notaTxt + '<div class="aviso" id="vAviso"></div>' +
     '<div class="botones comp-bot"><button class="pri" id="vVolver">' + (volverA ? 'Volver' : 'Volver a las ventas') + '</button>' +
@@ -3422,7 +3504,7 @@ function editarBoton(b) {
 function abrirProductos(q) {
   if (!esAdmin()) return toast('Solo un administrador puede cambiar los productos');
   const inv = tieneInventario(), total0 = Object.keys(productos.p).length;
-  ventana('<div class="v-cab"><h2>' + ico('caja') + ' Productos <small class="mut" id="gpN">' + total0 + '</small></h2><button class="pri" id="gpNuevo">＋ Nuevo producto</button></div>' +
+  ventana('<div class="v-cab"><h2>' + ico('caja') + ' Productos <small class="mut" id="gpN">' + total0 + '</small></h2><button id="gpEtiq">' + ico('etiqueta') + ' Etiquetas</button><button class="pri" id="gpNuevo">＋ Nuevo producto</button></div>' +
     '<span class="buscar-v"><svg class="ico"><use href="#i-buscar"/></svg><input id="gpQ" type="search" placeholder="Buscar por nombre, marca o código" autocomplete="off" value="' + esc(q || '') + '"></span>' +
     '<div class="lista-ventas lp" id="gpLista"></div>' +
     '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
@@ -3439,6 +3521,7 @@ function abrirProductos(q) {
   };
   $('gpQ').oninput = pintar; pintar();
   $('gpQ').onkeydown = e => { if (e.key === 'Enter') { const c = $('gpQ').value.trim(), p = buscarCodigo(c); if (p) editarProducto(p, () => abrirProductos()); else if (/^\d{6,14}$/.test(c)) editarProducto({ cod: c }, () => abrirProductos()); } };
+  $('gpEtiq').onclick = () => abrirEtiquetas();
   $('gpNuevo').onclick = () => editarProducto(null, () => abrirProductos($('gpQ') ? $('gpQ').value : q));
   if (matchMedia('(pointer:fine)').matches) $('gpQ').focus();
 }
@@ -3675,7 +3758,7 @@ function movsHTML(a, soloVer) {
     (m.proveedor ? ' · ' + esc(m.proveedor) : '') + (m.nota ? ' · <span class="mut">' + esc(m.nota) + '</span>' : '') +
     '<br><small class="mut">' + esc(m.us_nom || '') + (m.aut_nom && m.aut_nom !== m.us_nom ? ' · autorizó ' + esc(m.aut_nom) : '') + '</small></span>' +
     '<b class="' + (m.tipo === 'egreso' ? 'mal' : 'bien') + '">' + (m.tipo === 'egreso' ? '−' : '+') + plata(m.monto) + '</b>' +
-    (esAdmin() && !soloVer ? '<button data-anmov="' + esc(m.id) + '" class="peligro" title="Anular">✕</button>' : '') + '</div>').join('') + '</div>';
+    (esAdmin() && !soloVer && m.motivo !== 'fiado' ? '<button data-anmov="' + esc(m.id) + '" class="peligro" title="Anular">✕</button>' : '') + '</div>').join('') + '</div>';
 }
 function cierreFilas(c) {
   const n = (negocio && negocio.negocio) || {}, d = c.detalle || {}, F = [], N = Number;
@@ -3946,7 +4029,7 @@ async function verCajaTurno(d) {
   $('tcVolver').onclick = () => abrirTodasCajas();
   $('tcCierres').onclick = () => abrirCierres(d.caja === cajaAct().id ? undefined : d.caja);
   try {
-    const l = await api('ventas?select=id,numero,t,total,descuento,exento,desc_aut_nom,nota,medio,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom)' +
+    const l = await api('ventas?select=id,numero,t,total,descuento,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom)' +
       '&caja=eq.' + encodeURIComponent(d.caja) + '&cierre_id=is.null&order=numero.desc&limit=200');
     if (!$('tcVentas')) return;
     $('tcVentas').className = l.length ? 'lista-ventas lv' : 'vacio';
@@ -4122,7 +4205,7 @@ async function accionUsuario(a, id) {
 // Ingreso: entra plata a la caja (sencillo, aporte). Egreso: pago a proveedor o retiro de caja (el retiro de un vendedor lo
 // autoriza un administrador con su PIN, como los descuentos). Van a la base con pos_caja_mov (mismo id = no se duplica);
 // sin internet quedan en movCola (pos.movs.v1) y se envían con la cola de ventas. El cierre los suma / resta al efectivo.
-const MOTIVOS = { ingreso: 'Ingreso de efectivo', proveedor: 'Pago a proveedor', retiro: 'Retiro de caja', otro: 'Otro' };
+const MOTIVOS = { ingreso: 'Ingreso de efectivo', proveedor: 'Pago a proveedor', retiro: 'Retiro de caja', otro: 'Otro', fiado: 'Abono de fiado' };
 function abrirMov(tipo, motivo) {
   const egreso = tipo === 'egreso'; motivo = egreso ? (motivo || 'proveedor') : 'ingreso';
   const id = uuid(), admins = usuarios.filter(u => !u.del && u.rol === 'admin');
@@ -4255,6 +4338,370 @@ function movFilas(p) {
 }
 
 // ---------- inicio (botones grandes después del PIN) ----------
+// ---------- etiquetas de precio: núcleo (pedido del usuario, 2026-12-17) ----------
+// Mismo código en la Caja (pos/index.html) y en el Inventario (www/index.html): si cambias uno, cambia el otro.
+// Hoja carta (612 × 792 pt) con etiquetas para recortar: nombre, precio grande y código de barras
+// (EAN-13 / EAN-8 / UPC-A si el código es válido; si no, Code 128). Sin librerías.
+var ETQ_TAM = { chica: { n: 'Chica (24 por hoja)', col: 3, fil: 8 }, grande: { n: 'Grande (8 por hoja)', col: 2, fil: 4 } };
+var ETQ_C128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
+var ETQ_L = '0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011'.split(' ');
+var ETQ_PAR = 'LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL'.split(' ');
+function etqDigitoOk(c) {   // dígito verificador EAN/UPC
+  var s = 0, n = c.length;
+  for (var i = 0; i < n - 1; i++) s += Number(c[n - 2 - i]) * (i % 2 ? 1 : 3);
+  return (10 - s % 10) % 10 === Number(c[n - 1]);
+}
+// Barras como texto de módulos ('1' = negro). { m, txt, tipo } o null si no hay código.
+function etqBarras(cod) {
+  cod = String(cod || '').trim();
+  if (!cod) return null;
+  var inv = function (s) { return s.replace(/./g, function (b) { return b === '1' ? '0' : '1'; }); };
+  var R = ETQ_L.map(inv), G = R.map(function (s) { return s.split('').reverse().join(''); });
+  if (/^\d{12}$/.test(cod) && etqDigitoOk(cod)) cod = '0' + cod;            // UPC-A = EAN-13 con 0 adelante
+  if (/^\d{13}$/.test(cod) && etqDigitoOk(cod)) {
+    var p = ETQ_PAR[Number(cod[0])], m = '101';
+    for (var i = 1; i <= 6; i++) m += (p[i - 1] === 'L' ? ETQ_L : G)[Number(cod[i])];
+    m += '01010';
+    for (i = 7; i <= 12; i++) m += R[Number(cod[i])];
+    return { m: m + '101', txt: cod, tipo: 'EAN-13' };
+  }
+  if (/^\d{8}$/.test(cod) && etqDigitoOk(cod)) {
+    var e = '101';
+    for (i = 0; i < 4; i++) e += ETQ_L[Number(cod[i])];
+    e += '01010';
+    for (i = 4; i < 8; i++) e += R[Number(cod[i])];
+    return { m: e + '101', txt: cod, tipo: 'EAN-8' };
+  }
+  // Code 128: set C si son solo números (cantidad par), si no set B (ASCII 32..126)
+  var vals;
+  if (/^(\d\d)+$/.test(cod)) { vals = [105]; for (i = 0; i < cod.length; i += 2) vals.push(Number(cod.substr(i, 2))); }
+  else { vals = [104]; for (i = 0; i < cod.length; i++) { var k = cod.charCodeAt(i); vals.push(k >= 32 && k <= 126 ? k - 32 : 31); } }
+  var suma = vals[0]; for (i = 1; i < vals.length; i++) suma += vals[i] * i;
+  vals.push(suma % 103); vals.push(106);
+  var b = '';
+  vals.forEach(function (v) { ETQ_C128[v].split('').forEach(function (w, j) { b += (j % 2 ? '0' : '1').repeat(Number(w)); }); });
+  return { m: b, txt: cod, tipo: 'Code 128' };
+}
+function etqPrecio(n) { return '$' + Math.round(Number(n) || 0).toLocaleString('es-CL'); }
+function etqUnidad(u) { return u === 'kilo' ? 'el kilo' : u === 'litro' ? 'el litro' : u && u !== 'unidad' ? 'c/' + u : ''; }
+// Líneas de un texto que caben en w (máx. n líneas; la última con "…")
+function etqLineas(ctx, t, w, n) {
+  var pal = String(t || '').split(/\s+/).filter(Boolean), out = [], l = '';
+  pal.forEach(function (p) { var x = l ? l + ' ' + p : p; if (ctx.measureText(x).width <= w || !l) l = x; else { out.push(l); l = p; } });
+  if (l) out.push(l);
+  if (out.length > n) { out = out.slice(0, n); var u = out[n - 1]; while (u.length > 1 && ctx.measureText(u + '…').width > w) u = u.slice(0, -1); out[n - 1] = u + '…'; }
+  return out.map(function (x) { while (x.length > 1 && ctx.measureText(x).width > w) x = x.slice(0, -1); return x; });
+}
+// Dibuja las hojas: lista = [{ nom, marca, pre, uni, cod }] → canvas (uno por hoja)
+var ETQ_ESC = 2.5;   // píxeles por punto (≈ 180 ppp)
+function etqHojas(lista, tam) {
+  var T = ETQ_TAM[tam] || ETQ_TAM.chica, M = 18, W = 612, H = 792, cw = (W - 2 * M) / T.col, ch = (H - 2 * M) / T.fil, porHoja = T.col * T.fil, hojas = [];
+  var g = tam === 'grande', F = 'Helvetica, Arial, sans-serif';
+  for (var h = 0; h < lista.length; h += porHoja) {
+    var c = document.createElement('canvas'); c.width = Math.round(W * ETQ_ESC); c.height = Math.round(H * ETQ_ESC);
+    var x = c.getContext('2d'); x.scale(ETQ_ESC, ETQ_ESC); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic';
+    lista.slice(h, h + porHoja).forEach(function (p, i) {
+      var cx = M + (i % T.col) * cw, cy = M + Math.floor(i / T.col) * ch, pad = g ? 12 : 7, w = cw - 2 * pad, y = cy + pad;
+      x.save(); x.strokeStyle = '#bbb'; x.lineWidth = 0.6; x.setLineDash([3, 3]); x.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1); x.restore();
+      var b = etqBarras(p.cod), bh = b ? (g ? 46 : 20) : 0, bt = b ? (g ? 11 : 7) : 0;
+      x.fillStyle = '#000'; x.font = 'bold ' + (g ? 17 : 10) + 'px ' + F;
+      var ls = etqLineas(x, p.nom, w, 2), lh = g ? 20 : 11.5;
+      ls.forEach(function (l, k) { x.fillText(l, cx + pad, y + lh * (k + 1) - (g ? 4 : 2)); });
+      y += lh * ls.length;
+      if (p.marca && g) { x.font = '12px ' + F; x.fillStyle = '#555'; x.fillText(etqLineas(x, p.marca, w, 1)[0], cx + pad, y + 12); y += 15; x.fillStyle = '#000'; }
+      // precio: lo más grande que quepa en el espacio libre
+      var libre = cy + ch - pad - bh - bt - (b ? 3 : 0) - y, un = etqUnidad(p.uni), pr = etqPrecio(p.pre);
+      var fs = Math.min(libre * 0.95, g ? 58 : 30); x.font = 'bold ' + fs + 'px ' + F;
+      var unW = 0; if (un) { x.font = (g ? 13 : 8) + 'px ' + F; unW = x.measureText(' ' + un).width; x.font = 'bold ' + fs + 'px ' + F; }
+      while (fs > 8 && x.measureText(pr).width + unW > w) { fs -= 1; x.font = 'bold ' + fs + 'px ' + F; }
+      var py = y + (libre + fs * 0.72) / 2;
+      x.fillText(pr, cx + pad, py);
+      if (un) { var pw = x.measureText(pr).width; x.font = (g ? 13 : 8) + 'px ' + F; x.fillStyle = '#333'; x.fillText(' ' + un, cx + pad + pw, py); x.fillStyle = '#000'; }
+      if (b) {
+        var mod = Math.min(g ? 1.6 : 0.9, w / (b.m.length + 10)), bw = mod * b.m.length, bx = cx + pad + (w - bw) / 2, by = cy + ch - pad - bh - bt;
+        for (var k = 0; k < b.m.length; k++) if (b.m[k] === '1') { var e = k; while (b.m[e + 1] === '1') e++; x.fillRect(bx + k * mod, by, (e - k + 1) * mod, bh); k = e; }
+        x.font = (g ? 10 : 6.5) + 'px ' + F; x.textAlign = 'center'; x.fillText(b.txt, cx + cw / 2, by + bh + bt - 1); x.textAlign = 'left';
+      }
+    });
+    hojas.push(c);
+  }
+  return hojas;
+}
+// PDF de varias hojas (cada una es una imagen JPEG que la cubre entera)
+function etqPdfPaginas(paginas, w, h) {
+  var partes = [], pos = [], largo = 0;
+  var add = function (p) { if (typeof p === 'string') p = new TextEncoder().encode(p); partes.push(p); largo += p.length; };
+  var obj = function (n, cuerpo) { pos[n] = largo; add(n + ' 0 obj\n'); cuerpo(); add('\nendobj\n'); };
+  var dibujo = 'q ' + w + ' 0 0 ' + h + ' 0 0 cm /Im0 Do Q', n = paginas.length, total = 3 + 3 * n;
+  add('%PDF-1.4\n'); add(new Uint8Array([37, 226, 227, 207, 211, 10]));
+  obj(1, function () { add('<< /Type /Catalog /Pages 2 0 R >>'); });
+  obj(2, function () { add('<< /Type /Pages /Kids [' + paginas.map(function (p, k) { return (3 + 3 * k) + ' 0 R'; }).join(' ') + '] /Count ' + n + ' >>'); });
+  paginas.forEach(function (p, k) {
+    var a = 3 + 3 * k;
+    obj(a, function () { add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im0 ' + (a + 1) + ' 0 R >> >> /Contents ' + (a + 2) + ' 0 R >>'); });
+    obj(a + 1, function () { add('<< /Type /XObject /Subtype /Image /Width ' + p.px + ' /Height ' + p.py + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + p.jpg.length + ' >>\nstream\n'); add(p.jpg); add('\nendstream'); });
+    obj(a + 2, function () { add('<< /Length ' + dibujo.length + ' >>\nstream\n' + dibujo + '\nendstream'); });
+  });
+  var xref = largo, l = [];
+  for (var i = 1; i < total; i++) l.push(String(pos[i]).padStart(10, '0') + ' 00000 n \n');
+  add('xref\n0 ' + total + '\n0000000000 65535 f \n' + l.join('') + 'trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  var out = new Uint8Array(largo), j = 0; partes.forEach(function (p) { out.set(p, j); j += p.length; });
+  return out;
+}
+async function etqPDF(lista, tam) {
+  var pags = [];
+  for (var c of etqHojas(lista, tam)) {
+    var bl = await new Promise(function (ok, mal) { c.toBlob(function (b) { b ? ok(b) : mal(new Error('No se pudo crear la imagen')); }, 'image/jpeg', 0.92); });
+    pags.push({ jpg: new Uint8Array(await bl.arrayBuffer()), px: c.width, py: c.height });
+  }
+  return new Blob([etqPdfPaginas(pags, 612, 792)], { type: 'application/pdf' });
+}
+// Precios ya impresos en este equipo ({ id: precio }): qué productos cambiaron de precio desde la última vez
+function etqEstado(p, impresos) { var v = impresos[p.id]; return v == null ? 'nuevo' : Number(v) !== Number(p.pre) ? 'cambio' : 'igual'; }
+// Etiquetas en la Caja (admin): Productos → "Etiquetas de precio" o Menú → Administración. Recuerda en este equipo el precio
+// impreso de cada producto (pos.etiq.v1) para ofrecer primero los que cambiaron de precio.
+function abrirEtiquetas() {
+  if (!esAdmin()) return toast('Solo un administrador puede imprimir etiquetas');
+  const imp = leer(K.etiq, {}), todos = Object.values(productos.p || {}).filter(p => !p.del).sort((a, b) => a.nom.localeCompare(b.nom, 'es'));
+  const nCambio = todos.filter(p => etqEstado(p, imp) === 'cambio').length;
+  let fil = nCambio ? 'cambio' : 'todos', tam = 'chica';
+  const sel = new Set(fil === 'cambio' ? todos.filter(p => etqEstado(p, imp) === 'cambio').map(p => p.id) : []);
+  ventana('<div class="v-cab"><h2>' + ico('etiqueta') + ' Etiquetas de precio</h2></div>' +
+    '<p class="mut v-intro">Elige los productos y se arma un PDF tamaño carta para imprimir y recortar: nombre, precio y código de barras.</p>' +
+    (nCambio ? '<div class="aviso" id="etAviso">' + nCambio + (nCambio === 1 ? ' producto cambió' : ' productos cambiaron') + ' de precio desde la última vez que imprimiste sus etiquetas.</div>' : '') +
+    '<div class="seg" id="etFil"><button data-v="cambio">Cambiaron de precio (' + nCambio + ')</button><button data-v="nuevo">Nunca impresos</button><button data-v="todos">Todos</button></div>' +
+    '<div class="fila"><input id="etQ" autocomplete="off" placeholder="Buscar producto"><button id="etTodos" style="flex:none">Marcar todos</button><button id="etNinguno" style="flex:none">Ninguno</button></div>' +
+    '<div id="etLista" class="lista-ventas lp etq-lista"></div>' +
+    '<div class="titulo">Tamaño</div><div class="seg" id="etTam">' + Object.entries(ETQ_TAM).map(([k, t]) => '<button data-v="' + k + '">' + t.n + '</button>').join('') + '</div>' +
+    '<div class="botones ed-bot"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="etOk">Crear PDF</button></div>', 'ancha ed-v');
+  const visibles = () => { const q = norm($('etQ').value.trim());
+    return todos.filter(p => (fil === 'todos' || etqEstado(p, imp) === fil) && (!q || norm(p.nom).includes(q) || String(p.cod || '').includes(q))); };
+  const pintar = () => {
+    $('etFil').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('sel', b.dataset.v === fil));
+    $('etTam').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('sel', b.dataset.v === tam));
+    const l = visibles();
+    $('etLista').innerHTML = l.length ? l.slice(0, 300).map(p => { const e = etqEstado(p, imp);
+      return '<label class="etq-it"><input type="checkbox" data-id="' + esc(p.id) + '"' + (sel.has(p.id) ? ' checked' : '') + '><span class="lv-d"><b>' + esc(p.nom) + '</b><small>' +
+        esc(p.cod || 'Sin código') + (e === 'cambio' ? ' · antes ' + plata(imp[p.id]) : e === 'nuevo' ? ' · nunca impresa' : '') + '</small></span><b>' + plata(p.pre) + '</b></label>'; }).join('')
+      : '<div class="vacio">' + (fil === 'cambio' ? 'Ningún producto cambió de precio desde la última impresión.' : 'No hay productos.') + '</div>';
+    $('etLista').querySelectorAll('[data-id]').forEach(c => c.onchange = () => { c.checked ? sel.add(c.dataset.id) : sel.delete(c.dataset.id); pintarBoton(); });
+    pintarBoton();
+  };
+  const pintarBoton = () => { const n = sel.size, h = Math.ceil(n / (ETQ_TAM[tam].col * ETQ_TAM[tam].fil));
+    $('etOk').textContent = n ? 'Crear PDF · ' + n + (n === 1 ? ' etiqueta' : ' etiquetas') + ' (' + h + (h === 1 ? ' hoja' : ' hojas') + ')' : 'Crear PDF'; };
+  $('etFil').onclick = ev => { const b = ev.target.closest('[data-v]'); if (b) { fil = b.dataset.v; pintar(); } };
+  $('etTam').onclick = ev => { const b = ev.target.closest('[data-v]'); if (b) { tam = b.dataset.v; pintar(); } };
+  $('etQ').oninput = pintar;
+  $('etTodos').onclick = () => { visibles().forEach(p => sel.add(p.id)); pintar(); };
+  $('etNinguno').onclick = () => { sel.clear(); pintar(); };
+  $('etOk').onclick = async e => {
+    const l = todos.filter(p => sel.has(p.id));
+    if (!l.length) return toast('Marca los productos que quieres imprimir');
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'Preparando…';
+    try {
+      const blob = await etqPDF(l, tam);
+      window.__ultimoPDF = blob;
+      l.forEach(p => { imp[p.id] = p.pre; }); guardar(K.etiq, imp);
+      await compartirArchivo(blob, 'Etiquetas-' + new Date().toISOString().slice(0, 10) + '.pdf', 'Etiquetas de precio');
+      toast(l.length + (l.length === 1 ? ' etiqueta lista' : ' etiquetas listas') + ' para imprimir');
+    } catch (err) { toast('No se pudo crear el PDF: ' + err.message, 5000); }
+    if ($('etOk')) { b.disabled = false; pintar(); }
+  };
+  pintar();
+}
+
+// ---------- fiado (Caja 1.32, pedido del usuario) ----------
+// Lista propia de clientes (no es la de Guías) con lo que deben. Se guarda en este equipo (pos.fiado.v1) para vender al fiado
+// sin internet; el saldo de verdad lo calcula la base (fiado_saldos). Un vendedor necesita el PIN de un admin (abrirCobro).
+const fiadoLista = () => fiado.l || [];
+function fiadoGuardar() { guardar(K.fiado, fiado); }
+// Clientes creados en este equipo que la base aún no tiene (su venta está en la cola)
+const fiadoPendientes = () => cola.filter(r => r.estado === 'pendiente' && r.venta.fiado).map(r => r.venta.fiado);
+async function cargarFiado() {
+  const l = await rpc('fiado_saldos');
+  const ids = new Set((l || []).map(c => c.id));
+  // lo que está en la cola sin enviar aún no está en el saldo de la base
+  const pend = cola.filter(r => r.estado === 'pendiente' && r.venta.fiado);
+  const lista = (l || []).map(c => Object.assign({}, c, { saldo: Number(c.saldo) + pend.filter(r => r.venta.fiado.cliente === c.id).reduce((a, r) => a + Number(r.total), 0) }));
+  pend.forEach(r => { const f = r.venta.fiado; if (!ids.has(f.cliente)) { ids.add(f.cliente); lista.push({ id: f.cliente, nom: f.nom, tel: f.tel || '', tope: 0, saldo: pend.filter(x => x.venta.fiado.cliente === f.cliente).reduce((a, x) => a + Number(x.total), 0), nuevo: 1 }); } });
+  fiado = { t: Date.now(), l: lista }; fiadoGuardar();
+  return lista;
+}
+function fiadoAnotar(f, total) {
+  let c = fiadoLista().find(x => x.id === f.cliente);
+  if (!c) { c = { id: f.cliente, nom: f.nom, tel: f.tel || '', tope: 0, saldo: 0, nuevo: 1 }; fiado.l = fiadoLista().concat(c); }
+  c.saldo = Number(c.saldo || 0) + Number(total); c.ult = new Date().toISOString(); fiadoGuardar();
+}
+function fiadoSaldo(id, saldo) {
+  const c = fiadoLista().find(x => x.id === id); if (!c) return;
+  const pend = cola.filter(r => r.estado === 'pendiente' && r.venta.fiado && r.venta.fiado.cliente === id).reduce((a, r) => a + Number(r.total), 0);
+  c.saldo = Number(saldo) + pend; delete c.nuevo; fiadoGuardar();
+}
+const fiadoDeuda = () => fiadoLista().filter(c => Number(c.saldo) > 0);
+const fiadoResumen = () => { const d = fiadoDeuda(); return d.length ? d.length + (d.length === 1 ? ' cliente debe ' : ' clientes deben ') + plata(d.reduce((a, c) => a + Number(c.saldo), 0)) : 'Lo que deben los clientes'; };
+const haceDias = t => { if (!t) return ''; const d = Math.floor((Date.now() - new Date(t)) / 864e5); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : 'hace ' + d + ' días'; };
+const saldoTxt = n => Number(n) > 0 ? plata(n) : Number(n) < 0 ? plata(-n) + ' a favor' : 'Al día';
+
+async function abrirFiado(q) {
+  let err = '';
+  const pintar = () => {
+    if (!$('fdLista')) return;
+    const t = norm($('fdQ').value.trim()), todos = $('fdTodos').checked;
+    const l = fiadoLista().filter(c => !c.del || Number(c.saldo)).filter(c => todos || t || Number(c.saldo) !== 0)
+      .filter(c => !t || norm(c.nom).includes(t) || String(c.tel || '').includes(t))
+      .sort((a, b) => Number(b.saldo) - Number(a.saldo) || a.nom.localeCompare(b.nom, 'es'));
+    const d = fiadoDeuda(), tot = d.reduce((a, c) => a + Number(c.saldo), 0);
+    $('fdTotal').textContent = plata(tot);
+    $('fdN').textContent = d.length + (d.length === 1 ? ' cliente debe' : ' clientes deben') + (err ? ' · ' + err : '');
+    $('fdLista').className = l.length ? 'lista-ventas lv' : 'vacio';
+    $('fdLista').innerHTML = l.length ? l.map(c => '<button data-fc="' + esc(c.id) + '"><span class="lv-h"><i class="ini">' + esc(inicial(c.nom)) + '</i></span><span class="lv-d"><b>' + esc(c.nom) + '</b>' +
+        (Number(c.tope) > 0 && Number(c.saldo) > Number(c.tope) ? ' <em class="pill mal">Pasó el tope</em>' : '') +
+        '<small>' + [c.tel ? esc(c.tel) : '', c.ult_abono ? 'último abono ' + haceDias(c.ult_abono) : c.ult ? 'última compra ' + haceDias(c.ult) : '', Number(c.tope) > 0 ? 'tope ' + plata(c.tope) : ''].filter(Boolean).join(' · ') + '</small></span>' +
+        '<b class="lv-t ' + (Number(c.saldo) > 0 ? 'debe' : 'al-dia') + '">' + saldoTxt(c.saldo) + '</b></button>').join('')
+      : t ? 'No hay clientes con ese nombre.' : 'Ningún cliente debe. Para anotar un fiado, en el cobro elige la forma de pago «Fiado».';
+    $('fdLista').querySelectorAll('[data-fc]').forEach(b => b.onclick = () => verClienteFiado(b.dataset.fc));
+  };
+  ventana('<div class="v-cab"><h2>' + ico('cuaderno') + ' Fiado</h2><button id="fdAct" title="Actualizar">↻</button></div>' +
+    '<p class="mut v-intro">Lo que deben los clientes. Toca uno para ver su cuenta, recibir un abono o mandarle el detalle.</p>' +
+    '<div class="resumen hero"><div class="h-tot"><span>Total por cobrar</span><b id="fdTotal">$0</b><small id="fdN"></small></div></div>' +
+    '<div class="fila"><input id="fdQ" autocomplete="off" placeholder="Buscar cliente por nombre o teléfono" value="' + esc(q || '') + '"><button id="fdNuevo" style="flex:none">＋ Nuevo cliente</button></div>' +
+    '<label class="check"><input type="checkbox" id="fdTodos"> Ver también los que están al día</label>' +
+    '<div id="fdLista" class="vacio">Cargando…</div><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+  $('fdQ').oninput = pintar; $('fdTodos').onchange = pintar;
+  $('fdAct').onclick = () => abrirFiado($('fdQ').value);
+  $('fdNuevo').onclick = () => editarClienteFiado(null, $('fdQ').value.trim());
+  pintar();
+  try { await cargarFiado(); }
+  catch (e) { err = e instanceof ErrorRed ? 'sin internet: saldos de ' + (fiado.t ? fechaHora(fiado.t) : 'antes') : e.message; }
+  pintar();
+}
+
+async function verClienteFiado(id) {
+  const c = fiadoLista().find(x => x.id === id);
+  if (!c) return abrirFiado();
+  const adm = esAdmin(), debe = Number(c.saldo) > 0;
+  ventana('<div class="v-cab"><h2>' + ico('cuaderno') + ' ' + esc(c.nom) + '</h2></div>' +
+    '<p class="mut v-intro">' + [c.tel ? 'Tel. ' + esc(c.tel) : '', Number(c.tope) > 0 ? 'Tope ' + plata(c.tope) : 'Sin tope', c.nota ? esc(c.nota) : ''].filter(Boolean).join(' · ') + '</p>' +
+    '<div class="resumen hero"><div class="h-tot"><span>' + (Number(c.saldo) < 0 ? 'Saldo a favor' : 'Debe') + '</span><b id="fcSaldo">' + plata(Math.abs(Number(c.saldo) || 0)) + '</b>' +
+      (Number(c.tope) > 0 && Number(c.saldo) > Number(c.tope) ? '<div class="h-nota mal">Pasó su tope de ' + plata(c.tope) + '</div>' : '') + '</div></div>' +
+    '<div class="botones"><button class="pri" id="fcAbono"' + (debe ? '' : ' disabled') + '>' + ico('entra') + ' Recibir un abono</button><button id="fcCompartir">Compartir su cuenta</button>' +
+      (c.tel ? '<button id="fcWsp">Enviar por WhatsApp</button>' : '') + (adm ? '<button id="fcEditar">Editar</button>' : '') + '</div>' +
+    '<div class="aviso" id="fcAviso"></div>' +
+    '<div class="titulo">Movimientos</div><div id="fcMovs" class="vacio">Cargando…</div>' +
+    '<div class="botones"><button id="fcVolver">Volver al fiado</button>' + (adm && !debe && !c.nuevo ? '<button class="peligro" id="fcQuitar">Quitar cliente</button>' : '') +
+      '<button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+  $('fcVolver').onclick = () => abrirFiado();
+  $('fcAbono').onclick = () => abonarFiado(c);
+  if ($('fcEditar')) $('fcEditar').onclick = () => editarClienteFiado(c);
+  if ($('fcQuitar')) $('fcQuitar').onclick = () => confirmar('Se quitará a ' + c.nom + ' de la lista del fiado. Su historial queda guardado.', 'Quitar cliente', async () => {
+    try { await rpc('fiado_cliente_guardar', { p: conPase({ us: usuario.id, id: c.id, del: true }) }); fiado.l = fiadoLista().filter(x => x.id !== c.id); fiadoGuardar(); toast(c.nom + ' quitado del fiado'); abrirFiado(); }
+    catch (e) { toast(e.message, 5000); verClienteFiado(c.id); }
+  });
+  let movs = [];
+  const compartir = wsp => {
+    const txt = estadoCuentaTxt(c, movs);
+    if (!wsp) return compartirTexto(txt, 'Cuenta de ' + c.nom);
+    let n = String(c.tel).replace(/\D/g, ''); if (n.length === 9) n = '56' + n; else if (n.length === 8) n = '569' + n;
+    window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(txt), '_blank');
+  };
+  $('fcCompartir').onclick = () => compartir(false);
+  if ($('fcWsp')) $('fcWsp').onclick = () => compartir(true);
+  if (c.nuevo) { $('fcMovs').className = 'vacio'; $('fcMovs').textContent = 'Su primera compra se está enviando (sin internet). Los movimientos se verán al volver la conexión.'; return; }
+  try { movs = await api('fiado_movs?select=*&cliente=eq.' + encodeURIComponent(c.id) + '&order=t.desc&limit=200'); }
+  catch (e) { if ($('fcMovs')) { $('fcMovs').className = ''; $('fcMovs').innerHTML = '<div class="estado mal">' + esc(e instanceof ErrorRed ? 'Necesitas internet para ver los movimientos.' : e.message) + '</div>'; } return; }
+  if (!$('fcMovs')) return;
+  $('fcMovs').className = movs.length ? 'lista-ventas lv fd-movs' : 'vacio';
+  $('fcMovs').innerHTML = movs.length ? movs.map(m => {
+    const ab = m.tipo === 'abono';
+    return '<div class="item' + (m.anulado ? ' anulado' : '') + '"><span class="lv-h">' + new Date(m.t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' }) + '</span><span class="lv-d"><b>' +
+      (ab ? 'Abono · ' + esc(MEDIOS[m.medio] || m.medio || '') : 'Compra' + (m.venta_num ? ' N° ' + m.venta_num : '')) + '</b>' + (m.anulado ? ' <em class="pill mal">Anulado</em>' : '') +
+      '<small>' + [fechaHora(m.t), esc(m.us_nom || ''), !ab && m.aut_nom && m.aut_nom !== m.us_nom ? 'autorizó ' + esc(m.aut_nom) : !ab && !m.aut_nom ? '⚠ sin autorización' : '', m.nota ? esc(m.nota) : ''].filter(Boolean).join(' · ') + '</small></span>' +
+      '<b class="lv-t ' + (ab ? 'bien' : '') + '">' + (ab ? '−' : '+') + plata(m.monto) + '</b>' +
+      (ab && adm && !m.anulado ? '<button data-anab="' + esc(m.id) + '" class="peligro" title="Anular abono">✕</button>' : '') + '</div>';
+  }).join('') : 'Sin movimientos.';
+  $('fcMovs').querySelectorAll('[data-anab]').forEach(b => b.onclick = () => {
+    const m = movs.find(x => x.id === b.dataset.anab);
+    confirmar('Se anulará el abono de ' + plata(m.monto) + (m.medio === 'efectivo' ? ' y saldrá del efectivo de la caja' : '') + '. ' + c.nom + ' volverá a deber ese monto.', 'Anular abono', async () => {
+      try { const r = await rpc('fiado_abono_anular', { p: conPase({ id: m.id, us: usuario.id, us_nom: usuario.nom }) }); fiadoSaldo(c.id, r.saldo); toast('Abono anulado'); }
+      catch (e) { toast(e.message, 5000); }
+      verClienteFiado(c.id);
+    });
+  });
+}
+
+function estadoCuentaTxt(c, movs) {
+  const neg = (negocio && negocio.negocio && negocio.negocio.nombre) || 'El Timonel';
+  const l = (movs || []).filter(m => !m.anulado).slice(0, 15);
+  return 'Cuenta de ' + c.nom + ' · ' + neg + '\n' + new Date().toLocaleDateString('es-CL') + '\n\n' +
+    (Number(c.saldo) > 0 ? 'Total que debe: ' + plata(c.saldo) : Number(c.saldo) < 0 ? 'Saldo a favor: ' + plata(-c.saldo) : 'No tiene deuda. ¡Gracias!') +
+    (l.length ? '\n\nÚltimos movimientos:\n' + l.map(m => new Date(m.t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' }) + ' ' +
+      (m.tipo === 'abono' ? 'Abono (' + (MEDIOS[m.medio] || m.medio) + ') −' : 'Compra' + (m.venta_num ? ' N° ' + m.venta_num : '') + ' ') + plata(m.monto)).join('\n') : '');
+}
+
+function abonarFiado(c) {
+  const id = uuid(); let medio = 'efectivo';
+  ventana('<div class="v-cab mv-cab t-verde"><i class="mv-ic">' + ico('entra') + '</i><h2>Abono de ' + esc(c.nom) + '<small class="mut">Debe ' + plata(c.saldo) + ' · ' + esc(cajaAct().nom) + '</small></h2></div>' +
+    '<label for="faMonto">Monto que paga</label><input id="faMonto" class="mv-monto" inputmode="numeric" autocomplete="off" placeholder="$0">' +
+    '<div class="billetes"><button type="button" id="faTodo">Todo ' + plata(c.saldo) + '</button></div>' +
+    '<div class="titulo">Cómo paga</div><div class="seg" id="faMed">' + ['efectivo', 'debito', 'transferencia'].map(m => '<button type="button" data-v="' + m + '">' + MEDIOS[m] + '</button>').join('') + '</div>' +
+    '<p class="mut" id="faInfo"></p>' +
+    '<label for="faNota">Nota (opcional)</label><input id="faNota" maxlength="200" autocomplete="off">' +
+    '<div class="aviso" id="faAviso"></div>' +
+    '<div class="botones cobro-bot"><button id="faVolver">Volver</button><button class="pri" id="faOk">Registrar abono</button></div>', 'cobro-v');
+  const pintar = () => {
+    $('faMed').querySelectorAll('[data-v]').forEach(b => b.classList.toggle('sel', b.dataset.v === medio));
+    const m = leerNum($('faMonto').value);
+    $('faInfo').textContent = (medio === 'efectivo' ? 'Entra al efectivo de la caja. ' : '') + (m > 0 && m <= Number(c.saldo) ? 'Quedará debiendo ' + plata(Number(c.saldo) - Math.round(m)) + '.' : '');
+  };
+  $('faMed').onclick = ev => { const b = ev.target.closest('[data-v]'); if (b) { medio = b.dataset.v; pintar(); } };
+  $('faTodo').onclick = () => { $('faMonto').value = Math.round(c.saldo); pintar(); };
+  $('faMonto').oninput = pintar;
+  $('faVolver').onclick = () => verClienteFiado(c.id);
+  ['faMonto', 'faNota'].forEach(x => $(x).onkeydown = e => { if (e.key === 'Enter') $('faOk').click(); });
+  $('faOk').onclick = async () => {
+    const m = leerNum($('faMonto').value);
+    if (!(m > 0)) return $('faAviso').textContent = 'Escribe el monto que paga';
+    if (Math.round(m) > Number(c.saldo)) return $('faAviso').textContent = 'Debe ' + plata(c.saldo) + ': el abono no puede ser mayor';
+    $('faOk').disabled = true; $('faAviso').textContent = '';
+    try {
+      const r = await rpc('fiado_abonar', { p: conPase({ id, cliente: c.id, monto: Math.round(m), medio, caja: cajaAct().id, us: usuario.id, us_nom: usuario.nom, nota: $('faNota').value.trim() }) });
+      fiadoSaldo(c.id, r.saldo); c.ult_abono = new Date().toISOString(); fiadoGuardar();
+      if (medio === 'efectivo' && escritorio() && ajustesImp().cajon) abrirCajon(true);
+      toast('Abono de ' + plata(m) + ' registrado. ' + (Number(r.saldo) > 0 ? 'Queda debiendo ' + plata(r.saldo) : c.nom + ' quedó al día'), 5000);
+      verClienteFiado(c.id);
+    } catch (e) {
+      if ($('faOk')) { $('faOk').disabled = false; $('faAviso').textContent = e instanceof ErrorRed ? 'Necesitas internet para registrar el abono.' : e.message; }
+    }
+  };
+  pintar(); $('faMonto').focus();
+}
+
+function editarClienteFiado(c, nomIni) {
+  const adm = esAdmin(), id = c ? c.id : uuid();
+  ventana('<div class="v-cab"><h2>' + ico('cuaderno') + ' ' + (c ? 'Editar cliente' : 'Nuevo cliente del fiado') + '</h2></div>' +
+    '<div class="ed-sec"><label for="feNom">Nombre</label><input id="feNom" maxlength="80" autocomplete="off" value="' + esc(c ? c.nom : nomIni || '') + '">' +
+    '<label for="feTel">Teléfono (para mandarle su cuenta por WhatsApp)</label><input id="feTel" inputmode="tel" maxlength="30" autocomplete="off" value="' + esc(c ? c.tel || '' : '') + '">' +
+    '<label for="feNota">Nota (opcional)</label><input id="feNota" maxlength="200" autocomplete="off" placeholder="Ej.: paga los viernes" value="' + esc(c ? c.nota || '' : '') + '">' +
+    (adm ? '<label for="feTope">Tope de deuda (opcional)</label><input id="feTope" inputmode="numeric" autocomplete="off" placeholder="Sin tope" value="' + (c && Number(c.tope) ? Math.round(c.tope) : '') + '">' +
+      '<p class="mut">Si con una venta pasa este monto, la Caja avisa y lo tiene que autorizar un administrador.</p>' : '') + '</div>' +
+    '<div class="aviso" id="feAviso"></div>' +
+    '<div class="botones ed-bot"><button id="feVolver">Volver</button><button class="pri" id="feOk">Guardar</button></div>', 'ancha ed-v');
+  $('feVolver').onclick = () => c ? verClienteFiado(c.id) : abrirFiado();
+  $('feOk').onclick = async () => {
+    const nom = $('feNom').value.trim(), tope = adm ? leerNum($('feTope').value) : c ? Number(c.tope) || 0 : 0;
+    if (!nom) return $('feAviso').textContent = 'Escribe el nombre del cliente';
+    if (tope != null && tope < 0) return $('feAviso').textContent = 'Tope no válido';
+    $('feOk').disabled = true;
+    try {
+      const r = await rpc('fiado_cliente_guardar', { p: conPase({ us: usuario.id, id, nom, tel: $('feTel').value.trim(), nota: $('feNota').value.trim(), tope: Math.round(tope || 0) }) });
+      const x = fiadoLista().find(k => k.id === id), nuevo = { id, nom: r.nom, tel: r.tel, nota: r.nota, tope: Number(r.tope), saldo: Number(r.saldo) };
+      if (x) Object.assign(x, nuevo); else fiado.l = fiadoLista().concat(nuevo);
+      fiadoGuardar(); toast('Cliente guardado'); verClienteFiado(id);
+    } catch (e) { if ($('feOk')) { $('feOk').disabled = false; $('feAviso').textContent = e instanceof ErrorRed ? 'Necesitas internet para guardar el cliente.' : e.message; } }
+  };
+  $('feNom').focus();
+}
+
 function pintarInicio() {
   const adm = esAdmin(), n = negocio && negocio.negocio, enCarro = carro.reduce((t, i) => t + 1, 0);
   const pend = cola.filter(v => v.estado !== 'ok').length, sinStock = stockPendiente().length;
@@ -4271,6 +4718,7 @@ function pintarInicio() {
     b('iEgreso', 'sale', 'Egreso de efectivo', 'Pago a proveedor o retiro' + (movCola.length ? ' · ' + movCola.length + ' por enviar' : ''), 't-rojo') +
     b('iVentas', 'recibo', 'Ventas del día', pend ? pend + ' por enviar' : '', 't-azul') +
     b('iCierre', 'candado', 'Cierre de caja', cajaAct().nom, 't-gris') +
+    b('iFiado', 'cuaderno', 'Fiado', fiadoResumen(), 't-ambar') +
     (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + (tieneInventario() ? (nBajo => b('iInv', 'caja', 'Stock', nBajo ? nBajo + (nBajo === 1 ? ' producto' : ' productos') + ' bajo el mínimo' : 'Ingresar mercadería y contar', nBajo ? 'aviso-i t-ambar' : 't-verde'))(stockBajo().length) : '') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') +
       (listaCajas().length > 1 ? b('iTodas', 'monitor', 'Todas las cajas', listaCajas().length + ' cajas · turnos y cierres', 't-azul') : '') : '') +
     (adm && respToca() && !respaldando ? b('iRespaldo', 'respaldo', respToca() === 'nuevo' ? 'Hacer un respaldo' : 'Respaldo pendiente', respToca() === 'nuevo' ? 'Planilla con todos los datos' : 'Último: ' + respCorto(respInfo().t), 'aviso-i t-verde') : '') +
@@ -4279,6 +4727,7 @@ function pintarInicio() {
   $('iVender').onclick = () => pantalla('pVenta');
   $('iVentas').onclick = () => abrirVentas();
   $('iCierre').onclick = () => abrirCierre();
+  $('iFiado').onclick = () => abrirFiado();
   const si = (id, f) => { if ($(id)) $(id).onclick = f; };
   si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iTodas', () => abrirTodasCajas()); si('iRespaldo', abrirRespaldo); si('iInv', () => { if (stockBajo().length) invFiltro = 'bajo'; abrirInvStock(); });
   $('iIngreso').onclick = () => abrirMov('ingreso'); $('iEgreso').onclick = () => abrirMov('egreso');
@@ -4302,10 +4751,10 @@ $('hMenu').onclick = () => {
     (enInicio ? it('mVender', 'carro', 'Vender', 'Escanea o busca') : it('mInicio', 'home', 'Inicio', 'Botones grandes')) +
     it('mVentas', 'recibo', 'Ventas del día', 'Comprobantes', 't-azul') +
     it('mIngreso', 'entra', 'Ingreso de efectivo', 'Sencillo, aporte…', 't-verde') + it('mEgreso', 'sale', 'Egreso de efectivo', 'Proveedor o retiro', 't-rojo') +
-    it('mCierre', 'candado', 'Cierre de caja', cj, 't-gris') + '</div>' +
+    it('mCierre', 'candado', 'Cierre de caja', cj, 't-gris') + it('mFiado', 'cuaderno', 'Fiado', esc(fiadoResumen()), 't-ambar') + '</div>' +
     (adm ? '<div class="titulo">Administración</div><div class="menu-lista">' + it('mInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') + it('mTodas', 'monitor', 'Todas las cajas', 'Turno abierto y cierres de cada caja', 't-azul') + it('mCajas', 'monitor', 'Cajas', 'Este equipo: ' + cj, 't-azul') +
       (escritorio() ? it('mImpresora', 'imprimir', 'Impresora y cajón', '', 't-gris') + it('mCajon', 'billete', 'Abrir cajón', '', 't-verde') : '') +
-      it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + (tieneInventario() ? it('mInv', 'caja', 'Stock', stockBajo().length ? stockBajo().length + ' bajo el mínimo' : 'Ingresar mercadería y contar', 't-verde') : '') +
+      it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + it('mEtiquetas', 'etiqueta', 'Etiquetas de precio', 'PDF para imprimir y recortar', 't-ambar') + (tieneInventario() ? it('mInv', 'caja', 'Stock', stockBajo().length ? stockBajo().length + ' bajo el mínimo' : 'Ingresar mercadería y contar', 't-verde') : '') +
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
       it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
@@ -4318,6 +4767,7 @@ $('hMenu').onclick = () => {
   $('mVentas').onclick = () => abrirVentas();
   $('mIngreso').onclick = () => abrirMov('ingreso'); $('mEgreso').onclick = () => abrirMov('egreso');
   $('mCierre').onclick = () => abrirCierre();
+  $('mFiado').onclick = () => abrirFiado();
   if ($('mCajas')) $('mCajas').onclick = abrirCajas;
   if ($('mInforme')) $('mInforme').onclick = abrirInforme;
   if ($('mTodas')) $('mTodas').onclick = () => abrirTodasCajas();
@@ -4327,6 +4777,7 @@ $('hMenu').onclick = () => {
   if ($('mCajon')) $('mCajon').onclick = () => { cerrarVentana(); abrirCajon(); };
   if ($('mBotones')) $('mBotones').onclick = abrirBotones;
   if ($('mProductos')) $('mProductos').onclick = () => abrirProductos();
+  if ($('mEtiquetas')) $('mEtiquetas').onclick = () => abrirEtiquetas();
   if ($('mUsuarios')) $('mUsuarios').onclick = abrirUsuarios;
   if ($('mNegocio')) $('mNegocio').onclick = abrirNegocio;
   if ($('mSii')) $('mSii').onclick = abrirSii;

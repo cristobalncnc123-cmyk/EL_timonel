@@ -100,6 +100,7 @@ async function conectar(page, S) {
     const prohibido = msg => json({ code: '42501', message: msg }, 403);
     const error400 = msg => json({ code: '22023', message: msg }, 400);
     const malo = (msg, st) => json({ code: '22023', message: msg }, st || 400);
+    const fiadoSaldo = id => (S.fiadoMovs || []).filter(m => m.cliente === id && !m.anulado).reduce((a, m) => a + (m.tipo === 'cargo' ? m.monto : -m.monto), 0);
     if (ruta === '/rest/v1/rpc/usuario_entrar') {
       S.entradas = (S.entradas || []).concat([cuerpo.p_us]);
       if (S.sinSeguridad) return json({ code: 'PGRST202', message: 'Could not find the function public.usuario_entrar' }, 404);
@@ -191,8 +192,53 @@ async function conectar(page, S) {
         else if (!S.estricto) pa = S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (i.pre_aut || p.us)) || null;
         i.pre_aut_nom = pa ? pa.nom : null;
       }
+      if (p.medio === 'fiado') {   // como pos_cobrar (Caja 1.32): crea el cliente si es nuevo y anota el cargo
+        S.fiadoCli = S.fiadoCli || []; S.fiadoMovs = S.fiadoMovs || [];
+        if (!p.fiado || !p.fiado.cliente) return error400('Elige el cliente que se lleva al fiado.');
+        let c = S.fiadoCli.find(x => x.id === p.fiado.cliente);
+        if (!c) { c = { id: p.fiado.cliente, nom: p.fiado.nom, tel: p.fiado.tel || '', nota: '', tope: 0, del: false }; S.fiadoCli.push(c); }
+        let fa = null;
+        if (p.fiado.aut_pase) { const u = dePase(p.fiado.aut_pase); fa = u && u.rol === 'admin' ? u : null; }
+        else if (!S.estricto) fa = S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.fiado.aut || p.us)) || null;
+        S.fiadoMovs.push({ id: 'v:' + p.id, cliente: c.id, tipo: 'cargo', monto: total, venta_id: p.id, venta_num: res.numero, us_nom: p.us_nom, aut_nom: fa ? fa.nom : null, t: res.t, anulado: false });
+        res.fiado = { cliente: c.id, nom: c.nom, saldo: fiadoSaldo(c.id), aut_nom: fa ? fa.nom : null };
+      }
       S.ventas.push({ id: p.id, p, res, estado: 'ok' });
       return json(res);
+    }
+    // Fiado (Caja 1.32)
+    if (ruta === '/rest/v1/rpc/fiado_saldos') {
+      S.pedidosFiado = (S.pedidosFiado || 0) + 1;
+      return json((S.fiadoCli || []).map(c => Object.assign({}, c, { saldo: fiadoSaldo(c.id) })).filter(c => !c.del || c.saldo));
+    }
+    if (ruta === '/rest/v1/fiado_movs') { const cli = (url.searchParams.get('cliente') || '').replace('eq.', ''); return json((S.fiadoMovs || []).filter(m => m.cliente === cli).slice().reverse()); }
+    if (ruta === '/rest/v1/rpc/fiado_cliente_guardar') {
+      const p = cuerpo.p; S.fiadoCli = S.fiadoCli || [];
+      const [u, err] = quien(p.us, p.pase, false); if (err) return prohibido(err);
+      const c = S.fiadoCli.find(x => x.id === p.id);
+      if ((c || p.del || p.tope > 0) && u.rol !== 'admin') return prohibido('Solo un administrador puede cambiar o quitar un cliente del fiado, o ponerle tope.');
+      if (p.del) { if (fiadoSaldo(c.id)) return error400('No se puede quitar: tiene saldo.'); c.del = true; return json(Object.assign({}, c, { saldo: 0 })); }
+      if (S.fiadoCli.some(x => x.id !== p.id && !x.del && x.nom.toLowerCase() === p.nom.toLowerCase())) return error400('Ya hay un cliente del fiado llamado ' + p.nom + '.');
+      const f = { id: p.id, nom: p.nom, tel: p.tel || '', nota: p.nota || '', tope: p.tope || 0, del: false };
+      if (c) Object.assign(c, f); else S.fiadoCli.push(f);
+      return json(Object.assign({}, f, { saldo: fiadoSaldo(p.id) }));
+    }
+    if (ruta === '/rest/v1/rpc/fiado_abonar') {
+      const p = cuerpo.p; S.abonos = (S.abonos || []).concat([p]);
+      const ya = (S.fiadoMovs || []).find(m => m.id === p.id); if (ya) return json(Object.assign({}, ya, { repetido: true, saldo: fiadoSaldo(ya.cliente) }));
+      const [u, err] = quien(p.us, p.pase, false); if (err) return prohibido(err);
+      const debe = fiadoSaldo(p.cliente);
+      if (p.monto > debe) return error400('Debe $' + debe.toLocaleString('es-CL') + ': el abono no puede ser mayor.');
+      const m = { id: p.id, cliente: p.cliente, tipo: 'abono', monto: p.monto, medio: p.medio, us_nom: u.nom, nota: p.nota || null, t: new Date().toISOString(), anulado: false };
+      if (p.medio === 'efectivo') { S.movs = S.movs || []; S.movs.push({ id: 'f:' + p.id, caja: p.caja || 'principal', tipo: 'ingreso', motivo: 'fiado', monto: p.monto, nota: 'Abono', us: u.id, us_nom: u.nom, t: m.t, anulado: false }); m.caja_mov = 'f:' + p.id; }
+      S.fiadoMovs.push(m);
+      return json(Object.assign({}, m, { repetido: false, saldo: debe - p.monto }));
+    }
+    if (ruta === '/rest/v1/rpc/fiado_abono_anular') {
+      const p = cuerpo.p; const [, err] = quien(p.us, p.pase, true); if (err) return prohibido(err);
+      const m = S.fiadoMovs.find(x => x.id === p.id); m.anulado = true;
+      if (m.caja_mov) S.movs.find(x => x.id === m.caja_mov).anulado = true;
+      return json(Object.assign({}, m, { saldo: fiadoSaldo(m.cliente) }));
     }
     if (ruta === '/rest/v1/rpc/pos_mas_vendidos') { S.pedidosMasV = (S.pedidosMasV || 0) + 1; return json((S.masVendidos || []).map(pid => ({ pid, n: 1, cant: 1 }))); }
     if (ruta === '/rest/v1/rpc/pos_informe') {   // informe de ventas: datos de ejemplo según el periodo pedido
@@ -2609,6 +2655,162 @@ async function pruebaEspera(browser) {
   await ctx.close();
 }
 
+// Fiado (Caja 1.32, pedido del usuario): vender al fiado (el vendedor con PIN de un admin), tope, abonos y la cuenta del cliente
+async function pruebaFiado(browser) {
+  const S = nuevoServidor();
+  S.fiadoCli = [{ id: 'fc1', nom: 'Don Juan', tel: '912345678', nota: '', tope: 5000, del: false }];
+  S.fiadoMovs = [{ id: 'v:old', cliente: 'fc1', tipo: 'cargo', monto: 3000, venta_num: 1, us_nom: 'Cristobal', aut_nom: 'Cristobal', t: new Date(Date.now() - 3 * 864e5).toISOString(), anulado: false }];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Ana', '5555');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(await page.evaluate(() => fiadoLista().length) === 1 && S.pedidosFiado >= 1, 'fiado: baja los clientes con su saldo al entrar');
+  const tarjeta = nom => page.click('#zProductos .prod:has-text("' + nom + '")');
+  await tarjeta('Bebida Cola');   // $1.990
+  await page.click('#bCobrar'); await page.waitForSelector('#cOk');
+  ok(await page.isVisible('[data-m="fiado"]'), 'fiado: aparece como forma de pago');
+  await page.click('[data-m="fiado"]');
+  await page.click('#cOk');
+  ok((await texto(page, '#cAviso')).includes('cliente'), 'fiado: sin cliente pide elegirlo');
+  await page.fill('#fiQ', 'juan');
+  ok((await texto(page, '#fiL')).includes('Don Juan') && (await texto(page, '#fiL')).includes('Debe $3.000'), 'fiado: busca el cliente y muestra lo que debe');
+  await page.click('#fiL [data-fc="fc1"]');
+  ok((await texto(page, '#fiTope')).includes('quedará debiendo $4.990') && (await texto(page, '#fiTope')).includes('tope $5.000'), 'fiado: avisa cuánto quedará debiendo y su tope');
+  await page.click('#cOk');
+  ok(await page.isVisible('#zAut') && (await texto(page, '#cAutTit')) === 'Autorización del fiado' && S.ventas.length === 0, 'fiado: un vendedor necesita el PIN de un administrador');
+  await page.fill('#cAutPin', '1234'); await page.click('#cAutOk');
+  await page.waitForSelector('.comp-v'); await page.waitForFunction(() => cola.every(r => r.estado === 'ok'));
+  const v = S.ventas[0];
+  ok(v.p.medio === 'fiado' && v.p.fiado.cliente === 'fc1' && S.pases[v.p.fiado.aut_pase] === 'adm1' && v.res.fiado.aut_nom === 'Cristobal', 'fiado: la venta va con el cliente y el pase del administrador');
+  ok((await texto(page, '.comp-v')).includes('Fiado: Don Juan') && (await texto(page, '.comp-papel')).includes('$4.990'), 'fiado: el comprobante muestra el cliente y el total que debe');
+  ok(await page.evaluate(() => fiadoLista().find(c => c.id === 'fc1').saldo) === 4990, 'fiado: el saldo queda al día en el equipo');
+  await foto(page, 'fiado-1-comprobante');
+  await page.click('#tNueva');
+  // Pasa el tope y cliente nuevo sin internet
+  await tarjeta('Bebida Cola');
+  await page.click('#bCobrar'); await page.waitForSelector('#cOk'); await page.click('[data-m="fiado"]');
+  await page.fill('#fiQ', 'Don'); await page.click('#fiL [data-fc="fc1"]');
+  ok((await texto(page, '#fiTope')).includes('pasa su tope de $5.000'), 'fiado: avisa si pasa el tope');
+  await page.click('#fiCambiar');
+  S.caido = true;
+  await page.fill('#fiQ', 'Señora Rosa');
+  await page.click('#fiNuevo'); await page.fill('#fiTel', '987654321');
+  await foto(page, 'fiado-2-cobro');
+  await page.click('#cOk'); await page.fill('#cAutPin', '1234'); await page.click('#cAutOk');
+  await page.waitForSelector('.comp-v');
+  ok(await page.evaluate(() => fiadoLista().some(c => c.nom === 'Señora Rosa' && c.saldo === 1990)), 'fiado: sin internet crea el cliente nuevo en el equipo');
+  S.caido = false; await page.evaluate(() => enviarCola()); await page.waitForFunction(() => cola.every(r => r.estado === 'ok'));
+  ok(S.fiadoCli.some(c => c.nom === 'Señora Rosa' && c.tel === '987654321'), 'fiado: al volver internet la base crea el cliente nuevo con su teléfono');
+  await page.click('#tNueva');
+  // Ventana Fiado: lista, cuenta, abono
+  await page.click('#hMenu'); await page.click('#mFiado'); await page.waitForSelector('#fdLista [data-fc]');
+  ok((await texto(page, '#fdTotal')) === '$6.980' && (await texto(page, '#fdLista')).includes('Señora Rosa'), 'fiado: la ventana muestra el total por cobrar y cada cliente');
+  await foto(page, 'fiado-3-lista');
+  await page.click('#fdLista [data-fc="fc1"]'); await page.waitForSelector('#fcMovs .item');
+  ok((await texto(page, '#fcSaldo')) === '$4.990' && (await texto(page, '#fcMovs')).includes('Compra N° 1'), 'fiado: la cuenta del cliente muestra el saldo y las compras');
+  ok(!(await page.isVisible('#fcEditar')) && !(await page.isVisible('[data-anab]')), 'fiado: un vendedor no edita clientes ni anula abonos');
+  await page.click('#fcAbono'); await page.waitForSelector('#faMonto');
+  await page.fill('#faMonto', '9000'); await page.click('#faOk');
+  ok((await texto(page, '#faAviso')).includes('no puede ser mayor'), 'fiado: no deja abonar más de lo que debe');
+  await page.fill('#faMonto', '2000'); await page.click('#faOk');
+  await page.waitForSelector('#fcMovs .item:has-text("Abono")');
+  ok(S.abonos[0].medio === 'efectivo' && S.abonos[0].caja === 'principal' && (await texto(page, '#fcSaldo')) === '$2.990', 'fiado: el abono en efectivo baja la deuda');
+  ok(S.movs.some(m => m.motivo === 'fiado' && m.monto === 2000), 'fiado: el abono en efectivo entra a la caja');
+  await foto(page, 'fiado-4-cuenta');
+  await page.click('#fcCompartir');
+  await page.waitForFunction(() => window.__ultimoTexto).catch(() => {});
+  const txt = await page.evaluate(() => window.__ultimoTexto || '');
+  ok(txt.includes('Cuenta de Don Juan') && txt.includes('Total que debe: $2.990') && txt.includes('Abono (Efectivo) −$2.000'), 'fiado: comparte la cuenta del cliente');
+  // Administrador: anula el abono, edita el tope
+  await recargarVenta(page, 'Cristobal');
+  await page.click('#hMenu'); await page.click('#mFiado'); await page.waitForSelector('#fdLista [data-fc="fc1"]');
+  await page.click('#fdLista [data-fc="fc1"]'); await page.waitForSelector('[data-anab]');
+  await page.click('[data-anab]'); await page.click('#cfSi');
+  await page.waitForSelector('#fcMovs .anulado');
+  ok((await texto(page, '#fcSaldo')) === '$4.990' && S.movs.find(m => m.motivo === 'fiado').anulado, 'fiado: el admin anula un abono y vuelve la deuda');
+  await page.click('#fcEditar'); await page.fill('#feTope', '20000'); await page.click('#feOk');
+  await page.waitForSelector('#fcSaldo');
+  ok(S.fiadoCli.find(c => c.id === 'fc1').tope === 20000 && (await texto(page, '.v-intro')).includes('Tope $20.000'), 'fiado: el admin cambia el tope');
+  await page.click('#fcVolver'); await page.click('#fdNuevo'); await page.fill('#feNom', 'don juan'); await page.click('#feOk');
+  await page.waitForFunction(() => /Ya hay/.test(document.getElementById('feAviso').textContent)).catch(() => {});
+  ok((await texto(page, '#feAviso')).includes('Ya hay'), 'fiado: no deja repetir el nombre');
+  await page.click('#feVolver'); await page.keyboard.press('Escape');
+  // Inicio
+  await page.click('#hInicio'); await page.waitForSelector('#iFiado');
+  ok((await texto(page, '#iFiado')).includes('2 clientes deben $6.980'), 'fiado: el Inicio muestra cuánto deben');
+  ok(!errores.length || console.log(errores), 'fiado: sin errores en la página');
+  await ctx.close();
+  // En el celular: el cobro con 5 formas de pago y el cliente no se sale de la pantalla
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p2 = await ctx2.newPage();
+  await conectar(p2, S); await p2.goto(URL_APP);
+  await ingresar(p2); await pin(p2, 'Cristobal', '1234'); await p2.waitForSelector('#pVenta:not(.oculto)');
+  await p2.click('#zProductos .prod:has-text("Bebida Cola")'); await p2.click('#mCobrar'); await p2.waitForSelector('#cOk');
+  await p2.click('[data-m="fiado"]'); await p2.fill('#fiQ', 'Don'); await p2.click('#fiL [data-fc="fc1"]');
+  const anchos = await p2.evaluate(() => [document.getElementById('ventanaIn').scrollWidth, document.getElementById('ventanaIn').clientWidth]);
+  ok(anchos[0] <= anchos[1] + 1, 'fiado: en el celular el cobro no se sale de la pantalla');
+  await foto(p2, 'fiado-5-celular');
+  await p2.click('#cOk'); await p2.waitForSelector('.comp-v');
+  ok(S.ventas.slice(-1)[0].p.fiado.aut === 'adm1' && !(await p2.isVisible('#zAut')), 'fiado: un administrador vende al fiado sin pedir PIN');
+  await ctx2.close();
+}
+
+// Etiquetas de precio (pedido del usuario): PDF hoja carta con nombre, precio y código de barras; avisa los que cambiaron de precio
+async function pruebaEtiquetas(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  // Códigos de barras: se leen con ZXing (EAN-13, EAN-8, UPC-A y Code 128)
+  await page.addScriptTag({ path: path.join(RAIZ, 'pos', 'zxing.min.js') });
+  const leidos = await page.evaluate(() => ['4006381333931', '96385074', '036000291452', 'AC-203', '1234', '7801234567890'].map(cod => {
+    const h = etqHojas([{ nom: 'Prueba', pre: 1000, uni: 'unidad', cod }], 'grande')[0], c = document.createElement('canvas');
+    c.width = 288 * ETQ_ESC; c.height = 189 * ETQ_ESC; c.getContext('2d').drawImage(h, -18 * ETQ_ESC, -18 * ETQ_ESC);   // solo la primera etiqueta
+    try { const r = new ZXing.MultiFormatReader().decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))); return r.getText(); }
+    catch (e) { return 'ERROR ' + e; }
+  }));
+  ok(leidos[0] === '4006381333931' && leidos[1] === '96385074' && leidos[2] === '036000291452', 'etiquetas: EAN-13, EAN-8 y UPC-A se leen con un lector (' + leidos.slice(0, 3).join(', ') + ')');
+  ok(leidos[3] === 'AC-203' && leidos[4] === '1234' && leidos[5] === '7801234567890', 'etiquetas: los demás códigos van en Code 128 y se leen (' + leidos.slice(3).join(', ') + ')');
+  const chica = await page.evaluate(() => ['4006381333931', '7801234567890'].map(cod => {
+    const h = etqHojas([{ nom: 'Prueba', pre: 1000, cod }], 'chica')[0], c = document.createElement('canvas');
+    c.width = 192 * ETQ_ESC; c.height = 94.5 * ETQ_ESC; c.getContext('2d').drawImage(h, -18 * ETQ_ESC, -18 * ETQ_ESC);
+    try { return new ZXing.MultiFormatReader().decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText(); } catch (e) { return 'ERROR ' + e; }
+  }));
+  ok(chica[0] === '4006381333931' && chica[1] === '7801234567890', 'etiquetas: en la etiqueta chica el código también se lee (' + chica.join(', ') + ')');
+  ok(await page.evaluate(() => etqHojas(Array(25).fill({ nom: 'X', pre: 1 }), 'chica').length === 2 && etqHojas(Array(8).fill({ nom: 'X', pre: 1 }), 'grande').length === 1),
+     'etiquetas: 24 chicas u 8 grandes por hoja');
+  await page.click('#hMenu'); await page.click('#mProductos'); await page.click('#gpEtiq'); await page.waitForSelector('#etLista');
+  ok(!(await page.isVisible('#etAviso')) && (await page.$$('#etLista [data-id]')).length === 3, 'etiquetas: la primera vez muestra todos los productos');
+  await page.click('#etTodos');
+  ok((await texto(page, '#etOk')).includes('3 etiquetas (1 hoja)'), 'etiquetas: cuenta las etiquetas y las hojas');
+  await foto(page, 'etiquetas-1');
+  await page.click('#etOk');
+  await page.waitForFunction(() => window.__ultimoPDF);
+  const pdf = await page.evaluate(async () => { const t = new TextDecoder('latin1').decode(new Uint8Array(await window.__ultimoPDF.arrayBuffer())); return { ini: t.slice(0, 8), pags: (t.match(/\/Type \/Page /g) || []).length }; });
+  ok(pdf.ini === '%PDF-1.4' && pdf.pags === 1, 'etiquetas: arma un PDF de una hoja');
+  ok(JSON.stringify(await page.evaluate(() => leer(K.etiq, {}))) === JSON.stringify({ p1: 1990, p2: 990, p3: 9000 }), 'etiquetas: recuerda el precio impreso de cada producto');
+  // Foto de la hoja (para revisarla)
+  if (FOTOS) { const png = await page.evaluate(() => etqHojas(Object.values(productos.p).filter(p => !p.del).concat([{ nom: 'Detergente líquido para ropa concentrado 3 litros aroma lavanda', marca: 'Marca', pre: 12990, cod: '96385074' }]), 'chica')[0].toDataURL('image/png'));
+    fs.writeFileSync(path.join(__dirname, 'capturas', 'etiquetas-hoja.png'), Buffer.from(png.split(',')[1], 'base64'));
+    const png2 = await page.evaluate(() => etqHojas(Object.values(productos.p).filter(p => !p.del), 'grande')[0].toDataURL('image/png'));
+    fs.writeFileSync(path.join(__dirname, 'capturas', 'etiquetas-hoja-grande.png'), Buffer.from(png2.split(',')[1], 'base64')); }
+  await page.keyboard.press('Escape');
+  // Cambia un precio: la próxima vez lo ofrece primero
+  const p1 = S.productos.find(p => p.id === 'p1'); p1.pre = 2190; p1.srv = 5000;
+  await page.evaluate(() => cargarDatos(true));
+  await page.click('#hMenu'); await page.click('#mEtiquetas'); await page.waitForSelector('#etLista');
+  ok((await texto(page, '#etAviso')).includes('1 producto cambió de precio') && (await page.$$('#etLista [data-id]')).length === 1 &&
+     (await texto(page, '#etLista')).includes('antes $1.990') && await page.isChecked('#etLista [data-id="p1"]'), 'etiquetas: ofrece marcados los que cambiaron de precio');
+  await foto(page, 'etiquetas-2-cambio');
+  ok(!errores.length || console.log(errores), 'etiquetas: sin errores en la página');
+  await ctx.close();
+}
+
 // Más vendidos (Caja 1.32): primero en "Todas" y dentro de cada familia
 async function pruebaMasVendidos(browser) {
   const S = nuevoServidor();
@@ -3145,7 +3347,7 @@ async function pruebaVersion(browser) {
 (async () => {
   const browser = await chromium.launch();
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

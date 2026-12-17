@@ -55,6 +55,12 @@ alter table public.ventas add column if not exists descuento numeric(14, 2) not 
 -- Administrador que autorizó el descuento (id y nombre). Vacío con descuento = no autorizado.
 alter table public.ventas add column if not exists desc_aut text;
 alter table public.ventas add column if not exists desc_aut_nom text;
+-- Fiado (Caja 1.32): medio 'fiado' y el cliente que queda debiendo (id de fiado_clientes y su nombre al vender)
+alter table public.ventas drop constraint if exists ventas_medio_check;
+alter table public.ventas add constraint ventas_medio_check
+  check (medio in ('efectivo', 'debito', 'credito', 'transferencia', 'otro', 'fiado'));
+alter table public.ventas add column if not exists fiado     text;
+alter table public.ventas add column if not exists fiado_nom text;
 
 create table if not exists public.venta_items (
   venta_id    text not null references public.ventas(id) on delete cascade,
@@ -227,6 +233,11 @@ declare
   v_paut    text;
   v_paut_nom text;
   v_estr    boolean := coalesce((select estricto from public.seguridad_ajustes where id = 1), false);
+  v_fcli    text;
+  v_fnom    text;
+  v_faut    text;
+  v_faut_nom text;
+  v_fsaldo  numeric;
 begin
   if v_neg is null then
     raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
@@ -246,10 +257,13 @@ begin
     end if;
     return jsonb_build_object('id', v_ex.id, 'numero', v_ex.numero, 'total', v_ex.total, 'descuento', v_ex.descuento,
                               'vuelto', v_ex.vuelto, 't', v_ex.t, 'inv', v_ex.inv, 'exento', v_ex.exento,
-                              'repetida', true, 'alertas', '[]'::jsonb);
+                              'repetida', true, 'alertas', '[]'::jsonb,
+                              'fiado', case when v_ex.fiado is null then null
+                                            else jsonb_build_object('cliente', v_ex.fiado, 'nom', v_ex.fiado_nom,
+                                                                    'saldo', public.fiado_saldo(v_neg, v_ex.fiado)) end);
   end if;
 
-  if v_medio not in ('efectivo', 'debito', 'credito', 'transferencia', 'otro') then
+  if v_medio not in ('efectivo', 'debito', 'credito', 'transferencia', 'otro', 'fiado') then
     raise exception 'Medio de pago no válido: %', v_medio using errcode = '22023';
   end if;
   if jsonb_typeof(v_items) is distinct from 'array' or jsonb_array_length(v_items) = 0 then
@@ -296,6 +310,34 @@ begin
     end if;
   end if;
 
+  -- Fiado: el cliente (si es nuevo, creado en la Caja, también sin internet, se crea aquí) y quién lo autorizó
+  -- (un administrador con su pase, o el mismo vendedor si es admin; como el descuento, sin pase queda sin autorizar).
+  if v_medio = 'fiado' then
+    v_rec := null;
+    v_fcli := left(nullif(trim(p->'fiado'->>'cliente'), ''), 40);
+    if v_fcli is null then
+      raise exception 'Elige el cliente que se lleva al fiado.' using errcode = '22023';
+    end if;
+    select nom into v_fnom from public.fiado_clientes where negocio_id = v_neg and id = v_fcli;
+    if v_fnom is null then
+      v_fnom := left(nullif(trim(p->'fiado'->>'nom'), ''), 80);
+      if v_fnom is null then
+        raise exception 'Falta el nombre del cliente del fiado.' using errcode = '22023';
+      end if;
+      insert into public.fiado_clientes (negocio_id, id, nom, tel, u)
+      values (v_neg, v_fcli, v_fnom, left(coalesce(trim(p->'fiado'->>'tel'), ''), 30), public.ahora_ms())
+      on conflict do nothing;
+    end if;
+    if nullif(p->'fiado'->>'aut_pase', '') is not null then
+      v_pu := public.pase_usuario(p->'fiado'->>'aut_pase');
+      if v_pu.id is not null and v_pu.rol = 'admin' then v_faut := v_pu.id; v_faut_nom := v_pu.nom; end if;
+    elsif not v_estr then
+      select id, nom into v_faut, v_faut_nom from public.usuarios
+       where negocio_id = v_neg and rol = 'admin' and not coalesce(del, false)
+         and id = coalesce(nullif(p->'fiado'->>'aut', ''), p->>'us');
+    end if;
+  end if;
+
   if v_medio = 'efectivo' and v_rec is not null then
     if v_rec < v_total then
       raise exception 'El monto recibido (%) es menor que el total (%).', v_rec, v_total using errcode = '22023';
@@ -306,10 +348,17 @@ begin
   v_inv := public.tiene_modulo('inventario');
   v_num := public.siguiente_numero(v_neg, 'venta');
 
-  insert into public.ventas (id, negocio_id, numero, t, total, descuento, desc_aut, desc_aut_nom, medio, recibido, vuelto, us, us_nom, nota, inv, srv, caja)
+  insert into public.ventas (id, negocio_id, numero, t, total, descuento, desc_aut, desc_aut_nom, medio, recibido, vuelto, us, us_nom, nota, inv, srv, caja,
+                             fiado, fiado_nom)
   values (v_id, v_neg, v_num, v_t, v_total, v_desc, v_aut, v_aut_nom, v_medio, v_rec, v_vuelto,
           p->>'us', p->>'us_nom', v_nota, v_inv, public.ahora_ms(),
-          left(coalesce(nullif(trim(p->>'caja'), ''), 'principal'), 40));
+          left(coalesce(nullif(trim(p->>'caja'), ''), 'principal'), 40), v_fcli, v_fnom);
+  if v_fcli is not null and v_total > 0 then
+    insert into public.fiado_movs (id, negocio_id, cliente, tipo, monto, venta_id, venta_num, caja, us, us_nom, aut, aut_nom, t, srv)
+    values ('v:' || v_id, v_neg, v_fcli, 'cargo', v_total, v_id, v_num,
+            left(coalesce(nullif(trim(p->>'caja'), ''), 'principal'), 40), p->>'us', p->>'us_nom', v_faut, v_faut_nom, v_t, public.ahora_ms());
+  end if;
+  if v_fcli is not null then v_fsaldo := public.fiado_saldo(v_neg, v_fcli); end if;
 
   for v_it in select * from jsonb_array_elements(v_items) loop
     v_n    := v_n + 1;
@@ -385,7 +434,10 @@ begin
     update public.ventas set exento = v_exento where id = v_id;
   end if;
   return jsonb_build_object('id', v_id, 'numero', v_num, 'total', v_total, 'descuento', v_desc, 'desc_aut_nom', v_aut_nom, 'vuelto', v_vuelto,
-                            't', v_t, 'inv', v_inv, 'repetida', false, 'alertas', v_alertas, 'exento', v_exento);
+                            't', v_t, 'inv', v_inv, 'repetida', false, 'alertas', v_alertas, 'exento', v_exento,
+                            'fiado', case when v_fcli is null then null
+                                          else jsonb_build_object('cliente', v_fcli, 'nom', v_fnom, 'saldo', v_fsaldo,
+                                                                  'aut_nom', v_faut_nom) end);
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -427,6 +479,12 @@ begin
      set estado = 'anulada', anul_t = now(), anul_us = p_us, anul_mot = p_mot, srv = public.ahora_ms(),
          anul_caja = left(coalesce(nullif(trim(p_caja), ''), v_v.caja, 'principal'), 40)
    where id = p_id;
+
+  -- Fiado: la deuda de esta venta se borra (el cliente ya no la debe)
+  update public.fiado_movs
+     set anulado = true, anul_t = now(), srv = public.ahora_ms(),
+         anul_us_nom = (select nom from public.usuarios where negocio_id = v_neg and id = p_us)
+   where negocio_id = v_neg and venta_id = p_id and not anulado;
 
   -- Solo se devuelve el stock que esta venta descontó.
   if v_v.inv then
@@ -559,6 +617,9 @@ create table if not exists public.caja_movs (
   anul_t     timestamptz,
   srv        bigint not null default 0
 );
+-- 'fiado' = abono en efectivo de un cliente del fiado (lo escribe solo fiado_abonar)
+alter table public.caja_movs drop constraint if exists caja_movs_motivo_check;
+alter table public.caja_movs add constraint caja_movs_motivo_check check (motivo in ('ingreso', 'proveedor', 'retiro', 'otro', 'fiado'));
 create index if not exists caja_movs_abiertos on public.caja_movs (negocio_id, caja) where cierre_id is null;
 create index if not exists caja_movs_cierre   on public.caja_movs (cierre_id);
 alter table public.caja_movs enable row level security;
@@ -1069,6 +1130,9 @@ begin
   if v_m.cierre_id is not null then
     raise exception 'Ese movimiento ya está en un cierre de caja: no se puede anular.' using errcode = '22023';
   end if;
+  if v_m.motivo = 'fiado' then
+    raise exception 'Es un abono de fiado: anúlalo desde Fiado, en la cuenta del cliente.' using errcode = '22023';
+  end if;
   -- Anular un ingreso no puede dejar la caja con menos de cero (ese efectivo ya se usó)
   if not v_m.anulado and v_m.tipo = 'ingreso' then
     perform pg_advisory_xact_lock(hashtext('pos_cierre:' || v_neg || ':' || v_m.caja));
@@ -1121,5 +1185,248 @@ language sql stable security invoker set search_path = public as $$
 $$;
 revoke all on function public.pos_mas_vendidos(int, int) from public, anon;
 grant execute on function public.pos_mas_vendidos(int, int) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Fiado (Caja 1.32, pedido del usuario): lo que un cliente queda debiendo y sus abonos.
+-- Lista de clientes propia (no es la de Guías). Se escribe solo con funciones:
+--   · pos_cobrar con medio 'fiado' y "fiado": {cliente, nom, tel, aut_pase} → cargo (id 'v:<venta>')
+--   · pos_anular borra el cargo de esa venta
+--   · fiado_abonar / fiado_abono_anular (un abono en efectivo entra a la caja como caja_movs motivo 'fiado')
+--   · fiado_cliente_guardar (crear: cualquier usuario; cambiar, tope o quitar: administrador)
+-- ---------------------------------------------------------------------
+create table if not exists public.fiado_clientes (
+  negocio_id text not null default public.mi_negocio() references public.negocios(id),
+  id         text not null,
+  nom        text not null,
+  tel        text not null default '',
+  nota       text not null default '',
+  tope       numeric(14, 0) not null default 0 check (tope >= 0),   -- 0 = sin tope
+  del        boolean not null default false,
+  u          bigint not null default 0,
+  primary key (negocio_id, id)
+);
+create table if not exists public.fiado_movs (
+  id          text primary key,                   -- 'v:<id venta>' (cargo) o UUID del abono: reintentar no duplica
+  negocio_id  text not null references public.negocios(id),
+  cliente     text not null,
+  tipo        text not null check (tipo in ('cargo', 'abono')),
+  monto       numeric(14, 0) not null check (monto > 0),
+  medio       text,                               -- abono: efectivo, debito, …
+  venta_id    text,
+  venta_num   bigint,
+  caja        text,
+  caja_mov    text,                               -- abono en efectivo: su ingreso en caja_movs
+  us          text,
+  us_nom      text,
+  aut         text,                               -- cargo: administrador que autorizó
+  aut_nom     text,
+  nota        text,
+  t           timestamptz not null default now(),
+  anulado     boolean not null default false,
+  anul_t      timestamptz,
+  anul_us_nom text,
+  srv         bigint not null default 0,
+  foreign key (negocio_id, cliente) references public.fiado_clientes (negocio_id, id)
+);
+create index if not exists fiado_movs_cliente on public.fiado_movs (negocio_id, cliente, t);
+create index if not exists fiado_movs_venta   on public.fiado_movs (venta_id) where venta_id is not null;
+alter table public.fiado_clientes enable row level security;
+alter table public.fiado_movs     enable row level security;
+drop policy if exists fiado_cli_ver on public.fiado_clientes;
+create policy fiado_cli_ver on public.fiado_clientes for select to authenticated using (negocio_id = public.mi_negocio());
+drop policy if exists fiado_mov_ver on public.fiado_movs;
+create policy fiado_mov_ver on public.fiado_movs for select to authenticated using (negocio_id = public.mi_negocio());
+revoke all on public.fiado_clientes, public.fiado_movs from anon, authenticated;
+grant select on public.fiado_clientes, public.fiado_movs to authenticated;
+
+-- Lo que debe un cliente (cargos − abonos, sin los anulados). Uso interno.
+create or replace function public.fiado_saldo(p_neg text, p_cli text) returns numeric
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(case tipo when 'cargo' then monto else -monto end), 0)
+    from public.fiado_movs where negocio_id = p_neg and cliente = p_cli and not anulado
+$$;
+
+-- Clientes con su saldo (los quitados solo si aún deben algo).
+create or replace function public.fiado_saldos() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x order by x.saldo desc, x.nom), '[]'::jsonb) from (
+    select c.id, c.nom, c.tel, c.nota, c.tope, c.del,
+           coalesce(sum(case m.tipo when 'cargo' then m.monto else -m.monto end) filter (where not m.anulado), 0) as saldo,
+           max(m.t) filter (where not m.anulado) as ult,
+           max(m.t) filter (where not m.anulado and m.tipo = 'abono') as ult_abono
+      from public.fiado_clientes c
+      left join public.fiado_movs m on m.negocio_id = c.negocio_id and m.cliente = c.id
+     where c.negocio_id = public.mi_negocio()
+     group by c.negocio_id, c.id
+  ) x where not x.del or x.saldo <> 0
+$$;
+
+--   select fiado_cliente_guardar('{"us":"u1","pase":"…","id":"<uuid>","nom":"Juan","tel":"","nota":"","tope":50000}');
+--   select fiado_cliente_guardar('{"us":"u1","pase":"…","id":"<uuid>","del":true}');
+create or replace function public.fiado_cliente_guardar(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg  text := public.mi_negocio();
+  v_id   text := left(coalesce(nullif(trim(p->>'id'), ''), gen_random_uuid()::text), 40);
+  v_nom  text := left(nullif(trim(p->>'nom'), ''), 80);
+  v_del  boolean := coalesce((p->>'del')::boolean, false);
+  v_tope numeric := round(coalesce(nullif(p->>'tope', '')::numeric, 0));
+  v_u    public.usuarios;
+  v_c    public.fiado_clientes;
+  v_s    numeric;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  if not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  v_u := public.pase_exigir(p->>'us', p->>'pase', false);
+  select * into v_c from public.fiado_clientes where negocio_id = v_neg and id = v_id for update;
+  if (v_c.id is not null or v_del or v_tope > 0) and v_u.rol <> 'admin' then
+    raise exception 'Solo un administrador puede cambiar o quitar un cliente del fiado, o ponerle tope.' using errcode = '42501';
+  end if;
+  if v_del then
+    if v_c.id is null then
+      raise exception 'Ese cliente no existe.' using errcode = '22023';
+    end if;
+    v_s := public.fiado_saldo(v_neg, v_id);
+    if v_s <> 0 then
+      raise exception 'No se puede quitar: % tiene un saldo de %.', v_c.nom, public.pesos(v_s) using errcode = '22023';
+    end if;
+    update public.fiado_clientes set del = true, u = greatest(u + 1, public.ahora_ms()) where negocio_id = v_neg and id = v_id
+    returning * into v_c;
+    return to_jsonb(v_c) || jsonb_build_object('saldo', 0);
+  end if;
+  if v_nom is null then
+    raise exception 'Escribe el nombre del cliente.' using errcode = '22023';
+  end if;
+  if v_tope < 0 or v_tope > 100000000 then
+    raise exception 'Tope no válido.' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.fiado_clientes where negocio_id = v_neg and id <> v_id and not del
+                and lower(trim(nom)) = lower(v_nom)) then
+    raise exception 'Ya hay un cliente del fiado llamado %.', v_nom using errcode = '22023';
+  end if;
+  insert into public.fiado_clientes (negocio_id, id, nom, tel, nota, tope, del, u)
+  values (v_neg, v_id, v_nom, left(coalesce(trim(p->>'tel'), ''), 30), left(coalesce(trim(p->>'nota'), ''), 200), v_tope, false, public.ahora_ms())
+  on conflict (negocio_id, id) do update
+     set nom = excluded.nom, tel = excluded.tel, nota = excluded.nota, tope = excluded.tope, del = false,
+         u = greatest(fiado_clientes.u + 1, excluded.u)
+  returning * into v_c;
+  return to_jsonb(v_c) || jsonb_build_object('saldo', public.fiado_saldo(v_neg, v_id));
+end $$;
+
+-- Abono de un cliente (cualquier usuario). En efectivo entra a la caja del equipo (ingreso motivo 'fiado').
+--   select fiado_abonar('{"id":"<uuid>","cliente":"…","monto":5000,"medio":"efectivo","caja":"principal","us":"u1","us_nom":"Ana","pase":"…"}');
+create or replace function public.fiado_abonar(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg   text := public.mi_negocio();
+  v_id    text := nullif(trim(p->>'id'), '');
+  v_cli   text := nullif(trim(p->>'cliente'), '');
+  v_monto numeric := round(nullif(p->>'monto', '')::numeric);
+  v_medio text := coalesce(nullif(p->>'medio', ''), 'efectivo');
+  v_caja  text := left(coalesce(nullif(trim(p->>'caja'), ''), 'principal'), 40);
+  v_nota  text := left(nullif(trim(p->>'nota'), ''), 200);
+  v_u     public.usuarios;
+  v_c     public.fiado_clientes;
+  v_m     public.fiado_movs;
+  v_s     numeric;
+  v_cm    text;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  if not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  if v_id is null then
+    raise exception 'Falta el id del abono.' using errcode = '22023';
+  end if;
+  select * into v_m from public.fiado_movs where id = v_id;
+  if found then    -- reintento
+    if v_m.negocio_id <> v_neg then
+      raise exception 'Ese id de abono ya existe.' using errcode = '22023';
+    end if;
+    return to_jsonb(v_m) || jsonb_build_object('repetido', true, 'saldo', public.fiado_saldo(v_neg, v_m.cliente));
+  end if;
+  v_u := public.pase_exigir(p->>'us', p->>'pase', false);
+  select * into v_c from public.fiado_clientes where negocio_id = v_neg and id = v_cli;
+  if v_c.id is null then
+    raise exception 'Ese cliente del fiado no existe.' using errcode = '22023';
+  end if;
+  if v_medio not in ('efectivo', 'debito', 'credito', 'transferencia', 'otro') then
+    raise exception 'Medio de pago no válido: %', v_medio using errcode = '22023';
+  end if;
+  if v_monto is null or v_monto <= 0 then
+    raise exception 'Indica un monto mayor que cero.' using errcode = '22023';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('fiado:' || v_neg || ':' || v_cli));
+  v_s := public.fiado_saldo(v_neg, v_cli);
+  if v_s <= 0 then
+    raise exception '% no tiene deuda.', v_c.nom using errcode = '22023';
+  end if;
+  if v_monto > v_s then
+    raise exception '% debe %: el abono no puede ser mayor.', v_c.nom, public.pesos(v_s) using errcode = '22023';
+  end if;
+  if v_medio = 'efectivo' then
+    v_cm := 'f:' || v_id;
+    insert into public.caja_movs (id, negocio_id, caja, tipo, motivo, monto, nota, us, us_nom, t, srv)
+    values (v_cm, v_neg, v_caja, 'ingreso', 'fiado', v_monto, left('Abono de ' || v_c.nom || coalesce(' · ' || v_nota, ''), 200),
+            v_u.id, v_u.nom, now(), public.ahora_ms());
+  end if;
+  insert into public.fiado_movs (id, negocio_id, cliente, tipo, monto, medio, caja, caja_mov, us, us_nom, nota, t, srv)
+  values (v_id, v_neg, v_cli, 'abono', v_monto, v_medio, v_caja, v_cm, v_u.id, v_u.nom, v_nota, now(), public.ahora_ms())
+  returning * into v_m;
+  return to_jsonb(v_m) || jsonb_build_object('repetido', false, 'saldo', v_s - v_monto);
+end $$;
+
+-- Anular un abono mal ingresado (administrador). Si fue en efectivo, solo mientras el turno de esa caja siga abierto.
+create or replace function public.fiado_abono_anular(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg text := public.mi_negocio();
+  v_u   public.usuarios;
+  v_m   public.fiado_movs;
+  v_cm  public.caja_movs;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  if not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  v_u := public.pase_exigir(p->>'us', p->>'pase', true);
+  select * into v_m from public.fiado_movs where negocio_id = v_neg and id = p->>'id' for update;
+  if v_m.id is null or v_m.tipo <> 'abono' then
+    raise exception 'Ese abono no existe.' using errcode = '22023';
+  end if;
+  if v_m.anulado then
+    return to_jsonb(v_m) || jsonb_build_object('saldo', public.fiado_saldo(v_neg, v_m.cliente));
+  end if;
+  if v_m.caja_mov is not null then
+    select * into v_cm from public.caja_movs where id = v_m.caja_mov for update;
+    if v_cm.cierre_id is not null then
+      raise exception 'Ese abono ya está en un cierre de caja: no se puede anular.' using errcode = '22023';
+    end if;
+    if not v_cm.anulado then
+      perform pg_advisory_xact_lock(hashtext('pos_cierre:' || v_neg || ':' || v_cm.caja));
+      if public.pos_caja_efectivo(v_neg, v_cm.caja) - v_cm.monto < 0 then
+        raise exception 'No se puede anular: sin ese abono la caja quedaría con menos de $0.' using errcode = '22023';
+      end if;
+      update public.caja_movs set anulado = true, anul_t = now(), anul_us_nom = v_u.nom, srv = public.ahora_ms() where id = v_cm.id;
+    end if;
+  end if;
+  update public.fiado_movs set anulado = true, anul_t = now(), anul_us_nom = v_u.nom, srv = public.ahora_ms()
+   where id = v_m.id returning * into v_m;
+  return to_jsonb(v_m) || jsonb_build_object('saldo', public.fiado_saldo(v_neg, v_m.cliente));
+end $$;
+
+revoke all on function public.fiado_saldo(text, text) from public, anon, authenticated;
+revoke all on function public.fiado_saldos(), public.fiado_cliente_guardar(jsonb), public.fiado_abonar(jsonb),
+                       public.fiado_abono_anular(jsonb) from public, anon;
+grant execute on function public.fiado_saldos(), public.fiado_cliente_guardar(jsonb), public.fiado_abonar(jsonb),
+                          public.fiado_abono_anular(jsonb) to authenticated;
 
 commit;
