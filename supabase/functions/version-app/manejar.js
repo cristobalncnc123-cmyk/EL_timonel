@@ -6,6 +6,10 @@
 export const EMISOR = 'https://token.actions.githubusercontent.com';
 export const AUDIENCIA = 'eltimonel-version';
 export const REPOS = { 'cristobalncnc123-cmyk/inventario': 'inventario' };
+// ?subir=1 (antes de anotar la versión): entrega una URL firmada (2 h) para que el workflow suba el APK a la carpeta privada
+// "apps" de Storage (supabase/versiones.sql). Desde ahí lo baja la app con "Actualizar ahora" (solo con licencia de Inventario).
+export const CARPETA = 'apps';
+export const APK = { inventario: 'inventario/ElTimonel-Inventario.apk' };
 
 const responder = (status, datos) => new Response(JSON.stringify(datos), { status, headers: { 'Content-Type': 'application/json' } });
 const b64u = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat((4 - s.length % 4) % 4); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -59,6 +63,15 @@ export async function manejar(req, env, f = fetch, sutil = crypto.subtle, ahora 
   let v;
   try { v = await verificarToken(req.headers.get('x-github-token'), f, sutil, ahora); }
   catch (e) { return responder(401, { error: e.message }); }
+  if (new URL(req.url).searchParams.get('subir') === '1') {
+    const s = await f(env.SUPABASE_URL + '/storage/v1/object/upload/sign/' + CARPETA + '/' + APK[v.app], {
+      method: 'POST', headers: { ...claveSecreta(env), 'x-upsert': 'true', 'Content-Type': 'application/json' }, body: '{}'
+    });
+    if (!s.ok) return responder(500, { error: 'Storage no entregó la URL para subir: ' + (await s.text()) });
+    const d = await s.json();
+    if (!d || typeof d.url !== 'string' || !d.url.includes('token=')) return responder(500, { error: 'Storage no entregó la URL para subir' });
+    return responder(200, { app: v.app, compilacion: v.compilacion, subir: env.SUPABASE_URL + '/storage/v1' + d.url });
+  }
   const r = await f(env.SUPABASE_URL + '/rest/v1/rpc/app_version_poner', {
     method: 'POST', headers: { ...claveSecreta(env), 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_app: v.app, p_compilacion: v.compilacion })

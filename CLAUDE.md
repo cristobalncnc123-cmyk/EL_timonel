@@ -65,6 +65,8 @@ tests/funciones/     pruebas de la Edge Function con Node (node tests/funciones/
 supabase/versiones.sql + supabase/functions/version-app/  aviso de versión nueva del Inventario (aplicado/publicada el 2026-12-15):
                      GitHub Actions (token OIDC, sin claves) anota su compilación en `app_versiones`; pruebas: node tests/funciones/version.mjs
                      y tests/sql escenario "versiones"
+                     Desde 2026-12-18 también sube el APK del Inventario a la carpeta privada `apps` de Storage (`?subir=1` da la URL
+                     firmada; política `apps_inventario_bajar`: solo con licencia de Inventario) para "Actualizar ahora" en esa app
 supabase/functions/_shared/sii/  núcleo de la boleta electrónica del SII (lo usa la función "sii")
 supabase/functions/sii/  Edge Function "sii" (manejar.js + index.ts) y supabase/sii.sql: publicadas/aplicadas el 2026-12-14
 tests/sii/           sus pruebas: cd tests/sii && npm install; luego node tests/sii/probar.mjs (necesita openssl,

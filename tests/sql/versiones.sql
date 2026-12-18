@@ -28,3 +28,23 @@ set role authenticated;
 select prueba.como('v@prueba.cl');
 select prueba.ok((select compilacion from app_versiones where app = 'inventario') = 15, 'versiones: la app lee la compilación 15');
 reset role;
+
+-- 3. El APK del Inventario (carpeta privada "apps"): solo lo ve una cuenta con licencia de Inventario vigente
+insert into auth.users (email) values ('vi@prueba.cl'), ('vp@prueba.cl'), ('vv@prueba.cl');
+select admin_alta_negocio('Con inventario', 'vi@prueba.cl', array['inventario', 'pos']);
+select admin_alta_negocio('Solo caja', 'vp@prueba.cl', array['pos']);
+select admin_alta_negocio('Vencido', 'vv@prueba.cl', array['inventario'], current_date - 3);
+insert into storage.objects (bucket_id, name) values ('apps', 'inventario/ElTimonel-Inventario.apk'), ('apps', 'otra/cosa.apk');
+select prueba.ok((select not public and 'application/vnd.android.package-archive' = any(allowed_mime_types) from storage.buckets where id = 'apps'),
+                 'versiones: la carpeta apps es privada y solo acepta APK');
+set role authenticated;
+select prueba.como('vi@prueba.cl');
+select prueba.ok((select count(*) from storage.objects) = 1, 'versiones: con licencia de Inventario se ve el APK (y nada más)');
+select prueba.como('vp@prueba.cl');
+select prueba.ok((select count(*) from storage.objects) = 0, 'versiones: sin licencia de Inventario no se ve');
+select prueba.como('vv@prueba.cl');
+select prueba.ok((select count(*) from storage.objects) = 0, 'versiones: con la licencia vencida no se ve');
+reset role;
+set role anon;
+select prueba.ok((select count(*) from storage.objects) = 0, 'versiones: sin cuenta no se ve');
+reset role;

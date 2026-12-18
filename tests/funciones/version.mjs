@@ -33,11 +33,16 @@ function supa() {
       if (o.headers.apikey !== 'sb_secret_S') return new Response('sin clave', { status: 401 });
       return new Response(JSON.stringify(JSON.parse(o.body).p_compilacion));
     }
+    if (url === ENV.SUPABASE_URL + '/storage/v1/object/upload/sign/apps/inventario/ElTimonel-Inventario.apk') {
+      S.firma = (S.firma || []).concat([{ h: o.headers, metodo: o.method }]);
+      if (o.headers.apikey !== 'sb_secret_S' || o.headers['x-upsert'] !== 'true') return new Response('sin permiso', { status: 403 });
+      return new Response(JSON.stringify({ url: '/object/upload/sign/apps/inventario/ElTimonel-Inventario.apk?token=T1' }));
+    }
     return new Response('no', { status: 404 });
   };
   return S;
 }
-const pedir = (tok, metodo = 'POST') => new Request('https://x.supabase.co/functions/v1/version-app', { method: metodo, headers: tok ? { 'x-github-token': tok } : {} });
+const pedir = (tok, metodo = 'POST', q = '') => new Request('https://x.supabase.co/functions/v1/version-app' + q, { method: metodo, headers: tok ? { 'x-github-token': tok } : {} });
 const llamar = async (S, req) => { const r = await manejar(req, ENV, S.f, sutil, AHORA); return { st: r.status, d: await r.json() }; };
 
 let S = supa(), r = await llamar(S, pedir(await token()));
@@ -68,6 +73,20 @@ S = supa(); r = await llamar(S, pedir(await token(), 'GET'));
 ok(r.st === 405, 'solo acepta POST');
 r = await llamar(S, pedir(await token({ aud: [AUDIENCIA, 'otra'] })));
 ok(r.st === 200, 'acepta la audiencia dentro de una lista');
+
+// Subir el APK (?subir=1): URL firmada de Storage, sin anotar la versión todavía
+S = supa(); r = await llamar(S, pedir(await token(), 'POST', '?subir=1'));
+ok(r.st === 200 && r.d.subir === 'https://x.supabase.co/storage/v1/object/upload/sign/apps/inventario/ElTimonel-Inventario.apk?token=T1' && r.d.compilacion === 57,
+   'subir: entrega la URL firmada de Storage para el APK del Inventario');
+ok(S.firma.length === 1 && S.firma[0].metodo === 'POST' && S.firma[0].h.apikey === 'sb_secret_S' && S.rpc.length === 0,
+   'subir: la pide con la clave secreta (reemplazando el anterior) y todavía no anota la versión');
+S = supa(); r = await llamar(S, pedir(await token({ repository: 'alguien/otro' }), 'POST', '?subir=1'));
+ok(r.st === 401 && !S.firma, 'subir: un token que no es del repositorio del Inventario no recibe URL');
+S = supa(); r = await llamar(S, pedir(null, 'POST', '?subir=1'));
+ok(r.st === 401 && !S.firma, 'subir: sin token no recibe URL');
+S = supa(); const f0 = S.f; S.f = async (u, o) => u.includes('/storage/') ? new Response('caído', { status: 500 }) : f0(u, o);
+r = await llamar(S, pedir(await token(), 'POST', '?subir=1'));
+ok(r.st === 500 && /Storage/.test(r.d.error), 'subir: si Storage falla lo dice (el workflow no anota la versión)');
 
 console.log('\n' + bien + ' bien, ' + mal + ' mal');
 process.exit(mal ? 1 : 0);
