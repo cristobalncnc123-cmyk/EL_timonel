@@ -829,7 +829,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.34';
+const VERSION = '1.35';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
@@ -4416,19 +4416,23 @@ function etqHojas(lista, tam) {
       var cx = M + (i % T.col) * cw, cy = M + Math.floor(i / T.col) * ch, pad = g ? 12 : 7, w = cw - 2 * pad, y = cy + pad;
       x.save(); x.strokeStyle = '#bbb'; x.lineWidth = 0.6; x.setLineDash([3, 3]); x.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1); x.restore();
       var b = etqBarras(p.cod), bh = b ? (g ? 46 : 20) : 0, bt = b ? (g ? 11 : 7) : 0;
-      x.fillStyle = '#000'; x.font = 'bold ' + (g ? 17 : 10) + 'px ' + F;
-      var ls = etqLineas(x, p.nom, w, 2), lh = g ? 20 : 11.5;
-      ls.forEach(function (l, k) { x.fillText(l, cx + pad, y + lh * (k + 1) - (g ? 4 : 2)); });
+      // nombre centrado y grande (pedido del usuario, 2026-12-18): en la chica primero en una línea (achica hasta 11), si no en dos
+      x.fillStyle = '#000'; x.textAlign = 'center';
+      var nf = g ? 21 : 13, nmin = g ? 21 : 11; x.font = 'bold ' + nf + 'px ' + F;
+      while (nf > nmin && x.measureText(String(p.nom || '')).width > w) { nf -= 0.5; x.font = 'bold ' + nf + 'px ' + F; }
+      var ls = etqLineas(x, p.nom, w, 2), lh = nf * 1.17;
+      ls.forEach(function (l, k) { x.fillText(l, cx + cw / 2, y + lh * (k + 1) - nf * 0.22); });
       y += lh * ls.length;
-      if (p.marca && g) { x.font = '12px ' + F; x.fillStyle = '#555'; x.fillText(etqLineas(x, p.marca, w, 1)[0], cx + pad, y + 12); y += 15; x.fillStyle = '#000'; }
+      if (p.marca && g) { x.font = '13px ' + F; x.fillStyle = '#555'; x.fillText(etqLineas(x, p.marca, w, 1)[0], cx + cw / 2, y + 13); y += 16; x.fillStyle = '#000'; }
+      x.textAlign = 'left';
       // precio: lo más grande que quepa en el espacio libre
       var libre = cy + ch - pad - bh - bt - (b ? 3 : 0) - y, un = etqUnidad(p.uni), pr = etqPrecio(p.pre);
       var fs = Math.min(libre * 0.95, g ? 58 : 30); x.font = 'bold ' + fs + 'px ' + F;
       var unW = 0; if (un) { x.font = (g ? 13 : 8) + 'px ' + F; unW = x.measureText(' ' + un).width; x.font = 'bold ' + fs + 'px ' + F; }
       while (fs > 8 && x.measureText(pr).width + unW > w) { fs -= 1; x.font = 'bold ' + fs + 'px ' + F; }
-      var py = y + (libre + fs * 0.72) / 2;
-      x.fillText(pr, cx + pad, py);
-      if (un) { var pw = x.measureText(pr).width; x.font = (g ? 13 : 8) + 'px ' + F; x.fillStyle = '#333'; x.fillText(' ' + un, cx + pad + pw, py); x.fillStyle = '#000'; }
+      var py = y + (libre + fs * 0.72) / 2, pw = x.measureText(pr).width, px = cx + pad + (w - pw - unW) / 2;   // precio centrado
+      x.fillText(pr, px, py);
+      if (un) { x.font = (g ? 13 : 8) + 'px ' + F; x.fillStyle = '#333'; x.fillText(' ' + un, px + pw, py); x.fillStyle = '#000'; }
       if (b) {
         var mod = Math.min(g ? 1.6 : 0.9, w / (b.m.length + 10)), bw = mod * b.m.length, bx = cx + pad + (w - bw) / 2, by = cy + ch - pad - bh - bt;
         for (var k = 0; k < b.m.length; k++) if (b.m[k] === '1') { var e = k; while (b.m[e + 1] === '1') e++; x.fillRect(bx + k * mod, by, (e - k + 1) * mod, bh); k = e; }
