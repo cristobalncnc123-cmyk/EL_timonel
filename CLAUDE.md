@@ -208,7 +208,7 @@ crea `pos_cobrar` / abono; `pos_anular` anula el cargo), `fiado_saldos()`, `fiad
 y Menú `#mFiado` → `abrirFiado` (`#fdLista`) → `verClienteFiado` (`#fcSaldo`, `#fcAbono` → `abonarFiado`, `#fcCompartir`/`#fcWsp` estado de cuenta,
 `#fcEditar` → `editarClienteFiado`, movimientos `#fcMovs`, anular abono `[data-anab]`). Pruebas: `pruebaFiado` y tests/sql sección 18.
 Etiquetas de precio (Caja 1.32 e Inventario, pedido del usuario; admin): Menú → Administración `mEtiquetas` y botón `#gpEtiq` en Productos →
-`abrirEtiquetas` (filtros `#etFil` Cambiaron de precio / Nunca impresos / Todos, `#etLista`, tamaño `#etTam` chica 3×8 o grande 2×4) → PDF hoja
+`abrirEtiquetas` (filtros `#etFil` Cambiaron de precio / Nunca impresos / Todos, `#etLista`, tamaño `#etTam` chica 3×8, mediana 2×6 (por defecto, `ETQ_TAM_DEF`; Caja 1.36) o grande 2×4; medidas en `ETQ_TAM[t].d`) → PDF hoja
 carta (`etqPDF`: canvas 612×792 pt, líneas de corte, nombre, precio grande, código de barras EAN-13/EAN-8/UPC-A o Code128 propio `etqBarras`).
 Guarda el precio impreso (`pos.etiq.v1` = {pid: pre}; `etqEstado` → nuevo | cambio | igual). El mismo núcleo `etq*` está en el Inventario:
 si cambias uno, cambia el otro. Prueba: `pruebaEtiquetas` (lee los códigos con ZXing).

@@ -829,7 +829,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.35';
+const VERSION = '1.36';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
@@ -4354,7 +4354,14 @@ function movFilas(p) {
 // Mismo código en la Caja (pos/index.html) y en el Inventario (www/index.html): si cambias uno, cambia el otro.
 // Hoja carta (612 × 792 pt) con etiquetas para recortar: nombre, precio grande y código de barras
 // (EAN-13 / EAN-8 / UPC-A si el código es válido; si no, Code 128). Sin librerías.
-var ETQ_TAM = { chica: { n: 'Chica (24 por hoja)', col: 3, fil: 8 }, grande: { n: 'Grande (8 por hoja)', col: 2, fil: 4 } };
+// d = medidas del dibujo (pt): pad borde, nf/nmin letra del nombre (achica hasta nmin para caber en una línea), marca (0 = no),
+// bh/bt alto de las barras y del número, pmax precio máximo, uf letra de la unidad, mod ancho máximo de una barra, cf letra del número
+var ETQ_TAM = {
+  chica: { n: 'Chica (24 por hoja)', col: 3, fil: 8, d: { pad: 7, nf: 13, nmin: 11, marca: 0, bh: 20, bt: 7, pmax: 30, uf: 8, mod: 0.9, cf: 6.5 } },
+  mediana: { n: 'Mediana (12 por hoja)', col: 2, fil: 6, d: { pad: 10, nf: 18, nmin: 14, marca: 0, bh: 30, bt: 9, pmax: 46, uf: 11, mod: 1.3, cf: 8.5 } },
+  grande: { n: 'Grande (8 por hoja)', col: 2, fil: 4, d: { pad: 12, nf: 21, nmin: 21, marca: 13, bh: 46, bt: 11, pmax: 58, uf: 13, mod: 1.6, cf: 10 } }
+};
+var ETQ_TAM_DEF = 'mediana';   // pedido del usuario (2026-12-18): la chica le quedó chica
 var ETQ_C128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
 var ETQ_L = '0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011'.split(' ');
 var ETQ_PAR = 'LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL'.split(' ');
@@ -4407,36 +4414,36 @@ function etqLineas(ctx, t, w, n) {
 // Dibuja las hojas: lista = [{ nom, marca, pre, uni, cod }] → canvas (uno por hoja)
 var ETQ_ESC = 2.5;   // píxeles por punto (≈ 180 ppp)
 function etqHojas(lista, tam) {
-  var T = ETQ_TAM[tam] || ETQ_TAM.chica, M = 18, W = 612, H = 792, cw = (W - 2 * M) / T.col, ch = (H - 2 * M) / T.fil, porHoja = T.col * T.fil, hojas = [];
-  var g = tam === 'grande', F = 'Helvetica, Arial, sans-serif';
+  var T = ETQ_TAM[tam] || ETQ_TAM[ETQ_TAM_DEF], D = T.d, M = 18, W = 612, H = 792, cw = (W - 2 * M) / T.col, ch = (H - 2 * M) / T.fil, porHoja = T.col * T.fil, hojas = [];
+  var F = 'Helvetica, Arial, sans-serif';
   for (var h = 0; h < lista.length; h += porHoja) {
     var c = document.createElement('canvas'); c.width = Math.round(W * ETQ_ESC); c.height = Math.round(H * ETQ_ESC);
     var x = c.getContext('2d'); x.scale(ETQ_ESC, ETQ_ESC); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic';
     lista.slice(h, h + porHoja).forEach(function (p, i) {
-      var cx = M + (i % T.col) * cw, cy = M + Math.floor(i / T.col) * ch, pad = g ? 12 : 7, w = cw - 2 * pad, y = cy + pad;
+      var cx = M + (i % T.col) * cw, cy = M + Math.floor(i / T.col) * ch, pad = D.pad, w = cw - 2 * pad, y = cy + pad;
       x.save(); x.strokeStyle = '#bbb'; x.lineWidth = 0.6; x.setLineDash([3, 3]); x.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1); x.restore();
-      var b = etqBarras(p.cod), bh = b ? (g ? 46 : 20) : 0, bt = b ? (g ? 11 : 7) : 0;
-      // nombre centrado y grande (pedido del usuario, 2026-12-18): en la chica primero en una línea (achica hasta 11), si no en dos
+      var b = etqBarras(p.cod), bh = b ? D.bh : 0, bt = b ? D.bt : 0;
+      // nombre centrado y grande (pedido del usuario, 2026-12-18): primero en una línea (achica hasta nmin), si no en dos
       x.fillStyle = '#000'; x.textAlign = 'center';
-      var nf = g ? 21 : 13, nmin = g ? 21 : 11; x.font = 'bold ' + nf + 'px ' + F;
-      while (nf > nmin && x.measureText(String(p.nom || '')).width > w) { nf -= 0.5; x.font = 'bold ' + nf + 'px ' + F; }
+      var nf = D.nf; x.font = 'bold ' + nf + 'px ' + F;
+      while (nf > D.nmin && x.measureText(String(p.nom || '')).width > w) { nf -= 0.5; x.font = 'bold ' + nf + 'px ' + F; }
       var ls = etqLineas(x, p.nom, w, 2), lh = nf * 1.17;
       ls.forEach(function (l, k) { x.fillText(l, cx + cw / 2, y + lh * (k + 1) - nf * 0.22); });
       y += lh * ls.length;
-      if (p.marca && g) { x.font = '13px ' + F; x.fillStyle = '#555'; x.fillText(etqLineas(x, p.marca, w, 1)[0], cx + cw / 2, y + 13); y += 16; x.fillStyle = '#000'; }
+      if (p.marca && D.marca) { x.font = D.marca + 'px ' + F; x.fillStyle = '#555'; x.fillText(etqLineas(x, p.marca, w, 1)[0], cx + cw / 2, y + D.marca); y += D.marca + 3; x.fillStyle = '#000'; }
       x.textAlign = 'left';
-      // precio: lo más grande que quepa en el espacio libre
+      // precio: lo más grande que quepa en el espacio libre, centrado
       var libre = cy + ch - pad - bh - bt - (b ? 3 : 0) - y, un = etqUnidad(p.uni), pr = etqPrecio(p.pre);
-      var fs = Math.min(libre * 0.95, g ? 58 : 30); x.font = 'bold ' + fs + 'px ' + F;
-      var unW = 0; if (un) { x.font = (g ? 13 : 8) + 'px ' + F; unW = x.measureText(' ' + un).width; x.font = 'bold ' + fs + 'px ' + F; }
+      var fs = Math.min(libre * 0.95, D.pmax); x.font = 'bold ' + fs + 'px ' + F;
+      var unW = 0; if (un) { x.font = D.uf + 'px ' + F; unW = x.measureText(' ' + un).width; x.font = 'bold ' + fs + 'px ' + F; }
       while (fs > 8 && x.measureText(pr).width + unW > w) { fs -= 1; x.font = 'bold ' + fs + 'px ' + F; }
-      var py = y + (libre + fs * 0.72) / 2, pw = x.measureText(pr).width, px = cx + pad + (w - pw - unW) / 2;   // precio centrado
+      var py = y + (libre + fs * 0.72) / 2, pw = x.measureText(pr).width, px = cx + pad + (w - pw - unW) / 2;
       x.fillText(pr, px, py);
-      if (un) { x.font = (g ? 13 : 8) + 'px ' + F; x.fillStyle = '#333'; x.fillText(' ' + un, px + pw, py); x.fillStyle = '#000'; }
+      if (un) { x.font = D.uf + 'px ' + F; x.fillStyle = '#333'; x.fillText(' ' + un, px + pw, py); x.fillStyle = '#000'; }
       if (b) {
-        var mod = Math.min(g ? 1.6 : 0.9, w / (b.m.length + 10)), bw = mod * b.m.length, bx = cx + pad + (w - bw) / 2, by = cy + ch - pad - bh - bt;
+        var mod = Math.min(D.mod, w / (b.m.length + 10)), bw = mod * b.m.length, bx = cx + pad + (w - bw) / 2, by = cy + ch - pad - bh - bt;
         for (var k = 0; k < b.m.length; k++) if (b.m[k] === '1') { var e = k; while (b.m[e + 1] === '1') e++; x.fillRect(bx + k * mod, by, (e - k + 1) * mod, bh); k = e; }
-        x.font = (g ? 10 : 6.5) + 'px ' + F; x.textAlign = 'center'; x.fillText(b.txt, cx + cw / 2, by + bh + bt - 1); x.textAlign = 'left';
+        x.font = D.cf + 'px ' + F; x.textAlign = 'center'; x.fillText(b.txt, cx + cw / 2, by + bh + bt - 1); x.textAlign = 'left';
       }
     });
     hojas.push(c);
@@ -4480,7 +4487,7 @@ function abrirEtiquetas() {
   if (!esAdmin()) return toast('Solo un administrador puede imprimir etiquetas');
   const imp = leer(K.etiq, {}), todos = Object.values(productos.p || {}).filter(p => !p.del).sort((a, b) => a.nom.localeCompare(b.nom, 'es'));
   const nCambio = todos.filter(p => etqEstado(p, imp) === 'cambio').length;
-  let fil = nCambio ? 'cambio' : 'todos', tam = 'chica';
+  let fil = nCambio ? 'cambio' : 'todos', tam = ETQ_TAM_DEF;
   const sel = new Set(fil === 'cambio' ? todos.filter(p => etqEstado(p, imp) === 'cambio').map(p => p.id) : []);
   ventana('<div class="v-cab"><h2>' + ico('etiqueta') + ' Etiquetas de precio</h2></div>' +
     '<p class="mut v-intro">Elige los productos y se arma un PDF tamaño carta para imprimir y recortar: nombre, precio y código de barras.</p>' +

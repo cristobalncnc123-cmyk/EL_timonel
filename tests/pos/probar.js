@@ -2786,7 +2786,15 @@ async function pruebaEtiquetas(browser) {
   ok(chica[0] === '4006381333931' && chica[1] === '7801234567890', 'etiquetas: en la etiqueta chica el código también se lee (' + chica.join(', ') + ')');
   ok(await page.evaluate(() => etqHojas(Array(25).fill({ nom: 'X', pre: 1 }), 'chica').length === 2 && etqHojas(Array(8).fill({ nom: 'X', pre: 1 }), 'grande').length === 1),
      'etiquetas: 24 chicas u 8 grandes por hoja');
+  const med = await page.evaluate(() => ['4006381333931', '7801234567890'].map(cod => {
+    const h = etqHojas([{ nom: 'Prueba', pre: 1000, cod }], 'mediana')[0], c = document.createElement('canvas');
+    c.width = 288 * ETQ_ESC; c.height = 126 * ETQ_ESC; c.getContext('2d').drawImage(h, -18 * ETQ_ESC, -18 * ETQ_ESC);
+    try { return new ZXing.MultiFormatReader().decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText(); } catch (e) { return 'ERROR ' + e; }
+  }));
+  ok(med[0] === '4006381333931' && med[1] === '7801234567890' && await page.evaluate(() => etqHojas(Array(13).fill({ nom: 'X', pre: 1 }), 'mediana').length === 2 && ETQ_TAM_DEF === 'mediana'),
+     'etiquetas: la mediana (12 por hoja, la que sale primero) también se lee (' + med.join(', ') + ')');
   await page.click('#hMenu'); await page.click('#mProductos'); await page.click('#gpEtiq'); await page.waitForSelector('#etLista');
+  ok(/Mediana/.test(await page.textContent('#etTam .sel')), 'etiquetas: el tamaño que sale elegido es la Mediana');
   ok(!(await page.isVisible('#etAviso')) && (await page.$$('#etLista [data-id]')).length === 3, 'etiquetas: la primera vez muestra todos los productos');
   await page.click('#etTodos');
   ok((await texto(page, '#etOk')).includes('3 etiquetas (1 hoja)'), 'etiquetas: cuenta las etiquetas y las hojas');
