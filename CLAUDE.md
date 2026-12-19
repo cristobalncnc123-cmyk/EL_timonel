@@ -341,6 +341,10 @@ WhatsApp no deja abrir un chat con número Y adjuntar un archivo: en el celular/
 `navigator.share({files, text})`); en el PC abre `https://wa.me/<telWsp>?text=` (sin número si el cliente no tiene teléfono válido) y descarga el PDF ("Arrástralo al chat").
 `telWsp`: 9 dígitos → 56…, 8 → 569…, 56 + 9 dígitos se respeta; `telCliente` usa la ficha del cliente o `cli_tel`; `msgWsp`: saludo, tipo, N°, fecha, total, pago de consignación,
 catálogo y nombre del negocio. `compartirBlob` guarda el `innerHTML` del botón (antes perdía el ícono). En el programa de Windows `window.open` no está probado. Prueba: `pruebaWhatsapp`.
+Cobranza de consignaciones (Guías 1.20, pedido del usuario): Inicio `#iCobranza` → `abrirCobranza(sel?)` (`cargarCobranza`: consignaciones `estado=activa`, `pago=pendiente`,
+por fecha; el vendedor solo las suyas con `us=eq.`) → `pintarCobranza` (resumen `#coTot`, filtro `#coFil` Todas / Más de 30 días (`cobrMas30`), clientes `#coLista`
+[data-k] agrupados con `gruposCobranza`, el que más debe primero) → `pintarClienteCobranza(c)` (`#coDebe`, `#coGuias .cob-g`: abrir la guía o "Pagada" `[data-pag]`
+(admin, confirmar → `guia_pago`), `#coWsp` estado de cuenta por WhatsApp con `msgCobranza` (wa.me con el teléfono; sin archivo, también en el celular), `#coVolver`). Prueba: `pruebaCobranza`.
 Respaldo de datos (Guías 1.12, pedido del usuario): el mismo de la Caja 1.26 (`abrirRespaldo`, `hacerRespaldo`, `libroXLSX`/`zip` copiados;
 `guias.resp.v1`; Guías primero en `RESP_TABLAS`). Menú `#mRespaldo` (admin), Inicio `#iRespaldo` cuando toca; en el PC (`esPC()`) se descarga
 solo después del PIN de un admin (`respaldoAutomatico` en `probarPin`). El Inventario tiene la misma planilla (Ajustes → Respaldo, `#bXlsx`).

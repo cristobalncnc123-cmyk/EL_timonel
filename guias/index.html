@@ -277,6 +277,8 @@ button.mi.peligro{color:var(--mal)}
 .sop-pie{margin-top:.85em;font-size:.82em;color:var(--mut)}
 .sop-pie a{color:var(--mut)}
 button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{background:#178a49}button.wsp .ico{color:#fff}
+.cob-g{display:flex;gap:.4em;align-items:stretch;margin-bottom:.4em}.cob-g>button[data-id]{flex:1;min-width:0;margin-bottom:0}.cob-g .cob-pag{flex:0 0 auto;width:auto;white-space:nowrap;margin-bottom:0}
+@media (max-width:560px){.cob-g{flex-wrap:wrap;gap:.3em}.cob-g .cob-pag{flex:1 1 100%;justify-content:center}}
 </style>
 </head>
 <body>
@@ -413,7 +415,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.19';
+const VERSION = '1.20';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -946,6 +948,7 @@ function verInicio() {
     b('iCatalogo', 'libro', 'Catálogo', 'Enlace para tus clientes', 't-ambar') +
     b('iPrecios', 'etiqueta', 'Precios', adm ? 'Ver y cambiar' : 'Consultar', 't-ambar') +
     b('iInforme', 'grafico', 'Informe de salidas', 'Hoy, 7 y 30 días', 't-azul') +
+    b('iCobranza', 'billete', 'Cobranza', 'Consignaciones por pagar', 't-rojo') +
     (adm ? b('iUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + b('iAjustes', 'ajustes', 'Datos de las guías', 'Encabezado y logo', 't-gris') + b('iAuditoria', 'ojo', 'Auditoría', 'Quién hizo qué', 't-gris') : '') +
     (adm && respToca() && !respaldando ? b('iRespaldo', 'respaldo', respToca() === 'nuevo' ? 'Hacer un respaldo' : 'Respaldo pendiente', respToca() === 'nuevo' ? 'Planilla con todos los datos' : 'Último: ' + respCorto(respInfo().t), 'aviso-i t-verde') : '') +
     b('iUsuario', 'usuario', 'Cambiar de usuario', usuario ? usuario.nom : '', 't-gris') + '</div>';
@@ -955,6 +958,7 @@ function verInicio() {
   $('iClientes').onclick = () => irA('clientes');
   $('iPrecios').onclick = () => irA('precios');
   $('iInforme').onclick = () => irA('informe');
+  $('iCobranza').onclick = () => abrirCobranza();
   $('iCatalogo').onclick = () => abrirCatalogo();
   if ($('iAjustes')) $('iAjustes').onclick = () => abrirAjustes();
   if ($('iUsuarios')) $('iUsuarios').onclick = () => abrirUsuarios();
@@ -1453,6 +1457,89 @@ function anularGuia(g) {
       if (tab === 'historial') verHistorial(); else if (tab === 'nueva') verNueva();
       abrirGuia(g.id); if (g.inv) cargarDatos().catch(() => {});
     } catch (e) { $('anAv').textContent = errTxt(e); $('anOk').disabled = false; }
+  };
+}
+// ---------- cobranza de consignaciones (Guías 1.20, pedido del usuario) ----------
+// Inicio → Cobranza: las consignaciones activas pendientes de pago agrupadas por cliente (lo que debe, cuántas y la más antigua).
+// El vendedor ve solo las suyas (como el Historial). Por cliente: sus consignaciones, "Pagada" (admin, guia_pago) y el estado
+// de cuenta por WhatsApp (wa.me con su teléfono: aquí no va archivo, así que se abre el chat directo también en el celular).
+let cobr = null, cobrMas30 = false;
+const COLS_C = 'id,numero,fecha,cli_id,cli_cod,cli_nom,cli_tel,total,us,us_nom';
+async function cargarCobranza() {
+  let q = 'guias?select=' + COLS_C + '&tipo=eq.consignacion&estado=eq.activa&pago=eq.pendiente&order=fecha.asc&limit=2000';
+  if (!esAdmin()) q += '&us=eq.' + encodeURIComponent(usuario.id);
+  cobr = await api(q);
+}
+function diasDesde(f) {
+  const [a, m, d] = String(f || '').slice(0, 10).split('-').map(Number); if (!a) return 0;
+  const h = new Date(); h.setHours(0, 0, 0, 0); return Math.max(0, Math.round((h - new Date(a, m - 1, d)) / 864e5));
+}
+const diasTxt = n => n === 0 ? 'hoy' : n === 1 ? 'hace 1 día' : 'hace ' + n + ' días';
+function gruposCobranza(lista) {
+  const m = new Map();
+  lista.forEach(g => {
+    const k = g.cli_id || ('n:' + norm(g.cli_nom || ''));
+    if (!m.has(k)) m.set(k, { k, nom: g.cli_nom || 'Sin nombre', cod: g.cli_cod, cli_id: g.cli_id, tel: g.cli_tel, guias: [], total: 0, dias: 0 });
+    const c = m.get(k); c.guias.push(g); c.total += Number(g.total) || 0; c.dias = Math.max(c.dias, diasDesde(g.fecha));
+  });
+  return [...m.values()].sort((a, b) => b.total - a.total || b.dias - a.dias);
+}
+async function abrirCobranza(sel) {
+  ventana('<div class="v-cab">' + ico('billete') + '<h2>Cobranza</h2></div><div class="vacio">Cargando…</div>', 'ancha');
+  try { await cargarCobranza(); }
+  catch (e) { ventana('<div class="v-cab">' + ico('billete') + '<h2>Cobranza</h2></div><p class="mal">' + esc(errTxt(e)) + '</p><div class="botones"><button onclick="cerrarVentana()">Cerrar</button></div>', 'ancha'); return; }
+  if (sel) { const c = gruposCobranza(cobr).find(x => x.k === sel); if (c) return pintarClienteCobranza(c); }
+  pintarCobranza();
+}
+function pintarCobranza() {
+  const todo = cobr || [], viejas = todo.filter(g => diasDesde(g.fecha) > 30), gr = gruposCobranza(cobrMas30 ? viejas : todo);
+  const tot = todo.reduce((a, g) => a + (Number(g.total) || 0), 0), nCli = gruposCobranza(todo).length, viejo = Math.max(0, ...todo.map(g => diasDesde(g.fecha)));
+  ventana('<div class="v-cab">' + ico('billete') + '<h2>Cobranza</h2></div>' +
+    '<p class="v-intro">Consignaciones entregadas que todavía no se pagan' + (esAdmin() ? '' : ' (solo las tuyas)') + '. Toca un cliente para ver el detalle.</p>' +
+    (todo.length ?
+      '<div class="resumen"><div><small>Por cobrar</small><b id="coTot">' + plata(tot) + '</b></div><div><small>Consignaciones</small><b>' + todo.length + '</b></div>' +
+      '<div><small>Clientes</small><b>' + nCli + '</b></div><div><small>La más antigua</small><b id="coViejo">' + viejo + (viejo === 1 ? ' día' : ' días') + '</b></div></div>' +
+      '<div class="filtros" id="coFil"><button data-v="0"' + (cobrMas30 ? '' : ' class="pri"') + '>Todas</button><button data-v="1"' + (cobrMas30 ? ' class="pri"' : '') + '>Más de 30 días (' + viejas.length + ')</button></div>' +
+      '<div class="lista" id="coLista" style="margin-top:.6em">' + (gr.length ? gr.map(c => '<button data-k="' + esc(c.k) + '"><span><b>' + esc(c.nom) + '</b><small>' +
+        c.guias.length + (c.guias.length === 1 ? ' consignación' : ' consignaciones') + ' · la más antigua ' + diasTxt(c.dias) + '</small></span><span class="der">' + plata(c.total) +
+        (c.dias > 30 ? '<small class="mal">Más de 30 días</small>' : '') + '</span></button>').join('') :
+        '<div class="vacio">' + vacioX('check', 'Nada con más de 30 días', 'Todas las consignaciones pendientes son recientes.') + '</div>') + '</div>' :
+      '<div class="vacio">' + vacioX('check', 'No hay nada por cobrar', 'Todas las consignaciones están pagadas. Las nuevas aparecen aquí hasta que las marques pagadas.') + '</div>') +
+    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+  if ($('coFil')) $('coFil').onclick = ev => { const b = ev.target.closest('[data-v]'); if (!b) return; cobrMas30 = b.dataset.v === '1'; pintarCobranza(); };
+  if ($('coLista')) $('coLista').onclick = ev => { const b = ev.target.closest('[data-k]'); if (!b) return; const c = gruposCobranza(cobr).find(x => x.k === b.dataset.k); if (c) pintarClienteCobranza(c); };
+}
+function msgCobranza(c) {
+  const E = emisor();
+  return ['Hola ' + c.nom + ', te envío el detalle de las consignaciones pendientes de pago:']
+    .concat(c.guias.map(g => '• N° ' + numGuia(g.numero) + ' del ' + fechaTxt(g.fecha) + ': ' + plata(g.total)))
+    .concat(['Total: ' + plata(c.total) + '.', E.nombre ? E.nombre : '']).filter(Boolean).join('\n');
+}
+function pintarClienteCobranza(c) {
+  const cli = c.cli_id && clientes.find(x => x.id === c.cli_id), tel = telWsp((cli && cli.tel) || c.tel), adm = esAdmin();
+  ventana('<div class="v-cab">' + ico('billete') + '<h2>' + esc(c.nom) + '</h2></div>' +
+    '<div class="resumen"><div><small>Debe</small><b id="coDebe">' + plata(c.total) + '</b></div><div><small>Consignaciones</small><b>' + c.guias.length + '</b></div>' +
+    '<div><small>La más antigua</small><b>' + c.dias + (c.dias === 1 ? ' día' : ' días') + '</b></div></div>' +
+    '<div class="lista cob" id="coGuias">' + c.guias.map(g => '<div class="cob-g"><button data-id="' + esc(g.id) + '"><span><b>Consignación N° ' + esc(numGuia(g.numero)) + '</b><small>' +
+      fechaTxt(g.fecha) + ' · ' + diasTxt(diasDesde(g.fecha)) + (g.us_nom ? ' · ' + esc(g.us_nom) : '') + '</small></span><span class="der">' + plata(g.total) + '</span></button>' +
+      (adm ? '<button class="cob-pag" data-pag="' + esc(g.id) + '">' + ico('check') + ' Pagada</button>' : '') + '</div>').join('') + '</div>' +
+    (tel ? '' : '<p class="mut" style="font-size:.85em">El cliente no tiene un teléfono válido en su ficha: WhatsApp te dejará elegir el chat.</p>') +
+    '<div class="botones"><button id="coVolver">Volver</button><button class="wsp" id="coWsp">' + ico('wsp') + ' Enviar estado por WhatsApp</button></div>', 'ancha');
+  $('coVolver').onclick = () => pintarCobranza();
+  $('coWsp').onclick = () => window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(msgCobranza(c)), '_blank', 'noopener');
+  $('coGuias').onclick = ev => {
+    const p = ev.target.closest('[data-pag]');
+    if (p) {
+      const g = c.guias.find(x => x.id === p.dataset.pag); if (!g) return;
+      return confirmar('Marcar pagada la Consignación N° ' + numGuia(g.numero) + ' de ' + c.nom + ' por ' + plata(g.total) + '.', 'Marcar pagada', async () => {
+        try {
+          await rpc('guia_pago', { p: { id: g.id, us: usuario.id, pagada: true } });
+          toast('✔ Consignación N° ' + numGuia(g.numero) + ' pagada'); hist = null;
+          await abrirCobranza(c.k);
+        } catch (e) { toast(errTxt(e), 5000); abrirCobranza(c.k); }
+      });
+    }
+    const b = ev.target.closest('[data-id]'); if (b) abrirGuia(b.dataset.id);
   };
 }
 async function cambiarPago(g) {

@@ -222,6 +222,7 @@ async function conectar(page, S) {
       if (q('id')) r = r.filter(g => g.id === q('id').slice(3));
       if (q('us')) r = r.filter(g => g.us === q('us').slice(3));
       if (q('numero')) r = r.filter(g => String(g.numero) === q('numero').slice(3));
+      for (const k of ['tipo', 'estado', 'pago']) if (q(k)) r = r.filter(g => g[k] === q(k).slice(3));
       const conItems = (q('select') || '').includes('guia_items');
       return json(r.map(({ res, guia_items, ...g }) => conItems ? Object.assign({}, g, { guia_items: guia_items.slice().reverse() }) : g));
     }
@@ -292,7 +293,7 @@ async function prueba(browser) {
   ok(await visible(page, '.inicio') && (await texto(page, '.hola')).includes('Hola, Cristobal'), 'al entrar muestra el Inicio con saludo');
   const botonesAdm = await page.locator('.inicio button:not(#iRespaldo)').count();   // + "Hacer un respaldo" mientras no haya uno
   ok(!(await visible(page, '#tabs')), 'en Inicio no se repite la barra de pestañas');
-  ok(botonesAdm === 10 && await visible(page, '#iAjustes') && await visible(page, '#iAuditoria') && await visible(page, '#iUsuarios'), 'admin: 10 botones (con Usuarios, Datos de las guías y Auditoría)');
+  ok(botonesAdm === 11 && await visible(page, '#iAjustes') && await visible(page, '#iAuditoria') && await visible(page, '#iUsuarios'), 'admin: 11 botones (con Cobranza, Usuarios, Datos de las guías y Auditoría)');
   await page.click('#iCatalogo');
   ok((await texto(page, '#toast')).includes('Datos de las guías'), 'Catálogo sin enlace avisa dónde agregarlo');
   await page.click('#iClientes'); ok(await visible(page, '#tabs button.sel[data-t="clientes"]'), 'botón Clientes abre Clientes');
@@ -637,8 +638,8 @@ async function prueba(browser) {
   await page.click('#hMenu'); await page.click('#mUsuario');
   await pin(page, 'Herbet', '5555');
   await page.waitForSelector('#pApp:not(.oculto)');
-  ok((await page.locator('.inicio button').count()) === 7 && !(await visible(page, '#iAjustes')) && !(await visible(page, '#iUsuarios')) && (await texto(page, '#iHistorial')).includes('Tus guías'),
-     'vendedor: Inicio sin Usuarios, Datos de las guías ni Auditoría');
+  ok((await page.locator('.inicio button').count()) === 8 && await visible(page, '#iCobranza') && !(await visible(page, '#iAjustes')) && !(await visible(page, '#iUsuarios')) && (await texto(page, '#iHistorial')).includes('Tus guías'),
+     'vendedor: Inicio con Cobranza y sin Usuarios, Datos de las guías ni Auditoría');
   await page.click('#iNueva');
   await page.click('#nDoc button[data-v="Factura"]');
   await page.click('#nElegir'); await page.click('#ecLista button >> nth=1');
@@ -1145,6 +1146,61 @@ async function pruebaActualizarSola(browser) {
 }
 
 // Pantalla de ingreso (pedido del usuario, 2026-12-18): nombre de la app, soporte por WhatsApp con mensaje listo, instrucciones y versión
+async function pruebaCobranza(browser) {
+  // Cobranza de consignaciones (Guías 1.20): pendientes por cliente, más de 30 días, marcar pagada y estado de cuenta por WhatsApp
+  const S = nuevoServidor();
+  const hoy = new Date(), f = n => { const d = new Date(hoy); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const base = { tipo: 'consignacion', estado: 'activa', t: new Date().toISOString(), doc: 'Factura', guia_items: [], subtotal: 0, abono: 0, exento: 0, us: 'adm1', us_nom: 'Cristobal' };
+  S.guias.push(Object.assign({}, base, { id: 'g1', numero: 1, fecha: f(45), cli_id: 'c1', cli_nom: 'Almacén Don Pepe', cli_tel: '911112222', total: 30000, pago: 'pendiente' }),
+    Object.assign({}, base, { id: 'g2', numero: 2, fecha: f(5), cli_id: 'c1', cli_nom: 'Almacén Don Pepe', cli_tel: '911112222', total: 20000, pago: 'pendiente' }),
+    Object.assign({}, base, { id: 'g3', numero: 3, fecha: f(10), cli_id: 'c2', cli_nom: 'Minimarket Sol', cli_tel: '', total: 15000, pago: 'pendiente', us: 'ven1', us_nom: 'Herbet' }),
+    Object.assign({}, base, { id: 'g4', numero: 4, fecha: f(60), cli_id: 'c2', cli_nom: 'Minimarket Sol', total: 99000, pago: 'pagada' }),
+    Object.assign({}, base, { id: 'g5', numero: 5, fecha: f(70), cli_id: 'c2', cli_nom: 'Minimarket Sol', total: 88000, pago: 'pendiente', estado: 'anulada' }),
+    Object.assign({}, base, { id: 'g6', numero: 1, tipo: 'despacho', fecha: f(80), cli_id: 'c1', cli_nom: 'Almacén Don Pepe', total: 77000, pago: null }));
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { window.__abiertas = []; window.open = u => { window.__abiertas.push(u); return null; }; });
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.evaluate(() => irA('inicio')); await page.click('#iCobranza'); await page.waitForSelector('#coLista');
+  ok((await texto(page, '#coTot')) === '$65.000', 'cobranza: suma solo las consignaciones activas pendientes ($65.000)');
+  ok((await texto(page, '#coViejo')) === '45 días', 'cobranza: "La más antigua" es la de más días (45)');
+  const filas = await page.$$eval('#coLista button[data-k]', b => b.map(x => x.textContent));
+  ok(filas.length === 2 && filas[0].includes('Almacén Don Pepe') && filas[0].includes('2 consignaciones') && filas[0].includes('$50.000') && filas[0].includes('hace 45 días'),
+    'cobranza: agrupa por cliente, el que más debe primero, con la más antigua');
+  ok(filas[0].includes('Más de 30 días') && !filas[1].includes('Más de 30 días'), 'cobranza: marca a quien tiene algo con más de 30 días');
+  await page.click('#coFil [data-v="1"]');
+  ok((await page.$$('#coLista button[data-k]')).length === 1, 'cobranza: el filtro "Más de 30 días" deja solo esos clientes');
+  await page.click('#coFil [data-v="0"]');
+  await page.click('#coLista button[data-k="c1"]'); await page.waitForSelector('#coGuias');
+  ok((await texto(page, '#coDebe')) === '$50.000' && (await page.$$('#coGuias .cob-g')).length === 2, 'cobranza: el cliente muestra lo que debe y sus consignaciones');
+  await page.click('#coWsp');
+  const m = decodeURIComponent(((await page.evaluate(() => __abiertas[0])) || '').split('text=')[1] || '');
+  ok((await page.evaluate(() => __abiertas[0])).startsWith('https://wa.me/56911112222?text=') && m.includes('N° 1 del') && m.includes('$30.000') && m.includes('Total: $50.000'),
+    'cobranza: el estado de cuenta por WhatsApp va al teléfono del cliente con cada consignación y el total');
+  await page.click('#coGuias [data-pag="g1"]'); await page.waitForSelector('#cfSi'); await page.click('#cfSi');
+  await page.waitForFunction(() => document.getElementById('coDebe') && document.getElementById('coDebe').textContent === '$20.000');
+  ok(S.guias.find(g => g.id === 'g1').pago === 'pagada' && S.llamadas.guia_pago.slice(-1)[0].p.pagada === true, 'cobranza: "Pagada" marca la consignación en la base y la saca de la lista');
+  await page.click('#coVolver');
+  ok((await texto(page, '#coTot')) === '$35.000', 'cobranza: "Volver" muestra el total actualizado');
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'cobranza: no se sale de la pantalla');
+  await page.evaluate(() => cerrarVentana());
+  // Vendedor: solo las suyas y sin "Pagada"
+  await page.evaluate(() => { usuario = null; mostrarPin(); }); await pin(page, 'Herbet', '5555');
+  await page.evaluate(() => abrirCobranza()); await page.waitForSelector('#coLista');
+  ok(S.consultasGuias.slice(-1)[0].includes('us=eq.ven1') && (await texto(page, '#coTot')) === '$15.000', 'cobranza: el vendedor ve solo sus consignaciones');
+  await page.click('#coLista button[data-k]'); await page.waitForSelector('#coGuias');
+  ok(!(await page.$('#coGuias [data-pag]')) && /no tiene un teléfono/.test(await texto(page, '.ventana')), 'cobranza: el vendedor no marca pagos; avisa si el cliente no tiene teléfono');
+  // En el celular el botón "Pagada" queda dentro de la ventana
+  await page.evaluate(() => { cerrarVentana(); usuario = null; mostrarPin(); }); await pin(page, 'Cristobal', '1234');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => abrirCobranza('c1')); await page.waitForSelector('#coGuias [data-pag]');
+  const dentro = await page.evaluate(() => { const v = document.getElementById('ventanaIn').getBoundingClientRect();
+    return [...document.querySelectorAll('#coGuias button')].every(b => { const r = b.getBoundingClientRect(); return r.right <= v.right + 1 && r.left >= v.left - 1; }); });
+  ok(dentro, 'cobranza: en el celular los botones "Pagada" quedan dentro de la ventana');
+  ok(!errores.length, 'cobranza: sin errores en la página');
+  await ctx.close();
+}
 async function pruebaWhatsapp(browser) {
   // Enviar la guía por WhatsApp (Guías 1.19): PC abre el chat del cliente con el mensaje y baja el PDF; celular comparte el PDF con el mensaje
   const S = nuevoServidor();
@@ -1396,7 +1452,7 @@ async function pruebaVersion(browser) {
     await pruebaPinServidor(browser);
     await pruebaSeguridad(browser);
     await pruebaSinInternet(browser);
-    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaWhatsapp(browser); await pruebaActualizarSola(browser);
+    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaWhatsapp(browser); await pruebaCobranza(browser); await pruebaActualizarSola(browser);
     await pruebaExento(browser);
     await pruebaRespaldo(browser);
     await pruebaTema(browser);
