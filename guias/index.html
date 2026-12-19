@@ -276,6 +276,7 @@ button.mi.peligro{color:var(--mal)}
 .sop-bot .sop-wsp .ico{color:#25a65a}
 .sop-pie{margin-top:.85em;font-size:.82em;color:var(--mut)}
 .sop-pie a{color:var(--mut)}
+button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{background:#178a49}button.wsp .ico{color:#fff}
 </style>
 </head>
 <body>
@@ -412,7 +413,7 @@ button.mi.peligro{color:var(--mal)}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.18';
+const VERSION = '1.19';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1409,6 +1410,7 @@ async function abrirGuia(id, extra) {
     (al.length ? '<div class="estado stock">' + ico('alerta') + ' Stock bajo en el inventario: ' + al.map(a => esc(a.nom) + ' (quedan ' + num(a.stock) + ')').join(', ') + '</div>' : '') +
     (g.edit_t ? '<div class="mut" style="font-size:.85em;margin-bottom:.5em">Editada por ' + esc(g.edit_us_nom || '') + ' el ' + fechaHora(g.edit_t) + '</div>' : '') +
     '<div class="botones" style="margin-top:0;margin-bottom:.8em"><button class="pri" id="gPdf">' + ico('pdf') + ' ' + (esPC() ? 'Descargar PDF' : 'Compartir PDF') + '</button>' +
+    (g.estado !== 'anulada' ? '<button class="wsp" id="gWsp">' + ico('wsp') + ' Enviar por WhatsApp</button>' : '') +
     (esPC() ? '<button id="gImp">' + ico('imprimir') + ' Imprimir</button>' : '') + '</div>' +
     '<div class="hojas">' + hojas.map(cv => '<img alt="Página" src="' + cv.toDataURL('image/jpeg', 0.85) + '">').join('') + '</div>' +
     '<div class="botones">' +
@@ -1418,6 +1420,7 @@ async function abrirGuia(id, extra) {
     '<button onclick="cerrarVentana()">Cerrar</button></div>');
   $('ventanaIn').classList.add('ancha');
   $('gPdf').onclick = () => compartirPDF(g, hojas, $('gPdf'));
+  if ($('gWsp')) $('gWsp').onclick = () => enviarWsp(g, hojas, $('gWsp'));
   if ($('gImp')) $('gImp').onclick = () => imprimirHojas(hojas);
   if ($('gEditar')) $('gEditar').onclick = () => editarGuia(g);
   if ($('gPago')) $('gPago').onclick = () => cambiarPago(g);
@@ -1762,6 +1765,33 @@ async function guiaPDF(hojas) {
   return new Blob([pdfPaginas(pags, 612, 792)], { type: 'application/pdf' });
 }
 const nombreArchivo = g => (g.tipo === 'consignacion' ? 'Consignacion' : 'Guia-Despacho') + '-' + numGuia(g.numero) + (g.estado === 'anulada' ? '-ANULADA' : '');
+// Enviar por WhatsApp (pedido del usuario, Guías 1.19). WhatsApp no deja abrir el chat de un número Y adjuntar un archivo a la vez:
+// en el celular/APK se comparte el PDF con el mensaje (se elige WhatsApp y el cliente); en el PC se abre el chat del cliente
+// (wa.me con su teléfono, o sin número si no tiene) con el mensaje listo y el PDF se descarga para arrastrarlo al chat.
+function telWsp(t) {
+  let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('56')) return d;
+  if (d.length === 9) return '56' + d;
+  if (d.length === 8) return '569' + d;
+  return '';
+}
+function telCliente(g) { const c = g.cli_id && clientes.find(x => x.id === g.cli_id); return (c && c.tel) || g.cli_tel || ''; }
+function msgWsp(g) {
+  const E = emisor(), cli = String(g.cli_nom || '').trim();
+  const l = ['Hola' + (cli ? ' ' + cli : '') + ', te envío la ' + TIPOS[g.tipo] + ' N° ' + numGuia(g.numero) + ' del ' + fechaTxt(g.fecha) + ' por ' + plata(g.total) + '.'];
+  if (g.tipo === 'consignacion') l.push(g.pago === 'pagada' ? 'Ya está pagada. ¡Gracias!' : 'Queda pendiente de pago.');
+  if (E.catalogo) l.push('Nuestro catálogo: ' + E.catalogo);
+  if (E.nombre) l.push(E.nombre);
+  return l.join('\n');
+}
+async function enviarWsp(g, hojas, boton) {
+  const msg = msgWsp(g), tel = telWsp(telCliente(g));
+  if (esPC()) {
+    window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+    await compartirBlob(() => guiaPDF(hojas), nombreArchivo(g) + '.pdf', TIPOS[g.tipo] + ' N° ' + g.numero, boton, null, true);
+    toast((tel ? '' : 'El cliente no tiene un teléfono válido: elige el chat en WhatsApp. ') + 'Arrastra el PDF descargado al chat.');
+  } else await compartirBlob(() => guiaPDF(hojas), nombreArchivo(g) + '.pdf', TIPOS[g.tipo] + ' N° ' + g.numero, boton, msg);
+}
 async function compartirPDF(g, hojas, boton) {
   await compartirBlob(() => guiaPDF(hojas), nombreArchivo(g) + '.pdf', TIPOS[g.tipo] + ' N° ' + g.numero, boton);
 }
@@ -1779,24 +1809,24 @@ function descargar(blob, nombre) {
 }
 const esPC = () => !nativo() && !(window.matchMedia && matchMedia('(pointer:coarse)').matches);
 let compartiendo = false;
-async function compartirBlob(hacer, nombre, titulo, boton) {
+async function compartirBlob(hacer, nombre, titulo, boton, texto, soloBajar) {
   if (compartiendo) return; compartiendo = true;
-  const txt = boton && boton.textContent; if (boton) { boton.disabled = true; boton.textContent = 'Preparando…'; }
+  const txt = boton && boton.innerHTML; if (boton) { boton.disabled = true; boton.textContent = 'Preparando…'; }
   try {
     const blob = await hacer();
     const P = (window.Capacitor && Capacitor.Plugins) || {};
     if (nativo() && P.Filesystem && P.Share) {
       const r = await P.Filesystem.writeFile({ path: nombre, data: aBase64(new Uint8Array(await blob.arrayBuffer())), directory: 'CACHE' });
-      await P.Share.share({ title: titulo, files: [r.uri], dialogTitle: 'Enviar ' + titulo });
+      await P.Share.share(Object.assign({ title: titulo, files: [r.uri], dialogTitle: 'Enviar ' + titulo }, texto ? { text: texto } : {}));
     } else {
       const f = typeof File === 'function' ? new File([blob], nombre, { type: blob.type }) : null;
-      if (!esPC() && f && navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: titulo });
-      else { descargar(blob, nombre); toast('Guardado en Descargas: ' + nombre); }
+      if (!esPC() && f && navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share(Object.assign({ files: [f], title: titulo }, texto ? { text: texto } : {}));
+      else { descargar(blob, nombre); if (!soloBajar) toast('Guardado en Descargas: ' + nombre); }
     }
   } catch (e) {
     if (!(e && (e.name === 'AbortError' || /cancel/i.test(e.message || '')))) toast('No se pudo compartir: ' + ((e && e.message) || e));
   } finally {
-    compartiendo = false; if (boton) { boton.disabled = false; boton.textContent = txt; }
+    compartiendo = false; if (boton) { boton.disabled = false; boton.innerHTML = txt; }
   }
 }
 

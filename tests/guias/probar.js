@@ -1145,6 +1145,51 @@ async function pruebaActualizarSola(browser) {
 }
 
 // Pantalla de ingreso (pedido del usuario, 2026-12-18): nombre de la app, soporte por WhatsApp con mensaje listo, instrucciones y versión
+async function pruebaWhatsapp(browser) {
+  // Enviar la guía por WhatsApp (Guías 1.19): PC abre el chat del cliente con el mensaje y baja el PDF; celular comparte el PDF con el mensaje
+  const S = nuevoServidor();
+  const hacer = async (page, cli) => {
+    await page.evaluate(() => irA('nueva')); await page.click('#nDoc button[data-v="Factura"]');
+    await page.click('#nElegir'); await page.fill('#ecQ', cli); await page.click('#ecLista button[data-i]');
+    await page.click('#nListas button[data-v="mayorista"]'); await agregar(page, '101', 2); await page.click('#nGuardar'); await page.waitForSelector('#gWsp');
+  };
+  let ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  let page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { window.__abiertas = []; window.open = (u) => { window.__abiertas.push(u); return null; }; });
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  ok(await page.evaluate(() => [telWsp('9 1111 2222'), telWsp('+56 9 1111 2222'), telWsp('0056911112222'), telWsp('11112222'), telWsp('123'), telWsp('')].join()) === '56911112222,56911112222,56911112222,56911112222,,',
+    'whatsapp: el teléfono se pasa al formato internacional de Chile');
+  await hacer(page, 'Pepe');
+  ok((await texto(page, '#gWsp')).includes('Enviar por WhatsApp') && await page.evaluate(() => !!document.querySelector('#gWsp svg.ico')), 'whatsapp: la guía tiene el botón "Enviar por WhatsApp" con su ícono');
+  const [baja] = await Promise.all([page.waitForEvent('download'), page.click('#gWsp')]);
+  ok(baja.suggestedFilename() === 'Guia-Despacho-1.pdf', 'whatsapp PC: se descarga el PDF de la guía');
+  const u = await page.evaluate(() => __abiertas[0] || '');
+  const m = decodeURIComponent(u.split('text=')[1] || '');
+  ok(u.startsWith('https://wa.me/56911112222?text='), 'whatsapp PC: abre el chat del teléfono del cliente');
+  ok(/^Hola Almacén Don Pepe, te envío la Guía de Despacho N° 1 del \d\d-\d\d-\d{4} por \$18\.000\./.test(m), 'whatsapp: el mensaje saluda al cliente con el N°, la fecha y el total');
+  ok((await texto(page, '#toast')).includes('Arrastra el PDF'), 'whatsapp PC: explica que hay que arrastrar el PDF al chat');
+  ok((await texto(page, '#gWsp')).includes('Enviar por WhatsApp') && await page.evaluate(() => !!document.querySelector('#gWsp svg.ico')), 'whatsapp: el botón vuelve con su ícono después de enviar');
+  // Cliente sin teléfono: abre WhatsApp para elegir el chat
+  await page.evaluate(() => cerrarVentana()); await hacer(page, 'Sol');
+  await Promise.all([page.waitForEvent('download'), page.click('#gWsp')]);
+  ok((await page.evaluate(() => __abiertas[1] || '')).startsWith('https://wa.me/?text=') && (await texto(page, '#toast')).includes('no tiene un teléfono'), 'whatsapp PC: sin teléfono abre WhatsApp para elegir el chat y lo avisa');
+  ok(!errores.length, 'whatsapp PC: sin errores en la página');
+  await ctx.close();
+  // Celular: se comparte el PDF con el mensaje
+  ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  page = await ctx.newPage();
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { window.__comp = []; navigator.canShare = () => true; navigator.share = async d => { window.__comp.push({ n: d.files && d.files[0] && d.files[0].name, t: d.text || '' }); }; });
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await hacer(page, 'Pepe');
+  await page.click('#gWsp'); await page.waitForFunction(() => __comp.length > 0);
+  const c = await page.evaluate(() => __comp[0]);
+  ok(/^Guia-Despacho-\d+\.pdf$/.test(c.n) && /^Hola Almacén Don Pepe, te envío la Guía de Despacho N° \d+/.test(c.t), 'whatsapp celular: comparte el PDF con el mensaje escrito');
+  ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'whatsapp celular: los botones no se salen de la pantalla');
+  ok(!errores.length, 'whatsapp celular: sin errores en la página');
+  await ctx.close();
+}
 async function pruebaPantallaAncha(browser) {
   // Tablet y PC: Usuarios con el diseño de tarjetas y botones con íconos (sin emojis)
   const S = nuevoServidor();
@@ -1351,7 +1396,7 @@ async function pruebaVersion(browser) {
     await pruebaPinServidor(browser);
     await pruebaSeguridad(browser);
     await pruebaSinInternet(browser);
-    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser);
+    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaWhatsapp(browser); await pruebaActualizarSola(browser);
     await pruebaExento(browser);
     await pruebaRespaldo(browser);
     await pruebaTema(browser);

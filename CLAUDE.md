@@ -336,6 +336,11 @@ Diseño de la Caja (Guías 1.13, pedido del usuario): mismos íconos SVG (`<symb
 `ico(n)`), Inicio con íconos con tono (`.t-verde/.t-azul/…`, botón grande con degradado), pestañas con íconos, usuario con su inicial
 (`.us-chip`, `pintarUsuarioCab`) y Menú `menu-v` (`menu-cab`, secciones, `button.mi` con `it(id, icono, nombre, detalle, tono)`). Los ids no cambian.
 El Inventario usa el mismo estilo (tiles con `ic`/`to`, `.uchip`).
+Enviar por WhatsApp (Guías 1.19, pedido del usuario): botón `#gWsp` (verde, `button.wsp`, no en guías anuladas) en la guía → `enviarWsp(g, hojas, boton)`.
+WhatsApp no deja abrir un chat con número Y adjuntar un archivo: en el celular/APK `compartirBlob(..., texto)` comparte el PDF con el mensaje (Share `text` /
+`navigator.share({files, text})`); en el PC abre `https://wa.me/<telWsp>?text=` (sin número si el cliente no tiene teléfono válido) y descarga el PDF ("Arrástralo al chat").
+`telWsp`: 9 dígitos → 56…, 8 → 569…, 56 + 9 dígitos se respeta; `telCliente` usa la ficha del cliente o `cli_tel`; `msgWsp`: saludo, tipo, N°, fecha, total, pago de consignación,
+catálogo y nombre del negocio. `compartirBlob` guarda el `innerHTML` del botón (antes perdía el ícono). En el programa de Windows `window.open` no está probado. Prueba: `pruebaWhatsapp`.
 Respaldo de datos (Guías 1.12, pedido del usuario): el mismo de la Caja 1.26 (`abrirRespaldo`, `hacerRespaldo`, `libroXLSX`/`zip` copiados;
 `guias.resp.v1`; Guías primero en `RESP_TABLAS`). Menú `#mRespaldo` (admin), Inicio `#iRespaldo` cuando toca; en el PC (`esPC()`) se descarga
 solo después del PIN de un admin (`respaldoAutomatico` en `probarPin`). El Inventario tiene la misma planilla (Ajustes → Respaldo, `#bXlsx`).
