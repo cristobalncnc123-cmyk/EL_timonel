@@ -74,6 +74,50 @@ h2{font-size:clamp(1.5em,3.5vw,2em);margin:0 0 8px;line-height:1.2}
 .oculto{display:none!important}
 
 footer{padding:28px 0 40px;color:var(--suave);font-size:.9em;text-align:center}
+
+/* Portada con la Caja en un computador y un celular */
+.portada .ancho.dos{display:grid;grid-template-columns:1fr;gap:36px;align-items:center}
+@media (min-width:960px){.portada .ancho.dos{grid-template-columns:1.05fr 1fr}.portada h1{font-size:2.6em}}
+.escena{position:relative;padding:0 0 34px 0;max-width:620px;justify-self:center;width:100%}
+.pc{background:#0b1223;border-radius:14px;padding:10px 10px 12px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.pc img{display:block;width:100%;height:auto;border-radius:6px}
+.pc::after{content:"";display:block;height:8px;margin:8px auto -4px;width:38%;border-radius:0 0 8px 8px;background:#26324d}
+.cel{background:#0b1223;border-radius:26px;padding:7px;box-shadow:0 18px 40px rgba(0,0,0,.5)}
+.cel img{display:block;width:100%;height:auto;border-radius:20px}
+.escena .cel{position:absolute;right:-6px;bottom:0;width:30%}
+@media (max-width:640px){.escena .cel{width:34%;right:-4px}}
+
+/* Así se ven */
+.ver-app{margin:0 0 56px}
+.ver-app:last-child{margin-bottom:0}
+.ver-cab{display:flex;align-items:center;gap:12px;margin:0 0 6px}
+.ver-cab svg{width:36px;height:36px;flex:none}
+.ver-cab h3{margin:0;font-size:1.35em}
+.ver-app > p{color:var(--suave);margin:0 0 18px;max-width:720px}
+.galeria{display:grid;gap:18px;grid-template-columns:1fr}
+@media (min-width:900px){.galeria{grid-template-columns:1.7fr 1fr}}
+.galeria .grande{display:grid;gap:14px}
+.galeria .cels{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;align-content:start}
+.galeria.solo-cel{grid-template-columns:1fr}
+.galeria.solo-cel .cels{grid-template-columns:repeat(2,1fr)}
+@media (min-width:760px){.galeria.solo-cel .cels{grid-template-columns:repeat(4,1fr)}}
+figure{margin:0}
+figure button{all:unset;cursor:zoom-in;display:block;width:100%}
+figure button:focus-visible{outline:3px solid var(--oro);outline-offset:3px;border-radius:12px}
+figcaption{font-size:.88em;color:var(--suave);margin-top:8px;text-align:center}
+.marco{border:1px solid var(--linea);border-radius:12px;overflow:hidden;background:var(--papel);box-shadow:0 6px 20px rgba(20,33,61,.08)}
+.marco img{display:block;width:100%;height:auto}
+.galeria .cel{box-shadow:0 8px 22px rgba(20,33,61,.2)}
+.hoja{border:1px solid var(--linea);border-radius:6px;overflow:hidden;box-shadow:0 10px 28px rgba(20,33,61,.14);background:#fff;max-width:520px;margin:0 auto}
+.hoja img{display:block;width:100%;height:auto}
+.datos-demo{font-size:.85em;color:var(--suave);margin:26px 0 0}
+
+/* Foto en grande */
+#zoom{border:0;padding:0;background:transparent;max-width:min(96vw,1400px);max-height:94vh}
+#zoom::backdrop{background:rgba(10,15,30,.86)}
+#zoom img{display:block;max-width:min(96vw,1400px);max-height:86vh;width:auto;height:auto;border-radius:10px;margin:0 auto}
+#zoom p{color:#fff;text-align:center;margin:10px 0 0}
+#zoom .cerrar{position:fixed;top:12px;right:14px;background:rgba(255,255,255,.15);color:#fff;border:0;border-radius:99px;width:44px;height:44px;font-size:1.4em;cursor:pointer}
 </style>
 </head>
 <body>
@@ -81,12 +125,12 @@ footer{padding:28px 0 40px;color:var(--suave);font-size:.9em;text-align:center}
 <header class="barra">
   <div class="ancho">
     <a class="marca" href="#"><svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="#f2b134" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg>El Timonel</a>
-    <nav><a class="op" href="#apps">Las apps</a><a class="op" href="#descargas">Descargas</a><a href="../ayuda/">Instrucciones</a><a href="#cotizar">Cotizar</a></nav>
+    <nav><a class="op" href="#apps">Las apps</a><a class="op" href="#ver">Así se ven</a><a class="op" href="#descargas">Descargas</a><a href="../ayuda/">Instrucciones</a><a href="#cotizar">Cotizar</a></nav>
   </div>
 </header>
 
 <div class="portada">
-  <div class="ancho">
+  <div class="ancho dos"><div>
     <h1>Apps para llevar tu negocio desde el celular o el computador</h1>
     <p>Caja para vender, Guías de despacho e Inventario. Elige solo lo que necesitas: cada app funciona sola y, si tienes varias, se conectan entre ellas sin que hagas nada.</p>
     <div class="btns">
@@ -94,6 +138,11 @@ footer{padding:28px 0 40px;color:var(--suave);font-size:.9em;text-align:center}
       <a class="btn sec" href="#apps">Ver las apps</a>
     </div>
     <div class="chips"><span>📱 Android</span><span>🍎 iPhone (Safari)</span><span>💻 Windows</span><span>🌐 Navegador</span><span>📶 Funciona sin internet</span><span>👥 Varios usuarios con PIN</span></div>
+  </div>
+    <div class="escena" aria-hidden="true">
+      <div class="pc"><img src="img/caja-pc-venta.jpg" width="1600" height="1000" alt=""></div>
+      <div class="cel"><img src="img/caja-cel-inicio.jpg" width="780" height="1688" alt=""></div>
+    </div>
   </div>
 </div>
 
@@ -146,6 +195,42 @@ footer{padding:28px 0 40px;color:var(--suave);font-size:.9em;text-align:center}
       </article>
 
     </div>
+  </div>
+</section>
+
+<section id="ver">
+  <div class="ancho">
+    <h2>Así se ven</h2>
+    <p class="bajada">Fotos reales de las apps con un negocio de ejemplo. Toca una foto para verla en grande.</p>
+
+    <div class="ver-app" id="ver-caja">
+      <div class="ver-cab"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg><h3>Caja</h3></div>
+      <p>En el computador, con pistola de códigos y teclas rápidas; en el celular, con la cámara. El cobro calcula el vuelto y el cierre te dice si la caja cuadra.</p>
+      <div class="galeria">
+        <div class="grande"><figure><button type="button" data-zoom="img/caja-pc-venta.jpg" aria-label="Ver en grande: La venta en el computador: buscar, botones rápidos y el carro"><div class="marco"><img src="img/caja-pc-venta.jpg" width="1600" height="1000" loading="lazy" alt="La venta en el computador: buscar, botones rápidos y el carro"></div></button><figcaption>La venta en el computador: buscar, botones rápidos y el carro</figcaption></figure><figure><button type="button" data-zoom="img/caja-pc-comprobante.jpg" aria-label="Ver en grande: Comprobante para imprimir o enviar"><div class="marco"><img src="img/caja-pc-comprobante.jpg" width="1600" height="1000" loading="lazy" alt="Comprobante para imprimir o enviar"></div></button><figcaption>Comprobante para imprimir o enviar</figcaption></figure><figure><button type="button" data-zoom="img/caja-pc-informe.jpg" aria-label="Ver en grande: Informe de ventas: por día, por hora, por vendedor y los más vendidos"><div class="marco"><img src="img/caja-pc-informe.jpg" width="1600" height="1000" loading="lazy" alt="Informe de ventas: por día, por hora, por vendedor y los más vendidos"></div></button><figcaption>Informe de ventas: por día, por hora, por vendedor y los más vendidos</figcaption></figure></div>
+        <div class="cels"><figure><button type="button" data-zoom="img/caja-cel-inicio.jpg" aria-label="Ver en grande: Inicio con lo del día a día"><div class="cel"><img src="img/caja-cel-inicio.jpg" width="780" height="1688" loading="lazy" alt="Inicio con lo del día a día"></div></button><figcaption>Inicio con lo del día a día</figcaption></figure><figure><button type="button" data-zoom="img/caja-cel-venta.jpg" aria-label="Ver en grande: El carro en el celular"><div class="cel"><img src="img/caja-cel-venta.jpg" width="780" height="1688" loading="lazy" alt="El carro en el celular"></div></button><figcaption>El carro en el celular</figcaption></figure><figure><button type="button" data-zoom="img/caja-cel-cobro.jpg" aria-label="Ver en grande: Cobro con vuelto"><div class="cel"><img src="img/caja-cel-cobro.jpg" width="780" height="1688" loading="lazy" alt="Cobro con vuelto"></div></button><figcaption>Cobro con vuelto</figcaption></figure><figure><button type="button" data-zoom="img/caja-cel-cierre.jpg" aria-label="Ver en grande: Cierre de caja: ¿cuadra?"><div class="cel"><img src="img/caja-cel-cierre.jpg" width="780" height="1688" loading="lazy" alt="Cierre de caja: ¿cuadra?"></div></button><figcaption>Cierre de caja: ¿cuadra?</figcaption></figure></div>
+      </div>
+    </div>
+
+    <div class="ver-app" id="ver-guias">
+      <div class="ver-cab"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0f766e"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg><h3>Guías</h3></div>
+      <p>Eliges el cliente, agregas los productos de tu lista de precios y la guía sale en PDF tamaño carta, con tus datos y el código QR de tu catálogo.</p>
+      <div class="galeria">
+        <div class="grande"><figure><button type="button" data-zoom="img/guias-pc-nueva.jpg" aria-label="Ver en grande: Nueva guía: cliente, lista de precios y productos"><div class="marco"><img src="img/guias-pc-nueva.jpg" width="1600" height="1000" loading="lazy" alt="Nueva guía: cliente, lista de precios y productos"></div></button><figcaption>Nueva guía: cliente, lista de precios y productos</figcaption></figure><figure><button type="button" data-zoom="img/guias-pc-historial.jpg" aria-label="Ver en grande: Historial de guías con filtros"><div class="marco"><img src="img/guias-pc-historial.jpg" width="1600" height="1000" loading="lazy" alt="Historial de guías con filtros"></div></button><figcaption>Historial de guías con filtros</figcaption></figure></div>
+        <div class="cels" style="grid-template-columns:1fr"><figure><button type="button" data-zoom="img/guias-pdf.jpg" aria-label="Ver en grande: La guía en PDF, lista para imprimir o enviar"><div class="hoja"><img src="img/guias-pdf.jpg" width="1346" height="1394" loading="lazy" alt="La guía en PDF, lista para imprimir o enviar"></div></button><figcaption>La guía en PDF, lista para imprimir o enviar</figcaption></figure>
+          <div class="cels"><figure><button type="button" data-zoom="img/guias-cel-inicio.jpg" aria-label="Ver en grande: Inicio en el celular"><div class="cel"><img src="img/guias-cel-inicio.jpg" width="780" height="1688" loading="lazy" alt="Inicio en el celular"></div></button><figcaption>Inicio en el celular</figcaption></figure><figure><button type="button" data-zoom="img/guias-cel-nueva.jpg" aria-label="Ver en grande: Hacer una guía desde el celular"><div class="cel"><img src="img/guias-cel-nueva.jpg" width="780" height="1688" loading="lazy" alt="Hacer una guía desde el celular"></div></button><figcaption>Hacer una guía desde el celular</figcaption></figure></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ver-app" id="ver-inventario">
+      <div class="ver-cab"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#c2410c"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg><h3>Inventario</h3></div>
+      <p>El stock de cada producto, quién lo movió y cuánto vale lo que tienes en bodega. Te avisa lo que se está acabando y lo que no se vende.</p>
+      <div class="galeria solo-cel">
+        <div class="cels"><figure><button type="button" data-zoom="img/inv-cel-inicio.jpg" aria-label="Ver en grande: Inicio con avisos de poco stock"><div class="cel"><img src="img/inv-cel-inicio.jpg" width="800" height="1688" loading="lazy" alt="Inicio con avisos de poco stock"></div></button><figcaption>Inicio con avisos de poco stock</figcaption></figure><figure><button type="button" data-zoom="img/inv-cel-lista.jpg" aria-label="Ver en grande: Productos con su stock"><div class="cel"><img src="img/inv-cel-lista.jpg" width="800" height="1688" loading="lazy" alt="Productos con su stock"></div></button><figcaption>Productos con su stock</figcaption></figure><figure><button type="button" data-zoom="img/inv-cel-movimientos.jpg" aria-label="Ver en grande: Movimientos: entradas, ventas y mermas"><div class="cel"><img src="img/inv-cel-movimientos.jpg" width="800" height="1688" loading="lazy" alt="Movimientos: entradas, ventas y mermas"></div></button><figcaption>Movimientos: entradas, ventas y mermas</figcaption></figure><figure><button type="button" data-zoom="img/inv-cel-informe.jpg" aria-label="Ver en grande: Valor del stock y qué pedir"><div class="cel"><img src="img/inv-cel-informe.jpg" width="800" height="1688" loading="lazy" alt="Valor del stock y qué pedir"></div></button><figcaption>Valor del stock y qué pedir</figcaption></figure></div>
+      </div>
+    </div>
+    <p class="datos-demo">Los nombres, precios y montos de las fotos son de un negocio de ejemplo.</p>
   </div>
 </section>
 
@@ -207,6 +292,8 @@ footer{padding:28px 0 40px;color:var(--suave);font-size:.9em;text-align:center}
   </div>
 </section>
 
+<dialog id="zoom"><button class="cerrar" type="button" aria-label="Cerrar">✕</button><img alt=""><p></p></dialog>
+
 <footer>El Timonel · Apps para negocios · <a href="../ayuda/">Instrucciones</a></footer>
 
 <script>
@@ -223,6 +310,15 @@ const DESCARGAS = {
   'guias-windows': 'guias-windows/ElTimonel-Guias-Windows.exe',
 };
 document.querySelectorAll('[data-descarga]').forEach((a) => { a.href = REPO + DESCARGAS[a.dataset.descarga]; });
+
+// Foto en grande al tocarla
+(function zoom() {
+  const d = document.getElementById('zoom'), im = d.querySelector('img'), tx = d.querySelector('p');
+  document.querySelectorAll('[data-zoom]').forEach((b) => b.addEventListener('click', () => {
+    im.src = b.dataset.zoom; im.alt = b.querySelector('img').alt; tx.textContent = im.alt; d.showModal();
+  }));
+  d.addEventListener('click', () => d.close());
+})();
 
 (function contacto() {
   const ws = String(CONTACTO.whatsapp || '').replace(/[^\d]/g, '');

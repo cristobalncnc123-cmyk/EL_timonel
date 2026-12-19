@@ -33,6 +33,10 @@ admin/               panel de administración (solo web, no va en el APK): dar d
 presentacion/        página pública para vender las apps (https://cristobalncnc123-cmyk.github.io/EL_timonel/presentacion/).
                      Contacto: constante CONTACTO {whatsapp, correo} al final (El Timonel: +56 9 3297 3931, eltimonel.app@gmail.com; vacía = "Muy pronto…"). Sin precios
                      ("Pide tu cotización"). Inventario: "se entrega al contratarla" (su repositorio es privado).
+                     Fotos (pedido del usuario, 2026-12-19): portada con la Caja en PC + celular (`.escena`) y sección "Así se ven" (`#ver`: galería
+                     por app, `[data-zoom]` abre la foto en grande en `#zoom`). Las fotos de presentacion/img/ las saca
+                     `node herramientas/capturas/correr.js caja|guias|inventario [repo inventario]` (Supabase simulado de las pruebas + datos de
+                     "Almacén Demo" en herramientas/capturas/<app>.js; JPEG, PC 1600 px, celular 780 px). Si cambias una pantalla, vuelve a sacarlas.
 descargar/           página corta para bajar e instalar el APK nuevo (?app=caja|guias); la abre el aviso de versión nueva
 ayuda/               instrucciones para clientes nuevos (16 pasos con índice). iPhone/iPad (#iphone): Caja y Guías desde Safari →
                      "Agregar a pantalla de inicio" (pos/ y guias/ tienen icono-180.png como apple-touch-icon); Inventario solo Android

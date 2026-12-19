@@ -78,6 +78,23 @@ async function sinDesborde(page, nombre) {
     }
   }
 
+  // Presentación: fotos de las apps (herramientas/capturas) que existen, con texto y tamaño, y se ven en grande al tocarlas
+  {
+    const page = await nav.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.goto(url('presentacion/index.html'));
+    const imgs = await page.$$eval('img:not(#zoom img)', (l) => l.map((i) => ({ src: i.getAttribute('src'), alt: i.getAttribute('alt'), w: i.getAttribute('width'), h: i.getAttribute('height'), hero: !!i.closest('.escena') })));
+    ok(imgs.length >= 18 && imgs.every((i) => fs.existsSync(path.join(RAIZ, 'presentacion', i.src))), 'presentación: todas las fotos existen (' + imgs.length + ')');
+    ok(imgs.every((i) => i.w && i.h) && imgs.filter((i) => !i.hero).every((i) => i.alt && i.alt.length > 5), 'presentación: cada foto tiene tamaño y descripción');
+    const zooms = await page.$$eval('[data-zoom]', (l) => l.map((b) => b.dataset.zoom));
+    ok(zooms.length >= 16 && ['caja', 'guias', 'inv'].every((a) => zooms.some((z) => z.includes(a + '-'))) && zooms.every((z) => fs.existsSync(path.join(RAIZ, 'presentacion', z))), 'presentación: galería de las 3 apps');
+    await page.click('[data-zoom="img/guias-pdf.jpg"]');
+    ok(await page.isVisible('#zoom') && (await page.getAttribute('#zoom img', 'src')) === 'img/guias-pdf.jpg' && /PDF/.test(await page.textContent('#zoom p')), 'presentación: tocar una foto la abre en grande');
+    await page.click('#zoom'); ok(!(await page.isVisible('#zoom')), 'presentación: se cierra tocando');
+    const pesos = fs.readdirSync(path.join(RAIZ, 'presentacion', 'img')).map((f) => fs.statSync(path.join(RAIZ, 'presentacion', 'img', f)).size);
+    ok(Math.max(...pesos) < 400 * 1024, 'presentación: ninguna foto pesa más de 400 KB');
+    await page.close();
+  }
+
   // Presentación: con el contacto de El Timonel → botones correctos; vacío → aviso "muy pronto"
   {
     const page = await nav.newPage();
