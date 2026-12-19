@@ -6,6 +6,7 @@
 // Con FOTOS=1 guarda capturas en tests/pos/capturas/.
 'use strict';
 const path = require('path'), fs = require('fs'), crypto = require('crypto');
+const VER_CAJA = (require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'pos', 'index.html'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1];
 const { chromium } = require('playwright');
 
 const RAIZ = path.resolve(__dirname, '..', '..');
@@ -3385,6 +3386,37 @@ async function pruebaActualizarSola(browser) {
 }
 
 // Pantalla de ingreso (pedido del usuario, 2026-12-18): nombre de la app, soporte por WhatsApp con mensaje listo, instrucciones y versión
+async function pruebaPantallasVacias(browser) {
+  // Negocio nuevo sin productos ni botones: las pantallas vacías explican y ofrecen el siguiente paso
+  const S = nuevoServidor(); S.productos = []; S.botones = [];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.evaluate(() => pantalla('pVenta')); await page.waitForSelector('#zProductos .vx-ic');
+  ok((await texto(page, '#zProductos')).includes('Aún no hay productos') && await page.isVisible('#pAgregar') && await page.isVisible('#pRapida'),
+     'vacías: la venta sin productos lo explica con "Agregar productos" y "Venta rápida"');
+  await foto(page, 'vacia-venta');
+  await page.click('#pAgregar'); await page.waitForSelector('#ventana #gNom', { timeout: 5000 }).catch(() => {});
+  ok(await page.isVisible('#ventana #gNom'), 'vacías: "Agregar productos" abre el producto nuevo');
+  await page.evaluate(() => cerrarVentana());
+  await page.fill('#q', 'zzz'); await page.waitForSelector('#zProductos .vx-t');
+  ok((await texto(page, '#zProductos')).includes('No se encontró "zzz"'), 'vacías: buscar sin resultados lo dice con lo buscado');
+  await page.click('#pRapida'); await page.waitForSelector('#ventana #vNom', { timeout: 5000 }).catch(() => {});
+  ok(await page.isVisible('#ventana #vNom') && (await page.inputValue('#vNom')) === 'zzz', 'vacías: "Venta rápida sin producto" abre con el nombre buscado');
+  await page.evaluate(() => cerrarVentana()); await page.fill('#q', '');
+  await page.evaluate(() => abrirBotones()); await page.waitForSelector('#bPrimero');
+  await page.click('#bPrimero'); await page.waitForSelector('#ventana #bNom', { timeout: 5000 }).catch(() => {});
+  ok(await page.isVisible('#ventana #bNom'), 'vacías: Botones rápidos sin botones ofrece "Crear el primero" y lo abre');
+  await page.evaluate(() => cerrarVentana());
+  await page.evaluate(() => abrirProductos()); await page.waitForSelector('#gpPrimero');
+  await page.click('#gpPrimero'); await page.waitForSelector('#ventana #gNom', { timeout: 5000 }).catch(() => {});
+  ok(await page.isVisible('#ventana #gNom'), 'vacías: Productos sin productos ofrece "Nuevo producto" y lo abre');
+  const ancho = await page.evaluate(() => document.documentElement.scrollWidth);
+  ok(ancho <= 390, 'vacías: no se salen de la pantalla del celular (' + ancho + ' px)');
+  ok(errores.length === 0, 'vacías: sin errores en la página ' + errores.join(' | '));
+  await ctx.close();
+}
 async function pruebaPrimerosPasos(browser) {
   // Negocio nuevo: sin RUT ni dirección, sin productos y solo el administrador
   const S = nuevoServidor();
@@ -3457,11 +3489,11 @@ async function pruebaIngresoSoporte(browser) {
   await page.waitForSelector('#pLogin:not(.oculto)');
   ok((await texto(page, '#pLogin h1')) === 'Caja' && /El Timonel/i.test(await texto(page, '.ing-marca')), 'ingreso: muestra El Timonel y el nombre de la app (Caja)');
   const w = await page.getAttribute('#lSoporte .sop-wsp', 'href');
-  ok(w.startsWith('https://wa.me/56932973931?text=') && decodeURIComponent(w.split('text=')[1]).includes('la Caja de El Timonel (Caja 1.37)'),
+  ok(w.startsWith('https://wa.me/56932973931?text=') && decodeURIComponent(w.split('text=')[1]).includes('la Caja de El Timonel (Caja ' + VER_CAJA + ')'),
      'ingreso: el botón WhatsApp abre el chat de soporte con un mensaje que dice la app y la versión');
   ok((await page.getAttribute('#lSoporte .sop-ayuda', 'href')) === 'https://cristobalncnc123-cmyk.github.io/EL_timonel/ayuda/' &&
      (await page.getAttribute('#lSoporte .sop-wsp', 'target')) === '_blank', 'ingreso: Instrucciones abre la página de ayuda (fuera de la app)');
-  ok((await texto(page, '#lSoporte .sop-ver')) === 'Caja 1.37' && /eltimonel\.app@gmail\.com/.test(await texto(page, '#lSoporte')), 'ingreso: muestra la versión y el correo de soporte');
+  ok((await texto(page, '#lSoporte .sop-ver')) === 'Caja ' + VER_CAJA && /eltimonel\.app@gmail\.com/.test(await texto(page, '#lSoporte')), 'ingreso: muestra la versión y el correo de soporte');
   ok(/WhatsApp/.test(await page.innerHTML('#bSoporte')), 'ingreso: la pantalla de bloqueo (sin licencia) también tiene el soporte');
   const ancho = await page.evaluate(() => document.documentElement.scrollWidth);
   ok(ancho <= 390, 'ingreso: en el celular no se sale de la pantalla (' + ancho + ' px)');
@@ -3529,7 +3561,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

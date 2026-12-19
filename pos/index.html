@@ -404,6 +404,13 @@ header .ib svg.ico{width:22px;height:22px}
 .pill.mal{background:#fde8e8;color:#a32020}
 [data-tema=oscuro] .pill.mal{background:#3a1717;color:#ffb0b0}
 .vacio svg.ico{width:40px;height:40px;color:var(--mut)}
+/* Pantallas vacías que dicen qué hacer (vacioX) */
+.vacio .vx-ic{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:50%;background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--acc);margin-bottom:.6em}
+.vacio .vx-ic svg.ico{width:30px;height:30px;color:var(--acc)}
+.vacio .vx-t{display:block;color:var(--tx);font-size:1.08em;margin-bottom:.25em}
+.vacio .vx-tx{display:block;max-width:34em;margin:0 auto;line-height:1.4}
+.vacio .vx-bot{display:flex;flex-wrap:wrap;gap:.5em;justify-content:center;margin-top:1em}
+.vacio .vx-bot button{width:auto;min-width:10em}
 @media (max-width:640px){
   .dos-col{grid-template-columns:minmax(0,1fr);gap:0}
   .resumen.hero .h-tot b{font-size:1.8em}
@@ -870,7 +877,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.37';
+const VERSION = '1.38';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1399,6 +1406,9 @@ function pintarUsuarioCab() {
   b.dataset.ini = usuario ? inicial(usuario.nom) : '';
 }
 const ico = n => '<svg class="ico"><use href="#i-' + n + '"/></svg>';
+// Pantalla vacía que dice qué hacer: ícono, título, explicación y botones [id, texto, principal?] (va dentro de un .vacio)
+const vacioX = (i, t, tx, bots) => '<span class="vx-ic">' + ico(i) + '</span><b class="vx-t">' + esc(t) + '</b>' + (tx ? '<span class="vx-tx">' + tx + '</span>' : '') +
+  (bots && bots.length ? '<span class="vx-bot">' + bots.map(b => '<button type="button" id="' + b[0] + '"' + (b[2] ? ' class="pri"' : '') + '>' + esc(b[1]) + '</button>').join('') + '</span>' : '');
 
 // ---------- pintar la venta ----------
 function pintarTodo() {
@@ -1550,7 +1560,11 @@ function pintarProductos() {
   const nomFam = fam ? (listaFams().find(f => f.clave === fam) || {}).nom : '';
   $('tProductos').textContent = busca ? (fam && todas ? 'Resultados en todas las familias (' + lista.length + ')' : 'Resultados' + (fam ? ' en ' + nomFam : '') + ' (' + lista.length + ')') : 'Productos';
   if (!lista.length) {
-    $('zProductos').innerHTML = '<div class="vacio">' + (busca ? 'No se encontró "' + esc(q) + '".<br><button id="pRapida" style="margin-top:.8em">Venta rápida sin producto</button>' : 'Aún no hay productos.' + (esAdmin() ? '<br><button id="pAgregar" class="pri" style="margin-top:.8em">＋ Agregar productos</button>' : ' Pide a un administrador que los agregue.')) + '</div>';
+    $('zProductos').innerHTML = '<div class="vacio">' + (busca
+      ? vacioX('buscar', 'No se encontró "' + q.trim() + '"', 'Revisa cómo está escrito o prueba con el código. También puedes cobrarlo sin producto.', [['pRapida', 'Venta rápida sin producto']])
+      : vacioX('caja', 'Aún no hay productos', esAdmin() ? 'Agrégalos con la pistola, la cámara o a mano. Mientras tanto puedes cobrar con «Venta rápida».'
+          : 'Pide a un administrador que los agregue. Mientras tanto puedes cobrar con «Venta rápida».',
+        (esAdmin() ? [['pAgregar', '＋ Agregar productos', 1]] : []).concat([['pRapida', 'Venta rápida']]))) + '</div>';
     if ($('pRapida')) $('pRapida').onclick = () => ventaLibre(q.trim());
     if ($('pAgregar')) $('pAgregar').onclick = () => editarProducto(null);
     return;
@@ -2964,7 +2978,7 @@ function pintarInforme(r) {
     '<div class="k"><span>Unidades</span><b>' + Math.round(N(T.unidades) || 0).toLocaleString('es-CL') + '</b><small>vendidas</small></div></div>';
   const ex = [N(T.descuento) ? 'Descuentos ' + plata(T.descuento) : '', N(T.anuladas) ? 'Anuladas: ' + T.anuladas + ' (' + plata(T.anulado_total) + ')' : '', N(T.exento) ? 'Exento de IVA ' + plata(T.exento) : ''].filter(Boolean);
   if (ex.length) h += '<p class="mut inf-ex">' + ex.join(' · ') + '</p>';
-  if (!n) { $('iCuerpo').className = ''; $('iCuerpo').innerHTML = h + '<div class="vacio">' + ico('grafico') + '<br>No hay ventas en este periodo.</div>'; return; }
+  if (!n) { $('iCuerpo').className = ''; $('iCuerpo').innerHTML = h + '<div class="vacio">' + vacioX('grafico', 'No hay ventas en este periodo', 'Prueba con otro periodo' + (listaCajas().length > 1 ? ' o con otra caja' : '') + '. Las ventas anuladas no se cuentan.') + '</div>'; return; }
   // Gráfico principal: por día; un solo día → por hora (solo el horario con ventas)
   const pd = r.por_dia || [], ph = r.por_hora || [];
   if (dias > 1) {
@@ -3088,7 +3102,9 @@ function abrirInvStock(q) {
         '<b class="lp-s' + (s <= 0 ? ' mal' : bajoMinimo(p) ? ' poco' : '') + '">' + num(s) + '<small>' + (decimal(p.uni) ? (p.uni === 'kilo' ? 'kilos' : 'litros') : 'stock') +
         (Number(p.min) > 0 ? ' · mín. ' + num(p.min) : '') + '</small></b></button>'; }).join('') + '</div>' +
       (mas ? '<p class="mut">Se muestran 200: escribe para buscar.</p>' : '')
-      : '<div class="vacio">' + (t ? 'No hay productos con "' + esc($('sbQ').value.trim()) + '".' : invFiltro === 'todos' ? 'Todavía no hay productos.' : 'Ninguno 👍') + '</div>';
+      : '<div class="vacio">' + (t ? vacioX('buscar', 'No hay productos con "' + $('sbQ').value.trim() + '"', 'Prueba con otra palabra o lee el código con la pistola.')
+          : invFiltro === 'todos' ? vacioX('caja', 'Todavía no hay productos', 'Agrégalos en Menú → Productos; después aquí ingresas la mercadería y cuentas el stock.')
+          : vacioX('check', 'Ninguno', invFiltro === 'bajo' ? 'No hay productos bajo el mínimo: todo en orden.' : 'No hay productos sin stock: todo en orden.')) + '</div>';
     document.querySelectorAll('[data-sb]').forEach(b => b.onclick = () => moverStock(productos.p[b.dataset.sb], 'entrada', $('sbQ').value));
     $('sbPedido').classList.toggle('oculto', invFiltro !== 'bajo' || !l.length);
   };
@@ -3445,8 +3461,10 @@ async function abrirVentas(dia) {
       '<button data-id="' + v.id + '" class="' + (v.estado === 'anulada' ? 'anulada' : '') + '"><span class="lv-h">' + new Date(v.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + '</span>' +
       '<span class="lv-d"><b>N° ' + v.numero + '</b>' + (v.estado === 'anulada' ? ' <em class="pill mal">Anulada</em>' : '') + '<small>' + esc(MEDIOS[v.medio] || v.medio) + (v.us_nom ? ' · ' + esc(v.us_nom) : '') + (v.bol ? ' · 🧾 Boleta ' + v.bol.folio : '') + (v.nc ? ' · NC ' + v.nc.folio : '') + '</small></span>' +
       '<b class="lv-t">' + plata(v.total) + '</b></button>').join('') + '</div>'
-      : '<div class="vacio">' + ico('recibo') + '<br>No hay ventas este día.</div>';
+      : '<div class="vacio">' + vacioX('recibo', 'No hay ventas este día', dia === hoyISO() ? 'Cuando cobres, cada venta aparece aquí con su comprobante.' : 'Elige otra fecha arriba.',
+          dia === hoyISO() ? [['dVender', 'Ir a vender', 1]] : []) + '</div>';
     $('dCuerpo').className = ''; $('dCuerpo').innerHTML = html;
+    if ($('dVender')) $('dVender').onclick = () => { cerrarVentana(); pantalla('pVenta'); };
     $('dCuerpo').querySelectorAll('[data-id]').forEach(b => b.onclick = () => verVenta(ventas.find(v => v.id === b.dataset.id), dia));
     if ($('dEmitir')) $('dEmitir').onclick = async () => { $('dEmitir').disabled = true; await emitirBoletas(); abrirVentas(dia); };
   } catch (e) {
@@ -3530,9 +3548,10 @@ function abrirBotones() {
     '<p class="mut v-intro">Para lo que no tiene código: pan, bolsas, hielo… Se ven en todos los equipos.</p><div class="lista-ventas lp">' +
     (botones.length ? botones.map(b => '<button data-id="' + esc(b.id) + '"><i class="ini bcol" style="background:' + esc(b.color || COLORES[0]) + '">' + esc(inicial(b.nom)) + '</i><span class="lp-d"><b>' + esc(b.nom) + '</b>' +
       '<small>' + (b.pid && productos.p[b.pid] ? 'Descuenta stock de ' + esc(productos.p[b.pid].nom) : 'Sin stock asociado') + '</small></span>' +
-      '<b class="lp-p">' + (b.pre == null ? '<small>precio libre</small>' : plata(b.pre) + '<small>' + uniB(b.uni) + '</small>') + '</b></button>').join('') : '<div class="vacio">Aún no hay botones.</div>') +
+      '<b class="lp-p">' + (b.pre == null ? '<small>precio libre</small>' : plata(b.pre) + '<small>' + uniB(b.uni) + '</small>') + '</b></button>').join('') : '<div class="vacio">' + vacioX('rayo', 'Aún no hay botones rápidos', 'Sirven para lo que no tiene código de barras: pan, bolsas, hielo… En la venta se tocan en vez de buscar.', [['bPrimero', '＋ Crear el primero', 1]]) + '</div>') +
     '</div><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
   $('bNuevo').onclick = () => editarBoton(null);
+  if ($('bPrimero')) $('bPrimero').onclick = () => editarBoton(null);
   document.querySelectorAll('.lista-ventas.lp [data-id]').forEach(el => el.onclick = () => editarBoton(botones.find(b => b.id === el.dataset.id)));
 }
 function editarBoton(b) {
@@ -3584,7 +3603,9 @@ function abrirProductos(q) {
       (inv ? '<span class="lp-s' + (Number(p.stock) <= 0 ? ' mal' : '') + '">' + num(p.stock) + '<small>stock</small></span>' : '') +
       '<b class="lp-p">' + plata(p.pre) + (decimal(p.uni) ? '<small> / ' + (p.uni === 'kilo' ? 'kg' : 'L') + '</small>' : '') + '</b></button>').join('') +
       (l.length >= 80 && l.length < total ? '<p class="mut" style="font-size:.85em">Se muestran ' + l.length + ' de ' + total + '. Busca para encontrar el resto.</p>' : '')
-      : '<div class="vacio">' + (total ? 'Ninguno coincide.' : 'Aún no hay productos.') + '</div>';
+      : '<div class="vacio">' + (total ? vacioX('buscar', 'Ninguno coincide', 'Prueba con otra palabra, la marca o el código.')
+          : vacioX('caja', 'Aún no hay productos', 'Agrega el primero con «＋ Nuevo producto». Con la pistola puedes leer el código directo en el campo.', [['gpPrimero', '＋ Nuevo producto', 1]])) + '</div>';
+    if ($('gpPrimero')) $('gpPrimero').onclick = () => $('gpNuevo').click();
     $('gpLista').querySelectorAll('[data-gp]').forEach(b => b.onclick = () => editarProducto(productos.p[b.dataset.gp], () => abrirProductos($('gpQ') ? $('gpQ').value : q)));
   };
   $('gpQ').oninput = pintar; pintar();
@@ -4034,7 +4055,8 @@ async function abrirCierres(filtro) {
       return '<button data-c="' + esc(c.id) + '"><span class="lv-h">N° ' + c.numero + '</span><span class="lv-d"><b>' + fechaHora(c.hasta) + '</b> ' +
         (dif ? '<span class="pill ' + (dif > 0 ? 'ambar' : 'mal') + '">' + (dif > 0 ? 'sobró ' : 'faltó ') + plata(Math.abs(dif)) + '</span>' : '<span class="pill bien">cuadró</span>') +
         '<small>' + [todas && c.caja_nom ? esc(c.caja_nom) : '', c.us_nom ? esc(c.us_nom) : '', c.rev_t ? 'revisada por ' + esc(c.rev_us_nom || '') : ''].filter(Boolean).join(' · ') + '</small>' +
-        '</span><b class="lv-t">' + plata(c.total) + '</b></button>'; }).join('') : 'Todavía no hay cierres' + (todas ? '.' : ' de ' + (cid === cja.id ? 'esta caja' : esc(nomDe(cid))) + '.');
+        '</span><b class="lv-t">' + plata(c.total) + '</b></button>'; }).join('') : vacioX('candado', 'Todavía no hay cierres' + (todas ? '' : ' de ' + (cid === cja.id ? 'esta caja' : nomDe(cid))),
+        'Al terminar el turno, cierra la caja desde «Cierre de caja»: cuentas el efectivo y aquí queda el historial con lo que sobró o faltó.');
     $('kLista').querySelectorAll('[data-c]').forEach(b => b.onclick = () => verCierre(l.find(c => c.id === b.dataset.c), false, filtro));
   } catch (e) { if ($('kLista')) { $('kLista').className = ''; $('kLista').innerHTML = '<div class="estado mal">' + esc(e.message) + '</div>'; } }
 }
@@ -4562,7 +4584,9 @@ function abrirEtiquetas() {
     $('etLista').innerHTML = l.length ? l.slice(0, 300).map(p => { const e = etqEstado(p, imp);
       return '<label class="etq-it"><input type="checkbox" data-id="' + esc(p.id) + '"' + (sel.has(p.id) ? ' checked' : '') + '><span class="lv-d"><b>' + esc(p.nom) + '</b><small>' +
         esc(p.cod || 'Sin código') + (e === 'cambio' ? ' · antes ' + plata(imp[p.id]) : e === 'nuevo' ? ' · nunca impresa' : '') + '</small></span><b>' + plata(p.pre) + '</b></label>'; }).join('')
-      : '<div class="vacio">' + (fil === 'cambio' ? 'Ningún producto cambió de precio desde la última impresión.' : 'No hay productos.') + '</div>';
+      : '<div class="vacio">' + (fil === 'cambio' ? vacioX('check', 'Ningún precio cambió', 'Desde la última impresión no cambió ningún precio. Si quieres imprimir otras, elige «Nunca impresos» o «Todos».')
+          : fil === 'nuevo' ? vacioX('check', 'Todos tienen su etiqueta', 'Ya imprimiste la etiqueta de todos los productos.')
+          : vacioX('etiqueta', 'No hay productos', 'Agrega productos con precio para imprimir sus etiquetas.')) + '</div>';
     $('etLista').querySelectorAll('[data-id]').forEach(c => c.onchange = () => { c.checked ? sel.add(c.dataset.id) : sel.delete(c.dataset.id); pintarBoton(); });
     pintarBoton();
   };
@@ -4637,7 +4661,11 @@ async function abrirFiado(q) {
         (Number(c.tope) > 0 && Number(c.saldo) > Number(c.tope) ? ' <em class="pill mal">Pasó el tope</em>' : '') +
         '<small>' + [c.tel ? esc(c.tel) : '', c.ult_abono ? 'último abono ' + haceDias(c.ult_abono) : c.ult ? 'última compra ' + haceDias(c.ult) : '', Number(c.tope) > 0 ? 'tope ' + plata(c.tope) : ''].filter(Boolean).join(' · ') + '</small></span>' +
         '<b class="lv-t ' + (Number(c.saldo) > 0 ? 'debe' : 'al-dia') + '">' + saldoTxt(c.saldo) + '</b></button>').join('')
-      : t ? 'No hay clientes con ese nombre.' : 'Ningún cliente debe. Para anotar un fiado, en el cobro elige la forma de pago «Fiado».';
+      : t ? vacioX('buscar', 'No hay clientes con ese nombre', 'Prueba con otra parte del nombre o el teléfono.', [['fdCrear', '＋ Crear «' + t + '»']])
+          : vacioX('cuaderno', fiado.l.length ? 'Ningún cliente debe' : 'Aún no hay clientes de fiado',
+              'Para anotar un fiado, en el cobro elige la forma de pago «Fiado» y el cliente. Aquí verás cuánto debe cada uno y podrás recibir sus abonos.',
+              fiado.l.length ? [] : [['fdCrear', '＋ Nuevo cliente', 1]]);
+    if ($('fdCrear')) $('fdCrear').onclick = () => $('fdNuevo').click();
     $('fdLista').querySelectorAll('[data-fc]').forEach(b => b.onclick = () => verClienteFiado(b.dataset.fc));
   };
   ventana('<div class="v-cab"><h2>' + ico('cuaderno') + ' Fiado</h2><button id="fdAct" title="Actualizar">↻</button></div>' +

@@ -1,0 +1,108 @@
+-- Pruebas de supabase/demo.sql (escenario "demo"): cuenta de demostración.
+\set ON_ERROR_STOP 0
+
+insert into auth.users (email) values ('demo@prueba.cl'), ('real@prueba.cl'), ('op@prueba.cl');
+select admin_alta_negocio('Negocio para demo', 'demo@prueba.cl', array['pos', 'inventario', 'guias']) as demo \gset
+select admin_alta_negocio('Cliente real', 'real@prueba.cl', array['pos']) as real \gset
+insert into plataforma_admins (user_id) select id from auth.users where email = 'op@prueba.cl';
+insert into productos (negocio_id, id, cod, nom, pre, stock, u) values (:'real', 'r1', '7801', 'Real', 1000, 5, 1);
+
+-- Sin marcar como demostración no se puede cargar ni borrar nada
+do $$ begin
+  perform demo_cargar((select id from negocios where nombre = 'Cliente real'));
+  perform prueba.ok(false, 'demo: un negocio sin marcar no se carga');
+exception when others then perform prueba.ok(sqlerrm like '%no es de demostración%', 'demo: un negocio sin marcar no se carga ni se borra');
+end $$;
+select prueba.ok((select count(*) from productos where negocio_id = :'real') = 1, 'demo: el cliente real sigue intacto');
+
+-- Las apps (rol authenticated, cuenta de cliente) no pueden usarlas
+set role authenticated;
+select prueba.como('demo@prueba.cl');
+do $$ begin
+  perform demo_cargar(mi_negocio());
+  perform prueba.ok(false, 'demo: una app no puede cargar la demostración');
+exception when others then perform prueba.ok(sqlerrm like '%permission denied%' or sqlerrm like '%permiso%', 'demo: una app no puede llamar demo_cargar (' || sqlerrm || ')');
+end $$;
+do $$ begin
+  perform op_demo_marcar(mi_negocio(), 'Negocio para demo');
+  perform prueba.ok(false, 'demo: un cliente no puede marcar su negocio');
+exception when others then perform prueba.ok(sqlerrm like '%administradora de El Timonel%', 'demo: solo el administrador de El Timonel puede marcar una demostración');
+end $$;
+reset role;
+
+-- El operador la marca (con el nombre exacto) y se carga
+select set_config('demo.id', :'demo', false), set_config('demo.real', :'real', false);
+set role authenticated;
+select prueba.como('op@prueba.cl');
+do $$ begin
+  perform op_demo_marcar(current_setting('demo.id'), 'otro nombre');
+  perform prueba.ok(false, 'demo: pide el nombre exacto');
+exception when others then perform prueba.ok(sqlerrm like '%nombre exacto%', 'demo: para marcarla hay que escribir el nombre exacto');
+end $$;
+select op_demo_marcar(:'demo', 'Negocio para demo') as r1 \gset
+reset role;
+select prueba.ok((:'r1'::jsonb->>'productos')::int = 32 and (:'r1'::jsonb->>'ventas')::int > 400 and (:'r1'::jsonb->>'cierres')::int = 29,
+                 'demo: carga 32 productos, más de 400 ventas y 29 cierres (' || :'r1' || ')');
+select prueba.ok((select nombre from negocios where id = :'demo') = 'Almacén Demo' and (select demo from negocios where id = :'demo'), 'demo: el negocio queda como "Almacén Demo" y marcado');
+select prueba.ok((select count(*) from usuarios where negocio_id = :'demo' and not del) = 3
+             and (select h from usuarios where negocio_id = :'demo' and id = 'demo-adm') = pin_hash('demo-adm', '1234'),
+                 'demo: 3 usuarios con PIN (Carolina 1234)');
+select prueba.ok((select count(*) from ventas where negocio_id = :'demo' and cierre_id is null and estado = 'ok') between 4 and 40
+             and (select max(t) from ventas where negocio_id = :'demo') <= now(),
+                 'demo: el turno de hoy está abierto con algunas ventas y ninguna en el futuro');
+select prueba.ok(not exists (select 1 from ventas v where negocio_id = :'demo'
+                               and total <> (select sum(subtotal) from venta_items i where i.venta_id = v.id)),
+                 'demo: el total de cada venta es la suma de sus productos');
+select prueba.ok(not exists (select 1 from pos_cierres c where negocio_id = :'demo'
+                               and (esperado <> 20000 + efectivo - devol_efectivo + ingresos - egresos or contado - esperado <> diferencia or rev_t is null)),
+                 'demo: los cierres cuadran (esperado = fondo + efectivo ± movimientos) y están revisados');
+select prueba.ok((select count(*) from pos_cierres where negocio_id = :'demo' and diferencia <> 0) between 1 and 12, 'demo: algunos cierres con sobrante o faltante');
+select prueba.ok((select count(*) from movimientos where negocio_id = :'demo' and mot = 'venta')
+                 = (select count(*) from venta_items where negocio_id = :'demo') and
+                 (select count(*) from movimientos where negocio_id = :'demo' and tipo = 'entrada' and mot = 'Compra a proveedor') > 50,
+                 'demo: cada producto vendido tiene su movimiento y hay ingresos de mercadería');
+select prueba.ok((select count(*) from productos where negocio_id = :'demo' and stock <= min and min > 0) >= 3, 'demo: hay productos bajo el mínimo');
+select prueba.ok(exists (select 1 from fiado_movs where negocio_id = :'demo' and tipo = 'cargo') and exists (select 1 from fiado_movs where negocio_id = :'demo' and tipo = 'abono')
+             and not exists (select 1 from fiado_movs f where tipo = 'cargo' and negocio_id = :'demo' and not exists (select 1 from ventas v where 'v:' || v.id = f.id and v.medio = 'fiado')),
+                 'demo: fiado con cargos (de ventas en fiado) y abonos');
+select prueba.ok((select count(*) from guias where negocio_id = :'demo') = 22 and not exists (select 1 from guias g where negocio_id = :'demo'
+                   and (total <= 0 or total <> (select sum(total) from guia_items i where i.guia_id = g.id))),
+                 'demo: 22 guías con productos y su total');
+select prueba.ok((select ultimo from correlativos where negocio_id = :'demo' and tipo = 'venta') = (select max(numero) from ventas where negocio_id = :'demo')
+             and (select ultimo from correlativos where negocio_id = :'demo' and tipo = 'guia_despacho') = (select max(numero) from guias where negocio_id = :'demo' and tipo = 'despacho'),
+                 'demo: los correlativos siguen desde el último número');
+
+-- La demostración funciona en las apps: cobrar, cerrar e informe
+set role authenticated;
+select prueba.como('demo@prueba.cl');
+select usuario_entrar('demo-ped', '1111')->>'pase' as pp \gset
+select prueba.ok(:'pp' <> '', 'demo: Pedro entra con su PIN 1111');
+select (pos_cobrar(('{"id":"dx1","us":"demo-ped","us_nom":"Pedro","items":[{"pid":"' || (select id from productos where nom = 'Bebida cola 1,5 L') || '","nom":"Bebida cola 1,5 L","pre":1990,"cant":1}]}')::jsonb)->>'numero')::bigint as nv \gset
+select prueba.ok(:nv = (select max(numero) from ventas), 'demo: una venta nueva sigue el correlativo');
+select usuario_entrar('demo-adm', '1234')->>'pase' as pa \gset
+select prueba.ok((pos_informe(('{"us":"demo-adm","pase":"' || :'pa' || '","desde":"' || (current_date - 29) || '","hasta":"' || current_date || '"}')::jsonb)->'totales'->>'ventas')::int > 400, 'demo: el informe de ventas del mes tiene datos');
+reset role;
+
+-- Reiniciar: borra lo agregado y vuelve a cargar; el cliente real no se toca
+set role authenticated;
+select prueba.como('op@prueba.cl');
+select op_demo_reiniciar(:'demo') as r2 \gset
+do $$ begin
+  perform op_demo_reiniciar(current_setting('demo.real'));
+  perform prueba.ok(false, 'demo: no reinicia un negocio real');
+exception when others then perform prueba.ok(sqlerrm like '%no es de demostración%', 'demo: no reinicia un negocio que no es de demostración');
+end $$;
+select prueba.ok(exists (select 1 from jsonb_array_elements(op_clientes()) c where c->>'id' = :'demo' and (c->>'demo')::boolean), 'demo: el panel la muestra como demostración');
+reset role;
+select prueba.ok(not exists (select 1 from ventas where id = 'dx1'), 'demo: reiniciar borra lo que se hizo en la demostración');
+select prueba.ok((select count(*) from productos where negocio_id = :'demo') = 32 and (select count(*) from usuarios where negocio_id = :'demo') = 3, 'demo: reiniciar no duplica nada');
+select prueba.ok((select count(*) from productos where negocio_id = :'real') = 1 and (select count(*) from licencias where negocio_id = :'demo') = 3, 'demo: el cliente real y las licencias siguen');
+
+-- Borrar desde el panel un negocio con de todo (guías, fiado, caja): no queda nada
+set role authenticated;
+select prueba.como('op@prueba.cl');
+select op_borrar_negocio(:'demo', 'Almacén Demo') as rb \gset
+reset role;
+select prueba.ok(not exists (select 1 from negocios where id = :'demo') and not exists (select 1 from guias where negocio_id = :'demo')
+             and not exists (select 1 from fiado_movs where negocio_id = :'demo') and not exists (select 1 from caja_movs where negocio_id = :'demo'),
+                 'borrar negocio: también borra guías, fiado y movimientos de caja');

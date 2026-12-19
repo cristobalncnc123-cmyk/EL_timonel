@@ -110,6 +110,12 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 .editando span{flex:1}
 [data-tema=oscuro] .editando{background:#2a1f0a;color:#fbbf24}
 .vacio{padding:1.5em;text-align:center;color:var(--mut)}
+.vacio .vx-ic{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:50%;background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--acc);margin-bottom:.6em}
+.vacio .vx-ic svg.ico{width:30px;height:30px;color:var(--acc)}
+.vacio .vx-t{display:block;color:var(--tx);font-size:1.08em;margin-bottom:.25em}
+.vacio .vx-tx{display:block;max-width:34em;margin:0 auto;line-height:1.4}
+.vacio .vx-bot{display:flex;flex-wrap:wrap;gap:.5em;justify-content:center;margin-top:1em}
+.vacio .vx-bot button{width:auto;min-width:10em}
 .filtros{display:flex;gap:.5em;flex-wrap:wrap}
 .filtros>*{flex:1 1 10em}
 .st{font-size:.82em;color:var(--mut)}
@@ -387,7 +393,7 @@ button.mi.peligro{color:var(--mal)}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.16';
+const VERSION = '1.17';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1056,7 +1062,11 @@ function stockTxt(p) {
 }
 function pintarResultados() {
   const q = $('nQ').value.trim(), r = buscarPrecios(q);
-  if (!q) { $('nRes').innerHTML = precios.length ? '' : '<div class="vacio">Aún no hay listas de precios.' + (esAdmin() ? ' Créalas en la pestaña 🏷️ Precios.' : ' Pide a un administrador que las cree.') + '</div>'; return; }
+  if (!q) {
+    $('nRes').innerHTML = precios.length ? '' : '<div class="vacio">' + vacioX('etiqueta', 'Aún no hay precios', esAdmin() ? 'Agrega los productos con su precio para poder hacer guías.' : 'Pide a un administrador que agregue los precios.', esAdmin() ? [['nIrPrecios', 'Ir a Precios', 1]] : []) + '</div>';
+    if ($('nIrPrecios')) $('nIrPrecios').onclick = () => irA('precios');
+    return;
+  }
   $('nRes').innerHTML = r.length ? r.map((p, i) => '<button data-i="' + i + '"><span><b>' + esc(p.nom) + '</b><small>' + esc(p.cod) + ' ' + etq(p.lista) +
     (Number(p.pack) > 1 ? ' · pack ' + p.pack : '') + (exentoPrecio(p) ? ' · Exento' : '') + ' ' + stockTxt(p) + '</small></span><span class="der">' + plata(p.pre) + '</span></button>').join('')
     : '<div class="vacio">No hay productos con "' + esc(q) + '" en ' + (nLista === 'todas' ? 'las listas de ' + esc(TIPOS[bor.tipo]) : 'la lista ' + esc(LISTAS[nLista])) + '.</div>';
@@ -1172,8 +1182,8 @@ function elegirCliente() {
   const pintar = () => {
     const r = buscarClientes($('ecQ').value).slice(0, 60);
     $('ecLista').innerHTML = r.length ? r.map((c, i) => '<button data-i="' + i + '"><span><b>' + esc(c.cod) + ' - ' + esc(c.nom) + '</b><small>' + (cliDet(c) || '&nbsp;') + '</small></span></button>').join('')
-      : '<div class="vacio">' + (clientes.length ? 'No hay clientes con esa búsqueda.' : 'Aún no hay clientes guardados.') + '</div>';
-    $('ecLista').querySelectorAll('button').forEach(b => b.onclick = () => { usarCliente(r[b.dataset.i]); cerrarVentana(); });
+      : '<div class="vacio">' + (clientes.length ? 'No hay clientes con esa búsqueda.' : 'Aún no hay clientes guardados. Usa “Cliente nuevo”.') + '</div>';
+    $('ecLista').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => { usarCliente(r[b.dataset.i]); cerrarVentana(); });
   };
   $('ecQ').oninput = pintar; pintar(); $('ecQ').focus();
   $('ecNuevo').onclick = () => formCliente(null, c => usarCliente(c), $('ecQ').value.trim());
@@ -1264,8 +1274,10 @@ function verClientes() {
     const r = buscarClientes($('clQ').value);
     $('clCuenta').textContent = r.length + ' cliente' + (r.length === 1 ? '' : 's');
     $('clLista').innerHTML = r.length ? r.slice(0, 300).map((c, i) => '<button data-i="' + i + '"><span><b>' + esc(c.cod) + ' - ' + esc(c.nom) + '</b><small>' + (cliDet(c) || '&nbsp;') + '</small></span><span class="der mut">' + esc(c.pago) + '</span></button>').join('')
-      : '<div class="vacio">' + (clientes.length ? 'No hay clientes con esa búsqueda.' : 'Aún no hay clientes. Agrega el primero.') + '</div>';
-    $('clLista').querySelectorAll('button').forEach(b => b.onclick = () => formCliente(r[b.dataset.i]));
+      : '<div class="vacio">' + (clientes.length ? vacioX('buscar', 'Sin resultados', 'No hay clientes con esa búsqueda.') :
+        vacioX('grupo', 'Aún no hay clientes', 'Guarda a tus clientes con su RUT y dirección: así cada guía se llena sola.', [['clPrimero', '＋ Agregar el primero', 1]])) + '</div>';
+    $('clLista').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => formCliente(r[b.dataset.i]));
+    if ($('clPrimero')) $('clPrimero').onclick = () => $('clNuevo').click();
   };
   $('clQ').oninput = pintar; pintar();
   $('clNuevo').onclick = () => formCliente(null, null, $('clQ').value.trim());
@@ -1325,9 +1337,13 @@ function pintarHistorial() {
   $('hLimpiar').classList.toggle('oculto', !Object.values(hFiltro).some(Boolean));
   $('hCuenta').textContent = (esAdmin() ? 'Últimas ' : 'Tus últimas ') + (hist || []).length + ' guías' + (r.length !== (hist || []).length ? ' · ' + r.length + ' con el filtro' : '');
   $('hLista').innerHTML = r.length ? r.map(filaGuia).join('') :
-    '<div class="vacio">' + (/^\d+$/.test(hFiltro.q.trim()) ? 'No está entre las últimas guías. <button id="hBuscarN">Buscar la N° ' + esc(hFiltro.q.trim()) + '</button>' : 'No hay guías' + (hist && hist.length ? ' con ese filtro.' : ' todavía.')) + '</div>';
+    '<div class="vacio">' + (/^\d+$/.test(hFiltro.q.trim()) ? vacioX('buscar', 'No está entre las últimas guías', 'Puedes buscarla en todas las guías guardadas.', [['hBuscarN', 'Buscar la N° ' + hFiltro.q.trim(), 1]]) :
+      hist && hist.length ? vacioX('buscar', 'Sin resultados', 'No hay guías con ese filtro.', [['hSinFiltro', 'Limpiar filtros']]) :
+      vacioX('recibo', 'Aún no hay guías', 'Las guías que hagas aparecerán aquí, con su estado y su PDF.', [['hHacer', '＋ Hacer una guía', 1]])) + '</div>';
   $('hLista').querySelectorAll('button[data-id]').forEach(b => b.onclick = () => abrirGuia(b.dataset.id));
   if ($('hBuscarN')) $('hBuscarN').onclick = buscarNumero;
+  if ($('hSinFiltro')) $('hSinFiltro').onclick = () => $('hLimpiar').click();
+  if ($('hHacer')) $('hHacer').onclick = () => irA('nueva');
 }
 async function buscarNumero() {
   const n = hFiltro.q.trim(); if (!/^\d+$/.test(n)) return;
@@ -2027,8 +2043,10 @@ function verPrecios() {
     $('prL').innerHTML = r.length ? r.slice(0, 400).map((p, i) => '<button data-i="' + i + '"><span><b>' + esc(p.nom) + '</b><small>' + esc(p.cod) + ' ' + etq(p.lista) +
       (p.pu != null && Number(p.pack) > 1 ? ' · ' + plata(p.pu) + ' × ' + p.pack : Number(p.pack) > 1 ? ' · pack ' + p.pack : '') + (p.pid ? ' · 📦 ' + esc((prods[p.pid] || {}).nom || 'inventario') : '') + (exentoPrecio(p) ? ' · Exento de IVA' : '') + '</small></span><span class="der">' + plata(p.pre) + '</span></button>').join('') +
       (r.length > 400 ? '<div class="vacio">Hay ' + (r.length - 400) + ' más: escribe para buscar.</div>' : '')
-      : '<div class="vacio">' + (precios.length ? 'No hay precios con esa búsqueda.' : 'Aún no hay listas de precios.') + '</div>';
-    $('prL').querySelectorAll('button').forEach(b => b.onclick = () => adm ? formPrecio(r[b.dataset.i]) : historialPrecio(r[b.dataset.i]));
+      : '<div class="vacio">' + (precios.length ? vacioX('buscar', 'Sin resultados', 'No hay precios con esa búsqueda.') :
+        vacioX('etiqueta', 'Aún no hay precios', adm ? 'Agrega cada producto con su precio por lista (normal, mayorista, oferta…).' : 'Pide a un administrador que agregue los precios.', adm ? [['prPrimero', '＋ Agregar el primero', 1]] : [])) + '</div>';
+    if ($('prPrimero')) $('prPrimero').onclick = () => $('prNuevo').click();
+    $('prL').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => adm ? formPrecio(r[b.dataset.i]) : historialPrecio(r[b.dataset.i]));
   };
   $('prQ').oninput = pintar; pintar();
   if ($('prNuevo')) $('prNuevo').onclick = () => formPrecio(null);
@@ -2231,7 +2249,7 @@ function pintarInforme() {
     (r.omitidas ? '<p class="mut" style="font-size:.88em">' + r.omitidas + ' línea(s) de $1 o menos no se contaron.</p>' : '') +
     (r.filas.length ? '<table class="tabla"><tr><th>Producto</th><th>Detalle</th><th class="n">Unidades</th></tr>' + r.filas.map(f =>
       '<tr><td>' + esc(f.nom) + '<div class="st">' + esc(codTxt(f.codigos)) + '</div></td><td class="st">' + esc(detTxt(f.detalle)) + '</td><td class="n"><b>' + num(f.unidades) + '</b></td></tr>').join('') + '</table>'
-      : '<div class="vacio">No hay salidas en esas fechas.</div>');
+      : '<div class="vacio">' + vacioX('grafico', 'No hay salidas en esas fechas', 'Prueba con otro periodo: aquí se suman los productos de las guías.') + '</div>');
 }
 function csvInforme(r) {
   const c = s => { s = String(s == null ? '' : s); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -2449,6 +2467,9 @@ $('hMenu').onclick = () => {
 $('hUsuario').onclick = () => $('hMenu').onclick();
 
 const ico = n => '<svg class="ico"><use href="#i-' + n + '"/></svg>';
+// Pantalla vacía con ícono, título, texto y botones [[id, texto, principal?]]
+const vacioX = (i, t, tx, bots) => '<span class="vx-ic">' + ico(i) + '</span><b class="vx-t">' + esc(t) + '</b>' + (tx ? '<span class="vx-tx">' + tx + '</span>' : '') +
+  (bots && bots.length ? '<span class="vx-bot">' + bots.map(b => '<button type="button" id="' + b[0] + '"' + (b[2] ? ' class="pri"' : '') + '>' + esc(b[1]) + '</button>').join('') + '</span>' : '');
 const inicial = nom => (String(nom || '?').trim()[0] || '?').toUpperCase();
 function pintarUsuarioCab() {
   const b = $('hUsuario');

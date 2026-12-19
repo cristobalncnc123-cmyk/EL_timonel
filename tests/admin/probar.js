@@ -64,6 +64,13 @@ async function conectar(page, S) {
         S.clientes = S.clientes.filter((x) => x !== c);
         return json({ nombre: c.nombre, cuentas: c.cuentas.length, productos: c.productos, ventas: c.ventas });
       }
+      if (fn === 'op_demo_marcar' || fn === 'op_demo_reiniciar') {
+        S.demo = (S.demo || []).concat([[fn, b]]);
+        const c = S.clientes.find((x) => x.id === b.p_negocio);
+        if (fn === 'op_demo_marcar' && b.p_confirmar.trim() !== c.nombre) return json({ message: 'Para confirmar escribe el nombre exacto del negocio' }, 400);
+        c.demo = true; c.nombre = 'Almacén Demo'; c.productos = 32; c.ventas = 650;
+        return json({ productos: 32, ventas: 650, cierres: 29, guias: 22 });
+      }
       if (fn === 'op_licencia') {
         S.ultLic = b;
         const c = S.clientes.find((x) => x.id === b.p_negocio);
@@ -225,6 +232,22 @@ async function entrar(page, correo, clave) {
   ok(S.clientes.find((x) => x.id === nuevoId).protegido === true, 'proteger: marca el cliente como protegido');
   await page.click('#gDesproteger'); await page.waitForSelector('#gBorrar');
   ok(S.clientes.find((x) => x.id === nuevoId).protegido === false, 'proteger: se puede quitar la protección');
+  ok(await page.isVisible('#gDemo') , 'demostración: un negocio sin proteger ofrece "Usar como demostración"');
+  await page.click('#gDemo');
+  ok(await page.isDisabled('#dSi') && (await page.textContent('.ventana')).includes('Almacén Demo'), 'demostración: explica que se borran sus datos y pide el nombre');
+  await page.fill('#dNombre', 'Almacén Rosita'); await page.click('#dSi');
+  await page.waitForSelector('#gDemoRe');
+  ok(S.demo[0][0] === 'op_demo_marcar' && S.demo[0][1].p_confirmar === 'Almacén Rosita' && (await page.textContent('#toast')).includes('Demostración lista'),
+     'demostración: con el nombre exacto se carga y ofrece "Reiniciar la demostración"');
+  await foto(page, '7-demo');
+  page.once('dialog', (d) => d.accept());
+  await page.click('#gDemoRe');
+  await page.waitForFunction(() => document.getElementById('gDemoRe') && !document.getElementById('gDemoRe').disabled);
+  ok(S.demo.length === 2 && S.demo[1][0] === 'op_demo_reiniciar', 'demostración: "Reiniciar" (con confirmación) vuelve a cargar los datos');
+  await page.keyboard.press('Escape');
+  ok((await page.textContent('.cliente[data-id="' + nuevoId + '"]')).includes('Demostración'), 'demostración: la lista la marca');
+  await page.click('[data-gestionar="n1"]');
+  ok(!(await page.locator('#gDemo').count()), 'demostración: un negocio protegido no se puede usar como demostración');
   await page.keyboard.press('Escape');
 
   // Recargar la página mantiene la sesión (misma pestaña)

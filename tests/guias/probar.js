@@ -6,6 +6,7 @@
 // Con FOTOS=1 guarda capturas en tests/guias/capturas/.
 'use strict';
 const path = require('path'), fs = require('fs'), crypto = require('crypto');
+const VER_GUIAS = (require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'guias', 'index.html'), 'utf8').match(/const VERSION = '([^']+)'/) || [])[1];
 const hoyLocal = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const { chromium } = require('playwright');
 
@@ -1144,6 +1145,38 @@ async function pruebaActualizarSola(browser) {
 }
 
 // Pantalla de ingreso (pedido del usuario, 2026-12-18): nombre de la app, soporte por WhatsApp con mensaje listo, instrucciones y versión
+async function pruebaPantallasVacias(browser) {
+  // Negocio nuevo: sin precios, clientes ni guías. Cada pantalla vacía explica y ofrece el siguiente paso
+  const S = nuevoServidor(); S.precios = []; S.clientes = [];
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.evaluate(() => irA('precios')); await page.waitForSelector('#prL .vx-ic');
+  ok((await texto(page, '#prL')).includes('Aún no hay precios'), 'vacías: Precios sin datos lo explica con ícono');
+  await foto(page, 'vacia-precios');
+  await page.click('#prPrimero'); await page.waitForSelector('#ventana #fpNom', { timeout: 5000 }).catch(() => {});
+  ok(await page.isVisible('#ventana #fpNom'), 'vacías: "Agregar el primero" abre el formulario del precio');
+  await page.evaluate(() => cerrarVentana());
+  await page.evaluate(() => irA('clientes')); await page.waitForSelector('#clPrimero');
+  ok((await texto(page, '#clLista')).includes('Aún no hay clientes'), 'vacías: Clientes sin datos lo explica');
+  await page.click('#clPrimero'); await page.waitForSelector('#ventana #fcNom', { timeout: 5000 }).catch(() => {});
+  ok(await page.isVisible('#ventana #fcNom'), 'vacías: "Agregar el primero" abre el cliente nuevo');
+  await page.evaluate(() => cerrarVentana());
+  await page.evaluate(() => irA('historial')); await page.waitForSelector('#hHacer');
+  ok((await texto(page, '#hLista')).includes('Aún no hay guías'), 'vacías: Historial sin guías lo explica');
+  await foto(page, 'vacia-historial');
+  await page.click('#hHacer');
+  ok(await page.evaluate(() => tab === 'nueva'), 'vacías: "Hacer una guía" abre Nueva guía');
+  await page.waitForSelector('#nIrPrecios');
+  ok((await texto(page, '#nRes')).includes('Aún no hay precios'), 'vacías: Nueva guía sin precios avisa');
+  await page.click('#nIrPrecios');
+  ok(await page.evaluate(() => tab === 'precios'), 'vacías: "Ir a Precios" abre Precios');
+  const ancho = await page.evaluate(() => document.documentElement.scrollWidth);
+  ok(ancho <= 390, 'vacías: no se salen de la pantalla del celular (' + ancho + ' px)');
+  ok(errores.length === 0, 'vacías: sin errores en la página ' + errores.join(' | '));
+  await ctx.close();
+}
 async function pruebaPrimerosPasos(browser) {
   // Negocio nuevo: sin RUT, sin precios ni clientes y solo el administrador
   const S = nuevoServidor();
@@ -1217,11 +1250,11 @@ async function pruebaIngresoSoporte(browser) {
   await page.waitForSelector('#pLogin:not(.oculto)');
   ok((await texto(page, '#pLogin h1')) === 'Guías' && /El Timonel/i.test(await texto(page, '.ing-marca')), 'ingreso: muestra El Timonel y el nombre de la app (Guías)');
   const w = await page.getAttribute('#lSoporte .sop-wsp', 'href');
-  ok(w.startsWith('https://wa.me/56932973931?text=') && decodeURIComponent(w.split('text=')[1]).includes('Guías de El Timonel (Guías 1.16)'),
+  ok(w.startsWith('https://wa.me/56932973931?text=') && decodeURIComponent(w.split('text=')[1]).includes('Guías de El Timonel (Guías ' + VER_GUIAS + ')'),
      'ingreso: el botón WhatsApp abre el chat de soporte con un mensaje que dice la app y la versión');
   ok((await page.getAttribute('#lSoporte .sop-ayuda', 'href')) === 'https://cristobalncnc123-cmyk.github.io/EL_timonel/ayuda/' &&
      (await page.getAttribute('#lSoporte .sop-wsp', 'target')) === '_blank', 'ingreso: Instrucciones abre la página de ayuda (fuera de la app)');
-  ok((await texto(page, '#lSoporte .sop-ver')) === 'Guías 1.16' && /eltimonel\.app@gmail\.com/.test(await texto(page, '#lSoporte')), 'ingreso: muestra la versión y el correo de soporte');
+  ok((await texto(page, '#lSoporte .sop-ver')) === 'Guías ' + VER_GUIAS && /eltimonel\.app@gmail\.com/.test(await texto(page, '#lSoporte')), 'ingreso: muestra la versión y el correo de soporte');
   ok(/WhatsApp/.test(await page.innerHTML('#bSoporte')), 'ingreso: la pantalla de bloqueo (sin licencia) también tiene el soporte');
   const ancho = await page.evaluate(() => document.documentElement.scrollWidth);
   ok(ancho <= 390, 'ingreso: en el celular no se sale de la pantalla (' + ancho + ' px)');
@@ -1296,7 +1329,7 @@ async function pruebaVersion(browser) {
     await pruebaPinServidor(browser);
     await pruebaSeguridad(browser);
     await pruebaSinInternet(browser);
-    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaActualizarSola(browser);
+    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaActualizarSola(browser);
     await pruebaExento(browser);
     await pruebaRespaldo(browser);
     await pruebaTema(browser);

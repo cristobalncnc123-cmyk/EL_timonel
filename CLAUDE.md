@@ -124,6 +124,16 @@ Primeros pasos (Caja 1.37, pedido del usuario: "la primera vez guiada"; solo adm
 (solo Windows, saltable) y Haz una venta de prueba (marca `venta` al registrar una venta, o hay más vendidos). Cada paso se marca solo con datos reales y
 abre su ventana (`[data-paso]`; ojo: `data-gp` es de la lista de Productos). `pos.guia.v1` = {oculto, fin, venta, salto}. Todo hecho → "¡Todo listo!" una vez;
 ✕ oculta (con confirmación); Menú → Administración "Primeros pasos" (`mGuia`) los vuelve a mostrar. Prueba: `pruebaPrimerosPasos`.
+Pantallas vacías (Caja 1.38, Guías 1.17 e Inventario, pedido del usuario): `vacioX(ícono, título, texto, [[id, botón, principal?]])` dentro de `.vacio`
+(Inventario: `.empty`) con círculo `.vx-ic`, `.vx-t`, `.vx-tx` y botones `.vx-bot` que llevan al siguiente paso. Caja: venta (`pAgregar`, `pRapida`), Ventas del día
+(`dVender`), Botones rápidos (`bPrimero`), Productos (`gpPrimero`), Fiado (`fdCrear`), cierres, informe, stock, etiquetas. Guías: Nueva guía (`nIrPrecios`), Historial
+(`hHacer`, `hSinFiltro`, `hBuscarN`), Clientes (`clPrimero`), Precios (`prPrimero`), Informe. Las listas enlazan solo `button[data-i]` (no los botones de la pantalla vacía).
+Mismo diseño en las tres: si cambias uno, cambia los otros. Prueba: `pruebaPantallasVacias` (Caja, Guías e Inventario).
+Cuenta de demostración (`supabase/demo.sql`, aplicada en Supabase como migración `cuenta_demostracion` el 2026-12-19): `negocios.demo`; `demo_cargar(neg)` llena
+"Almacén Demo" (32 productos, usuarios Carolina 1234 admin, Pedro 1111 y Javiera 2222, 30 días de ventas con cierres revisados, fiado, ingresos de stock y Guías
+con clientes, precios y 22 guías; el turno de hoy queda abierto) y `demo_vaciar(neg)` (solo si `demo`). Panel: Gestionar → "Usar como demostración"
+(`op_demo_marcar(neg, nombre exacto)`, no en negocios 🔒) y "Reiniciar la demostración" (`op_demo_reiniciar`, pone las fechas al día). Pruebas: tests/sql escenario "demo"
+y tests/admin. `op_borrar_negocio` borra también fiado, caja_movs, sii_*, cajas, códigos, Guías, auditoría y pases.
 Al abrir la app (`iniciar`) SIEMPRE se pide primero quién atiende + PIN (pedido del usuario, Caja 1.23: se borra `pos.usr.v1`);
 Inicio (`pInicio`, `pintarInicio`): después del PIN (si el carro tiene productos va directo a la venta) se ven
 botones grandes (solo lo del día a día): 🛒 Vender (o "Seguir con la venta"), 💵 Ingreso, 💸 Egreso, Ventas del día, Cierre,

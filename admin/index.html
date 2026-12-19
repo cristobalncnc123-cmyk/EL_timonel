@@ -245,7 +245,7 @@ function pintar() {
     + '<div><b class="' + (vencidas ? 'mal' : 'mut') + '">' + vencidas + '</b> con apps vencidas</div>';
   $('lista').innerHTML = lista.length ? lista.map((c) =>
     '<div class="caja cliente" data-id="' + esc(c.id) + '">'
-    + '<div class="fila"><h3 class="crece">' + (c.protegido ? '🔒 ' : '') + esc(c.nombre) + '</h3><button class="chico" data-gestionar="' + esc(c.id) + '">Gestionar</button></div>'
+    + '<div class="fila"><h3 class="crece">' + (c.protegido ? '🔒 ' : '') + (c.demo ? '🎬 ' : '') + esc(c.nombre) + (c.demo ? ' <span class="chip">Demostración</span>' : '') + '</h3><button class="chico" data-gestionar="' + esc(c.id) + '">Gestionar</button></div>'
     + '<div class="datos">' + [c.rut, c.comuna, c.telefono].filter(Boolean).map(esc).join(' · ') + '</div>'
     + '<div class="chips">' + chipsLic(c) + '</div>'
     + '<div class="datos">' + (c.cuentas.length ? c.cuentas.map((a) => '👤 ' + esc(a.correo) + ' · último ingreso ' + haceCuanto(a.ultimo_ingreso)).join('<br>') : '⚠ sin cuenta') + '</div>'
@@ -342,6 +342,14 @@ function abrirGestion(id) {
     + (c.cuentas.length ? c.cuentas.map((a) => '<div class="lic" data-user="' + esc(a.id) + '"><div class="fila"><span class="crece">👤 ' + esc(a.correo) + '<br><span class="datos">último ingreso ' + haceCuanto(a.ultimo_ingreso) + '</span></span>'
       + '<button type="button" class="chico gClave">Cambiar contraseña</button></div></div>').join('') : '<p class="mut">Este negocio no tiene cuentas.</p>')
     + '<p class="datos">ID del negocio: <code>' + esc(c.id) + '</code></p>'
+    + '<h3 style="margin:1em 0 .2em;font-size:1em">Demostración</h3>'
+    + (c.demo
+      ? '<div class="lic"><p style="margin:.2em 0">🎬 <b>Cuenta de demostración</b>: datos de muestra para mostrar las apps (Carolina 1234, Pedro 1111, Javiera 2222).</p>'
+        + '<p class="datos" style="margin:.2em 0">Reiniciar borra lo que se hizo al mostrarla y vuelve a cargar un mes de ventas hasta hoy.</p>'
+        + '<button type="button" class="chico pri" id="gDemoRe">Reiniciar la demostración</button></div>'
+      : c.protegido ? '<p class="datos">Un negocio protegido no puede ser de demostración.</p>'
+      : '<div class="lic"><p class="datos" style="margin:.2em 0">Convierte este negocio en una demostración: se <b>borran sus datos</b> y se cargan productos, ventas, fiado y guías de muestra.</p>'
+        + '<button type="button" class="chico" id="gDemo">🎬 Usar como demostración</button></div>')
     + '<h3 style="margin:1em 0 .2em;font-size:1em">Borrar</h3>'
     + (c.protegido
       ? '<div class="lic"><p style="margin:.2em 0">🔒 <b>Protegido</b>: no se puede borrar (cliente real).</p><button type="button" class="chico" id="gDesproteger">Quitar protección</button></div>'
@@ -356,6 +364,13 @@ function abrirGestion(id) {
   if ($('gProteger')) $('gProteger').onclick = () => proteger(true);
   if ($('gDesproteger')) $('gDesproteger').onclick = () => proteger(false);
   if ($('gBorrar')) $('gBorrar').onclick = () => abrirBorrar(c);
+  if ($('gDemo')) $('gDemo').onclick = () => abrirDemo(c);
+  if ($('gDemoRe')) $('gDemoRe').onclick = async (ev) => {
+    if (!confirm('Se borra todo lo que se hizo en "' + c.nombre + '" y se vuelven a cargar los datos de muestra. ¿Reiniciar?')) return;
+    const b = ev.currentTarget; b.disabled = true; b.textContent = 'Cargando…';
+    try { const r = await rpc('op_demo_reiniciar', { p_negocio: c.id }); await cargar(); toast('🎬 Demostración lista: ' + r.productos + ' productos y ' + r.ventas + ' ventas'); abrirGestion(id); }
+    catch (e) { b.disabled = false; b.textContent = 'Reiniciar la demostración'; fallo(e); }
+  };
   $('ventana').querySelectorAll('.lic[data-mod]').forEach((caja) => {
     const m = caja.dataset.mod, inp = caja.querySelector('.gVence'), act = caja.querySelector('.gActiva');
     caja.querySelectorAll('[data-mas]').forEach((b) => {
@@ -390,6 +405,32 @@ function abrirGestion(id) {
       };
     };
   });
+}
+
+// Cuenta de demostración (supabase/demo.sql): borra los datos del negocio y carga los de muestra
+function abrirDemo(c) {
+  abrirVentana('<h2>🎬 Usar "' + esc(c.nombre) + '" como demostración</h2>'
+    + '<p>Se <b>borran todos sus datos</b> (' + c.productos + ' productos y ' + c.ventas + ' ventas) y se cargan los de muestra: un almacén con 32 productos,'
+    + ' un mes de ventas con sus cierres, fiado, ingresos de mercadería y guías. El negocio pasa a llamarse <b>Almacén Demo</b>.</p>'
+    + '<p class="datos">Usuarios: Carolina (administradora) PIN 1234, Pedro 1111 y Javiera 2222. Úsalo solo con una cuenta creada para mostrar.</p>'
+    + '<label for="dNombre">Para confirmar, escribe el nombre del negocio: <b>' + esc(c.nombre) + '</b></label>'
+    + '<input id="dNombre" autocomplete="off"><div id="dAviso" class="aviso"></div>'
+    + '<p class="fila"><button type="button" id="dVolver">Volver</button><button id="dSi" class="pri crece" disabled>Cargar la demostración</button></p>');
+  const igual = () => $('dNombre').value.trim() === c.nombre.trim();
+  $('dNombre').oninput = () => { $('dSi').disabled = !igual(); };
+  $('dNombre').focus();
+  $('dVolver').onclick = () => abrirGestion(c.id);
+  $('dSi').onclick = async () => {
+    if (!igual()) return;
+    $('dSi').disabled = true; $('dSi').textContent = 'Cargando…'; $('dAviso').textContent = '';
+    try {
+      const r = await rpc('op_demo_marcar', { p_negocio: c.id, p_confirmar: $('dNombre').value });
+      await cargar(); toast('🎬 Demostración lista: ' + r.productos + ' productos y ' + r.ventas + ' ventas'); abrirGestion(c.id);
+    } catch (e) {
+      if (e instanceof ErrorSesion) return salir(e.message);
+      $('dAviso').textContent = e.message; $('dSi').disabled = false; $('dSi').textContent = 'Cargar la demostración';
+    }
+  };
 }
 
 function abrirBorrar(c) {

@@ -50,6 +50,7 @@ begin
     select jsonb_build_object(
       'id', n.id, 'nombre', n.nombre, 'rut', n.rut, 'correo', n.correo, 'telefono', n.telefono,
       'comuna', n.comuna, 'creado', n.creado, 'zona', n.zona, 'protegido', n.protegido,
+      'demo', coalesce((to_jsonb(n)->>'demo')::boolean, false),   -- demo.sql (cuenta de demostración)
       'cuentas', coalesce((select jsonb_agg(jsonb_build_object('id', u.id, 'correo', u.email,
                                    'ultimo_ingreso', u.last_sign_in_at) order by u.email)
                              from public.miembros m join auth.users u on u.id = m.user_id
@@ -162,6 +163,16 @@ begin
     'productos', (select count(*) from public.productos where negocio_id = p_negocio),
     'ventas',    (select count(*) from public.ventas where negocio_id = p_negocio));
 
+  -- lo de las otras partes (fiado, movimientos de caja, Guías, SII…), si existen en esta base
+  declare tb text; begin
+    foreach tb in array array['fiado_movs', 'fiado_clientes', 'caja_movs', 'sii_documentos', 'sii_envios', 'sii_caf', 'sii_tokens', 'sii_config',
+                              'pos_cajas', 'producto_codigos', 'guia_items', 'guias', 'guia_precios_log', 'guia_precios', 'clientes',
+                              'guia_config', 'auditoria', 'usuario_pases', 'usuario_intentos'] loop
+      if to_regclass('public.' || tb) is not null then
+        execute format('delete from public.%I where negocio_id = $1', tb) using p_negocio;
+      end if;
+    end loop;
+  end;
   delete from public.venta_items where negocio_id = p_negocio;
   delete from public.ventas      where negocio_id = p_negocio;
   delete from public.pos_cierres where negocio_id = p_negocio;

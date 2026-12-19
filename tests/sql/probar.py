@@ -142,6 +142,13 @@ def versiones(base):
     return resultados(psql(base, "-f", os.path.join(AQUI, "versiones.sql")).stderr)
 
 
+def demo(base):
+    for _ in range(2):  # dos veces: los scripts se pueden repetir sin daño
+        for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "admin.sql", "inventario.sql", "guias.sql", "informe.sql", "demo.sql"):
+            archivo(base, os.path.join(SQL, f))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "demo.sql")).stderr)
+
+
 def informe(base):
     for _ in range(2):  # dos veces: el script se puede repetir sin daño
         for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "informe.sql"):
@@ -200,5 +207,6 @@ if __name__ == "__main__":
     ok &= escenario("estricta", estricta)
     ok &= escenario("sii", sii)
     ok &= escenario("versiones", versiones)
+    ok &= escenario("demo", demo)
     print("\nTODO BIEN" if ok else "\nHAY FALLAS")
     sys.exit(0 if ok else 1)
