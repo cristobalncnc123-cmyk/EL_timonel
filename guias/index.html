@@ -235,6 +235,24 @@ button.mi.peligro{color:var(--mal)}
 .menu-pie{font-size:.8em;text-align:center;margin:1em 0 0}
 .v-cab{display:flex;align-items:center;gap:.6em;margin-bottom:.4em}.v-cab h2{margin:0;flex:1}.v-cab>.ico{width:1.3em;height:1.3em;color:var(--acc)}
 .v-intro{color:var(--mut);margin:0 0 .6em}
+/* Usuarios con el diseño de la Caja (tarjetas con inicial y formulario en sección) */
+.v-cab h2 small{font-size:.65em;font-weight:600;background:var(--card2);border-radius:999px;padding:.15em .6em;vertical-align:.15em}
+.ventana.ed-v{max-width:640px}
+.ed-sec{background:var(--card2);border-radius:16px;padding:.3em 1em 1em;margin-top:.7em}
+.ed-sec input,.ed-sec select{background:var(--card)}
+.ed-sec .titulo{margin-top:.6em}
+.dos-col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.8em;align-items:start}
+.pill{font-style:normal;font-size:.75em;font-weight:700;border-radius:999px;padding:.1em .55em;vertical-align:.1em}
+.pill.gris{background:var(--card2);color:var(--mut)}
+.lista.tarj{margin-top:.3em}
+.lista.tarj .item{display:flex;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:12px;box-shadow:var(--sombra2);padding:.6em .8em;margin-bottom:.45em;gap:.8em;flex-wrap:wrap}
+.lista.tarj .item.yo{border-color:var(--acc)}
+.lista.tarj .ini{flex:none;width:38px;height:38px;border-radius:50%;background:var(--acc-suave);color:var(--acc);display:grid;place-items:center;font-style:normal;font-weight:700}
+.lista.tarj .it-d{flex:1;min-width:8em}
+.lista.tarj .it-d>b{font-weight:600}
+.lista.tarj .it-d small{display:block;color:var(--mut);font-size:.85em}
+.lista.tarj .it-d small.rol-adm{color:var(--acc);font-weight:600}
+@media (max-width:640px){.lista.tarj .acc{width:100%;justify-content:flex-start}.dos-col{grid-template-columns:minmax(0,1fr);gap:0}}
 .tema-op{display:grid;grid-template-columns:repeat(3,1fr);gap:.6em;margin:.4em 0 .8em}
 .tema-op button{display:flex;flex-direction:column;align-items:center;gap:.35em;padding:.9em .4em;border-radius:14px}
 .tema-op button .ico{width:1.6em;height:1.6em}
@@ -305,6 +323,7 @@ button.mi.peligro{color:var(--mal)}
   <symbol id="i-libro" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></symbol>
   <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
   <symbol id="i-lista" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+  <symbol id="i-lapiz" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
   <symbol id="i-ojo" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
 </svg>
 
@@ -393,7 +412,7 @@ button.mi.peligro{color:var(--mal)}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.17';
+const VERSION = '1.18';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -623,7 +642,7 @@ $('lOlvide').onclick = () => {
       const r = await pedir(SB_URL + '/auth/v1/recover?redirect_to=' + encodeURIComponent(urlRegreso()), {
         method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email: correo }) });
       if (!r.ok) throw new Error(errorAuth(await r.json().catch(() => ({})), r));
-      ventana('<h2>📧 Revisa tu correo</h2><p>Si <b>' + esc(correo) + '</b> es la cuenta del negocio, te llegará un correo con un enlace para crear la contraseña nueva. Revisa también la carpeta de Spam.</p>' +
+      ventana('<h2>Revisa tu correo</h2><p>Si <b>' + esc(correo) + '</b> es la cuenta del negocio, te llegará un correo con un enlace para crear la contraseña nueva. Revisa también la carpeta de Spam.</p>' +
         (nativo() ? '<p>El enlace se abre en el navegador. Cuando termines, vuelve a esta app y entra con la contraseña nueva.</p>' : '') +
         '<p class="mut">El enlace sirve una sola vez y vence en 1 hora.</p><div class="botones"><button class="pri" onclick="cerrarVentana()">Entendido</button></div>');
     } catch (e) { $('oAv').textContent = e.message; $('oEnviar').disabled = false; }
@@ -991,7 +1010,7 @@ function totalesBorrador() {
 function verNueva() {
   const tieneTipos = !bor.editar;
   $('vista').innerHTML =
-    (bor.editar ? '<div class="editando"><span>✏️ Editando ' + esc(TIPOS[bor.tipo]) + ' N° ' + esc(numGuia(bor.numero)) + '</span><button id="nCancelarEd">Cancelar edición</button></div>' : '') +
+    (bor.editar ? '<div class="editando"><span>' + ico('lapiz') + ' Editando ' + esc(TIPOS[bor.tipo]) + ' N° ' + esc(numGuia(bor.numero)) + '</span><button id="nCancelarEd">Cancelar edición</button></div>' : '') +
     '<div class="titulo">Documento</div><div class="seg" id="nTipo">' + Object.keys(TIPOS).map(t =>
       '<button data-v="' + t + '"' + (bor.tipo === t ? ' class="sel"' : '') + (tieneTipos ? '' : ' disabled') + '>' + esc(TIPOS[t]) + '</button>').join('') + '</div>' +
     '<div class="titulo">Para</div><div class="seg" id="nDoc">' + ['Factura', 'Boleta'].map(d =>
@@ -1035,7 +1054,7 @@ function cambiarTipo(t) {
 }
 function pintarCliente() {
   const c = bor.cliente;
-  if (!c) { $('nCli').innerHTML = '<button id="nElegir" style="width:100%">👤 Elegir cliente</button>'; $('nElegir').onclick = () => elegirCliente(); return; }
+  if (!c) { $('nCli').innerHTML = '<button id="nElegir" style="width:100%">' + ico('usuario') + ' Elegir cliente</button>'; $('nElegir').onclick = () => elegirCliente(); return; }
   const det = [c.rut ? 'RUT ' + c.rut : '', c.dir, c.tel, c.pago].filter(Boolean).map(esc).join(' · ');
   $('nCli').innerHTML = '<div class="tarjeta cli"><div><b>' + (c.cod ? esc(c.cod) + ' - ' : '') + esc(c.nom) + (c.id ? '' : ' <span class="etq">sin guardar</span>') + '</b><span>' + (det || 'Sin más datos') + '</span></div><button id="nCambiarCli">Cambiar</button></div>';
   $('nCambiarCli').onclick = () => elegirCliente();
@@ -1235,7 +1254,7 @@ function formCliente(c, alGuardar, nomInicial) {
     '<label for="fcPago">Forma de pago</label><select id="fcPago"' + (soloContacto ? ' disabled' : '') + '><option>Efectivo</option><option>Crédito</option></select>' +
     '<div class="aviso" id="fcAv"></div><div class="botones">' +
     (c && esAdmin() ? '<button class="peligro" id="fcBorrar">Borrar</button>' : '') +
-    (c && tab === 'clientes' ? '<button id="fcGuia">📝 Nueva guía</button>' : '') +
+    (c && tab === 'clientes' ? '<button id="fcGuia">Nueva guía</button>' : '') +
     '<button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="fcOk">Guardar</button></div>');
   c = c || {};
   $('fcNom').value = c.nom || nomInicial || ''; $('fcRut').value = c.rut || ''; $('fcDir').value = c.dir || ''; $('fcTel').value = c.tel || ''; $('fcPago').value = c.pago || 'Efectivo';
@@ -1387,13 +1406,13 @@ async function abrirGuia(id, extra) {
   ventana('<h2>' + esc(TIPOS[g.tipo]) + ' N° ' + esc(numGuia(g.numero)) + '</h2>' +
     (g.estado === 'anulada' ? '<div class="estado mal">Anulada' + (g.anul_us_nom ? ' por ' + esc(g.anul_us_nom) : '') + (g.anul_t ? ' el ' + fechaHora(g.anul_t) : '') + (g.anul_mot ? ': ' + esc(g.anul_mot) : '') + '</div>' : '') +
     (g.tipo === 'consignacion' && g.estado === 'activa' ? '<div class="estado">' + (g.pago === 'pagada' ? '✅ Pagada' + (g.pago_fecha ? ' el ' + fechaTxt(g.pago_fecha) : '') : '⏳ Pendiente de pago') + '</div>' : '') +
-    (al.length ? '<div class="estado stock">📦 Stock bajo en el inventario: ' + al.map(a => esc(a.nom) + ' (quedan ' + num(a.stock) + ')').join(', ') + '</div>' : '') +
+    (al.length ? '<div class="estado stock">' + ico('alerta') + ' Stock bajo en el inventario: ' + al.map(a => esc(a.nom) + ' (quedan ' + num(a.stock) + ')').join(', ') + '</div>' : '') +
     (g.edit_t ? '<div class="mut" style="font-size:.85em;margin-bottom:.5em">Editada por ' + esc(g.edit_us_nom || '') + ' el ' + fechaHora(g.edit_t) + '</div>' : '') +
-    '<div class="botones" style="margin-top:0;margin-bottom:.8em"><button class="pri" id="gPdf">📄 ' + (esPC() ? 'Descargar PDF' : 'Compartir PDF') + '</button>' +
-    (esPC() ? '<button id="gImp">🖨️ Imprimir</button>' : '') + '</div>' +
+    '<div class="botones" style="margin-top:0;margin-bottom:.8em"><button class="pri" id="gPdf">' + ico('pdf') + ' ' + (esPC() ? 'Descargar PDF' : 'Compartir PDF') + '</button>' +
+    (esPC() ? '<button id="gImp">' + ico('imprimir') + ' Imprimir</button>' : '') + '</div>' +
     '<div class="hojas">' + hojas.map(cv => '<img alt="Página" src="' + cv.toDataURL('image/jpeg', 0.85) + '">').join('') + '</div>' +
     '<div class="botones">' +
-    (edit ? '<button id="gEditar">✏️ Editar</button>' : '') +
+    (edit ? '<button id="gEditar">' + ico('lapiz') + ' Editar</button>' : '') +
     (esAdmin() && g.tipo === 'consignacion' && g.estado === 'activa' ? '<button id="gPago">' + (g.pago === 'pagada' ? '↩ Marcar pendiente' : '✅ Marcar pagada') + '</button>' : '') +
     (esAdmin() && g.estado === 'activa' ? '<button class="peligro" id="gAnular">Anular</button>' : '') +
     '<button onclick="cerrarVentana()">Cerrar</button></div>');
@@ -1952,12 +1971,12 @@ function cuandoRespaldo(t) {
 function abrirRespaldo() {
   if (!esAdmin()) return toast('Solo un administrador puede respaldar los datos.');
   const r = respInfo(), pc = esPC();
-  ventana('<h2>💾 Respaldo de datos</h2>' +
+  ventana('<div class="v-cab">' + ico('respaldo') + '<h2>Respaldo de datos</h2></div>' +
     '<p>Descarga una planilla de Excel con todos los datos del negocio: guías, clientes, precios, usuarios y, si los tienes, productos y ventas de la Caja. ' +
     'Guárdala en un lugar seguro (un pendrive, tu correo o Google Drive).</p>' +
     '<div class="resp-est ' + (respToca() ? 'pend' : 'ok') + '" id="rEst"><i>' + (respToca() ? '⚠️' : '✅') + '</i><span>' + esc(cuandoRespaldo(r.t)) +
       (r.t && r.filas ? '<small>' + plata(r.filas).replace('$', '') + ' filas en ' + (r.hojas || 0) + ' hojas</small>' : '') + '</span></div>' +
-    '<button class="pri resp-btn" id="rAhora">💾 Descargar respaldo ahora</button><div class="mut" id="rAvance"></div>' +
+    '<button class="pri resp-btn" id="rAhora">' + ico('respaldo') + ' Descargar respaldo ahora</button><div class="mut" id="rAvance"></div>' +
     '<h3>Respaldo automático</h3><label for="rCada">¿Cada cuánto?</label><select id="rCada">' +
       Object.entries(RESP_CADA).map(([k, v]) => '<option value="' + k + '"' + (k === r.cada ? ' selected' : '') + '>' + v[0] + '</option>').join('') + '</select>' +
       '<p class="mut">' + (pc ? 'En este computador el respaldo se descarga solo (a la carpeta Descargas) cuando entra un administrador y ya toca hacerlo.'
@@ -2038,7 +2057,7 @@ function verPrecios() {
     if (inv) {
       const nSin = precios.filter(p => !p.pid && enlazable(p)).length, prop = propuestasEnlace().length;
       $('prSin').textContent = (pSin ? '✔ ' : '') + 'Sin enlazar (' + nSin + ')'; $('prSin').classList.toggle('pri', pSin);
-      $('prAuto').textContent = '🔗 Enlazar automáticamente (' + prop + ')'; $('prAuto').classList.toggle('oculto', !prop);
+      $('prAuto').textContent = 'Enlazar automáticamente (' + prop + ')'; $('prAuto').classList.toggle('oculto', !prop);
     }
     $('prL').innerHTML = r.length ? r.slice(0, 400).map((p, i) => '<button data-i="' + i + '"><span><b>' + esc(p.nom) + '</b><small>' + esc(p.cod) + ' ' + etq(p.lista) +
       (p.pu != null && Number(p.pack) > 1 ? ' · ' + plata(p.pu) + ' × ' + p.pack : Number(p.pack) > 1 ? ' · pack ' + p.pack : '') + (p.pid ? ' · 📦 ' + esc((prods[p.pid] || {}).nom || 'inventario') : '') + (exentoPrecio(p) ? ' · Exento de IVA' : '') + '</small></span><span class="der">' + plata(p.pre) + '</span></button>').join('') +
@@ -2059,7 +2078,7 @@ function enlazarAuto() {
   ventana('<h2>Enlazar automáticamente</h2><p class="mut">Estos códigos son el mismo producto (mismo código o nombre y mismo pack) que otro que ya está enlazado. ' +
     'Desmarca los que no correspondan.</p><div class="lista" id="eaL">' + prop.map((x, i) =>
       '<label class="check"><input type="checkbox" data-i="' + i + '" checked> <span><b>' + esc(x.p.cod) + ' ' + esc(x.p.nom) + '</b> ' + etq(x.p.lista) +
-      '<br><small>→ 📦 ' + esc(prods[x.pid].nom) + (Number(x.p.pack) > 1 ? ' (pack ' + x.p.pack + ')' : '') + '</small></span></label>').join('') + '</div>' +
+      '<br><small>→ ' + esc(prods[x.pid].nom) + (Number(x.p.pack) > 1 ? ' (pack ' + x.p.pack + ')' : '') + '</small></span></label>').join('') + '</div>' +
     '<div class="aviso" id="eaAv"></div><div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="eaOk">Enlazar ' + prop.length + '</button></div>');
   const marcados = () => [...document.querySelectorAll('#eaL input:checked')].map(c => prop[c.dataset.i]);
   $('eaL').onchange = () => { $('eaOk').textContent = 'Enlazar ' + marcados().length; };
@@ -2130,7 +2149,7 @@ function formPrecio(p) {
     $('fpPid').onchange = () => { otras(); exPid(); }; $('fpNom').addEventListener('input', otras); $('fpPack').addEventListener('input', otras);
     const sug = !p.pid && !nuevo ? sugerirProducto(p) : null;
     if (sug) {
-      $('fpSug').textContent = '💡 ¿Es «' + sug.nom + '»? Tócalo para elegirlo'; $('fpSug').classList.remove('oculto');
+      $('fpSug').textContent = '¿Es «' + sug.nom + '»? Tócalo para elegirlo'; $('fpSug').classList.remove('oculto');
       $('fpSug').onclick = () => { opciones('', sug.id); $('fpPidQ').value = ''; $('fpSug').classList.add('oculto'); otras(); };
     }
     otras();
@@ -2326,8 +2345,8 @@ async function abrirAuditoria() {
 }
 function abrirCatalogo() {
   const url = emisor().catalogo;
-  if (!url) return toast(esAdmin() ? 'Agrega el enlace del catálogo en ⚙️ Datos de las guías' : 'Aún no hay catálogo');
-  ventana('<h2>📖 Catálogo</h2><p style="word-break:break-all"><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url) + '</a></p>' +
+  if (!url) return toast(esAdmin() ? 'Agrega el enlace del catálogo en Inicio → Datos de las guías' : 'Aún no hay catálogo');
+  ventana('<div class="v-cab">' + ico('libro') + '<h2>Catálogo</h2></div><p style="word-break:break-all"><a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url) + '</a></p>' +
     '<div class="botones"><button id="caAbrir" class="pri">Abrir</button><button id="caEnviar">Enviar enlace</button><button onclick="cerrarVentana()">Cerrar</button></div>');
   $('caAbrir').onclick = () => window.open(url, '_blank', 'noopener');
   $('caEnviar').onclick = async () => {
@@ -2357,15 +2376,14 @@ async function subirUsuario(u, pin) {
 }
 function abrirUsuarios() {
   if (!esAdmin()) return;
-  ventana('<h2>👥 Usuarios</h2><p class="mut" style="font-size:.88em">Son los mismos usuarios de la Caja y el Inventario. ' +
+  ventana('<div class="v-cab"><h2>' + ico('grupo') + ' Usuarios <small class="mut" id="usN"></small></h2></div><p class="mut v-intro">Son los mismos usuarios de la Caja y el Inventario. ' +
     'El <b>vendedor</b> hace guías, ve solo las suyas y puede editarlas por un tiempo; el <b>administrador</b> además anula, cambia precios, ve todo y maneja usuarios.</p>' +
-    '<div id="usL" class="lista"></div><div class="aviso" id="usAv"></div>' +
-    '<div class="titulo">Agregar usuario</div><label for="usNom">Nombre</label><input id="usNom" autocomplete="off">' +
+    '<div id="usL" class="lista tarj"></div><div class="aviso" id="usAv"></div>' +
+    '<div class="ed-sec"><div class="titulo">Agregar usuario</div><label for="usNom">Nombre</label><input id="usNom" autocomplete="off">' +
     '<label>Rol</label><div class="seg" id="usRol"><button data-v="empleado" class="sel">Vendedor</button><button data-v="admin">Administrador</button></div>' +
-    '<label for="usPin">PIN (4 números)</label><input id="usPin" inputmode="numeric" type="password" maxlength="4" autocomplete="off">' +
-    '<label for="usPin2">Repite el PIN</label><input id="usPin2" inputmode="numeric" type="password" maxlength="4" autocomplete="off">' +
-    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="usCrear">Crear usuario</button></div>');
-  $('ventanaIn').classList.add('ancha');
+    '<div class="dos-col"><div><label for="usPin">PIN (4 números)</label><input id="usPin" inputmode="numeric" type="password" maxlength="4" autocomplete="off"></div>' +
+    '<div><label for="usPin2">Repite el PIN</label><input id="usPin2" inputmode="numeric" type="password" maxlength="4" autocomplete="off"></div></div></div>' +
+    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button class="pri" id="usCrear">Crear usuario</button></div>', 'ancha ed-v');
   $('usRol').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; $('usRol').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); };
   pintarUsuarios();
   $('usCrear').onclick = async () => {
@@ -2386,8 +2404,10 @@ function abrirUsuarios() {
 }
 function pintarUsuarios() {
   const l = vivosUs();
-  $('usL').innerHTML = l.map(u => '<div class="item us"><div><b>' + esc(u.nom) + '</b>' + (usuario && u.id === usuario.id ? ' <span class="mut">(tú)</span>' : '') +
-    '<div class="st">' + rolTxt(u.rol) + '</div></div><div class="acc">' +
+  if ($('usN')) $('usN').textContent = l.length;
+  $('usL').innerHTML = l.map(u => '<div class="item us' + (usuario && u.id === usuario.id ? ' yo' : '') + '"><i class="ini">' + esc(inicial(u.nom)) + '</i><div class="it-d"><b>' + esc(u.nom) + '</b>' +
+    (usuario && u.id === usuario.id ? ' <span class="pill gris">tú</span>' : '') +
+    '<small class="' + (u.rol === 'admin' ? 'rol-adm' : '') + '">' + rolTxt(u.rol) + '</small></div><div class="acc">' +
     '<button data-a="nom" data-id="' + esc(u.id) + '">Nombre</button><button data-a="pin" data-id="' + esc(u.id) + '">PIN</button>' +
     '<button data-a="rol" data-id="' + esc(u.id) + '">' + (u.rol === 'admin' ? 'Hacer vendedor' : 'Hacer admin') + '</button>' +
     (usuario && u.id === usuario.id ? '' : '<button data-a="del" data-id="' + esc(u.id) + '" class="peligro">Quitar</button>') + '</div></div>').join('') ||

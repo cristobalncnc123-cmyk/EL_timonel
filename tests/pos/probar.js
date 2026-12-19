@@ -3386,6 +3386,28 @@ async function pruebaActualizarSola(browser) {
 }
 
 // Pantalla de ingreso (pedido del usuario, 2026-12-18): nombre de la app, soporte por WhatsApp con mensaje listo, instrucciones y versión
+async function pruebaPantallaAncha(browser) {
+  // Tablet y PC: tarjetas de productos en cuadrícula en tablet, una por fila en el celular y carro más ancho en pantallas grandes
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 1280 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.evaluate(() => pantalla('pVenta')); await page.waitForSelector('#zProductos .prod');
+  const medir = () => page.evaluate(() => { const g = document.getElementById('zProductos'), p = g.querySelector('.prod');
+    return { dir: getComputedStyle(p).flexDirection, cols: getComputedStyle(g).gridTemplateColumns.split(' ').length, carro: document.querySelector('.carro').getBoundingClientRect().width, scroll: document.documentElement.scrollWidth - innerWidth }; });
+  const tab = await medir();
+  ok(tab.dir === 'column' && tab.cols >= 3, 'pantalla ancha: en tablet vertical los productos son tarjetas en cuadrícula (' + tab.cols + ' columnas)');
+  ok(tab.scroll <= 0, 'pantalla ancha: en tablet no se sale de la pantalla');
+  await page.setViewportSize({ width: 390, height: 844 }); await esperar(150);
+  const cel = await medir();
+  ok(cel.dir === 'row' && cel.cols === 1, 'pantalla ancha: en el celular va un producto por fila');
+  await page.setViewportSize({ width: 1920, height: 1080 }); await esperar(150);
+  const pc = await medir();
+  ok(pc.carro >= 430 && pc.scroll <= 0, 'pantalla ancha: en un PC grande el carro es más ancho (' + Math.round(pc.carro) + ' px)');
+  ok(!errores.length, 'pantalla ancha: sin errores en la página');
+  await ctx.close();
+}
 async function pruebaPantallasVacias(browser) {
   // Negocio nuevo sin productos ni botones: las pantallas vacías explican y ofrecen el siguiente paso
   const S = nuevoServidor(); S.productos = []; S.botones = [];
@@ -3561,7 +3583,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

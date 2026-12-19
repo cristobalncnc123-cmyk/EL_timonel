@@ -132,6 +132,10 @@ Pantallas vacías (Caja 1.38, Guías 1.17 e Inventario, pedido del usuario): `va
 (Inventario: `.empty`) con círculo `.vx-ic`, `.vx-t`, `.vx-tx` y botones `.vx-bot` que llevan al siguiente paso. Caja: venta (`pAgregar`, `pRapida`), Ventas del día
 (`dVender`), Botones rápidos (`bPrimero`), Productos (`gpPrimero`), Fiado (`fdCrear`), cierres, informe, stock, etiquetas. Guías: Nueva guía (`nIrPrecios`), Historial
 (`hHacer`, `hSinFiltro`, `hBuscarN`), Clientes (`clPrimero`), Precios (`prPrimero`), Informe. Las listas enlazan solo `button[data-i]` (no los botones de la pantalla vacía).
+Tablet y PC (revisión Caja 1.39 / Guías 1.18, pedido del usuario): productos de la Caja una por fila solo hasta 560 px; de 561 a 820 px tarjetas en cuadrícula
+(`minmax(170px,1fr)`); carro de 440 px desde 1500 px; informe en una columna bajo 900 px; `.etq-lista` alto máximo `min(22em,38vh)`. Guías: Usuarios con el diseño de
+la Caja (`.lista.tarj`, `.item.us`, `i.ini`, `pill gris` "tú", PIN en `.dos-col`, ventana `ancha ed-v`) y botones con `ico()` (`i-lapiz`, `pdf`, `imprimir`, `respaldo`…),
+sin emojis en botones ni títulos (los ✔ de los avisos y el teclado del PIN quedan). Prueba: `pruebaPantallaAncha` en las dos.
 Mismo diseño en las tres: si cambias uno, cambia los otros. Prueba: `pruebaPantallasVacias` (Caja, Guías e Inventario).
 Cuenta de demostración (`supabase/demo.sql`, aplicada en Supabase como migración `cuenta_demostracion` el 2026-12-19): `negocios.demo`; `demo_cargar(neg)` llena
 "Almacén Demo" (32 productos, usuarios Carolina 1234 admin, Pedro 1111 y Javiera 2222, 30 días de ventas con cierres revisados, fiado, ingresos de stock y Guías

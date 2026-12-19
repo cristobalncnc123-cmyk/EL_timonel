@@ -18,9 +18,9 @@ function servidorDemo() {
     i < 5 ? { lista: 'consignacion', cod: 'C' + (i + 1), nom: p[0] + ' consignación x' + p[2], pre: Math.round(p[1] * p[2] * 1.05 / 10) * 10, pu: null, pack: p[2], pid: 'p' + i, del: false } : null
   ].filter(Boolean)));
   S.precios.push({ lista: 'retorno', cod: 'R1', nom: 'Envase retornable', pre: -300, pu: null, pack: 1, pid: null, del: false });
-  S.clientes = [['Minimarket Los Robles', '12.345.678-5', 'Los Robles 455, Temuco', 'Crédito 30 días'], ['Almacén La Esquina', '9.876.543-3', 'Pedro de Valdivia 120, Padre Las Casas', 'Efectivo'],
-                ['Botillería El Puerto', '15.111.222-K', 'Av. Alemania 980, Temuco', 'Transferencia'], ['Kiosko San Martín', '', 'San Martín 77, Temuco', 'Efectivo'],
-                ['Supermercado Del Valle', '77.222.333-1', 'Camino a Labranza km 3', 'Crédito 30 días'], ['Restorán Las Vegas', '10.333.444-8', 'Bulnes 410, Temuco', 'Transferencia']]
+  S.clientes = [['Minimarket Los Robles', '12.345.678-5', 'Los Robles 455, Temuco', 'Crédito'], ['Almacén La Esquina', '9.876.543-3', 'Pedro de Valdivia 120, Padre Las Casas', 'Efectivo'],
+                ['Botillería El Puerto', '15.111.222-K', 'Av. Alemania 980, Temuco', 'Crédito'], ['Kiosko San Martín', '', 'San Martín 77, Temuco', 'Efectivo'],
+                ['Supermercado Del Valle', '77.222.333-1', 'Camino a Labranza km 3', 'Crédito'], ['Restorán Las Vegas', '10.333.444-8', 'Bulnes 410, Temuco', 'Crédito']]
     .map((c, i) => ({ id: 'c' + i, cod: i + 1, rut: c[1], nom: c[0], dir: c[2], tel: '9' + (31000000 + i * 1234567), pago: c[3], del: false }));
   return S;
 }

@@ -159,9 +159,6 @@ div.cod-fila{padding:.5em 1em;border:1px dashed var(--bd);border-radius:12px}
   .barra-movil{display:flex;gap:.6em;align-items:center;padding:.6em .8em calc(.6em + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--bd)}
   .barra-movil .info{flex:1}
   .barra-movil .info b{display:block;font-size:1.3em}
-  .productos{grid-template-columns:1fr}
-  .prod{flex-direction:row;align-items:center;min-height:60px}
-  .prod b{flex:1}
 }
 /* Ventanas */
 .fondo{position:fixed;inset:0;z-index:20;background:rgba(5,7,15,.55);display:flex;align-items:center;justify-content:center;padding:1em}
@@ -330,6 +327,7 @@ header .ib svg.ico{width:22px;height:22px}
 .fams button{border-color:transparent;box-shadow:var(--sombra2)}
 .grupo{border-bottom:0;margin-top:.9em;font-size:.95em}
 .carro{box-shadow:-6px 0 24px rgba(20,24,40,.05)}
+@media (min-width:1500px){.carro{width:440px;flex-basis:440px}}
 .carro-vacio{display:flex;flex-direction:column;align-items:center;gap:.7em;padding:3em 1.5em;text-align:center;color:var(--mut)}
 .carro-vacio svg.ico{width:56px;height:56px;padding:14px;border-radius:50%;background:var(--acc-suave);color:var(--acc);box-sizing:content-box}
 .total b{font-variant-numeric:tabular-nums}
@@ -340,9 +338,15 @@ header .ib svg.ico{width:22px;height:22px}
 #toast{border-radius:999px;padding:.6em 1.2em;animation:sube .16s ease-out}
 @media (max-width:820px){
   #toast{top:auto;bottom:calc(5.2em + env(safe-area-inset-bottom))}
-  .prod{min-height:64px;padding:.7em .9em}
+}
+/* Celular: un producto por fila (nombre · precio · stock). En tablet (hasta 820 px) siguen las tarjetas en cuadrícula */
+@media (max-width:560px){
+  .productos{grid-template-columns:1fr}
+  .prod{flex-direction:row;align-items:center;min-height:64px;padding:.7em .9em}
+  .prod b{flex:1}
   .prod .pre{margin-top:0}
 }
+@media (min-width:561px) and (max-width:820px){.productos{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}}
 /* Ventas del día y cierre (Caja 1.23) */
 .ventana.ancha{max-width:760px}
 .ventana h2 svg.ico{color:var(--acc);margin-right:.15em}
@@ -520,7 +524,7 @@ button.enlace.cobro-extra{text-decoration:none;font-weight:600;padding:.8em 0 .1
 /* Productos (Caja 1.23) */
 .v-cab h2 small{font-size:.65em;font-weight:600;background:var(--card2);border-radius:999px;padding:.15em .6em;vertical-align:.15em}
 .v-cab #gpNuevo,.v-cab #gpEtiq{width:auto;flex:none}
-.etq-lista{max-height:22em;overflow:auto}
+.etq-lista{max-height:min(22em,38vh);min-height:8em;overflow:auto}
 .etq-lista .etq-it{display:flex;align-items:center;gap:.7em;padding:.5em .7em;border:1px solid var(--bd);border-radius:12px;margin-bottom:.35em;background:var(--card);cursor:pointer}
 .etq-lista .etq-it input{width:1.2em;height:1.2em;flex:none}
 .etq-lista .etq-it .lv-d{flex:1;min-width:0}
@@ -659,6 +663,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 .hb-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hb-b{height:10px;background:var(--card2);border-radius:999px;overflow:hidden}.hb-b i{display:block;height:100%;background:var(--acc);border-radius:999px}
 .hb-v{text-align:right;white-space:nowrap}.hb-v small{display:block;font-size:.75em;color:var(--mut)}
+@media (max-width:900px){.inf-v .dos-col{grid-template-columns:minmax(0,1fr);gap:0}}
 .inf-rk{font-style:normal;display:inline-block;min-width:1.6em;color:var(--mut);font-size:.85em}
 .inf-tp{display:flex;align-items:center;gap:.6em;flex-wrap:wrap}
 .seg-inf{display:inline-flex;gap:.25em;text-transform:none;letter-spacing:0}
@@ -877,7 +882,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.38';
+const VERSION = '1.39';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo

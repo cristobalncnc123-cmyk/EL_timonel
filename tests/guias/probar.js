@@ -1145,6 +1145,28 @@ async function pruebaActualizarSola(browser) {
 }
 
 // Pantalla de ingreso (pedido del usuario, 2026-12-18): nombre de la app, soporte por WhatsApp con mensaje listo, instrucciones y versión
+async function pruebaPantallaAncha(browser) {
+  // Tablet y PC: Usuarios con el diseño de tarjetas y botones con íconos (sin emojis)
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.evaluate(() => abrirUsuarios()); await page.waitForSelector('#ventana .lista.tarj .item.us');
+  const u = await page.evaluate(() => ({ n: document.querySelectorAll('#ventana .item.us').length, yo: document.querySelectorAll('#ventana .item.us.yo').length,
+    ini: document.querySelectorAll('#ventana .item.us i.ini').length, tu: [...document.querySelectorAll('#ventana .pill')].some(x => /tú/.test(x.textContent)), cab: !!document.querySelector('#ventana .v-cab svg.ico') }));
+  ok(u.n >= 2 && u.yo === 1 && u.ini === u.n && u.tu && u.cab, 'pantalla ancha: Usuarios muestra tarjetas con inicial y marca "tú"');
+  ok(await page.isVisible('#ventana .dos-col'), 'pantalla ancha: el PIN y su repetición van lado a lado');
+  await page.evaluate(() => { cerrarVentana(); irA('inicio'); });
+  const emo = await page.evaluate(() => /[\u{1F300}-\u{1FAFF}\u{2700}-\u{27BF}]/u.test([...document.querySelectorAll('#pApp button')].map(x => x.textContent).join(' ')));
+  ok(!emo, 'pantalla ancha: los botones de la app no usan emojis');
+  for (const vp of [{ width: 800, height: 1280 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(vp); await page.waitForTimeout(150);
+    ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'pantalla ancha: a ' + vp.width + ' px no se sale de la pantalla');
+  }
+  ok(!errores.length, 'pantalla ancha: sin errores en la página');
+  await ctx.close();
+}
 async function pruebaPantallasVacias(browser) {
   // Negocio nuevo: sin precios, clientes ni guías. Cada pantalla vacía explica y ofrece el siguiente paso
   const S = nuevoServidor(); S.precios = []; S.clientes = [];
@@ -1329,7 +1351,7 @@ async function pruebaVersion(browser) {
     await pruebaPinServidor(browser);
     await pruebaSeguridad(browser);
     await pruebaSinInternet(browser);
-    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaActualizarSola(browser);
+    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser);
     await pruebaExento(browser);
     await pruebaRespaldo(browser);
     await pruebaTema(browser);
