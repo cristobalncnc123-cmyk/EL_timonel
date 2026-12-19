@@ -215,10 +215,29 @@ button.mi.peligro{color:var(--mal)}
 .tema-op button .ico{width:1.6em;height:1.6em}
 .tema-op button.sel{border-color:var(--acc);background:var(--acc-suave);color:var(--acc);font-weight:700}
 .tema-op small{font-size:.75em;color:var(--mut);font-weight:400;text-align:center}
+/* Pantalla de ingreso (pedido del usuario, 2026-12-18): logo grande, nombre de la app, soporte y versión */
+.centro.ingreso{flex-direction:column;gap:1.1em;background:radial-gradient(120% 55% at 50% 0%,var(--acc-suave),var(--bg) 72%)}
+.ingreso .caja{max-width:400px}
+.ing-cab{text-align:center;margin-bottom:1.1em}
+.ing-logo{display:inline-grid;place-items:center;width:78px;height:78px;border-radius:24px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;box-shadow:0 10px 28px color-mix(in srgb,var(--acc) 38%,transparent)}
+.ing-logo svg{width:52px;height:52px}
+.ing-marca{margin-top:.75em;font-size:.78em;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--acc)}
+.ing-cab h1{margin:.05em 0 0;font-size:2em;line-height:1.1}
+.ing-cab .mut{margin-top:.15em}
+.ing-txt{text-align:center;margin:0 0 .4em}
+.soporte{width:100%;max-width:400px;text-align:center}
+.sop-tit{font-weight:600;margin-bottom:.55em}
+.sop-bot{display:flex;gap:.55em}
+.sop-bot a{flex:1;display:flex;align-items:center;justify-content:center;gap:.45em;min-height:48px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);text-decoration:none;font-weight:600}
+.sop-bot .ico{width:20px;height:20px}
+.sop-bot .sop-wsp .ico{color:#25a65a}
+.sop-pie{margin-top:.85em;font-size:.82em;color:var(--mut)}
+.sop-pie a{color:var(--mut)}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute">
+  <symbol id="i-wsp" viewBox="0 0 24 24"><path d="M4.5 19.5l1.2-3.6A8 8 0 1 1 8.4 18.6z"/><path d="M9 8.5c0 3.6 2.9 6.5 6.5 6.5l1.1-1.6-2-1-1 .9a4 4 0 0 1-2.4-2.4l.9-1-1-2z"/></symbol>
   <symbol id="wheel" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="17"/><circle cx="32" cy="32" r="5"/><path d="M32 3v12M32 49v12M3 32h12M49 32h12M11.5 11.5l8.5 8.5M44 44l8.5 8.5M52.5 11.5L44 20M20 44l-8.5 8.5"/></g></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
@@ -265,20 +284,21 @@ button.mi.peligro{color:var(--mal)}
 </svg>
 
 <!-- 1. Cuenta del negocio -->
-<section id="pLogin" class="centro oculto">
+<section id="pLogin" class="centro ingreso oculto">
   <form class="caja" id="fLogin">
-    <div class="marca"><svg><use href="#wheel"/></svg><div><h2>El Timonel · Guías</h2><div class="mut">Guías de despacho y consignación</div></div></div>
-    <p class="mut">Ingresa con la cuenta del negocio (la misma de la Caja y del inventario).</p>
+    <div class="ing-cab"><span class="ing-logo"><svg><use href="#wheel"/></svg></span><div class="ing-marca">El Timonel</div><h1>Guías</h1><div class="mut">Guías de despacho y consignación</div></div>
+    <p class="mut ing-txt">Entra con el correo y la contraseña de tu negocio.</p>
     <label for="lCorreo">Correo</label><input id="lCorreo" type="email" autocomplete="username" required>
     <label for="lClave">Contraseña</label><input id="lClave" type="password" autocomplete="current-password" required>
     <div class="botones" style="margin-top:1.2em"><button class="pri" style="width:100%">Entrar</button></div>
     <div class="aviso" id="lAviso"></div>
     <button type="button" class="enlace" id="lOlvide">¿Olvidaste la contraseña?</button>
   </form>
+  <div class="soporte" id="lSoporte"></div>
 </section>
 
 <!-- 1b. Contraseña nueva (al abrir el enlace del correo de recuperación) -->
-<section id="pNueva" class="centro oculto">
+<section id="pNueva" class="centro ingreso oculto">
   <form class="caja" id="fNueva">
     <div class="marca"><svg><use href="#wheel"/></svg><div><h2>Contraseña nueva</h2><div class="mut" id="nvCorreo">Cuenta del negocio</div></div></div>
     <label for="nvClave">Contraseña nueva</label><input id="nvClave" type="password" autocomplete="new-password" required>
@@ -304,12 +324,13 @@ button.mi.peligro{color:var(--mal)}
 </section>
 
 <!-- Sin licencia / sin negocio -->
-<section id="pBloqueo" class="centro oculto">
+<section id="pBloqueo" class="centro ingreso oculto">
   <div class="caja">
     <div class="marca"><svg><use href="#wheel"/></svg><h2>Guías no disponibles</h2></div>
     <p id="bloqueoTxt"></p>
     <div class="botones fila"><button id="bloqueoReintentar" class="pri">Reintentar</button><button id="bloqueoSalir">Cerrar sesión</button></div>
   </div>
+  <div class="soporte" id="bSoporte"></div>
 </section>
 
 <!-- 3. App -->
@@ -347,9 +368,23 @@ button.mi.peligro{color:var(--mal)}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.15';
+const VERSION = '1.16';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
+// Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
+// (dice la app y la versión), Instrucciones (ayuda/) y el correo. El mismo bloque está en las tres apps: si cambias uno, cambia los otros.
+const SOPORTE = { wsp: '56932973931', correo: 'eltimonel.app@gmail.com', ayuda: 'https://cristobalncnc123-cmyk.github.io/EL_timonel/ayuda/' };
+const versionTxt = () => 'Guías ' + VERSION + (COMPILACION ? ' · compilación ' + COMPILACION : '');
+function pintarSoporte() {
+  const msg = encodeURIComponent('Hola, necesito ayuda con Guías de El Timonel (' + versionTxt() + ').');
+  document.querySelectorAll('.soporte').forEach(el => {
+    el.innerHTML = '<div class="sop-tit">¿Necesitas ayuda?</div><div class="sop-bot">' +
+      '<a class="sop-wsp" href="https://wa.me/' + SOPORTE.wsp + '?text=' + msg + '" target="_blank" rel="noopener"><svg class="ico"><use href="#i-wsp"/></svg>WhatsApp</a>' +
+      '<a class="sop-ayuda" href="' + SOPORTE.ayuda + '" target="_blank" rel="noopener"><svg class="ico"><use href="#i-libro"/></svg>Instrucciones</a></div>' +
+      '<div class="sop-pie"><span class="sop-ver">' + versionTxt() + '</span> · <a href="mailto:' + SOPORTE.correo + '">' + SOPORTE.correo + '</a></div>';
+  });
+}
+pintarSoporte();
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
             cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1',
             pases: 'guias.pases.v1', pinloc: 'guias.pinloc.v1' };

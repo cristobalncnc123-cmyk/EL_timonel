@@ -115,6 +115,10 @@ EAN/UPC, 2 lecturas iguales (3 en Code128/39/ITF-14) y no repite si el código s
 (compartir como imagen PNG o PDF de 80 mm dibujados en canvas, mismo diseño que en pantalla; en la app
 Android con los complementos Filesystem + Share; en PC se descarga; imprimir solo en PC), cola de ventas sin internet, ventas del día, anulación (admin) y cierre de caja por turno
 (`pos_caja`/`pos_cerrar`, cuadre de efectivo, comprobante del cierre e historial).
+Pantalla de ingreso (Caja 1.37 y Guías 1.16, pedido del usuario: "con más cuidado y con el soporte listo"): `#pLogin.ingreso` (fondo degradado,
+`.ing-cab`: logo `.ing-logo`, "El Timonel" `.ing-marca`, `h1` con el nombre de la app) y bajo la tarjeta `.soporte` (`#lSoporte`; también `#bSoporte`
+en `pBloqueo`) que llena `pintarSoporte()`: WhatsApp `SOPORTE.wsp` con mensaje listo (app + `versionTxt()`), Instrucciones (ayuda/) y versión + correo.
+Mismo bloque en las tres apps (Inventario: `#gSoporte` en `ovGate`): si cambias uno, cambia los otros. Prueba: `pruebaIngresoSoporte`.
 Al abrir la app (`iniciar`) SIEMPRE se pide primero quién atiende + PIN (pedido del usuario, Caja 1.23: se borra `pos.usr.v1`);
 Inicio (`pInicio`, `pintarInicio`): después del PIN (si el carro tiene productos va directo a la venta) se ven
 botones grandes (solo lo del día a día): 🛒 Vender (o "Seguir con la venta"), 💵 Ingreso, 💸 Egreso, Ventas del día, Cierre,

@@ -1143,6 +1143,29 @@ async function pruebaActualizarSola(browser) {
   await ctx.close();
 }
 
+// Pantalla de ingreso (pedido del usuario, 2026-12-18): nombre de la app, soporte por WhatsApp con mensaje listo, instrucciones y versión
+async function pruebaIngresoSoporte(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await page.waitForSelector('#pLogin:not(.oculto)');
+  ok((await texto(page, '#pLogin h1')) === 'Guías' && /El Timonel/i.test(await texto(page, '.ing-marca')), 'ingreso: muestra El Timonel y el nombre de la app (Guías)');
+  const w = await page.getAttribute('#lSoporte .sop-wsp', 'href');
+  ok(w.startsWith('https://wa.me/56932973931?text=') && decodeURIComponent(w.split('text=')[1]).includes('Guías de El Timonel (Guías 1.16)'),
+     'ingreso: el botón WhatsApp abre el chat de soporte con un mensaje que dice la app y la versión');
+  ok((await page.getAttribute('#lSoporte .sop-ayuda', 'href')) === 'https://cristobalncnc123-cmyk.github.io/EL_timonel/ayuda/' &&
+     (await page.getAttribute('#lSoporte .sop-wsp', 'target')) === '_blank', 'ingreso: Instrucciones abre la página de ayuda (fuera de la app)');
+  ok((await texto(page, '#lSoporte .sop-ver')) === 'Guías 1.16' && /eltimonel\.app@gmail\.com/.test(await texto(page, '#lSoporte')), 'ingreso: muestra la versión y el correo de soporte');
+  ok(/WhatsApp/.test(await page.innerHTML('#bSoporte')), 'ingreso: la pantalla de bloqueo (sin licencia) también tiene el soporte');
+  const ancho = await page.evaluate(() => document.documentElement.scrollWidth);
+  ok(ancho <= 390, 'ingreso: en el celular no se sale de la pantalla (' + ancho + ' px)');
+  await foto(page, 'ingreso-celular');
+  ok(errores.length === 0, 'ingreso: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaVersion(browser) {
   // Web / programa de Windows: si la página publicada cambia, avisa para actualizar
   let S = nuevoServidor(), pagina = '<html>caja v1</html>', pedidas = 0;
@@ -1209,7 +1232,7 @@ async function pruebaVersion(browser) {
     await pruebaPinServidor(browser);
     await pruebaSeguridad(browser);
     await pruebaSinInternet(browser);
-    await pruebaVersion(browser); await pruebaActualizarSola(browser);
+    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaActualizarSola(browser);
     await pruebaExento(browser);
     await pruebaRespaldo(browser);
     await pruebaTema(browser);
