@@ -119,6 +119,11 @@ Pantalla de ingreso (Caja 1.37 y Guías 1.16, pedido del usuario: "con más cuid
 `.ing-cab`: logo `.ing-logo`, "El Timonel" `.ing-marca`, `h1` con el nombre de la app) y bajo la tarjeta `.soporte` (`#lSoporte`; también `#bSoporte`
 en `pBloqueo`) que llena `pintarSoporte()`: WhatsApp `SOPORTE.wsp` con mensaje listo (app + `versionTxt()`), Instrucciones (ayuda/) y versión + correo.
 Mismo bloque en las tres apps (Inventario: `#gSoporte` en `ovGate`): si cambias uno, cambia los otros. Prueba: `pruebaIngresoSoporte`.
+Primeros pasos (Caja 1.37, pedido del usuario: "la primera vez guiada"; solo admin): tarjeta `#iGuia` arriba de los botones del Inicio (`pintarGuia`,
+`pasosGuia`): Datos del comprobante (nombre + RUT o dirección), Agrega tus productos, Crea a tus vendedores (saltable "Atiendo solo yo"), Elige la impresora
+(solo Windows, saltable) y Haz una venta de prueba (marca `venta` al registrar una venta, o hay más vendidos). Cada paso se marca solo con datos reales y
+abre su ventana (`[data-paso]`; ojo: `data-gp` es de la lista de Productos). `pos.guia.v1` = {oculto, fin, venta, salto}. Todo hecho → "¡Todo listo!" una vez;
+✕ oculta (con confirmación); Menú → Administración "Primeros pasos" (`mGuia`) los vuelve a mostrar. Prueba: `pruebaPrimerosPasos`.
 Al abrir la app (`iniciar`) SIEMPRE se pide primero quién atiende + PIN (pedido del usuario, Caja 1.23: se borra `pos.usr.v1`);
 Inicio (`pInicio`, `pintarInicio`): después del PIN (si el carro tiene productos va directo a la venta) se ven
 botones grandes (solo lo del día a día): 🛒 Vender (o "Seguir con la venta"), 💵 Ingreso, 💸 Egreso, Ventas del día, Cierre,

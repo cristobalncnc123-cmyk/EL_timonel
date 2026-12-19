@@ -3385,6 +3385,69 @@ async function pruebaActualizarSola(browser) {
 }
 
 // Pantalla de ingreso (pedido del usuario, 2026-12-18): nombre de la app, soporte por WhatsApp con mensaje listo, instrucciones y versión
+async function pruebaPrimerosPasos(browser) {
+  // Negocio nuevo: sin RUT ni dirección, sin productos y solo el administrador
+  const S = nuevoServidor();
+  S.negocio = { id: 'n1', nombre: 'Negocio Nuevo', zona: 'America/Santiago' };
+  const prods = S.productos; S.productos = [];
+  S.usuarios = S.usuarios.filter(u => u.id !== 'emp1');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  await page.click('#pinUsuarios button:has-text("Cristobal")');
+  for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  const pasos = () => page.evaluate(() => [...document.querySelectorAll('#iGuia [data-paso]')].map(b => b.dataset.paso + (b.classList.contains('hecho') ? ':ok' : '')));
+  ok((await texto(page, '#iGuia')).includes('Primeros pasos') && (await texto(page, '#iGuia')).includes('0 de 4 listos'), 'primeros pasos: un negocio nuevo ve la tarjeta en el Inicio (0 de 4)');
+  ok((await pasos()).join() === 'negocio,productos,vend,venta' && await page.isVisible('#iGuia .gp-paso.sig[data-paso="negocio"]'),
+     'primeros pasos: datos del comprobante, productos, vendedores y venta de prueba; el siguiente va marcado');
+  await foto(page, 'primeros-pasos');
+  const ancho = await page.evaluate(() => document.documentElement.scrollWidth);
+  ok(ancho <= 390, 'primeros pasos: en el celular no se sale de la pantalla (' + ancho + ' px)');
+  // 1. Datos del comprobante: se abre desde el paso y queda listo al guardar
+  await page.click('#iGuia [data-paso="negocio"]'); await page.waitForSelector('#n_rut');
+  await page.fill('#n_rut', '77.130.858-9'); await page.fill('#n_direccion', 'Calle 1'); await page.click('#nGuardar');
+  await page.waitForFunction(() => !document.getElementById('nGuardar'));
+  await page.waitForFunction(() => /1 de 4/.test(document.getElementById('iGuia').textContent));
+  ok((await pasos())[0] === 'negocio:ok', 'primeros pasos: al guardar los datos del comprobante el paso se marca solo');
+  // 2. Productos: el paso abre la lista; con productos en la nube queda listo
+  await page.click('#iGuia [data-paso="productos"]'); await page.waitForSelector('#gpNuevo');
+  ok(true, 'primeros pasos: "Agrega tus productos" abre Productos');
+  await page.evaluate(() => cerrarVentana());
+  S.productos = prods; await page.evaluate(() => cargarDatos(true)); await page.evaluate(() => pintarInicio());
+  ok((await pasos())[1] === 'productos:ok' && (await texto(page, '#iGuia [data-paso="productos"]')).includes('3 productos'), 'primeros pasos: con productos el paso dice cuántos hay');
+  // 3. Vendedores: se puede saltar ("Atiendo solo yo")
+  ok(await page.isVisible('#gpSaltar') && (await texto(page, '#gpSaltar')) === 'Atiendo solo yo', 'primeros pasos: el paso de vendedores se puede saltar');
+  await page.click('#gpSaltar');
+  ok((await pasos())[2] === 'vend:ok' && (await texto(page, '#iGuia')).includes('3 de 4'), 'primeros pasos: "Atiendo solo yo" deja el paso listo');
+  // 4. Venta de prueba: abre la venta; al cobrar queda listo y sale "¡Todo listo!"
+  await page.click('#iGuia [data-paso="venta"]'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.click('#zProductos .prod >> nth=0'); await page.click('#mVer'); await esperar(300); await page.click('#bCobrar'); await page.click('[data-b]'); await page.click('#cOk');
+  await page.waitForFunction(() => document.querySelector('.ticket')); await page.evaluate(() => cerrarVentana());
+  await page.click('#hInicio'); await page.waitForSelector('#pInicio:not(.oculto)');
+  ok((await texto(page, '#iGuia')).includes('¡Todo listo!'), 'primeros pasos: después de la primera venta dice "¡Todo listo!"');
+  await foto(page, 'primeros-pasos-listo');
+  await page.click('#gpFin');
+  ok((await texto(page, '#iGuia')) === '', 'primeros pasos: "Entendido" la quita del Inicio');
+  await page.reload(); await page.waitForSelector('#pPin:not(.oculto)');
+  await page.click('#pinUsuarios button:has-text("Cristobal")');
+  for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  ok((await texto(page, '#iGuia')) === '', 'primeros pasos: terminados, no vuelven a salir al abrir la app');
+  // Menú → Primeros pasos los vuelve a mostrar; ocultar pide confirmación
+  await page.click('#iMenu'); await page.click('#mGuia'); await page.waitForSelector('#iGuia .guia-ini');
+  ok(true, 'primeros pasos: Menú → Primeros pasos los vuelve a mostrar');
+  await page.evaluate(() => { guardarGuia({ venta: 0, salto: {} }); masVendidos = { t: 0, l: [] }; cola = []; pintarInicio(); });
+  await page.click('#gpOcultar'); await page.click('#cfSi');
+  ok((await texto(page, '#iGuia')) === '' && await page.evaluate(() => guiaEst().oculto === 1), 'primeros pasos: la ✕ los oculta (con confirmación)');
+  // Un vendedor no los ve
+  await page.evaluate(() => { guardarGuia({ oculto: 0 }); usuario = { id: 'x', nom: 'Ana', rol: 'empleado' }; pintarInicio(); });
+  ok((await texto(page, '#iGuia')) === '', 'primeros pasos: un vendedor no los ve');
+  ok(errores.length === 0, 'primeros pasos: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaIngresoSoporte(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -3466,7 +3529,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));
