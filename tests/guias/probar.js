@@ -1144,6 +1144,70 @@ async function pruebaActualizarSola(browser) {
 }
 
 // Pantalla de ingreso (pedido del usuario, 2026-12-18): nombre de la app, soporte por WhatsApp con mensaje listo, instrucciones y versión
+async function pruebaPrimerosPasos(browser) {
+  // Negocio nuevo: sin RUT, sin precios ni clientes y solo el administrador
+  const S = nuevoServidor();
+  S.negocio = { id: 'n1', nombre: 'Distribuidora Nueva', zona: 'America/Santiago' };
+  const pre = S.precios, cli = S.clientes; S.precios = []; S.clientes = [];
+  S.usuarios = S.usuarios.filter(u => u.id !== 'ven1');
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#iGuia .guia-ini');
+  const pasos = () => page.evaluate(() => [...document.querySelectorAll('#iGuia [data-paso]')].map(b => b.dataset.paso + (b.classList.contains('hecho') ? ':ok' : '')));
+  ok((await texto(page, '#iGuia')).includes('0 de 5 listos') && (await pasos()).join() === 'datos,precios,clientes,vend,guia',
+     'primeros pasos: un negocio nuevo ve datos de las guías, precios, clientes, vendedores y primera guía (0 de 5)');
+  await foto(page, 'primeros-pasos');
+  const ancho = await page.evaluate(() => document.documentElement.scrollWidth);
+  ok(ancho <= 390, 'primeros pasos: en el celular no se sale de la pantalla (' + ancho + ' px)');
+  // Datos de las guías: se abre desde el paso y queda listo al guardar
+  await page.click('#iGuia [data-paso="datos"]'); await page.waitForSelector('#ajRut');
+  await page.fill('#ajRut', '77.130.858-9'); await page.click('#ajOk');
+  await page.waitForFunction(() => /1 de 5/.test(document.getElementById('iGuia').textContent));
+  ok((await pasos())[0] === 'datos:ok', 'primeros pasos: al guardar los datos de las guías el paso se marca solo');
+  // Precios y clientes: el paso abre su pestaña; con datos en la nube quedan listos
+  await page.click('#iGuia [data-paso="precios"]');
+  ok(await page.evaluate(() => tab === 'precios'), 'primeros pasos: "Agrega tus precios" abre Precios');
+  await page.evaluate(() => irA('inicio'));
+  S.precios = pre; S.clientes = cli; await page.evaluate(() => cargarDatos()); await page.evaluate(() => irA('inicio'));
+  const p2 = await pasos();
+  ok(p2[1] === 'precios:ok' && p2[2] === 'clientes:ok' && (await texto(page, '#iGuia [data-paso="precios"]')).includes('4 precios'),
+     'primeros pasos: con precios y clientes quedan listos (sin contar los retornos)');
+  await page.click('#iGuia [data-paso="clientes"]');
+  ok(await page.evaluate(() => tab === 'clientes'), 'primeros pasos: "Agrega tus clientes" abre Clientes');
+  await page.evaluate(() => irA('inicio'));
+  // Vendedores: se puede saltar
+  await page.click('#gpSaltar');
+  ok((await pasos())[3] === 'vend:ok' && (await texto(page, '#iGuia')).includes('4 de 5'), 'primeros pasos: "Lo hago solo yo" deja listo el paso de vendedores');
+  // Primera guía: el paso abre Nueva guía; al guardar una guía queda listo
+  await page.click('#iGuia [data-paso="guia"]');
+  ok(await page.evaluate(() => tab === 'nueva'), 'primeros pasos: "Haz tu primera guía" abre Nueva guía');
+  await page.evaluate(() => { guardarPasos({ guia: Date.now() }); irA('inicio'); });
+  ok((await texto(page, '#iGuia')).includes('¡Todo listo!'), 'primeros pasos: con la primera guía dice "¡Todo listo!"');
+  await page.click('#gpFin');
+  ok((await texto(page, '#iGuia')) === '', 'primeros pasos: "Entendido" la quita del Inicio');
+  // Equipo nuevo de un negocio que ya tiene guías: se marca solo al revisar la nube
+  await page.evaluate(() => { guardarPasos({ guia: 0, fin: 0 }); pasosRevisado = false; hist = null; });
+  S.guias.push({ id: 'g0', numero: 1, tipo: 'despacho', us: 'adm1', total: 1000, t: '2026-12-01', del: false });
+  await page.evaluate(() => irA('inicio'));
+  await page.waitForFunction(() => /¡Todo listo!/.test(document.getElementById('iGuia').textContent), null, { timeout: 5000 }).catch(() => {});
+  ok((await texto(page, '#iGuia')).includes('¡Todo listo!'), 'primeros pasos: si el negocio ya tiene guías en la nube, el último paso se marca solo');
+  // Menú → Primeros pasos los vuelve a mostrar; la ✕ los oculta
+  await page.evaluate(() => { guardarPasos({ guia: 0, fin: 0, oculto: 1 }); pasosRevisado = true; });
+  await page.evaluate(() => irA('inicio'));
+  ok((await texto(page, '#iGuia')) === '', 'primeros pasos: ocultos no salen');
+  await page.click('#hMenu'); await page.click('#mGuia'); await page.waitForSelector('#iGuia .guia-ini');
+  ok(true, 'primeros pasos: Menú → Primeros pasos los vuelve a mostrar');
+  await page.click('#gpOcultar'); await page.click('#cfSi');
+  ok((await texto(page, '#iGuia')) === '' && await page.evaluate(() => pasosEst().oculto === 1), 'primeros pasos: la ✕ los oculta (con confirmación)');
+  // Un vendedor no los ve
+  await page.evaluate(() => { guardarPasos({ oculto: 0 }); usuario = { id: 'x', nom: 'Herbet', rol: 'empleado' }; irA('inicio'); });
+  ok((await texto(page, '#iGuia')) === '', 'primeros pasos: un vendedor no los ve');
+  ok(errores.length === 0, 'primeros pasos: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaIngresoSoporte(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -1232,7 +1296,7 @@ async function pruebaVersion(browser) {
     await pruebaPinServidor(browser);
     await pruebaSeguridad(browser);
     await pruebaSinInternet(browser);
-    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaActualizarSola(browser);
+    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaActualizarSola(browser);
     await pruebaExento(browser);
     await pruebaRespaldo(browser);
     await pruebaTema(browser);

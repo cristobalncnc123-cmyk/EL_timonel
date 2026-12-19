@@ -327,6 +327,10 @@ IVA exento (Guías 1.11, pedido del usuario; precios BRUTOS, IVA incluido): cada
 igual que `guia_guardar` (guarda `guia_items.exento` y `guias.exento` = parte exenta del total con el abono repartido). Solo las guías para
 **Factura** muestran Neto / IVA 19 % / Exento (`filasTotales`, pantalla y PDF; `altoPie(abono, catalogo, nFilas)`); Boleta solo TOTAL.
 Exentos con "(E)". Prueba: `pruebaExento` (tests/guias) y tests/sql/guias.sql sección 13.
+Primeros pasos (Guías 1.16, igual que la Caja 1.37; solo admin): `#iGuia` en el Inicio (`pintarGuia`, `listaPasos`; aquí `pasosEst`/`guardarPasos`, clave
+`guias.pasos.v1`): Datos de las guías (nombre y RUT, de `guia_config` o del negocio), Agrega tus precios (sin retornos), Agrega tus clientes, Crea a tus vendedores
+(saltable "Lo hago solo yo") y Haz tu primera guía (marca `guia` al guardar una; si falta solo ese paso pregunta una vez `guias?select=id&limit=1`). Menú → "Primeros
+pasos" (`mGuia`). Prueba: `pruebaPrimerosPasos`. El Inventario tiene los suyos (ver su CLAUDE.md). Si cambias el diseño de la tarjeta, cámbialo en las tres.
 Aviso de versión nueva (Guías 1.10): el mismo de la Caja (`revisarVersion`, `COMPILACION` que pone guias.yml, release `guias-android`,
 `guias.verdesc.v1`; prueba `pruebaVersion`). Si cambias uno, cambia el otro.
 Mismo ingreso que la Caja (cuenta del negocio → usuario con PIN; claves `guias.*` en localStorage) y licencia `guias`.
