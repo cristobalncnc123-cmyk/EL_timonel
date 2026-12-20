@@ -216,6 +216,13 @@ begin
   if v_id = '__rec' then
     raise exception 'Ese usuario no se puede editar.' using errcode = '22023';
   end if;
+  -- Demostración (demo.sql): los usuarios de muestra quedan como están, para que el siguiente visitante entre con sus PIN
+  -- (to_jsonb: la columna demo la agrega demo.sql, que se aplica después)
+  if v_id in ('demo-adm', 'demo-ped', 'demo-jav') then
+    if coalesce((select (to_jsonb(n)->>'demo')::boolean from negocios n where n.id = v_neg), false) then
+      raise exception 'En la demostración no se pueden cambiar Carolina, Pedro ni Javiera. Crea otro usuario para probar.' using errcode = '22023';
+    end if;
+  end if;
   if exists (select 1 from usuarios where negocio_id = v_neg and not coalesce(del, false) and rol in ('admin', 'empleado')) then
     v_yo := public.pase_exigir(p->>'us', p->>'pase', true);
   elsif coalesce(p->>'rol', '') <> 'admin' or v_del or v_pin is null then

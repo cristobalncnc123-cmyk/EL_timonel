@@ -125,7 +125,7 @@ figcaption{font-size:.88em;color:var(--suave);margin-top:8px;text-align:center}
 <header class="barra">
   <div class="ancho">
     <a class="marca" href="#"><svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="#f2b134" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg>El Timonel</a>
-    <nav><a class="op" href="#apps">Las apps</a><a class="op" href="#ver">Así se ven</a><a class="op" href="#descargas">Descargas</a><a href="../ayuda/">Instrucciones</a><a href="#cotizar">Cotizar</a></nav>
+    <nav><a class="op" href="#apps">Las apps</a><a class="op" href="#ver">Así se ven</a><a class="op" href="#demo">Demo</a><a class="op" href="#descargas">Descargas</a><a href="../ayuda/">Instrucciones</a><a href="#cotizar">Cotizar</a></nav>
   </div>
 </header>
 
@@ -135,7 +135,7 @@ figcaption{font-size:.88em;color:var(--suave);margin-top:8px;text-align:center}
     <p>Caja para vender, Guías de despacho e Inventario. Elige solo lo que necesitas: cada app funciona sola y, si tienes varias, se conectan entre ellas sin que hagas nada.</p>
     <div class="btns">
       <a class="btn pri" href="#cotizar">Pide tu cotización</a>
-      <a class="btn sec" href="#apps">Ver las apps</a>
+      <a class="btn sec" href="#demo">▶ Probar la demo</a>
     </div>
     <div class="chips"><span>📱 Android</span><span>🍎 iPhone (Safari)</span><span>💻 Windows</span><span>🌐 Navegador</span><span>📶 Funciona sin internet</span><span>👥 Varios usuarios con PIN</span></div>
   </div>
@@ -245,6 +245,26 @@ figcaption{font-size:.88em;color:var(--suave);margin-top:8px;text-align:center}
       <div class="punto"><div class="ic">🔄</div><div><h3>Siempre al día</h3><p>Las mejoras llegan solas, sin reinstalar en el computador.</p></div></div>
       <div class="punto"><div class="ic">🧩</div><div><h3>Pagas solo lo que usas</h3><p>Parte con una app y suma otra cuando la necesites.</p></div></div>
       <div class="punto"><div class="ic">🧾</div><div><h3>Boleta electrónica (pronto)</h3><p>En preparación: la Caja emitirá la boleta electrónica del SII al cobrar.</p></div></div>
+    </div>
+  </div>
+</section>
+
+<section id="demo">
+  <div class="ancho">
+    <h2>Pruébalas sin crear una cuenta</h2>
+    <p class="bajada">Entra a <b>Almacén Demo</b>, un negocio de ejemplo con productos, un mes de ventas, fiado y guías. Vende, cierra la caja, mira el informe: no pasa nada,
+      los datos vuelven a empezar cada noche. Tienes <b>15 días</b> de prueba en tu equipo.</p>
+    <div class="descargas">
+      <div class="desc">
+        <h3><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#4f46e5"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg>Caja</h3>
+        <div class="btns"><a class="btn pri" id="demoCaja" href="../pos/?demo=1" target="_blank" rel="noopener">▶ Probar la Caja</a></div>
+        <p class="nota">Entra como <b>Carolina</b> (administradora) con el PIN <b>1234</b>, o como Pedro (1111) o Javiera (2222), que son vendedores.</p>
+      </div>
+      <div class="desc">
+        <h3><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#0f766e"/><g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg>Guías</h3>
+        <div class="btns"><a class="btn pri" id="demoGuias" href="../guias/?demo=1" target="_blank" rel="noopener">▶ Probar Guías</a></div>
+        <p class="nota">Mismos usuarios: Carolina 1234. Haz una guía de despacho, mírala en PDF y revisa la cobranza de consignaciones.</p>
+      </div>
     </div>
   </div>
 </section>

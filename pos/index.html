@@ -145,6 +145,10 @@ div.cod-fila{padding:.5em 1em;border:1px dashed var(--bd);border-radius:12px}
 .item .cant button{min-height:38px;min-width:38px;padding:0;font-size:1.2em}
 .item .cant output{min-width:2.6em;text-align:center;font-weight:600}
 .item .sub{min-width:5.2em;text-align:right;font-weight:600}
+.demo-pin{margin-top:.9em;padding:.7em .85em;border-radius:12px;background:color-mix(in srgb,var(--acc) 10%,transparent);font-size:.9em;line-height:1.45}
+.demo-pin b{color:var(--acc)}
+a.boton{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border-radius:10px;padding:.55em 1em;min-height:44px;font-weight:700;flex:1}
+a.boton.pri{background:var(--acc);color:var(--acc-tx)}a.boton.wsp{background:#16a34a;color:#fff}
 .item.promo{background:color-mix(in srgb,var(--ok) 9%,transparent);border-radius:10px;border-bottom:0;margin:.2em 0;color:var(--ok)}
 .item.promo .nom{cursor:default}.item.promo .nom b{display:flex;align-items:center;gap:.35em}.item.promo .nom span{color:var(--ok)}
 .item.promo .ico{width:1.05em;height:1.05em}
@@ -811,15 +815,17 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
       <div class="botones fila" style="margin-top:.8em"><button id="pinVolver">Volver</button><button class="pri" id="pinOk">Entrar</button></div>
     </div>
     <div class="aviso" id="pinAviso"></div>
+    <div class="demo-pin oculto" id="pinDemo"></div>
   </div>
 </section>
 
 <!-- Sin licencia / sin negocio -->
 <section id="pBloqueo" class="centro ingreso oculto">
   <div class="caja">
-    <div class="marca"><svg><use href="#wheel"/></svg><h2>Punto de venta no disponible</h2></div>
+    <div class="marca"><svg><use href="#wheel"/></svg><h2 id="bloqueoTit">Punto de venta no disponible</h2></div>
     <p id="bloqueoTxt"></p>
-    <div class="botones fila"><button id="bloqueoReintentar" class="pri">Reintentar</button><button id="bloqueoSalir">Cerrar sesión</button></div>
+    <div class="botones fila" id="bloqueoBot"><button id="bloqueoReintentar" class="pri">Reintentar</button><button id="bloqueoSalir">Cerrar sesión</button></div>
+    <div class="botones fila oculto" id="demoFinBot"><a class="boton pri wsp" id="demoWsp" target="_blank" rel="noopener">Contratar por WhatsApp</a><button id="demoCuenta">Tengo una cuenta</button></div>
   </div>
   <div class="soporte" id="bSoporte"></div>
 </section>
@@ -895,7 +901,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.40';
+const VERSION = '1.41';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -915,7 +921,7 @@ pintarSoporte();
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1',
-            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1', sii: 'pos.sii.v1', masv: 'pos.masv.v1', espera: 'pos.espera.v1', letra: 'pos.letra.v1', fiado: 'pos.fiado.v1', etiq: 'pos.etiq.v1', guia: 'pos.guia.v1', promos: 'pos.promos.v1' };
+            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1', sii: 'pos.sii.v1', masv: 'pos.masv.v1', espera: 'pos.espera.v1', letra: 'pos.letra.v1', fiado: 'pos.fiado.v1', etiq: 'pos.etiq.v1', guia: 'pos.guia.v1', promos: 'pos.promos.v1', demo: 'pos.demo.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
 const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro', fiado: 'Fiado' };
 const TECLA_MEDIO = { F1: 'efectivo', F2: 'debito', F3: 'credito', F4: 'transferencia' };
@@ -1021,7 +1027,8 @@ async function auth(tipo, cuerpo) {
     throw new Error(/invalid/i.test(d.error_description || d.msg || d.error || '') ? 'Correo o contraseña incorrectos.' : (d.error_description || d.msg || 'No se pudo ingresar.'));
   }
   tok = d.access_token; tokVence = Date.now() + (d.expires_in || 3600) * 1000 - 60000;
-  ses = { rt: d.refresh_token, email: (d.user && d.user.email) || (ses && ses.email) || '' };
+  const eraDemo = tipo === 'refresh_token' && ses && ses.demo;   // al renovar sigue siendo la demostración
+  ses = Object.assign({ rt: d.refresh_token, email: (d.user && d.user.email) || (ses && ses.email) || '' }, eraDemo ? { demo: true } : {});
   guardar(K.ses, ses);
 }
 
@@ -1078,9 +1085,12 @@ function enfocar() { if (matchMedia('(pointer:fine)').matches && !$('ventana').o
 async function iniciar() {
   aplicarTema();
   if (!ses || !ses.rt) return pantalla('pLogin');
+  if (esDemo() && demoVencida()) return demoFin();
   try {
     await cargarSesion();
   } catch (e) {
+    // demostración: si la sesión se cerró (otro visitante cerró todas), se vuelve a entrar sola (una vez)
+    if (e instanceof ErrorSesion && esDemo() && demoIntentos++ < 1) return iniciarDemo();
     if (e instanceof ErrorSesion) return salirCuenta(e.message);
     if (!(e instanceof ErrorRed)) return bloqueo(e.message);
     if (!negocio) return bloqueo('No hay conexión a internet. Conéctate para ingresar por primera vez.');
@@ -1102,7 +1112,44 @@ async function cargarSesion() {
   negocio = s; guardar(K.neg, s); logoPromesa();
 }
 
-function bloqueo(txt) { $('bloqueoTxt').textContent = txt; pantalla('pBloqueo'); }
+function bloqueo(txt) {
+  $('bloqueoTit').textContent = 'Punto de venta no disponible'; $('bloqueoBot').classList.remove('oculto'); $('demoFinBot').classList.add('oculto');
+  $('bloqueoTxt').textContent = txt; pantalla('pBloqueo');
+}
+
+// ---------- demostración (pedido del usuario, 2026-12-20) ----------
+// "Probar la demo" (página de presentación) abre ?demo=1: la función "demo-entrar" del servidor da una sesión de la cuenta
+// marcada como demostración (sin contraseña a la vista). Cada equipo la puede usar DEMO_DIAS días desde que entró por primera vez
+// (pos.demo.v1 = { ini }); después queda bloqueada con el WhatsApp para contratar. Los datos se reinician cada noche (demo.sql).
+const DEMO_DIAS = 15;
+const esDemo = () => !!(ses && ses.demo);
+const demoInfo = () => leer(K.demo, null);
+const demoVencida = () => { const d = demoInfo(); return !!(d && d.ini && Date.now() - d.ini >= DEMO_DIAS * 864e5); };
+const demoQuedan = () => { const d = demoInfo(); return d && d.ini ? Math.max(0, Math.ceil((d.ini + DEMO_DIAS * 864e5 - Date.now()) / 864e5)) : DEMO_DIAS; };
+async function entrarDemo() {
+  const r = await pedir(SB_URL + '/functions/v1/demo-entrar', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: '{}' });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.refresh_token) throw new Error(d.error || 'No se pudo abrir la demostración. Intenta de nuevo en un rato.');
+  tok = d.access_token; tokVence = Date.now() + (d.expires_in || 3600) * 1000 - 60000;
+  ses = { rt: d.refresh_token, email: (d.user && d.user.email) || '', demo: true }; guardar(K.ses, ses);
+  if (!demoInfo()) guardar(K.demo, { ini: Date.now() });
+}
+let demoIntentos = 0;
+async function iniciarDemo() {
+  aplicarTema();
+  if (demoVencida()) return demoFin();
+  try { await entrarDemo(); } catch (e) { return bloqueo(e instanceof ErrorRed ? 'No hay conexión a internet. Conéctate para abrir la demostración.' : e.message); }
+  return iniciar();
+}
+function demoFin() {
+  ses = null; tok = null; localStorage.removeItem(K.ses);
+  $('bloqueoTit').textContent = 'Tu prueba terminó';
+  $('bloqueoTxt').textContent = 'Usaste la demostración de El Timonel durante ' + DEMO_DIAS + ' días en este equipo. ¿Te gustó? Escríbenos y dejamos la Caja lista con los datos de tu negocio.';
+  $('demoWsp').href = 'https://wa.me/' + SOPORTE.wsp + '?text=' + encodeURIComponent('Hola, probé la demostración de la Caja de El Timonel y quiero contratarla.');
+  $('bloqueoBot').classList.add('oculto'); $('demoFinBot').classList.remove('oculto');
+  pantalla('pBloqueo');
+}
+$('demoCuenta').onclick = () => salirCuenta();
 
 $('fLogin').onsubmit = async ev => {
   ev.preventDefault();
@@ -1278,6 +1325,9 @@ function estadoNube(ok, e) {
 let pinUsr = null, pinTxt = '';
 function mostrarPin() {
   pantalla('pPin');
+  $('pinDemo').classList.toggle('oculto', !esDemo());
+  if (esDemo()) { const q = demoQuedan();
+    $('pinDemo').innerHTML = '<b>Demostración</b> · te ' + (q === 1 ? 'queda 1 día' : 'quedan ' + q + ' días') + ' en este equipo.<br>Entra como <b>Carolina</b> (administradora) con el PIN <b>1234</b>, o como Pedro (1111) o Javiera (2222), vendedores. Los datos vuelven a empezar cada noche.'; }
   $('pinNeg').textContent = (negocio && negocio.negocio && negocio.negocio.nombre) || 'El Timonel';
   const vivos = usuarios.filter(u => !u.del && (u.rol === 'admin' || u.rol === 'empleado'));
   $('pinTeclado').classList.add('oculto'); $('pinAviso').textContent = '';
@@ -5092,10 +5142,11 @@ $('hMenu').onclick = () => {
       (escritorio() ? it('mImpresora', 'imprimir', 'Impresora y cajón', '', 't-gris') + it('mCajon', 'billete', 'Abrir cajón', '', 't-verde') : '') +
       it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + it('mEtiquetas', 'etiqueta', 'Etiquetas de precio', 'PDF para imprimir y recortar', 't-ambar') + (tieneInventario() ? it('mInv', 'caja', 'Stock', stockBajo().length ? stockBajo().length + ' bajo el mínimo' : 'Ingresar mercadería y contar', 't-verde') : '') +
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mPromos', 'etiqueta', 'Promociones', promosAct().length ? promosAct().length + (promosAct().length === 1 ? ' activa' : ' activas') : '3 por $5.000, lleva 3 paga 2…', 't-verde') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
-      it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris') + it('mGuia', 'check', 'Primeros pasos', 'Lo necesario para empezar', 't-verde') + '</div>' : '') +
+      (esDemo() ? '' : it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris')) + it('mGuia', 'check', 'Primeros pasos', 'Lo necesario para empezar', 't-verde') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
     it('mTema', TEMA_ICO[temaAct()], 'Tema', TEMAS[temaAct()], 't-gris') + it('mLetra', 'letra', 'Tamaño de letra', LETRAS[letraAct()], 't-gris') + it('mUsuario', 'usuario', 'Cambiar usuario', '', 't-gris') + '</div>' +
-    (adm ? '<div class="titulo">Cuenta</div><div class="menu-lista">' + it('mTodos', 'escudo', 'Cerrar sesión en todos los equipos', '', 't-rojo peligro') +
+    (esDemo() ? '<div class="titulo">Demostración</div><div class="menu-lista">' + it('mSalir', 'salir', 'Salir de la demostración', 'Te ' + (demoQuedan() === 1 ? 'queda 1 día' : 'quedan ' + demoQuedan() + ' días') + ' en este equipo', 't-rojo peligro') + '</div>'
+     : adm ? '<div class="titulo">Cuenta</div><div class="menu-lista">' + it('mTodos', 'escudo', 'Cerrar sesión en todos los equipos', '', 't-rojo peligro') +
       it('mSalir', 'salir', 'Cerrar sesión de la cuenta', 'Solo en este equipo', 't-rojo peligro') + '</div>' : '') +
     '<p class="mut menu-pie">' + esc(ses && ses.email) + ' · versión ' + VERSION + '</p>', 'menu-v');
   if ($('mInicio')) $('mInicio').onclick = () => { cerrarVentana(); $('hInicio').onclick(); };
@@ -5479,8 +5530,13 @@ document.addEventListener('keydown', ev => {
 });
 
 const regreso = leerRegreso();
+// ?demo=1 (botón "Probar la demo"): entra a la demostración, salvo que este equipo ya tenga abierta una cuenta real
+const pideDemo = new URLSearchParams(location.search).has('demo');
+if (pideDemo) try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* nada */ }
+const yaCuenta = !!(ses && ses.rt && !ses.demo);
 if (regreso && regreso.token) { aplicarTema(); mostrarNuevaClave(regreso.token); }
-else iniciar().then(() => {
+else (pideDemo && !yaCuenta ? iniciarDemo() : iniciar()).then(() => {
+  if (pideDemo && yaCuenta) toast('Este equipo ya tiene abierta la cuenta de un negocio: para probar la demostración usa otro navegador.', 7000);
   enviarCola();
   if (regreso && regreso.error) { if (!$('pLogin').classList.contains('oculto')) $('lAviso').textContent = regreso.error; else toast(regreso.error, 6000); }
 });

@@ -41,6 +41,10 @@ header button{min-height:40px;padding:.4em .8em}
 .marca svg{width:44px;height:44px;color:var(--acc)}
 .aviso{margin-top:.8em;min-height:1.3em;color:var(--mal)}
 .aviso.bien{color:var(--ok)}
+.demo-pin{margin-top:.9em;padding:.7em .85em;border-radius:12px;background:color-mix(in srgb,var(--acc) 10%,transparent);font-size:.9em;line-height:1.45}
+.demo-pin b{color:var(--acc)}
+a.boton{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border-radius:10px;padding:.55em 1em;min-height:44px;font-weight:700;flex:1}
+a.boton.wsp{background:#16a34a;color:#fff}
 button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7em 0 0;width:100%;text-decoration:underline}
 .usuarios{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.6em;margin-top:.8em}
 .usuarios button{min-height:70px;font-weight:600}
@@ -367,15 +371,17 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
       <div class="botones fila" style="margin-top:.8em"><button id="pinVolver">Volver</button><button class="pri" id="pinOk">Entrar</button></div>
     </div>
     <div class="aviso" id="pinAviso"></div>
+    <div class="demo-pin oculto" id="pinDemo"></div>
   </div>
 </section>
 
 <!-- Sin licencia / sin negocio -->
 <section id="pBloqueo" class="centro ingreso oculto">
   <div class="caja">
-    <div class="marca"><svg><use href="#wheel"/></svg><h2>Guías no disponibles</h2></div>
+    <div class="marca"><svg><use href="#wheel"/></svg><h2 id="bloqueoTit">Guías no disponibles</h2></div>
     <p id="bloqueoTxt"></p>
-    <div class="botones fila"><button id="bloqueoReintentar" class="pri">Reintentar</button><button id="bloqueoSalir">Cerrar sesión</button></div>
+    <div class="botones fila" id="bloqueoBot"><button id="bloqueoReintentar" class="pri">Reintentar</button><button id="bloqueoSalir">Cerrar sesión</button></div>
+    <div class="botones fila oculto" id="demoFinBot"><a class="boton pri wsp" id="demoWsp" target="_blank" rel="noopener">Contratar por WhatsApp</a><button id="demoCuenta">Tengo una cuenta</button></div>
   </div>
   <div class="soporte" id="bSoporte"></div>
 </section>
@@ -415,7 +421,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.20';
+const VERSION = '1.21';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -434,7 +440,7 @@ function pintarSoporte() {
 pintarSoporte();
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
             cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1',
-            pases: 'guias.pases.v1', pinloc: 'guias.pinloc.v1', guia: 'guias.pasos.v1' };
+            pases: 'guias.pases.v1', pinloc: 'guias.pinloc.v1', guia: 'guias.pasos.v1', demo: 'guias.demo.v1' };
 const LISTAS = { mayorista: 'Mayorista', oferta: 'Oferta', consignacion: 'Consignación', retorno: 'Retorno' };
 const TIPOS = { despacho: 'Guía de Despacho', consignacion: 'Consignación' };
 const LISTAS_DE = { despacho: ['mayorista', 'oferta', 'retorno'], consignacion: ['consignacion', 'retorno'] };
@@ -539,7 +545,8 @@ async function auth(tipo, cuerpo) {
     throw new Error(/invalid/i.test(d.error_description || d.msg || d.error || '') ? 'Correo o contraseña incorrectos.' : (d.error_description || d.msg || 'No se pudo ingresar.'));
   }
   tok = d.access_token; tokVence = Date.now() + (d.expires_in || 3600) * 1000 - 60000;
-  ses = { rt: d.refresh_token, email: (d.user && d.user.email) || (ses && ses.email) || '' };
+  const eraDemo = tipo === 'refresh_token' && ses && ses.demo;   // al renovar sigue siendo la demostración
+  ses = Object.assign({ rt: d.refresh_token, email: (d.user && d.user.email) || (ses && ses.email) || '' }, eraDemo ? { demo: true } : {});
   guardar(K.ses, ses);
 }
 
@@ -584,9 +591,11 @@ function pantalla(id) {
 async function iniciar() {
   aplicarTema();
   if (!ses || !ses.rt) return pantalla('pLogin');
+  if (esDemo() && demoVencida()) return demoFin();
   try {
     await cargarSesion();
   } catch (e) {
+    if (e instanceof ErrorSesion && esDemo() && demoIntentos++ < 1) return iniciarDemo();
     if (e instanceof ErrorSesion) return salirCuenta(e.message);
     if (!(e instanceof ErrorRed)) return bloqueo(e.message);
     if (!negocio) return bloqueo('No hay conexión a internet. Conéctate para ingresar por primera vez.');
@@ -606,7 +615,42 @@ async function cargarSesion() {
   negocio = s; guardar(K.neg, s);
 }
 
-function bloqueo(txt) { $('bloqueoTxt').textContent = txt; pantalla('pBloqueo'); }
+function bloqueo(txt) {
+  $('bloqueoTit').textContent = 'Guías no disponibles'; $('bloqueoBot').classList.remove('oculto'); $('demoFinBot').classList.add('oculto');
+  $('bloqueoTxt').textContent = txt; pantalla('pBloqueo');
+}
+
+// ---------- demostración (pedido del usuario, 2026-12-20; igual que la Caja) ----------
+// ?demo=1 → función "demo-entrar" del servidor (sesión de la cuenta de demostración); DEMO_DIAS días por equipo (guias.demo.v1 = { ini }).
+const DEMO_DIAS = 15;
+const esDemo = () => !!(ses && ses.demo);
+const demoInfo = () => leer(K.demo, null);
+const demoVencida = () => { const d = demoInfo(); return !!(d && d.ini && Date.now() - d.ini >= DEMO_DIAS * 864e5); };
+const demoQuedan = () => { const d = demoInfo(); return d && d.ini ? Math.max(0, Math.ceil((d.ini + DEMO_DIAS * 864e5 - Date.now()) / 864e5)) : DEMO_DIAS; };
+async function entrarDemo() {
+  const r = await pedir(SB_URL + '/functions/v1/demo-entrar', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: '{}' });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.refresh_token) throw new Error(d.error || 'No se pudo abrir la demostración. Intenta de nuevo en un rato.');
+  tok = d.access_token; tokVence = Date.now() + (d.expires_in || 3600) * 1000 - 60000;
+  ses = { rt: d.refresh_token, email: (d.user && d.user.email) || '', demo: true }; guardar(K.ses, ses);
+  if (!demoInfo()) guardar(K.demo, { ini: Date.now() });
+}
+let demoIntentos = 0;
+async function iniciarDemo() {
+  aplicarTema();
+  if (demoVencida()) return demoFin();
+  try { await entrarDemo(); } catch (e) { return bloqueo(e instanceof ErrorRed ? 'No hay conexión a internet. Conéctate para abrir la demostración.' : e.message); }
+  return iniciar();
+}
+function demoFin() {
+  ses = null; tok = null; localStorage.removeItem(K.ses);
+  $('bloqueoTit').textContent = 'Tu prueba terminó';
+  $('bloqueoTxt').textContent = 'Usaste la demostración de El Timonel durante ' + DEMO_DIAS + ' días en este equipo. ¿Te gustó? Escríbenos y dejamos Guías lista con los datos de tu negocio.';
+  $('demoWsp').href = 'https://wa.me/' + SOPORTE.wsp + '?text=' + encodeURIComponent('Hola, probé la demostración de Guías de El Timonel y quiero contratarla.');
+  $('bloqueoBot').classList.add('oculto'); $('demoFinBot').classList.remove('oculto');
+  pantalla('pBloqueo');
+}
+$('demoCuenta').onclick = () => salirCuenta();
 
 $('fLogin').onsubmit = async ev => {
   ev.preventDefault();
@@ -759,6 +803,9 @@ let pinUsr = null, pinTxt = '';
 function mostrarPin() {
   entrada = true;
   pantalla('pPin');
+  $('pinDemo').classList.toggle('oculto', !esDemo());
+  if (esDemo()) { const q = demoQuedan();
+    $('pinDemo').innerHTML = '<b>Demostración</b> · te ' + (q === 1 ? 'queda 1 día' : 'quedan ' + q + ' días') + ' en este equipo.<br>Entra como <b>Carolina</b> (administradora) con el PIN <b>1234</b>, o como Pedro (1111), vendedor. Los datos vuelven a empezar cada noche.'; }
   $('pinNeg').textContent = (negocio && negocio.negocio && negocio.negocio.nombre) || 'El Timonel';
   const vivos = usuarios.filter(u => !u.del && (u.rol === 'admin' || u.rol === 'empleado'));
   $('pinTeclado').classList.add('oculto'); $('pinAviso').textContent = '';
@@ -2586,7 +2633,8 @@ $('hMenu').onclick = () => {
       it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar datos', '', 't-gris') +
     it('mTema', TEMA_ICO[temaAct()], 'Tema', TEMAS[temaAct()], 't-gris') + it('mUsuario', 'usuario', 'Cambiar de usuario', '', 't-gris') + '</div>' +
-    (adm ? '<div class="titulo">Cuenta</div><div class="menu-lista">' + it('mTodos', 'escudo', 'Cerrar sesión en todos los equipos', '', 't-rojo peligro') +
+    (esDemo() ? '<div class="titulo">Demostración</div><div class="menu-lista">' + it('mSalir', 'salir', 'Salir de la demostración', 'Te ' + (demoQuedan() === 1 ? 'queda 1 día' : 'quedan ' + demoQuedan() + ' días') + ' en este equipo', 't-rojo peligro') + '</div>'
+     : adm ? '<div class="titulo">Cuenta</div><div class="menu-lista">' + it('mTodos', 'escudo', 'Cerrar sesión en todos los equipos', '', 't-rojo peligro') +
       it('mSalir', 'salir', 'Cerrar sesión del negocio', 'Solo en este equipo', 't-rojo peligro') + '</div>' : '') +
     '<p class="mut menu-pie">El Timonel · Guías v' + VERSION + '</p>', 'menu-v');
   $('mCatalogo').onclick = abrirCatalogo;
@@ -2725,8 +2773,13 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && se
 setInterval(() => { if (ses && usuario && !document.hidden) cargarDatos().catch(() => {}); }, 120000);
 
 const regreso = leerRegreso();
+// ?demo=1 (botón "Probar la demo"): entra a la demostración, salvo que este equipo ya tenga abierta una cuenta real
+const pideDemo = new URLSearchParams(location.search).has('demo');
+if (pideDemo) try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* nada */ }
+const yaCuenta = !!(ses && ses.rt && !ses.demo);
 if (regreso && regreso.token) { aplicarTema(); mostrarNuevaClave(regreso.token); }
-else iniciar().then(() => {
+else (pideDemo && !yaCuenta ? iniciarDemo() : iniciar()).then(() => {
+  if (pideDemo && yaCuenta) toast('Este equipo ya tiene abierta la cuenta de un negocio: para probar la demostración usa otro navegador.', 7000);
   if (regreso && regreso.error) { if (!$('pLogin').classList.contains('oculto')) $('lAviso').textContent = regreso.error; else toast(regreso.error, 6000); }
 });
 // Versión web (PC y programa de Windows): el trabajador sw.js guarda la página para abrirla sin internet.

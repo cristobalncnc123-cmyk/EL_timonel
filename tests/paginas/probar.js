@@ -33,7 +33,9 @@ async function revisarComun(page, nombre) {
   // Enlaces relativos a otras páginas del sitio existen en el repositorio
   const rel = await page.$$eval('a[href^="../"]', (as) => [...new Set(as.map((a) => a.getAttribute('href')))]);
   const base = path.dirname(new URL(page.url()).pathname);
-  const rotos = rel.filter((h) => !fs.existsSync(path.join(path.resolve(base, h.split('#')[0]), h.endsWith('/') ? 'index.html' : '')));
+  const rotos = rel.filter((h) => { const r = h.split('#')[0].split('?')[0]; return !fs.existsSync(path.join(path.resolve(base, r), r.endsWith('/') ? 'index.html' : '')); });
+  if (nombre === 'presentación') ok((await page.getAttribute('#demoCaja', 'href')) === '../pos/?demo=1' && (await page.getAttribute('#demoGuias', 'href')) === '../guias/?demo=1',
+     'presentación: los botones "Probar la demo" abren la Caja y Guías en modo demostración');
   ok(rel.length > 0 && !rotos.length, nombre + ': enlaces a otras páginas existen (' + rel.join(' ') + ')' + (rotos.length ? ' ROTOS ' + rotos : ''));
   // Descargas
   const W = descargasDeWorkflows();

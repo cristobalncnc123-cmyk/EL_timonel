@@ -48,6 +48,7 @@ tests/paginas/       pruebas de presentacion/ y ayuda/ (node tests/paginas/proba
                      contacto, sin desborde en celular
 supabase/            nucleo.sql, seguridad.sql, pos.sql, informe.sql, admin.sql, inventario.sql, guias.sql y seguridad_estricta.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
 supabase/functions/admin-clientes/  Edge Function (publicada) que crea cuentas con la clave secreta
+supabase/functions/demo-entrar/  Edge Function de la demo pública ("Probar la demo"): sesión de la cuenta de demostración sin contraseña a la vista
 guias/               app de Guías de despacho y consignación (una página; web en
                      https://cristobalncnc123-cmyk.github.io/EL_timonel/guias/)
 apps/guias/          envoltorio Android (Capacitor 7, app.eltimonel.guias, su propio debug.keystore: no cambiar)
@@ -141,7 +142,15 @@ Cuenta de demostración (`supabase/demo.sql`, aplicada en Supabase como migraci�
 "Almacén Demo" (32 productos, usuarios Carolina 1234 admin, Pedro 1111 y Javiera 2222, 30 días de ventas con cierres revisados, fiado, ingresos de stock y Guías
 con clientes, precios y 22 guías; el turno de hoy queda abierto) y `demo_vaciar(neg)` (solo si `demo`). Panel: Gestionar → "Usar como demostración"
 (`op_demo_marcar(neg, nombre exacto)`, no en negocios 🔒) y "Reiniciar la demostración" (`op_demo_reiniciar`, pone las fechas al día). Pruebas: tests/sql escenario "demo"
-y tests/admin. `op_borrar_negocio` borra también fiado, caja_movs, sii_*, cajas, códigos, Guías, auditoría y pases.
+y tests/admin. `op_borrar_negocio` borra también fiado, caja_movs, sii_*, cajas, promociones, códigos, Guías, auditoría y pases.
+**Regla: cada función nueva de las apps trae su ejemplo en `demo_cargar`** (p. ej. las 3 promociones de muestra) y su tabla en `demo_vaciar` y en `op_borrar_negocio`.
+Demo pública (pedido del usuario, 2026-12-20): reinicio cada noche con pg_cron (`demo_reiniciar_todas()`, tarea `demo-reiniciar` 07:15 UTC); `usuario_guardar` no deja
+cambiar a demo-adm/demo-ped/demo-jav en un negocio demo. Edge Function `demo-entrar` (verify_jwt = false; manejar.js, pruebas `node tests/funciones/demo.mjs`): busca el
+negocio con `demo`, su cuenta (miembros) y entra con una contraseña = HMAC de la clave secreta y el id (si un visitante la cambió, la repone con la API de administración).
+Caja 1.41 y Guías 1.21: `?demo=1` → `iniciarDemo`/`entrarDemo` (`ses.demo`, se conserva al renovar el token; una cuenta real abierta no se cambia), `#pinDemo` (días que quedan
+y PIN de muestra), Menú sin "Cerrar sesión en todos" ni Integración SII ("Salir de la demostración"). **15 días por equipo** (`DEMO_DIAS`, `pos.demo.v1`/`guias.demo.v1` = {ini}):
+después `demoFin()` (pBloqueo "Tu prueba terminó", `#demoWsp` WhatsApp para contratar, `#demoCuenta`). Borrando los datos del navegador se vuelve a empezar (no hay cuentas por visitante).
+Presentación: botón "▶ Probar la demo" y sección `#demo` (`#demoCaja` ../pos/?demo=1, `#demoGuias` ../guias/?demo=1). Pruebas: `pruebaDemo` (tests/pos y tests/guias).
 Al abrir la app (`iniciar`) SIEMPRE se pide primero quién atiende + PIN (pedido del usuario, Caja 1.23: se borra `pos.usr.v1`);
 Inicio (`pInicio`, `pintarInicio`): después del PIN (si el carro tiene productos va directo a la venta) se ven
 botones grandes (solo lo del día a día): 🛒 Vender (o "Seguir con la venta"), 💵 Ingreso, 💸 Egreso, Ventas del día, Cierre,

@@ -50,7 +50,7 @@ begin
   end if;
   -- orden: primero lo que depende de otras tablas
   foreach tb in array array['venta_items', 'fiado_movs', 'fiado_clientes', 'caja_movs', 'sii_documentos', 'sii_envios', 'ventas',
-                            'pos_cierres', 'pos_botones', 'pos_cajas', 'producto_codigos', 'guia_items', 'guias', 'guia_precios_log',
+                            'pos_cierres', 'pos_botones', 'pos_promos', 'pos_cajas', 'producto_codigos', 'guia_items', 'guias', 'guia_precios_log',
                             'guia_precios', 'clientes', 'guia_config', 'auditoria', 'movimientos', 'productos', 'usuario_pases',
                             'usuario_intentos', 'usuarios', 'familias', 'correlativos'] loop
     if to_regclass('public.' || tb) is not null then
@@ -170,6 +170,19 @@ begin
          ('demo-b2-' || left(md5(p_neg), 8), p_neg, 'Hallulla', 2400, 'kilo', v_pid[30], '#b45309', 1, false, v_ms),
          ('demo-b3-' || left(md5(p_neg), 8), p_neg, 'Bolsa', 50, 'unidad', null, '#0891b2', 2, false, v_ms),
          ('demo-b4-' || left(md5(p_neg), 8), p_neg, 'Hielo', null, 'unidad', null, '#475569', 3, false, v_ms);
+
+  -- Promociones de ejemplo (Caja 1.40): cada función nueva de las apps trae su ejemplo aquí
+  if to_regclass('public.pos_promos') is not null then
+    execute $q$
+      insert into public.pos_promos (id, negocio_id, nom, tipo, n, m, precio, prods, activa, orden, del, u) values
+        ('demo-pr1-' || left(md5($1), 8), $1, '3 bebidas 1,5 L por $5.000', 'n_por', 3, null, 5000,
+         jsonb_build_array(jsonb_build_object('pid', $2[1]), jsonb_build_object('pid', $2[2])), true, 0, false, $3),
+        ('demo-pr2-' || left(md5($1), 8), $1, 'Yogur: lleva 4, paga 3', 'lleva_paga', 4, 3, null,
+         jsonb_build_array(jsonb_build_object('pid', $2[8])), true, 1, false, $3),
+        ('demo-pr3-' || left(md5($1), 8), $1, 'Combo once: leche + 2 yogures', 'combo', null, null, 1690,
+         jsonb_build_array(jsonb_build_object('pid', $2[7], 'cant', 1), jsonb_build_object('pid', $2[8], 'cant', 2)), true, 2, false, $3)
+    $q$ using p_neg, v_pid, v_ms;
+  end if;
 
   -- Clientes del fiado
   for i in 1..5 loop
@@ -389,6 +402,28 @@ begin
     raise exception 'Ese negocio no es de demostración.' using errcode = '42501';
   end if;
   return public.demo_cargar(p_negocio);
+end $$;
+
+-- Reinicio automático (pedido del usuario, 2026-12-20): cada noche todas las demostraciones vuelven a sus datos
+-- de muestra con fechas al día, aunque un visitante las haya desordenado. Con pg_cron (Supabase lo trae):
+-- 07:15 UTC = 04:15 en Chile (03:15 en invierno). Si la base no tiene pg_cron, se reinician a mano desde el panel.
+create or replace function public.demo_reiniciar_todas() returns int
+language plpgsql security definer set search_path = public as $$
+declare
+  r record; n int := 0;
+begin
+  for r in select id from public.negocios where demo order by id loop
+    perform public.demo_cargar(r.id); n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.demo_reiniciar_todas() from public, anon, authenticated;
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.schedule('demo-reiniciar', '15 7 * * *', 'select public.demo_reiniciar_todas()');
+  end if;
 end $$;
 
 revoke all on function public.demo_ean(text), public.demo_rut(int), public.demo_vaciar(text), public.demo_cargar(text),

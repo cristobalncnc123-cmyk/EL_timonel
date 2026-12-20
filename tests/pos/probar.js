@@ -66,6 +66,11 @@ async function conectar(page, S) {
       } else { S.refrescos++; if (b.refresh_token !== 'rt-ok') return json({ error: 'invalid_grant' }, 400); }
       return json({ access_token: 'at-ok', refresh_token: 'rt-ok', expires_in: 3600, user: { email: 'negocio@prueba.cl' } });
     }
+    if (ruta === '/functions/v1/demo-entrar') {
+      S.demoEntradas = (S.demoEntradas || 0) + 1;
+      if (S.sinDemo) return json({ error: 'La demostración no está disponible por ahora.' }, 404);
+      return json({ access_token: 'at-ok', refresh_token: 'rt-ok', expires_in: 3600, user: { email: 'demo@eltimonel.cl' } });
+    }
     if (ruta === '/auth/v1/recover') {
       S.recover = Object.assign({ redirect_to: url.searchParams.get('redirect_to') }, JSON.parse(req.postData() || '{}'));
       return S.recoverError ? json(S.recoverError.d, S.recoverError.st) : json({});
@@ -2772,6 +2777,50 @@ async function pruebaPromociones(browser) {
   await ctx.close();
 }
 
+// Demostración (pedido del usuario, 2026-12-20): ?demo=1 entra sin contraseña, muestra los PIN de muestra y se bloquea a los 15 días en ese equipo
+async function pruebaDemo(browser) {
+  const S = nuevoServidor(); S.negocio = Object.assign({}, S.negocio, { nombre: 'Almacén Demo' });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP + '?demo=1');
+  await page.waitForSelector('#pPin:not(.oculto)');
+  ok(S.demoEntradas === 1 && await page.evaluate(() => esDemo() && !location.search), 'demo: ?demo=1 entra sola a la cuenta de demostración (sin escribir correo ni contraseña)');
+  ok((await texto(page, '#pinDemo')).includes('quedan 15 días') && (await texto(page, '#pinDemo')).includes('1234'), 'demo: el PIN avisa los días que quedan y los PIN de muestra');
+  ok(await page.evaluate(() => !JSON.stringify(localStorage).includes('clave')), 'demo: no se guarda ninguna contraseña');
+  await foto(page, 'demo-1-pin');
+  await pin(page, 'Cristobal', '1234');
+  await page.click('#hMenu'); await page.waitForSelector('.menu-cab');
+  ok(!(await page.isVisible('#mTodos')) && !(await page.isVisible('#mSii')) && (await texto(page, '#mSalir')).includes('Salir de la demostración'),
+     'demo: el Menú no ofrece cerrar sesión en todos los equipos ni la Integración SII');
+  await page.click('.menu-cab .ib');
+  // Día 14: aún entra (queda 1 día)
+  await page.evaluate(() => guardar(K.demo, { ini: Date.now() - 14 * 864e5 }));
+  await page.goto(URL_APP); await page.waitForSelector('#pPin:not(.oculto)');
+  ok((await texto(page, '#pinDemo')).includes('queda 1 día'), 'demo: al día 14 avisa que queda 1 día');
+  // Día 15: bloqueada, con WhatsApp para contratar; volver a ?demo=1 no la reabre
+  await page.evaluate(() => guardar(K.demo, { ini: Date.now() - 15 * 864e5 - 1000 }));
+  await page.goto(URL_APP); await page.waitForSelector('#pBloqueo:not(.oculto)');
+  ok((await texto(page, '#bloqueoTit')) === 'Tu prueba terminó' && (await page.getAttribute('#demoWsp', 'href')).startsWith('https://wa.me/56932973931?text=') &&
+     !(await page.isVisible('#bloqueoReintentar')), 'demo: a los 15 días se bloquea y ofrece contratar por WhatsApp');
+  await foto(page, 'demo-2-fin');
+  const antes = S.demoEntradas;
+  await page.goto(URL_APP + '?demo=1'); await page.waitForSelector('#pBloqueo:not(.oculto)');
+  ok(S.demoEntradas === antes && (await texto(page, '#bloqueoTit')) === 'Tu prueba terminó', 'demo: con el plazo vencido, el enlace de la demo ya no entra');
+  await page.click('#demoCuenta'); await page.waitForSelector('#pLogin:not(.oculto)');
+  ok(true, 'demo: "Tengo una cuenta" lleva al ingreso normal');
+  // Un equipo con una cuenta real no se cambia a la demo
+  await ingresar(page);
+  await page.goto(URL_APP + '?demo=1'); await page.waitForSelector('#pPin:not(.oculto)');
+  ok(await page.evaluate(() => !esDemo()) && S.demoEntradas === antes, 'demo: si el equipo ya tiene una cuenta real, el enlace no la cambia');
+  // Sin demostración en el servidor: aviso claro
+  await ctx.clearCookies(); await page.evaluate(() => localStorage.clear()); S.sinDemo = true;
+  await page.goto(URL_APP + '?demo=1'); await page.waitForSelector('#pBloqueo:not(.oculto)');
+  ok((await texto(page, '#bloqueoTxt')).includes('no está disponible'), 'demo: si no hay demostración avisa en español');
+  ok(!errores.length || console.log(errores), 'demo: sin errores en la página');
+  await ctx.close();
+}
+
 // Fiado (Caja 1.32, pedido del usuario): vender al fiado (el vendedor con PIN de un admin), tope, abonos y la cuenta del cliente
 async function pruebaFiado(browser) {
   const S = nuevoServidor();
@@ -3697,7 +3746,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

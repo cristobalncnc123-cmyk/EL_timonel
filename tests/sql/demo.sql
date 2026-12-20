@@ -80,8 +80,32 @@ select prueba.ok(:'pp' <> '', 'demo: Pedro entra con su PIN 1111');
 select (pos_cobrar(('{"id":"dx1","us":"demo-ped","us_nom":"Pedro","items":[{"pid":"' || (select id from productos where nom = 'Bebida cola 1,5 L') || '","nom":"Bebida cola 1,5 L","pre":1990,"cant":1}]}')::jsonb)->>'numero')::bigint as nv \gset
 select prueba.ok(:nv = (select max(numero) from ventas), 'demo: una venta nueva sigue el correlativo');
 select usuario_entrar('demo-adm', '1234')->>'pase' as pa \gset
+select set_config('demo.pa', :'pa', false);
 select prueba.ok((pos_informe(('{"us":"demo-adm","pase":"' || :'pa' || '","desde":"' || (current_date - 29) || '","hasta":"' || current_date || '"}')::jsonb)->'totales'->>'ventas')::int > 400, 'demo: el informe de ventas del mes tiene datos');
+select prueba.ok((select count(*) from pos_promos where not del and activa) = 3
+             and (select string_agg(tipo, ',' order by orden) from pos_promos) = 'n_por,lleva_paga,combo',
+                 'demo: trae 3 promociones de ejemplo (una de cada tipo)');
+select prueba.ok((pos_cobrar(('{"id":"dx2","us":"demo-ped","us_nom":"Pedro","items":[{"pid":"' || (select id from productos where nom = 'Bebida cola 1,5 L') || '","nom":"Bebida cola 1,5 L","pre":1990,"cant":3}],'
+                 || '"promos":[{"id":"x","nom":"3 bebidas 1,5 L por $5.000","veces":1,"ahorro":970}]}')::jsonb)->>'total')::numeric = 5000,
+                 'demo: se puede vender con la promoción');
+do $$ begin
+  perform usuario_guardar(jsonb_build_object('us', 'demo-adm', 'pase', current_setting('demo.pa'), 'id', 'demo-adm', 'nom', 'Carolina', 'rol', 'admin', 'pin', '9999'));
+  perform prueba.ok(false, 'demo: no se cambia el PIN de Carolina');
+exception when others then perform prueba.ok(sqlerrm like '%no se pueden cambiar Carolina%', 'demo: no se cambia el PIN ni el rol de los usuarios de muestra');
+end $$;
+select prueba.ok((usuario_guardar(jsonb_build_object('us', 'demo-adm', 'pase', current_setting('demo.pa'), 'id', 'visita', 'nom', 'Visita', 'rol', 'empleado', 'pin', '4321'))->>'id') = 'visita',
+                 'demo: un visitante sí puede crear otro usuario para probar');
+do $$ begin
+  perform demo_reiniciar_todas();
+  perform prueba.ok(false, 'demo: una app no reinicia todas');
+exception when others then perform prueba.ok(sqlerrm like '%permission denied%', 'demo: una app no puede llamar demo_reiniciar_todas');
+end $$;
 reset role;
+select demo_reiniciar_todas() as nrein \gset
+select prueba.ok(:nrein = 1 and not exists (select 1 from usuarios where id = 'visita') and not exists (select 1 from ventas where id = 'dx2')
+             and (select count(*) from pos_promos where negocio_id = :'demo') = 3,
+                 'demo: el reinicio de cada noche limpia lo que hicieron los visitantes y no duplica las promociones');
+select prueba.ok((select count(*) from productos where negocio_id = :'real') = 1, 'demo: el reinicio solo toca las demostraciones');
 
 -- Reiniciar: borra lo agregado y vuelve a cargar; el cliente real no se toca
 set role authenticated;
@@ -106,3 +130,4 @@ reset role;
 select prueba.ok(not exists (select 1 from negocios where id = :'demo') and not exists (select 1 from guias where negocio_id = :'demo')
              and not exists (select 1 from fiado_movs where negocio_id = :'demo') and not exists (select 1 from caja_movs where negocio_id = :'demo'),
                  'borrar negocio: también borra guías, fiado y movimientos de caja');
+select prueba.ok(not exists (select 1 from pos_promos where negocio_id = :'demo'), 'borrar negocio: también borra sus promociones');

@@ -103,6 +103,11 @@ async function conectar(page, S) {
         return json({ error: 'invalid_grant', error_description: 'Invalid login credentials' }, 400);
       return json({ access_token: 'at-ok', refresh_token: 'rt-ok', expires_in: 3600, user: { email: 'negocio@prueba.cl' } });
     }
+    if (ruta === '/functions/v1/demo-entrar') {
+      S.demoEntradas = (S.demoEntradas || 0) + 1;
+      if (S.sinDemo) return json({ error: 'La demostración no está disponible por ahora.' }, 404);
+      return json({ access_token: 'at-ok', refresh_token: 'rt-ok', expires_in: 3600, user: { email: 'demo@eltimonel.cl' } });
+    }
     if (ruta === '/auth/v1/recover') { S.recover = Object.assign({ redirect_to: q('redirect_to') }, JSON.parse(req.postData() || '{}')); return json({}); }
     if (req.headers()['authorization'] !== 'Bearer at-ok') return json({ message: 'JWT expired' }, 401);
     const cuerpo = req.postData() ? JSON.parse(req.postData()) : null;
@@ -1146,6 +1151,29 @@ async function pruebaActualizarSola(browser) {
 }
 
 // Pantalla de ingreso (pedido del usuario, 2026-12-18): nombre de la app, soporte por WhatsApp con mensaje listo, instrucciones y versión
+// Demostración (igual que la Caja): ?demo=1, días que quedan y bloqueo a los 15 días
+async function pruebaDemo(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP + '?demo=1');
+  await page.waitForSelector('#pPin:not(.oculto)');
+  ok(S.demoEntradas === 1 && await page.evaluate(() => esDemo()) && (await texto(page, '#pinDemo')).includes('quedan 15 días'), 'demo guías: ?demo=1 entra sola y avisa los días');
+  await pin(page, 'Cristobal', '1234');
+  await page.click('#hMenu'); await page.waitForSelector('.menu-cab');
+  ok(!(await page.isVisible('#mTodos')) && (await texto(page, '#mSalir')).includes('Salir de la demostración'), 'demo guías: sin "cerrar sesión en todos los equipos"');
+  await page.evaluate(() => guardar(K.demo, { ini: Date.now() - 15 * 864e5 - 1000 }));
+  await page.goto(URL_APP + '?demo=1'); await page.waitForSelector('#pBloqueo:not(.oculto)');
+  ok((await texto(page, '#bloqueoTit')) === 'Tu prueba terminó' && (await page.getAttribute('#demoWsp', 'href')).includes('wa.me/56932973931') && S.demoEntradas === 1,
+     'demo guías: a los 15 días se bloquea, ofrece contratar y no vuelve a entrar');
+  await page.click('#demoCuenta'); await page.waitForSelector('#pLogin:not(.oculto)');
+  await ingresar(page); await page.goto(URL_APP + '?demo=1'); await page.waitForSelector('#pPin:not(.oculto)');
+  ok(await page.evaluate(() => !esDemo()) && S.demoEntradas === 1, 'demo guías: una cuenta real abierta no se cambia por la demo');
+  ok(!errores.length || console.log(errores), 'demo guías: sin errores en la página');
+  await ctx.close();
+}
+
 async function pruebaCobranza(browser) {
   // Cobranza de consignaciones (Guías 1.20): pendientes por cliente, más de 30 días, marcar pagada y estado de cuenta por WhatsApp
   const S = nuevoServidor();
@@ -1452,7 +1480,7 @@ async function pruebaVersion(browser) {
     await pruebaPinServidor(browser);
     await pruebaSeguridad(browser);
     await pruebaSinInternet(browser);
-    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaWhatsapp(browser); await pruebaCobranza(browser); await pruebaActualizarSola(browser);
+    await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaWhatsapp(browser); await pruebaCobranza(browser); await pruebaDemo(browser); await pruebaActualizarSola(browser);
     await pruebaExento(browser);
     await pruebaRespaldo(browser);
     await pruebaTema(browser);
