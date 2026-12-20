@@ -100,8 +100,16 @@ do $$ begin
   perform prueba.ok(false, 'demo: una app no reinicia todas');
 exception when others then perform prueba.ok(sqlerrm like '%permission denied%', 'demo: una app no puede llamar demo_reiniciar_todas');
 end $$;
+do $$ begin
+  perform demo_cuenta();
+  perform prueba.ok(false, 'demo: una app no lee la cuenta de la demo');
+exception when others then perform prueba.ok(sqlerrm like '%permission denied%', 'demo: una app no puede llamar demo_cuenta');
+end $$;
 reset role;
 select demo_reiniciar_todas() as nrein \gset
+select prueba.ok((demo_cuenta()->>'uid')::uuid in (select user_id from miembros where negocio_id = :'demo')
+             and (demo_cuenta()->>'email') = (select email from auth.users where id = (demo_cuenta()->>'uid')::uuid),
+                 'demo: demo_cuenta da la cuenta y el correo del negocio de demostración');
 select prueba.ok(:nrein = 1 and not exists (select 1 from usuarios where id = 'visita') and not exists (select 1 from ventas where id = 'dx2')
              and (select count(*) from pos_promos where negocio_id = :'demo') = 3,
                  'demo: el reinicio de cada noche limpia lo que hicieron los visitantes y no duplica las promociones');

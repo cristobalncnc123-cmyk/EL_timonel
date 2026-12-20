@@ -16,9 +16,8 @@ function supa(o = {}) {
   S.f = async (url, op = {}) => {
     const u = new URL(url), m = op.method || 'GET';
     S.cab.push(op.headers || {});
-    if (u.pathname === '/rest/v1/negocios') return new Response(JSON.stringify(S.demo ? [{ id: 'n-demo' }] : []));
-    if (u.pathname === '/rest/v1/miembros') return new Response(JSON.stringify(u.searchParams.get('negocio_id') === 'eq.n-demo' ? [{ user_id: 'u1' }] : []));
-    if (u.pathname === '/auth/v1/admin/users/u1' && m === 'GET') return new Response(JSON.stringify({ id: 'u1', email: 'demo@x.cl' }));
+    if (u.pathname === '/rest/v1/rpc/demo_cuenta' && m === 'POST') return new Response(JSON.stringify(S.demo ? { uid: 'u1', email: 'demo@x.cl' } : null));
+    if (u.pathname.startsWith('/rest/v1/')) return new Response('{"code":"42501"}', { status: 403 });   // la clave secreta no lee tablas
     if (u.pathname === '/auth/v1/admin/users/u1' && m === 'PUT') { S.puts++; S.clave = JSON.parse(op.body).password; return new Response('{}'); }
     if (u.pathname === '/auth/v1/token') {
       S.entradas++; const b = JSON.parse(op.body);

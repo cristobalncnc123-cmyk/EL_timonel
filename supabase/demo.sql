@@ -418,6 +418,25 @@ begin
   return n;
 end $$;
 revoke all on function public.demo_reiniciar_todas() from public, anon, authenticated;
+
+-- Para la Edge Function "demo-entrar" (solo service_role: las tablas no se leen con la clave secreta, ver seguridad):
+-- la cuenta de acceso del negocio de demostración. Sin demostración, null.
+create or replace function public.demo_cuenta() returns jsonb
+language sql stable security definer set search_path = public, auth as $$
+  select jsonb_build_object('uid', m.user_id, 'email', u.email)
+    from public.negocios n
+    join public.miembros m on m.negocio_id = n.id
+    join auth.users u on u.id = m.user_id
+   where n.demo
+   order by n.id, m.creado
+   limit 1
+$$;
+revoke all on function public.demo_cuenta() from public, anon, authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.demo_cuenta() to service_role;
+  end if;
+end $$;
 do $$
 begin
   if exists (select 1 from pg_available_extensions where name = 'pg_cron') then

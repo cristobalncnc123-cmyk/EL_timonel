@@ -26,15 +26,12 @@ export async function manejar(req, env, f = fetch, sutil = crypto.subtle) {
   const k = claveSecreta(env), url = env.SUPABASE_URL;
   if (!k || !url) return responder(500, { error: 'Falta la configuración del servidor.' });
   const H = cabeceras(k);
-  const leer = async (ruta) => { const r = await f(url + ruta, { headers: H }); if (!r.ok) throw new Error('La base no respondió (' + r.status + ')'); return r.json(); };
-  const neg = await leer('/rest/v1/negocios?demo=eq.true&select=id&order=id.asc&limit=1');
-  if (!neg.length) return responder(404, { error: 'La demostración no está disponible por ahora.' });
-  const mi = await leer('/rest/v1/miembros?negocio_id=eq.' + encodeURIComponent(neg[0].id) + '&select=user_id&order=creado.asc&limit=1');
-  if (!mi.length) return responder(404, { error: 'La demostración no está disponible por ahora.' });
-  const uid = mi[0].user_id;
-  const us = await leer('/auth/v1/admin/users/' + encodeURIComponent(uid));
-  const email = us && (us.email || (us.user && us.user.email));
-  if (!email) return responder(404, { error: 'La demostración no está disponible por ahora.' });
+  // La cuenta de la demostración, por una función de la base (la clave secreta no lee las tablas directo)
+  const q = await f(url + '/rest/v1/rpc/demo_cuenta', { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: '{}' });
+  if (!q.ok) throw new Error('La base no respondió (' + q.status + ')');
+  const cta = await q.json();
+  const uid = cta && cta.uid, email = cta && cta.email;
+  if (!uid || !email) return responder(404, { error: 'La demostración no está disponible por ahora.' });
   const password = await claveDemo(k, uid, sutil);
   const entrar = () => f(url + '/auth/v1/token?grant_type=password', {
     method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
