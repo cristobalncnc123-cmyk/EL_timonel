@@ -537,6 +537,9 @@ begin
   if v_v.estado = 'anulada' then
     raise exception 'La venta N° % ya estaba anulada.', v_v.numero using errcode = '22023';
   end if;
+  if coalesce(v_v.devuelto, 0) > 0 then
+    raise exception 'La venta N° % tiene devoluciones: en vez de anularla, devuelve los productos que faltan.', v_v.numero using errcode = '22023';
+  end if;
 
   update public.ventas
      set estado = 'anulada', anul_t = now(), anul_us = p_us, anul_mot = p_mot, srv = public.ahora_ms(),
@@ -700,6 +703,43 @@ alter table public.pos_cierres add column if not exists rev_esperado numeric(14,
 alter table public.pos_cierres add column if not exists rev_contado  numeric(14, 2);
 alter table public.pos_cierres add column if not exists rev_nota     text;
 
+-- Devoluciones parciales (Caja 1.42, pedido del usuario, 2026-12-20): se devuelven algunos productos de una venta.
+-- La plata sale SIEMPRE en efectivo de la caja donde se hace (y la resta el cierre de ese turno); si la venta fue fiada,
+-- primero se descuenta de la deuda del cliente y en efectivo sale solo lo que sobre. El stock vuelve. Sin plazo.
+-- Un vendedor necesita el PIN de un administrador. Se escriben solo con pos_devolver.
+create table if not exists public.pos_devoluciones (
+  id         text primary key,                    -- UUID creado en el equipo: reintentar no duplica
+  negocio_id text not null references public.negocios(id),
+  numero     bigint not null,                     -- N° de devolución, correlativo por negocio
+  venta_id   text not null,
+  venta_num  bigint,
+  t          timestamptz not null default now(),
+  caja       text not null default 'principal',   -- donde se hizo (de ahí sale el efectivo)
+  cierre_id  text references public.pos_cierres(id),
+  monto      numeric(14, 0) not null check (monto > 0),   -- total devuelto
+  efectivo   numeric(14, 0) not null default 0,   -- lo que salió de la caja
+  fiado      numeric(14, 0) not null default 0,   -- lo que se descontó de la deuda
+  exento     numeric(14, 0) not null default 0,
+  items      jsonb not null default '[]'::jsonb,  -- [{n, pid, nom, cant, monto}]
+  mot        text,
+  us         text,
+  us_nom     text,
+  aut        text,                                 -- administrador que autorizó
+  aut_nom    text,
+  srv        bigint not null default 0,
+  unique (negocio_id, numero)
+);
+create index if not exists devol_venta    on public.pos_devoluciones (venta_id);
+create index if not exists devol_abiertas on public.pos_devoluciones (negocio_id, caja) where cierre_id is null;
+create index if not exists devol_cierre   on public.pos_devoluciones (cierre_id);
+alter table public.pos_devoluciones enable row level security;
+drop policy if exists devol_ver on public.pos_devoluciones;
+create policy devol_ver on public.pos_devoluciones for select to authenticated using (negocio_id = public.mi_negocio());
+revoke all on public.pos_devoluciones from anon, authenticated;
+grant select on public.pos_devoluciones to authenticated;
+alter table public.ventas      add column if not exists devuelto numeric(14, 0) not null default 0;   -- suma de sus devoluciones
+alter table public.venta_items add column if not exists devuelto numeric(14, 3) not null default 0;   -- cantidad devuelta de la línea
+
 create table if not exists public.pos_cajas (
   negocio_id text not null default public.mi_negocio() references public.negocios(id),
   id         text not null,
@@ -743,9 +783,13 @@ language sql stable security definer set search_path = public as $$
      where negocio_id = p_neg and estado = 'anulada' and cierre_id is not null
        and cierre_id is distinct from p_cierre and anul_cierre_id is not distinct from p_cierre
        and (p_cierre is not null or coalesce(anul_caja, caja) = p_caja)
+  ),
+  dp as (   -- devoluciones parciales hechas en este turno de esta caja
+    select * from public.pos_devoluciones
+     where negocio_id = p_neg and cierre_id is not distinct from p_cierre and (p_cierre is not null or caja = p_caja)
   )
   select jsonb_build_object(
-    'desde',         least((select min(t) from v), (select min(anul_t) from dev), (select min(t) from m)),
+    'desde',         least((select min(t) from v), (select min(anul_t) from dev), (select min(t) from m), (select min(t) from dp)),
     'ventas',        (select count(*) from ok),
     'total',         (select coalesce(sum(total), 0) from ok),
     'exento',        (select coalesce(sum(exento), 0) from ok),
@@ -754,9 +798,15 @@ language sql stable security definer set search_path = public as $$
     'anulado_total', (select coalesce(sum(total), 0) from v where estado = 'anulada'),
     'por_medio',     coalesce((select jsonb_object_agg(medio, jsonb_build_object('ventas', c, 'total', s))
                                  from (select medio, count(*) c, sum(total) s from ok group by medio) x), '{}'::jsonb),
-    'devoluciones',          (select count(*) from dev),
-    'devoluciones_total',    (select coalesce(sum(total), 0) from dev),
-    'devoluciones_efectivo', (select coalesce(sum(total), 0) from dev where medio = 'efectivo'),
+    'devoluciones',          (select count(*) from dev) + (select count(*) from dp),
+    'devoluciones_total',    (select coalesce(sum(total), 0) from dev) + (select coalesce(sum(monto), 0) from dp),
+    'devoluciones_efectivo', (select coalesce(sum(total), 0) from dev where medio = 'efectivo') + (select coalesce(sum(efectivo), 0) from dp),
+    'parciales',     (select count(*) from dp),
+    'parciales_total', (select coalesce(sum(monto), 0) from dp),
+    'parciales_efectivo', (select coalesce(sum(efectivo), 0) from dp),
+    'devs',          coalesce((select jsonb_agg(jsonb_build_object('id', id, 'numero', numero, 'venta_num', venta_num, 'monto', monto,
+                                 'efectivo', efectivo, 'fiado', fiado, 'mot', mot, 'us_nom', us_nom, 'aut_nom', aut_nom, 't', t) order by t)
+                                 from dp), '[]'::jsonb),
     'ingresos',      (select coalesce(sum(monto), 0) from m where tipo = 'ingreso'),
     'egresos',       (select coalesce(sum(monto), 0) from m where tipo = 'egreso'),
     'proveedores',   (select coalesce(sum(monto), 0) from m where motivo = 'proveedor'),
@@ -1002,6 +1052,7 @@ begin
   update public.ventas set anul_cierre_id = v_id
    where negocio_id = v_neg and estado = 'anulada' and anul_cierre_id is null and coalesce(anul_caja, caja) = v_caja;
   update public.caja_movs set cierre_id = v_id where negocio_id = v_neg and caja = v_caja and cierre_id is null;
+  update public.pos_devoluciones set cierre_id = v_id where negocio_id = v_neg and caja = v_caja and cierre_id is null;
 
   v_d   := public.pos_caja_datos(v_neg, v_caja, v_id);
   v_esp := v_fondo + (v_d->>'efectivo')::numeric - (v_d->>'devoluciones_efectivo')::numeric
@@ -1465,6 +1516,9 @@ begin
   if v_m.id is null or v_m.tipo <> 'abono' then
     raise exception 'Ese abono no existe.' using errcode = '22023';
   end if;
+  if v_m.medio = 'devolucion' then
+    raise exception 'Ese abono es una devolución de productos: no se puede anular.' using errcode = '22023';
+  end if;
   if v_m.anulado then
     return to_jsonb(v_m) || jsonb_build_object('saldo', public.fiado_saldo(v_neg, v_m.cliente));
   end if;
@@ -1491,5 +1545,162 @@ revoke all on function public.fiado_saldos(), public.fiado_cliente_guardar(jsonb
                        public.fiado_abono_anular(jsonb) from public, anon;
 grant execute on function public.fiado_saldos(), public.fiado_cliente_guardar(jsonb), public.fiado_abonar(jsonb),
                           public.fiado_abono_anular(jsonb) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- DEVOLUCIONES PARCIALES (ver la tabla pos_devoluciones)
+--   select pos_devolver('{"id":"<uuid>","venta_id":"…","us":"u2","pase":"…","aut_pase":"<pase del admin>",
+--                         "mot":"Vencido","caja":"principal","items":[{"n":1,"cant":1}]}');
+--   Cada línea devuelve su parte de lo que de verdad se pagó (con el descuento y las promociones repartidos
+--   en proporción); la última devolución que completa la venta devuelve justo lo que faltaba.
+-- ---------------------------------------------------------------------
+create or replace function public.pos_devolver(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg   text := public.mi_negocio();
+  v_id    text := nullif(trim(p->>'id'), '');
+  v_mot   text := left(nullif(trim(p->>'mot'), ''), 200);
+  v_caja  text := left(coalesce(nullif(trim(p->>'caja'), ''), 'principal'), 40);
+  v_yo    public.usuarios;
+  v_pu    public.usuarios;
+  v_aut   text; v_aut_nom text;
+  v_v     public.ventas;
+  v_it    public.venta_items;
+  v_r     public.pos_devoluciones;
+  x       jsonb;
+  v_q     numeric;
+  v_bruto numeric;
+  v_m     numeric;
+  v_monto numeric := 0;
+  v_exe   numeric := 0;
+  v_items jsonb := '[]'::jsonb;
+  v_vistos int[] := '{}';
+  v_fi    numeric := 0;
+  v_efe   numeric;
+  v_hay   numeric;
+  v_saldo numeric;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  if not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  if v_id is null then
+    raise exception 'Falta el id de la devolución.' using errcode = '22023';
+  end if;
+  -- Reintento (se cortó internet): devuelve la misma devolución
+  select * into v_r from public.pos_devoluciones where id = v_id;
+  if found then
+    if v_r.negocio_id <> v_neg then
+      raise exception 'Ese id de devolución ya existe.' using errcode = '22023';
+    end if;
+    return to_jsonb(v_r) || '{"repetida": true}'::jsonb;
+  end if;
+  v_yo := public.pase_exigir(p->>'us', p->>'pase', false);
+  -- Autoriza un administrador: él mismo, o con su pase (o, en modo transición, su id)
+  if v_yo.rol = 'admin' then
+    v_aut := v_yo.id; v_aut_nom := v_yo.nom;
+  elsif nullif(p->>'aut_pase', '') is not null then
+    v_pu := public.pase_usuario(p->>'aut_pase');
+    if v_pu.id is not null and v_pu.rol = 'admin' then v_aut := v_pu.id; v_aut_nom := v_pu.nom; end if;
+  elsif not coalesce((select estricto from public.seguridad_ajustes where id = 1), false) then
+    select id, nom into v_aut, v_aut_nom from public.usuarios
+     where negocio_id = v_neg and rol = 'admin' and not coalesce(del, false) and id = nullif(p->>'aut', '');
+  end if;
+  if v_aut is null then
+    raise exception 'Una devolución necesita la autorización de un administrador.' using errcode = '42501';
+  end if;
+  if v_mot is null then
+    raise exception 'Indica el motivo de la devolución.' using errcode = '22023';
+  end if;
+
+  select * into v_v from public.ventas where id = p->>'venta_id' and negocio_id = v_neg for update;
+  if not found then
+    raise exception 'La venta no existe.' using errcode = '22023';
+  end if;
+  if v_v.estado <> 'ok' then
+    raise exception 'La venta N° % está anulada: no se puede devolver.', v_v.numero using errcode = '22023';
+  end if;
+  if jsonb_typeof(p->'items') <> 'array' or jsonb_array_length(p->'items') = 0 then
+    raise exception 'Elige qué productos se devuelven.' using errcode = '22023';
+  end if;
+  select coalesce(sum(subtotal), 0) into v_bruto from public.venta_items where venta_id = v_v.id;
+
+  for x in select * from jsonb_array_elements(p->'items') loop
+    select * into v_it from public.venta_items where venta_id = v_v.id and n = (x->>'n')::int for update;
+    if not found then
+      raise exception 'Esa línea no es de la venta N° %.', v_v.numero using errcode = '22023';
+    end if;
+    if v_it.n = any(v_vistos) then
+      raise exception 'Una línea viene repetida.' using errcode = '22023';
+    end if;
+    v_vistos := v_vistos || v_it.n;
+    v_q := nullif(x->>'cant', '')::numeric;
+    if v_q is null or v_q <= 0 then
+      raise exception 'Indica cuánto se devuelve de "%".', v_it.nom using errcode = '22023';
+    end if;
+    if v_q > v_it.cant - coalesce(v_it.devuelto, 0) then
+      raise exception 'De "%" quedan % por devolver.', v_it.nom, trim_scale(v_it.cant - coalesce(v_it.devuelto, 0)) using errcode = '22023';
+    end if;
+    -- su parte de lo pagado (total de la venta repartido según el subtotal de cada línea)
+    v_m := case when v_bruto > 0 and v_it.cant > 0 then round(v_it.subtotal * v_v.total / v_bruto * v_q / v_it.cant) else 0 end;
+    update public.venta_items set devuelto = coalesce(devuelto, 0) + v_q where venta_id = v_v.id and n = v_it.n;
+    v_monto := v_monto + v_m;
+    if v_it.exento then v_exe := v_exe + v_m; end if;
+    v_items := v_items || jsonb_build_object('n', v_it.n, 'pid', v_it.pid, 'nom', v_it.nom, 'cant', trim_scale(v_q), 'monto', v_m);
+    -- el stock vuelve (solo si la venta lo descontó)
+    if v_v.inv and v_it.pid is not null then
+      update public.productos
+         set stock = coalesce(stock, 0) + trim_scale(v_q * coalesce(v_it.pack, 1)),
+             u     = greatest(coalesce(u, 0) + 1, public.ahora_ms())
+       where id = v_it.pid and negocio_id = v_neg;
+      if found then
+        perform public.inv_movimiento(v_neg, v_it.pid, v_it.nom, v_it.cod, round(v_it.pre / coalesce(v_it.pack, 1)), 'entrada',
+                                      v_q * coalesce(v_it.pack, 1), 'devolución', 'Devolución venta N° ' || v_v.numero || ': ' || v_mot,
+                                      v_yo.id);
+      end if;
+    end if;
+  end loop;
+  -- ¿Ya se devolvió todo? Entonces devuelve justo lo que faltaba (sin diferencias por redondeo)
+  if not exists (select 1 from public.venta_items where venta_id = v_v.id and cant > coalesce(devuelto, 0)) then
+    v_monto := v_v.total - coalesce(v_v.devuelto, 0);
+  end if;
+  v_monto := least(v_monto, v_v.total - coalesce(v_v.devuelto, 0));
+  v_exe := least(v_exe, v_monto);
+  if v_monto <= 0 then
+    raise exception 'Esos productos no tienen nada que devolver (se pagaron $0).' using errcode = '22023';
+  end if;
+
+  -- Fiado: primero se descuenta de lo que debe el cliente
+  if v_v.fiado is not null then
+    v_saldo := public.fiado_saldo(v_neg, v_v.fiado);
+    v_fi := greatest(0, least(v_monto, coalesce(v_saldo, 0)));
+  end if;
+  v_efe := v_monto - v_fi;
+  if v_efe > 0 then
+    perform pg_advisory_xact_lock(hashtext('pos_cierre:' || v_neg || ':' || v_caja));
+    v_hay := public.pos_caja_efectivo(v_neg, v_caja);
+    if v_efe > v_hay then
+      raise exception 'No hay suficiente efectivo en la caja: hay % y hay que devolver %. Si hay más plata, registra primero un ingreso de efectivo.',
+        public.pesos(v_hay), public.pesos(v_efe) using errcode = '22023';
+    end if;
+  end if;
+
+  update public.ventas set devuelto = coalesce(devuelto, 0) + v_monto, srv = public.ahora_ms() where id = v_v.id;
+  insert into public.pos_devoluciones (id, negocio_id, numero, venta_id, venta_num, caja, monto, efectivo, fiado, exento, items,
+                                       mot, us, us_nom, aut, aut_nom, srv)
+  values (v_id, v_neg, public.siguiente_numero(v_neg, 'devolucion'), v_v.id, v_v.numero, v_caja, v_monto, v_efe, v_fi, v_exe, v_items,
+          v_mot, v_yo.id, v_yo.nom, v_aut, v_aut_nom, public.ahora_ms())
+  returning * into v_r;
+  if v_fi > 0 then
+    insert into public.fiado_movs (id, negocio_id, cliente, tipo, monto, medio, venta_num, caja, us, us_nom, aut, aut_nom, nota, srv)
+    values ('d:' || v_id, v_neg, v_v.fiado, 'abono', v_fi, 'devolucion', v_v.numero, v_caja, v_yo.id, v_yo.nom, v_aut, v_aut_nom,
+            'Devolución N° ' || v_r.numero || ' de la venta N° ' || v_v.numero, public.ahora_ms());
+  end if;
+  return to_jsonb(v_r) || jsonb_build_object('venta_devuelto', v_v.devuelto + v_monto, 'venta_total', v_v.total,
+                                             'saldo', case when v_v.fiado is not null then public.fiado_saldo(v_neg, v_v.fiado) end);
+end $$;
+revoke all on function public.pos_devolver(jsonb) from public, anon;
+grant execute on function public.pos_devolver(jsonb) to authenticated;
 
 commit;

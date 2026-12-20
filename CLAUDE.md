@@ -257,6 +257,16 @@ veces que alcanzan todas las cantidades. `totalCarro()`/`totalItems()` = bruto �
 `pos_cobrar` valida cada ahorro (entero ≥ 0, descuento + promos ≤ total), guarda `ventas.descuento` = descuento a mano + promos (así SII, exento, informe y cierre cuadran),
 `ventas.promo` y `ventas.promos`; la autorización es solo del descuento a mano (`verVenta` mira descuento − promo). Ticket: "Promo <nom>" por promo y "Descuento" = descuento − promo.
 Pruebas: `pruebaPromociones` y tests/sql escenario "promos".
+Devoluciones parciales (Caja 1.42, pedido del usuario, 2026-12-20: vendedor con PIN de admin, **siempre en efectivo**, sin plazo; la nota de crédito parcial del SII
+queda para la certificación): tabla `pos_devoluciones` (pos.sql: numero correlativo `devolucion`, venta_id, caja, cierre_id, monto, efectivo, fiado, exento, items [{n, pid, nom, cant,
+monto}], mot, us/aut) + `ventas.devuelto` y `venta_items.devuelto`; `pos_devolver(p)` (idempotente por id; cada línea devuelve su parte de lo pagado = subtotal × total / bruto × q / cant,
+y la que completa la venta devuelve justo lo que faltaba; venta fiada: primero descuenta de la deuda con un abono `d:<id>` medio `devolucion`, que no se anula a mano; no más efectivo
+del que hay; el stock vuelve con movimiento "devolución"). `pos_anular` no anula una venta con devoluciones. `pos_caja_datos` suma las del turno a `devoluciones*` (así el cierre
+y `en_caja` cuadran) y da `parciales`, `devs`; `pos_cerrar` les pone `cierre_id`. `pos_informe` cuenta el total y las unidades sin lo devuelto (`neto`, `totales.devuelto`).
+Caja: en `verVenta` el botón `#vDevolver` → `abrirDevolucion(v, volver)` (`#dvLista` con `[data-menos]`/`[data-mas]`/`[data-todo]` e `#dvC<n>`, `#dvMot`, `#dvTot`, `#dvHay`,
+autorización `#dvAut` como el retiro) → `verDevolucion` (comprobante `devFilas` con firma del cliente; imprime y abre el cajón en Windows). `devMonto` = el cálculo del servidor.
+`pintarDevsVenta` (`#vDevs`) lista las devoluciones de la venta; la lista de ventas marca "Devolución". Ejemplo en `demo_cargar` (hace 6 días). Pruebas: `pruebaDevoluciones` y
+tests/sql escenario "devoluciones".
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas

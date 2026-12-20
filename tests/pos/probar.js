@@ -283,7 +283,9 @@ async function conectar(page, S) {
         venta_items: (v.p.items || []).map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant) })) })).reverse());
     }
     if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: v.res.descuento || 0, promo: v.res.promo || 0, promos: v.p.promos || null, desc_aut_nom: v.res.desc_aut_nom || null, nota: v.p.nota || null, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
-      venta_items: v.p.items.map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant), pre_orig: i.pre_orig != null ? i.pre_orig : null, pre_aut_nom: i.pre_aut_nom || null })) })).reverse());
+      fiado_nom: v.p.fiado ? v.p.fiado.nom : null, devuelto: v.devuelto || 0,
+      venta_items: v.p.items.map((i, n) => ({ n: n + 1, pid: i.pid || null, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant), exento: !!i.exento, devuelto: i.devuelto || 0,
+        pre_orig: i.pre_orig != null ? i.pre_orig : null, pre_aut_nom: i.pre_aut_nom || null })) })).reverse());
     const cajaDe = v => v.p.caja || 'principal';
     const nomCaja = id => ((S.cajas || []).find(c => c.id === id) || {}).nom || (id === 'principal' ? 'Caja 1' : id);
     if (ruta === '/rest/v1/pos_cajas') return json(S.cajas || []);
@@ -315,7 +317,41 @@ async function conectar(page, S) {
       retiros: l.filter(m => m.motivo === 'retiro').reduce((a, m) => a + m.monto, 0), movs: l.map(m => Object.assign({}, m)) });
     const enCaja = caja => { const u = S.cierres.filter(c => (c.caja || 'principal') === caja).slice(-1)[0];
       const d = conMovs(turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === caja)), movsDe(caja));
-      return (u ? u.deja : 0) + d.efectivo + d.ingresos - d.egresos; };
+      return (u ? u.deja : 0) + d.efectivo + d.ingresos - d.egresos - devsDe(caja).reduce((a, x) => a + x.efectivo, 0); };
+    const devsDe = (caja, cierre) => (S.devs || []).filter(x => cierre ? x.cierre === cierre : !x.cierre && x.caja === caja);
+    const conDevs = (d, l) => Object.assign(d, { devoluciones: d.devoluciones + l.length, devoluciones_total: d.devoluciones_total + l.reduce((a, x) => a + x.monto, 0),
+      devoluciones_efectivo: d.devoluciones_efectivo + l.reduce((a, x) => a + x.efectivo, 0), parciales: l.length });
+    // Devoluciones parciales (Caja 1.42): mismo cálculo que pos_devolver
+    if (ruta === '/rest/v1/pos_devoluciones' && m === 'GET') {
+      const vid = (url.searchParams.get('venta_id') || '').replace('eq.', '');
+      return json((S.devs || []).filter(d => !vid || d.venta_id === vid).map(d => Object.assign({}, d)));
+    }
+    if (ruta === '/rest/v1/rpc/pos_devolver') {
+      const p = cuerpo.p; S.devs = S.devs || []; S.devsRecibidas = (S.devsRecibidas || []).concat([p]);
+      const ya = S.devs.find(d => d.id === p.id); if (ya) return json(Object.assign({}, ya, { repetida: true }));
+      const [yo, err] = quien(p.us, p.pase, false); if (err) return prohibido(err);
+      let aut = yo && yo.rol === 'admin' ? yo : null;
+      if (!aut && p.aut_pase) { const u = dePase(p.aut_pase); aut = u && u.rol === 'admin' ? u : null; }
+      else if (!aut && !S.estricto) aut = S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === p.aut);
+      if (!aut) return json({ code: '42501', message: 'Una devolución necesita la autorización de un administrador.' }, 403);
+      if (!p.mot) return error400('Indica el motivo de la devolución.');
+      const v = S.ventas.find(x => x.id === p.venta_id), its = v.p.items, bruto = its.reduce((a, i) => a + Math.round(i.pre * i.cant), 0), tot = v.res.total;
+      let monto = 0; const items = [];
+      for (const x of p.items) {
+        const i = its[x.n - 1];
+        if (x.cant > i.cant - (i.devuelto || 0) + 1e-9) return error400('De "' + i.nom + '" quedan ' + (i.cant - (i.devuelto || 0)) + ' por devolver.');
+        const mm = Math.round(Math.round(i.pre * i.cant) * tot / bruto * x.cant / i.cant); monto += mm;
+        items.push({ n: x.n, pid: i.pid || null, nom: i.nom, cant: x.cant, monto: mm });
+      }
+      const nuevos = its.map((i, k) => (i.devuelto || 0) + ((p.items.find(x => x.n === k + 1) || {}).cant || 0));
+      if (its.every((i, k) => nuevos[k] >= i.cant - 1e-9)) monto = tot - (v.devuelto || 0);
+      const efe = monto;
+      if (efe > enCaja(p.caja || 'principal')) return error400('No hay suficiente efectivo en la caja: hay $' + enCaja(p.caja || 'principal').toLocaleString('es-CL') + '.');
+      its.forEach((i, k) => { i.devuelto = nuevos[k]; }); v.devuelto = (v.devuelto || 0) + monto;
+      const d = { id: p.id, numero: S.devs.length + 1, venta_id: v.id, venta_num: v.res.numero, t: new Date().toISOString(), caja: p.caja || 'principal', monto, efectivo: efe, fiado: 0,
+                  items, mot: p.mot, us: yo.id, us_nom: yo.nom, aut: aut.id, aut_nom: aut.nom, cierre: null };
+      S.devs.push(d); return json(Object.assign({}, d, { venta_devuelto: v.devuelto, venta_total: tot }));
+    }
     if (ruta === '/rest/v1/rpc/pos_caja_mov') {
       const p = cuerpo.p; S.movs = S.movs || []; S.movLlamadas = (S.movLlamadas || 0) + 1;
       const ya = S.movs.find(m => m.id === p.id); if (ya) return json(Object.assign({}, ya, { repetido: true }));
@@ -347,7 +383,7 @@ async function conectar(page, S) {
       const caja = cuerpo && cuerpo.p_caja || 'principal'; S.cajaPedida = caja;
       const u = S.cierres.filter(c => (c.caja || 'principal') === caja).slice(-1)[0];
       const ids = ['principal'].concat((S.cajas || []).filter(c => !c.del).map(c => c.id));
-      return json({ caja, nom: nomCaja(caja), en_caja: enCaja(caja), abierta: conMovs(turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === caja)), movsDe(caja)),
+      return json({ caja, nom: nomCaja(caja), en_caja: enCaja(caja), abierta: conDevs(conMovs(turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === caja)), movsDe(caja)), devsDe(caja)),
                     ultimo: u ? { id: u.id, numero: u.numero, hasta: u.hasta, deja: u.deja, us_nom: u.us_nom, rev_t: u.rev_t || null, rev_us_nom: u.rev_us_nom || null,
                                   rev_esperado: u.rev_esperado, rev_contado: u.rev_contado, rev_nota: u.rev_nota || null } : null,
                     cajas: ids.map(id => ({ id, nom: nomCaja(id), abierta: turnoSimulado(S.ventas.filter(v => !v.cierre && cajaDe(v) === id)) })) });
@@ -369,10 +405,11 @@ async function conectar(page, S) {
       if (!c && (p.pase || S.estricto)) { const [, err] = quien(p.us, p.pase, false); if (err) return prohibido(err); }
       if (!c) {
         const caja = p.caja || 'principal', ab = S.ventas.filter(v => !v.cierre && cajaDe(v) === caja), lm = movsDe(caja);
-        const d = conMovs(turnoSimulado(ab), lm), esp = p.fondo + d.efectivo + d.ingresos - d.egresos;
+        const ld = devsDe(caja), d = conDevs(conMovs(turnoSimulado(ab), lm), ld), esp = p.fondo + d.efectivo - d.devoluciones_efectivo + d.ingresos - d.egresos;
+        ld.forEach(x => { x.cierre = p.id; });
         ab.forEach(v => { v.cierre = p.id; }); (S.movs || []).filter(m => !m.cierre && (m.caja || 'principal') === caja).forEach(m => { m.cierre = p.id; });
         c = { id: p.id, numero: S.cierres.length + 1, desde: d.desde, hasta: new Date().toISOString(), ventas: d.ventas, total: d.total,
-              efectivo: d.efectivo, devol_efectivo: 0, ingresos: d.ingresos, egresos: d.egresos, fondo: p.fondo, esperado: esp, contado: p.contado, diferencia: p.contado - esp,
+              efectivo: d.efectivo, devol_efectivo: d.devoluciones_efectivo, ingresos: d.ingresos, egresos: d.egresos, fondo: p.fondo, esperado: esp, contado: p.contado, diferencia: p.contado - esp,
               deja: p.deja, us: p.us, us_nom: p.us_nom, nota: p.nota || null, detalle: d, caja, caja_nom: nomCaja(caja) };
         S.cierres.push(c); S.llamadasCierre = (S.llamadasCierre || 0) + 1;
         if (S.cortarCierre) { S.cortarCierre = false; return route.abort('connectionreset'); } // se guardó, pero la respuesta no llegó
@@ -2669,6 +2706,91 @@ async function pruebaEspera(browser) {
   await ctx.close();
 }
 
+// Devoluciones parciales (Caja 1.42, pedido del usuario): devolver algunos productos; siempre en efectivo; vendedor con PIN de admin
+async function pruebaDevoluciones(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Ana', '5555');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  // El cálculo: la parte de lo pagado de cada línea (descuento repartido); al devolver todo, justo lo que faltaba
+  const dm = await page.evaluate(() => [
+    devMonto({ total: 10000, devuelto: 0, venta_items: [{ n: 1, cant: 3, subtotal: 6000 }, { n: 2, cant: 1, subtotal: 5000, exento: true }] }, { 1: 1 }),
+    devMonto({ total: 10000, devuelto: 1818, venta_items: [{ n: 1, cant: 3, subtotal: 6000, devuelto: 1 }, { n: 2, cant: 1, subtotal: 5000, exento: true }] }, { 1: 2, 2: 1 })]);
+  ok(dm[0].monto === 1818 && dm[1].monto === 8182 && dm[1].exento === 4545,
+     'devolución: 1 de 3 bebidas de una venta con descuento devuelve $1.818; el resto, justo lo que faltaba ($8.182)');
+  const tarjeta = nom => page.click('#zProductos .prod:has-text("' + nom + '")');
+  await tarjeta('Bebida Cola'); await tarjeta('Bebida Cola'); await tarjeta('Bebida Cola'); await tarjeta('Galletas Agua');
+  await page.click('#bCobrar'); await page.waitForSelector('#cOk'); await page.click('#cOk'); await page.waitForSelector('#tNueva'); await page.click('#tNueva');
+  await page.click('#hMenu'); await page.click('#mVentas'); await page.waitForSelector('#dCuerpo [data-id]');
+  await page.click('#dCuerpo [data-id]'); await page.waitForSelector('#vDevolver');
+  ok(!(await page.isVisible('#vAnular')), 'devolución: un vendedor no ve "Anular venta", pero sí "Devolver productos"');
+  await page.click('#vDevolver'); await page.waitForSelector('#dvLista');
+  await page.waitForFunction(() => /Efectivo en la caja/.test(document.getElementById('dvHay').textContent));
+  ok((await texto(page, '#dvHay')).includes('$6.960'), 'devolución: muestra el efectivo que hay en la caja');
+  await page.click('#dvOk');
+  ok((await texto(page, '#dvAv')).includes('Elige qué productos'), 'devolución: pide elegir productos');
+  await page.click('[data-mas="1"]');
+  ok((await texto(page, '#dvTot')) === '$1.990' && (await page.inputValue('#dvC1')) === '1', 'devolución: ＋ suma una unidad y muestra cuánto se devuelve');
+  await page.click('[data-mas="1"]'); await page.click('[data-mas="1"]'); await page.click('[data-mas="1"]');
+  ok((await page.inputValue('#dvC1')) === '3', 'devolución: no deja pasar de lo vendido (3)');
+  await page.click('[data-menos="1"]'); await page.click('[data-menos="1"]');
+  await page.click('#dvOk');
+  ok((await texto(page, '#dvAv')).includes('motivo'), 'devolución: pide el motivo');
+  await page.fill('#dvMot', 'Venía abierta');
+  await foto(page, 'devolucion-1-elegir');
+  await page.click('#dvOk'); await page.waitForSelector('#dvAut:not(.oculto)');
+  ok(!S.devsRecibidas, 'devolución: un vendedor necesita el PIN de un administrador antes de enviar');
+  await page.click('#dvAutQuien [data-aut]'); await page.fill('#dvAutPin', '0000'); await page.click('#dvAutOk');
+  await page.waitForFunction(() => /incorrecto/i.test(document.getElementById('dvAv').textContent));
+  ok(!S.devsRecibidas, 'devolución: con un PIN incorrecto no se hace');
+  await page.fill('#dvAutPin', '1234'); await page.click('#dvAutOk');
+  await page.waitForSelector('#dsVolver');
+  const r1 = S.devsRecibidas && S.devsRecibidas[0];
+  ok(r1 && r1.items.length === 1 && r1.items[0].n === 1 && r1.items[0].cant === 1 && r1.aut_pase && r1.mot === 'Venía abierta' && S.devs[0].aut_nom === 'Cristobal',
+     'devolución: con el PIN de la admin se envía 1 bebida, con el motivo y la autorización');
+  const papel = await texto(page, '.comp-papel');
+  ok(papel.includes('DEVOLUCIÓN N° 000001') && papel.includes('Bebida Cola') && papel.includes('$1.990') && papel.includes('Firma del cliente') && papel.includes('Cristobal'),
+     'devolución: comprobante con N°, producto, monto, quién autorizó y firma del cliente');
+  await foto(page, 'devolucion-2-comprobante');
+  await page.click('#dsVolver'); await page.waitForSelector('#vDevs .lv');
+  ok((await texto(page, '.comp-montos')).includes('−$1.990') && (await texto(page, '#vDevs')).includes('Devolución N° 1') && (await texto(page, '#vDevs')).includes('Venía abierta'),
+     'devolución: la venta muestra lo devuelto y la lista de devoluciones');
+  // Devolver el resto (Todo)
+  await page.click('#vDevolver'); await page.waitForSelector('#dvLista');
+  ok((await texto(page, '#dvLista')).includes('ya devolvió 1'), 'devolución: recuerda lo que ya se devolvió');
+  await page.click('[data-todo="1"]'); await page.click('[data-todo="2"]');
+  ok((await texto(page, '#dvTot')) === '$4.970', 'devolución: "Todo" devuelve lo que queda ($4.970)');
+  await page.fill('#dvMot', 'Se arrepintió'); await page.click('#dvOk');
+  await page.click('#dvAutQuien [data-aut]'); await page.fill('#dvAutPin', '1234'); await page.click('#dvAutOk');
+  await page.waitForSelector('#dsVolver'); await page.click('#dsVolver'); await page.waitForSelector('.comp-v');
+  await page.waitForSelector('#vDevs .lv');
+  ok(!(await page.isVisible('#vDevolver')) && S.ventas[0].devuelto === 6960, 'devolución: devuelta entera ya no ofrece devolver más');
+  ok(await page.evaluate(() => efectivoEnCaja()) === 0, 'devolución: el efectivo de la caja bajó lo devuelto ($6.960 → $0)');
+  // Sin efectivo suficiente (venta con débito: igual se devuelve en efectivo)
+  await page.click('#vVolver'); await page.waitForSelector('#dCuerpo [data-id]');
+  ok((await texto(page, '#dCuerpo')).includes('Devolución'), 'devolución: la lista de ventas marca las que tienen devolución');
+  await page.evaluate(() => cerrarVentana());
+  await tarjeta('Galletas Agua');
+  await page.click('#bCobrar'); await page.click('[data-m="debito"]'); await page.click('#cOk'); await page.waitForSelector('#tNueva'); await page.click('#tNueva');
+  await page.click('#hMenu'); await page.click('#mVentas'); await page.waitForSelector('#dCuerpo [data-id]');
+  await page.click('#dCuerpo [data-id]'); await page.click('#vDevolver'); await page.waitForSelector('#dvLista');
+  await page.waitForFunction(() => /Efectivo en la caja/.test(document.getElementById('dvHay').textContent));
+  ok((await texto(page, '#dvTot')) === '$990' && (await texto(page, '#dvHay')).includes('No alcanza'),
+     'devolución: con un solo producto viene elegido; avisa si no hay efectivo para devolver');
+  await page.fill('#dvMot', 'X'); await page.click('#dvOk');
+  ok((await texto(page, '#dvAv')).includes('No hay suficiente efectivo') && S.devs.length === 2, 'devolución: no se puede devolver más efectivo del que hay');
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.waitForTimeout(200);
+  ok(await page.evaluate(() => { const v = document.querySelector('.dev-v'); return v && v.scrollWidth <= v.clientWidth + 1 && [...document.querySelectorAll('.dv-it')].every(e => e.scrollWidth <= e.clientWidth + 1); }),
+     'devolución: en el celular la ventana no se desborda');
+  await foto(page, 'devolucion-3-celular');
+  ok(!errores.length || console.log(errores), 'devolución: sin errores en la página');
+  await ctx.close();
+}
+
 // Promociones (Caja 1.40, pedido del usuario): N por $X, lleva N paga M y combo; se aplican solas en el carro
 async function pruebaPromociones(browser) {
   const S = nuevoServidor();
@@ -3746,7 +3868,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

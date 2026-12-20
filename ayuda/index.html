@@ -72,7 +72,7 @@ footer{text-align:center;color:var(--suave);font-size:.9em;padding:0 20px 40px}
       <li><a href="#productos">Cargar productos</a></li>
       <li><a href="#vender">Vender</a></li>
       <li><a href="#efectivo">Ingresos y egresos</a></li>
-      <li><a href="#anular">Ventas del día y anular</a></li>
+      <li><a href="#anular">Ventas del día, anular y devolver</a></li>
       <li><a href="#cierre">Cierre de caja</a></li>
       <li><a href="#cajas">Varias cajas</a></li>
       <li><a href="#impresora">Impresora y cajón</a></li>
@@ -229,10 +229,13 @@ footer{text-align:center;color:var(--suave);font-size:.9em;padding:0 20px 40px}
     </section>
 
     <section id="anular">
-      <h2><span class="n">9</span>Ventas del día y anular <span class="etq caja">Caja</span></h2>
+      <h2><span class="n">9</span>Ventas del día, anular y devolver <span class="etq caja">Caja</span></h2>
       <ul>
         <li><span class="boton">Ventas del día</span> muestra cada venta con su comprobante, para volver a imprimirlo o compartirlo.</li>
         <li>Para <b>anular</b> una venta, ábrela y toca anular: lo hace un administrador con su PIN. El stock vuelve y la devolución se descuenta del efectivo.</li>
+        <li>Si el cliente devuelve <b>solo algunos productos</b>, abre la venta y toca <b>"Devolver productos"</b>: elige cuántos de cada uno con ＋ o "Todo", escribe el motivo y confirma.
+          La plata se entrega siempre en <b>efectivo</b> de esa caja (si la venta fue fiada, primero se descuenta de lo que debe el cliente), los productos vuelven al stock y el cierre lo resta.
+          Un vendedor necesita el PIN de un administrador. Sale un comprobante de la devolución para que el cliente firme.</li>
         <li><span class="boton">Informe de ventas</span> (en el Inicio o en el Menú, solo administradores, con internet): elige Hoy, Ayer, 7 días, 30 días, el mes o tus propias fechas y verás el total vendido (comparado con el periodo anterior), las ventas por día y por hora, por forma de pago, por vendedor y los productos más vendidos. <span class="boton">Descargar planilla</span> lo guarda para abrirlo en Excel.</li>
         <li><span class="boton">Respaldo de datos</span> (Menú, solo administradores): descarga una planilla de Excel con <b>todos</b> los datos del negocio (productos, ventas, cierres, clientes, guías, precios y usuarios, sin los PIN). Elige cada cuánto: en el computador se descarga solo a la carpeta Descargas; en el celular o la tablet aparece el botón "Respaldo pendiente" en el Inicio. Guarda la planilla en un pendrive, tu correo o Google Drive. También está en <b>Guías</b> (Menú → Respaldo de datos) y en el <b>Inventario</b> (Ajustes → Respaldo → Descargar planilla Excel).</li>
       </ul>

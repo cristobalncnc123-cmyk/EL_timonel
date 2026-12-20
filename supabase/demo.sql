@@ -50,7 +50,7 @@ begin
   end if;
   -- orden: primero lo que depende de otras tablas
   foreach tb in array array['venta_items', 'fiado_movs', 'fiado_clientes', 'caja_movs', 'sii_documentos', 'sii_envios', 'ventas',
-                            'pos_cierres', 'pos_botones', 'pos_promos', 'pos_cajas', 'producto_codigos', 'guia_items', 'guias', 'guia_precios_log',
+                            'pos_devoluciones', 'pos_cierres', 'pos_botones', 'pos_promos', 'pos_cajas', 'producto_codigos', 'guia_items', 'guias', 'guia_precios_log',
                             'guia_precios', 'clientes', 'guia_config', 'auditoria', 'movimientos', 'productos', 'usuario_pases',
                             'usuario_intentos', 'usuarios', 'familias', 'correlativos'] loop
     if to_regclass('public.' || tb) is not null then
@@ -127,6 +127,7 @@ declare
   v_cli   text[] := '{}';
   v_g     text; v_gtot numeric; v_gnum_d bigint := 0; v_gnum_c bigint := 0; v_gtipo text;
   v_n_ventas int := 0;
+  v_dv    record; v_di record; v_dm numeric;
 begin
   select zona into v_zona from public.negocios where id = p_neg;
   if v_zona is null then
@@ -253,6 +254,32 @@ begin
       end if;
     end loop;
 
+    -- Devolución parcial de ejemplo (Caja 1.42): hace 6 días devolvieron 1 unidad de una venta en efectivo
+    if d = 6 and to_regclass('public.pos_devoluciones') is not null then
+      select v.id, v.numero, v.total, v.t, (select sum(subtotal) from public.venta_items i where i.venta_id = v.id) bruto into v_dv
+        from public.ventas v
+       where v.negocio_id = p_neg and v.estado = 'ok' and v.medio = 'efectivo' and v.cierre_id is null and v.fiado is null
+         and (select count(*) from public.venta_items i where i.venta_id = v.id and i.pid is not null and i.cant >= 1 and coalesce(i.pack, 1) = 1) >= 2
+       order by v.t desc limit 1;
+      if v_dv.id is not null then
+        select * into v_di from public.venta_items i
+         where i.venta_id = v_dv.id and i.pid is not null and i.cant >= 1 and coalesce(i.pack, 1) = 1 order by i.n limit 1;
+        v_dm := round(v_di.subtotal * v_dv.total / v_dv.bruto / v_di.cant);
+        update public.venta_items vi set devuelto = 1 where vi.venta_id = v_dv.id and vi.n = v_di.n;
+        update public.ventas set devuelto = v_dm where id = v_dv.id;
+        insert into public.pos_devoluciones (id, negocio_id, numero, venta_id, venta_num, t, caja, monto, efectivo, fiado, exento, items,
+                                             mot, us, us_nom, aut, aut_nom, srv)
+        values (gen_random_uuid()::text, p_neg, 1, v_dv.id, v_dv.numero, v_dv.t + interval '1 hour', 'principal', v_dm, v_dm, 0,
+                case when v_di.exento then v_dm else 0 end,
+                jsonb_build_array(jsonb_build_object('n', v_di.n, 'pid', v_di.pid, 'nom', v_di.nom, 'cant', 1, 'monto', v_dm)),
+                'Venía en mal estado', v_us[2], v_usn[2], v_us[1], v_usn[1], v_ms);
+        insert into public.movimientos (id, t, pid, nom, cod, pre, tipo, cant, mot, nota, us, negocio_id)
+        values (gen_random_uuid()::text, (extract(epoch from v_dv.t + interval '1 hour') * 1000)::bigint, v_di.pid, v_di.nom, v_di.cod, v_di.pre,
+                'entrada', 1, 'devolución', 'Devolución venta N° ' || v_dv.numero || ': Venía en mal estado', v_us[2], p_neg);
+        insert into public.correlativos (negocio_id, tipo, ultimo) values (p_neg, 'devolucion', 1);
+      end if;
+    end if;
+
     -- egresos de la caja: pago al proveedor del pan cada 2 días, un retiro los sábados
     if d % 2 = 0 then
       insert into public.caja_movs (id, negocio_id, caja, tipo, motivo, monto, proveedor, nota, us, us_nom, t, srv)
@@ -273,6 +300,9 @@ begin
       update public.ventas set cierre_id = v_cid where negocio_id = p_neg and caja = 'principal' and cierre_id is null;
       update public.ventas set anul_cierre_id = v_cid where negocio_id = p_neg and estado = 'anulada' and anul_cierre_id is null;
       update public.caja_movs set cierre_id = v_cid where negocio_id = p_neg and caja = 'principal' and cierre_id is null;
+      if to_regclass('public.pos_devoluciones') is not null then
+        update public.pos_devoluciones set cierre_id = v_cid where negocio_id = p_neg and caja = 'principal' and cierre_id is null;
+      end if;
       v_d := public.pos_caja_datos(p_neg, 'principal', v_cid);
       v_esp := 20000 + (v_d->>'efectivo')::numeric - (v_d->>'devoluciones_efectivo')::numeric + (v_d->>'ingresos')::numeric - (v_d->>'egresos')::numeric;
       v_dif := case when random() < 0.12 then (array[-1000, -500, 500, 2000])[1 + floor(random() * 4)::int] else 0 end;

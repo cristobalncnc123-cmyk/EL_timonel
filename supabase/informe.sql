@@ -43,9 +43,12 @@ begin
   with v as (
     select *, (t at time zone v_zona) lt from public.ventas
      where negocio_id = v_neg and t >= v_ini and t < v_fin and (v_caja is null or caja = v_caja)
-  ), ok as (select * from v where estado = 'ok'),
+  ), ok as (select v.*, v.total - coalesce(v.devuelto, 0) neto from v where estado = 'ok'),   -- neto: sin lo devuelto (Caja 1.42)
   it as (
-    select i.*, coalesce(i.pack, 1) pk from public.venta_items i join ok on ok.id = i.venta_id
+    select i.venta_id, i.pid, i.nom, i.cod, i.exento, i.cant - coalesce(i.devuelto, 0) cant,
+           case when i.cant > 0 then round(i.subtotal * (i.cant - coalesce(i.devuelto, 0)) / i.cant) else i.subtotal end subtotal,
+           coalesce(i.pack, 1) pk
+      from public.venta_items i join ok on ok.id = i.venta_id
   ), prod as (
     -- un producto (pid) junta sus ventas sueltas y en pack; las ventas rápidas (sin producto) se juntan por nombre
     select k.pid, coalesce(pr.nom, k.nom) nom, coalesce(pr.cod, k.cod) cod, k.unidades, k.total, k.ventas
@@ -54,14 +57,15 @@ begin
               from it group by 1, 2) k
       left join public.productos pr on pr.negocio_id = v_neg and pr.id = k.pid and k.pid <> ''
   ), ant as (
-    select count(*) c, coalesce(sum(total), 0) s from public.ventas
+    select count(*) c, coalesce(sum(total - coalesce(devuelto, 0)), 0) s from public.ventas
      where negocio_id = v_neg and estado = 'ok' and t >= v_aini and t < v_ini and (v_caja is null or caja = v_caja)
   )
   select jsonb_build_object(
     'desde', v_desde, 'hasta', v_hasta, 'dias', v_dias, 'caja', v_caja,
     'totales', jsonb_build_object(
       'ventas',    (select count(*) from ok),
-      'total',     (select coalesce(sum(total), 0) from ok),
+      'total',     (select coalesce(sum(neto), 0) from ok),
+      'devuelto',  (select coalesce(sum(devuelto), 0) from ok),
       'exento',    (select coalesce(sum(exento), 0) from ok),
       'descuento', (select coalesce(sum(descuento), 0) from ok),
       'unidades',  (select coalesce(sum(cant * pk), 0) from it),
@@ -70,21 +74,21 @@ begin
     'anterior', (select jsonb_build_object('desde', v_desde - v_dias, 'hasta', v_desde - 1, 'ventas', c, 'total', s) from ant),
     'por_dia', (select jsonb_agg(jsonb_build_object('d', d::date, 'ventas', coalesce(x.c, 0), 'total', coalesce(x.s, 0)) order by d)
                   from generate_series(v_desde::timestamp, v_hasta::timestamp, interval '1 day') d
-                  left join (select lt::date dia, count(*) c, sum(total) s from ok group by 1) x on x.dia = d::date),
+                  left join (select lt::date dia, count(*) c, sum(neto) s from ok group by 1) x on x.dia = d::date),
     'por_hora', (select jsonb_agg(jsonb_build_object('h', h, 'ventas', coalesce(x.c, 0), 'total', coalesce(x.s, 0)) order by h)
                    from generate_series(0, 23) h
-                   left join (select extract(hour from lt)::int hr, count(*) c, sum(total) s from ok group by 1) x on x.hr = h),
+                   left join (select extract(hour from lt)::int hr, count(*) c, sum(neto) s from ok group by 1) x on x.hr = h),
     'por_medio', coalesce((select jsonb_agg(jsonb_build_object('medio', medio, 'ventas', c, 'total', s) order by s desc)
-                             from (select medio, count(*) c, sum(total) s from ok group by medio) x), '[]'::jsonb),
+                             from (select medio, count(*) c, sum(neto) s from ok group by medio) x), '[]'::jsonb),
     'por_vendedor', coalesce((select jsonb_agg(jsonb_build_object('us', us, 'nom', nom, 'ventas', c, 'total', s, 'descuento', dsc) order by s desc)
                                 from (select coalesce(ok.us, '') us,
                                              coalesce((select nom from public.usuarios u where u.negocio_id = v_neg and u.id = ok.us), max(ok.us_nom), 'Sin nombre') nom,
-                                             count(*) c, sum(total) s, sum(descuento) dsc
+                                             count(*) c, sum(neto) s, sum(descuento) dsc
                                         from ok group by coalesce(ok.us, ''), ok.us) x), '[]'::jsonb),
     'por_caja', coalesce((select jsonb_agg(jsonb_build_object('caja', caja, 'nom', nom, 'ventas', c, 'total', s) order by s desc)
                             from (select ok.caja, coalesce((select nom from public.pos_cajas k where k.negocio_id = v_neg and k.id = ok.caja),
                                                            case when ok.caja = 'principal' then 'Caja 1' else ok.caja end) nom,
-                                         count(*) c, sum(total) s from ok group by ok.caja) x), '[]'::jsonb),
+                                         count(*) c, sum(neto) s from ok group by ok.caja) x), '[]'::jsonb),
     'productos', coalesce((select jsonb_agg(to_jsonb(x) order by x.total desc)
                              from (select * from prod order by total desc, nom limit 300) x), '[]'::jsonb),
     'productos_n', (select count(*) from prod),

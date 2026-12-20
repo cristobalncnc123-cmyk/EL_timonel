@@ -621,6 +621,17 @@ kbd{font:600 .72em/1 system-ui,sans-serif;border:1px solid var(--bd);border-bott
 .mv-cab .mv-ic svg{width:24px;height:24px}
 .mv-cab h2 small{display:block;background:none;padding:0;font-size:.68em;font-weight:500;margin-top:.15em}
 .mv-hay{display:flex;align-items:center;gap:.5em;flex-wrap:wrap}
+.dev-v{max-width:640px}
+.dv-lista{display:flex;flex-direction:column;gap:.4em;margin:.6em 0}
+.dv-it{display:flex;align-items:center;gap:.6em;flex-wrap:wrap;background:var(--card2);border-radius:14px;padding:.55em .7em}
+.dv-it .lv-d{flex:1 1 12em;min-width:0}.dv-it .lv-d small{display:block;color:var(--mut)}
+.dv-it.dv-nada{opacity:.6}
+.dv-c{display:flex;align-items:center;gap:.3em;flex:none}
+.dv-c .ib{display:inline-flex;align-items:center;justify-content:center;width:40px;min-width:40px;height:40px;padding:0;border-radius:12px;font-size:1.15em;font-weight:700;line-height:1}
+.dv-c input{width:4.2em;text-align:center;margin:0;font-weight:700}
+.dv-c .dv-todo{min-height:40px;padding:.3em .7em;border-radius:12px;font-size:.9em;white-space:nowrap}
+.dv-tot{margin:.7em 0}.dv-tot b{display:block;font-size:2.1em;line-height:1.2}.dv-tot small{display:block;opacity:.9}
+.txt-mal{color:var(--mal,#c62828)}
 .mv-mot button{display:inline-flex;align-items:center;justify-content:center;gap:.4em}
 input.mv-monto{font-size:1.6em;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
 [data-tema=oscuro] .mv-cab .mv-ic{background:var(--card2)}
@@ -901,7 +912,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.41';
+const VERSION = '1.42';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -3382,7 +3393,7 @@ const RESP_TABLAS = [
   ['Productos', 'productos', 'id'], ['Otros códigos', 'producto_codigos', 'cod'], ['Familias', 'familias', 'nombre'],
   ['Usuarios', 'rpc:usuario_lista', ''], ['Ventas', 'ventas', 'id'], ['Detalle de ventas', 'venta_items', 'venta_id,n'],
   ['Cierres de caja', 'pos_cierres', 'id'], ['Ingresos y egresos', 'caja_movs', 'id'], ['Cajas', 'pos_cajas', 'id'],
-  ['Botones rápidos', 'pos_botones', 'id'], ['Promociones', 'pos_promos', 'id'], ['Fiado: clientes', 'fiado_clientes', 'id'], ['Fiado: movimientos', 'fiado_movs', 'id'],
+  ['Botones rápidos', 'pos_botones', 'id'], ['Promociones', 'pos_promos', 'id'], ['Devoluciones', 'pos_devoluciones', 'id'], ['Fiado: clientes', 'fiado_clientes', 'id'], ['Fiado: movimientos', 'fiado_movs', 'id'],
   ['Movimientos de stock', 'movimientos', 'id'], ['Clientes', 'clientes', 'id'],
   ['Guías', 'guias', 'id'], ['Detalle de guías', 'guia_items', 'guia_id,n'], ['Precios de guías', 'guia_precios', 'lista,cod'],
   ['Historial de precios', 'guia_precios_log', 'id'], ['Datos de las guías', 'guia_config', 'negocio_id'], ['Auditoría', 'auditoria', 'id'],
@@ -3584,7 +3595,7 @@ async function abrirVentas(dia) {
     const [a, m, d] = dia.split('-').map(Number), ini = new Date(a, m - 1, d), fin = new Date(a, m - 1, d + 1);
     const [res, ventas] = await Promise.all([
       rpc('pos_resumen', { p_desde: dia }),
-      api('ventas?select=id,numero,t,total,descuento,promo,promos,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
+      api('ventas?select=id,numero,t,total,descuento,promo,promos,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,us_nom,estado,anul_mot,devuelto,venta_items(n,pid,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom,devuelto)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
     ]);
     if (!$('dDia') || $('dDia').value !== dia) return;   // se cerró la ventana o se cambió el día
     if (sii && ventas.length) {   // boletas electrónicas de esas ventas (el timbre para reimprimir)
@@ -3600,7 +3611,7 @@ async function abrirVentas(dia) {
     html += '<div class="dos-col"><div>' + resumenHero(res) + '</div><div>' + ivaResumenHTML(res.total, res.exento) + '</div></div>';
     html += ventas.length ? '<div class="titulo">Comprobantes (' + ventas.length + ')</div><div class="lista-ventas lv">' + ventas.map(v =>
       '<button data-id="' + v.id + '" class="' + (v.estado === 'anulada' ? 'anulada' : '') + '"><span class="lv-h">' + new Date(v.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + '</span>' +
-      '<span class="lv-d"><b>N° ' + v.numero + '</b>' + (v.estado === 'anulada' ? ' <em class="pill mal">Anulada</em>' : '') + '<small>' + esc(MEDIOS[v.medio] || v.medio) + (v.us_nom ? ' · ' + esc(v.us_nom) : '') + (v.bol ? ' · 🧾 Boleta ' + v.bol.folio : '') + (v.nc ? ' · NC ' + v.nc.folio : '') + '</small></span>' +
+      '<span class="lv-d"><b>N° ' + v.numero + '</b>' + (v.estado === 'anulada' ? ' <em class="pill mal">Anulada</em>' : '') + (Number(v.devuelto) > 0 ? ' <em class="pill ambar">Devolución</em>' : '') + '<small>' + esc(MEDIOS[v.medio] || v.medio) + (v.us_nom ? ' · ' + esc(v.us_nom) : '') + (v.bol ? ' · 🧾 Boleta ' + v.bol.folio : '') + (v.nc ? ' · NC ' + v.nc.folio : '') + '</small></span>' +
       '<b class="lv-t">' + plata(v.total) + '</b></button>').join('') + '</div>'
       : '<div class="vacio">' + vacioX('recibo', 'No hay ventas este día', dia === hoyISO() ? 'Cuando cobres, cada venta aparece aquí con su comprobante.' : 'Elige otra fecha arriba.',
           dia === hoyISO() ? [['dVender', 'Ir a vender', 1]] : []) + '</div>';
@@ -3627,20 +3638,25 @@ function verVenta(v, dia, volverA) {
   const faltaNota = v.estado === 'anulada' && v.bol && !v.nc;
   const notaTxt = v.estado === 'anulada' && v.bol ? '<div class="' + (v.nc ? 'aut-ok' : 'aviso') + '">' + (v.nc ? '🧾 Boleta anulada con la nota de crédito N° ' + v.nc.folio : '⚠ Falta la nota de crédito que anula la boleta N° ' + v.bol.folio) + '</div>' : '';
   const anul = v.estado === 'anulada';
+  const quedaDev = !anul && (v.venta_items || []).some(i => Number(i.cant) - Number(i.devuelto || 0) > 0) && Number(v.devuelto || 0) < Number(v.total);
   // Mismo diseño que el comprobante al cobrar: a la izquierda estado, total y acciones; a la derecha el papel.
   ventana('<div class="comp"><div class="comp-lado">' +
     '<div class="comp-est ' + (anul ? 'mal' : 'bien') + '"><i class="i">' + ico(anul ? 'alerta' : 'recibo') + '</i>' +
       '<div><h2>' + (v.bol ? 'Boleta N° ' + v.bol.folio + ' · Venta N° ' + v.numero : 'Comprobante N° ' + v.numero) + '</h2><small>' +
       (anul ? 'Anulada · ' : '') + fechaHora(v.t) + ' · ' + esc(MEDIOS[v.medio] || v.medio || '') + (v.fiado_nom ? ': ' + esc(v.fiado_nom) : '') + (v.us_nom ? ' · ' + esc(v.us_nom) : '') + '</small></div></div>' +
-    '<div class="comp-montos"><div><span>Total</span><b>' + plata(v.total) + '</b></div></div>' +
-    autTxt + preTxt + notaTxt + '<div class="aviso" id="vAviso"></div>' +
+    '<div class="comp-montos"><div><span>Total</span><b>' + plata(v.total) + '</b></div>' +
+      (Number(v.devuelto) > 0 ? '<div><span>Devuelto</span><b class="txt-mal">−' + plata(v.devuelto) + '</b></div>' : '') + '</div>' +
+    autTxt + preTxt + notaTxt + '<div id="vDevs"></div><div class="aviso" id="vAviso"></div>' +
     '<div class="botones comp-bot"><button class="pri" id="vVolver">' + (volverA ? 'Volver' : 'Volver a las ventas') + '</button>' +
       (puedeBoleta ? '<button id="vBoleta">🧾 Emitir boleta</button>' : '') + (faltaNota && esAdmin() ? '<button id="vNota">🧾 Emitir nota de crédito</button>' : '') +
       '<div class="comp-acc"><button id="vImagen">' + ico('imagen') + ' Imagen</button><button id="vPDF">' + ico('pdf') + ' PDF</button>' +
       (nativo() ? '' : '<button id="vImprimir">' + ico('imprimir') + ' Imprimir</button>') + '</div>' +
-      (!anul && esAdmin() ? '<button class="peligro" id="vAnular">Anular venta</button>' : '') + '</div>' +
+      (quedaDev ? '<button id="vDevolver">' + ico('entra') + ' Devolver productos</button>' : '') +
+      (!anul && esAdmin() && !(Number(v.devuelto) > 0) ? '<button class="peligro" id="vAnular">Anular venta</button>' : '') + '</div>' +
     '</div><div class="comp-papel">' + ticketHTML(datos) + '</div></div>', 'ancha comp-v');
   $('vVolver').onclick = volver;
+  if ($('vDevolver')) $('vDevolver').onclick = () => abrirDevolucion(v, () => verVenta(v, dia, volverA));
+  if (Number(v.devuelto) > 0) pintarDevsVenta(v);
   if ($('vBoleta')) $('vBoleta').onclick = async () => {
     $('vBoleta').disabled = true;
     try {
@@ -3677,6 +3693,185 @@ function verVenta(v, dia, volverA) {
       }
       volver();
     };
+  };
+}
+
+// ---------- devoluciones parciales (Caja 1.42, pedido del usuario) ----------
+// Se devuelven algunos productos de una venta: la plata sale siempre en efectivo de esta caja (si la venta fue fiada,
+// primero se descuenta de la deuda), el stock vuelve, sin plazo. Un vendedor necesita el PIN de un administrador.
+// pos_devolver (pos.sql) calcula el monto igual que devMonto: la parte de lo pagado de cada línea (descuento y promociones
+// repartidos en proporción); si con esto se devuelve todo, justo lo que faltaba.
+function devMonto(v, sel) {
+  const it = v.venta_items || [], bruto = it.reduce((a, i) => a + Number(i.subtotal), 0), tot = Number(v.total), ya = Number(v.devuelto || 0);
+  let m = 0, exe = 0;
+  for (const i of it) {
+    const q = Number(sel[i.n] || 0); if (!(q > 0)) continue;
+    const x = bruto > 0 && Number(i.cant) > 0 ? Math.round(Number(i.subtotal) * tot / bruto * q / Number(i.cant)) : 0;
+    m += x; if (i.exento) exe += x;
+  }
+  const todo = it.length && it.every(i => Number(i.cant) - Number(i.devuelto || 0) - Number(sel[i.n] || 0) <= 1e-9);
+  if (todo && it.some(i => Number(sel[i.n] || 0) > 0)) m = tot - ya;
+  return { monto: Math.max(0, Math.min(m, tot - ya)), exento: Math.min(exe, m) };
+}
+const cantTxt = q => String(Math.round(Number(q) * 1000) / 1000).replace('.', ',');
+const esKilo = i => (productos.p[i.pid] || {}).uni === 'kilo' || (productos.p[i.pid] || {}).uni === 'litro' || Math.round(Number(i.cant)) !== Number(i.cant);
+async function pintarDevsVenta(v) {
+  try {
+    const l = await api('pos_devoluciones?select=*&venta_id=eq.' + encodeURIComponent(v.id) + '&order=numero.asc');
+    if (!$('vDevs') || !l.length) return;
+    $('vDevs').innerHTML = '<div class="titulo">Devoluciones</div><div class="lista-ventas lv">' + l.map(d =>
+      '<button data-dev="' + esc(d.id) + '"><span class="lv-h">' + new Date(d.t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' }) + '</span>' +
+      '<span class="lv-d"><b>Devolución N° ' + d.numero + '</b><small>' + esc((d.items || []).map(i => cantTxt(i.cant) + ' ' + i.nom).join(', ')) + ' · ' + esc(d.mot || '') +
+      (d.aut_nom ? ' · autorizó ' + esc(d.aut_nom) : '') + '</small></span><b class="lv-t">−' + plata(d.monto) + '</b></button>').join('') + '</div>';
+    $('vDevs').querySelectorAll('[data-dev]').forEach(b => b.onclick = () => verDevolucion(l.find(d => d.id === b.dataset.dev), v, () => verVenta(v)));
+  } catch (e) { /* sin internet: solo se ve el total devuelto */ }
+}
+function abrirDevolucion(v, volver) {
+  const id = uuid(), admins = usuarios.filter(u => !u.del && u.rol === 'admin'), it = (v.venta_items || []).slice().sort((a, b) => a.n - b.n);
+  let aut = esAdmin() ? { id: usuario.id, nom: usuario.nom } : null, autSel = admins.length === 1 ? admins[0].id : null, autFallas = 0, autEspera = 0;
+  let hay = null; const sel = {};
+  const queda = i => Math.max(0, Number(i.cant) - Number(i.devuelto || 0));
+  ventana('<div class="v-cab mv-cab t-ambar"><i class="mv-ic">' + ico('entra') + '</i><h2>Devolver productos<small class="mut">Venta N° ' + v.numero + ' · ' + plata(v.total) + ' · ' + fechaHora(v.t) + '</small></h2></div>' +
+    '<p class="mut v-intro">Elige qué devuelve el cliente. La plata se entrega en efectivo de esta caja' + (v.fiado_nom ? ' (como fue fiado, primero se descuenta de lo que debe ' + esc(v.fiado_nom) + ')' : '') + ' y los productos vuelven al stock.</p>' +
+    '<div class="estado mv-hay" id="dvHay">Revisando el efectivo de la caja…</div>' +
+    '<div class="lista-ventas dv-lista" id="dvLista">' + it.map(i => {
+      const q = queda(i), k = esKilo(i);
+      return '<div class="dv-it' + (q > 0 ? '' : ' dv-nada') + '" data-n="' + i.n + '"><span class="lv-d"><b>' + esc(i.nom) + '</b><small>Vendió ' + cantTxt(i.cant) + ' × ' + plata(i.pre) +
+        (Number(i.devuelto) > 0 ? ' · ya devolvió ' + cantTxt(i.devuelto) : '') + '</small></span>' +
+        (q > 0 ? '<span class="dv-c"><button type="button" class="ib" data-menos="' + i.n + '" aria-label="Menos">−</button>' +
+          '<input id="dvC' + i.n + '" inputmode="decimal" autocomplete="off" value="0" data-max="' + q + '" data-kilo="' + (k ? 1 : 0) + '" aria-label="Cantidad a devolver de ' + esc(i.nom) + '">' +
+          '<button type="button" class="ib" data-mas="' + i.n + '" aria-label="Más">＋</button><button type="button" class="dv-todo" data-todo="' + i.n + '">Todo (' + cantTxt(q) + ')</button></span>'
+          : '<span class="pill gris">Devuelto</span>') + '</div>';
+    }).join('') + '</div>' +
+    '<label for="dvMot">Motivo</label><input id="dvMot" maxlength="200" autocomplete="off" placeholder="Ej.: venía en mal estado">' +
+    '<div class="cobro-tot dv-tot"><span>A devolver</span><b id="dvTot">$0</b><small id="dvTotTx"></small></div>' +
+    '<div id="dvAut" class="aut oculto"><div class="titulo">Autorización de la devolución</div><div class="mut">Un administrador debe autorizar la devolución con su PIN.</div>' +
+    '<div class="aut-quien" id="dvAutQuien"></div><div class="fila"><input id="dvAutPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN del administrador">' +
+    '<button type="button" class="pri" id="dvAutOk" style="flex:none">Autorizar</button></div></div><div id="dvAutListo" class="aut-ok oculto"></div>' +
+    '<div class="aviso" id="dvAv"></div>' +
+    '<div class="botones cobro-bot"><button id="dvNo">Volver</button><button class="pri" id="dvOk">Devolver</button></div>', 'ancha cobro-v dev-v');
+  const leerSel = () => { it.forEach(i => { const e = $('dvC' + i.n); if (e) { const q = leerNum(e.value); sel[i.n] = q > 0 ? Math.min(q, Number(e.dataset.max)) : 0; } }); };
+  const pintar = () => {
+    leerSel();
+    const r = devMonto(v, sel), efe = r.monto;
+    $('dvTot').textContent = plata(r.monto);
+    $('dvTotTx').textContent = v.fiado_nom ? 'Se descuenta primero de la deuda de ' + v.fiado_nom + '; en efectivo sale lo que sobre.' : r.monto > 0 ? 'En efectivo' : '';
+    if (hay != null) {
+      const falta = !v.fiado_nom && efe > hay;
+      $('dvHay').className = 'estado mv-hay' + (falta ? ' mal' : '');
+      $('dvHay').innerHTML = ico('billete') + ' Efectivo en la caja: <b>' + plata(hay) + '</b>' + (falta ? '<br>No alcanza para devolver ' + plata(efe) + '.' : '');
+    }
+    $('dvOk').textContent = 'Devolver' + (r.monto > 0 ? ' ' + plata(r.monto) : '');
+    $('dvAutListo').classList.toggle('oculto', !(aut && !esAdmin()));
+    $('dvAutListo').textContent = aut ? '✓ Devolución autorizada por ' + aut.nom : '';
+    if (aut) $('dvAut').classList.add('oculto');
+    return r;
+  };
+  const poner = (n, q) => { const e = $('dvC' + n); if (!e) return; const mx = Number(e.dataset.max); q = Math.max(0, Math.min(mx, Math.round(q * 1000) / 1000)); e.value = cantTxt(q); pintar(); };
+  $('dvLista').onclick = ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const n = b.dataset.menos || b.dataset.mas || b.dataset.todo, e = n && $('dvC' + n); if (!e) return;
+    const paso = e.dataset.kilo === '1' ? 0.1 : 1, q = leerNum(e.value) || 0;
+    poner(n, b.dataset.todo ? Number(e.dataset.max) : q + (b.dataset.mas ? paso : -paso));
+  };
+  $('dvLista').oninput = pintar;
+  $('dvMot').oninput = () => { $('dvAv').textContent = ''; };
+  $('dvLista').addEventListener('change', ev => { const e = ev.target; if (e.id && e.id.startsWith('dvC')) poner(e.id.slice(3), leerNum(e.value) || 0); });
+  $('dvNo').onclick = volver;
+  const pedirAut = () => {
+    $('dvAut').classList.remove('oculto');
+    $('dvAutQuien').innerHTML = admins.map(u => '<button type="button" data-aut="' + esc(u.id) + '" class="' + (u.id === autSel ? 'sel' : '') + '">' + esc(u.nom) + '</button>').join('');
+    $('dvAutQuien').querySelectorAll('[data-aut]').forEach(b => b.onclick = () => { autSel = b.dataset.aut; pedirAut(); $('dvAutPin').focus(); });
+    $('dvAutPin').focus();
+  };
+  $('dvAutOk').onclick = async () => {
+    if (Date.now() < autEspera) return $('dvAv').textContent = 'Demasiados intentos. Espera unos segundos.';
+    const a = admins.find(u => u.id === autSel);
+    if (!a) return $('dvAv').textContent = 'Elige el administrador que autoriza';
+    const pin = $('dvAutPin').value; $('dvAutPin').value = '';
+    $('dvAutOk').disabled = true; const x = await autorizar(a, pin); $('dvAutOk').disabled = false;
+    if (x.id) { autFallas = 0; aut = { id: a.id, nom: a.nom, pase: x.pase }; $('dvAv').textContent = ''; pintar(); $('dvOk').click(); }
+    else {
+      autFallas++;
+      if (autFallas >= 3) { autFallas = 0; autEspera = Date.now() + 30000; $('dvAv').textContent = 'PIN incorrecto. Espera 30 segundos.'; }
+      else $('dvAv').textContent = x.error;
+      $('dvAutPin').focus();
+    }
+  };
+  $('dvAutPin').onkeydown = e => { if (e.key === 'Enter') $('dvAutOk').click(); };
+  $('dvOk').onclick = async () => {
+    const r = pintar(), mot = $('dvMot').value.trim();
+    $('dvAv').textContent = '';
+    const items = it.filter(i => sel[i.n] > 0).map(i => ({ n: i.n, cant: sel[i.n] }));
+    if (!items.length) return $('dvAv').textContent = 'Elige qué productos devuelve (con ＋ o "Todo").';
+    if (!(r.monto > 0)) return $('dvAv').textContent = 'Esos productos se pagaron $0: no hay nada que devolver.';
+    if (!mot) { $('dvAv').textContent = 'Escribe el motivo de la devolución.'; return $('dvMot').focus(); }
+    if (!v.fiado_nom && hay != null && r.monto > hay) return $('dvAv').textContent = 'No hay suficiente efectivo en la caja: hay ' + plata(hay) + '. Si hay más plata, registra primero un ingreso de efectivo.';
+    if (!aut) return pedirAut();
+    const p = { id, venta_id: v.id, caja: cajaAct().id, mot, items, us: usuario && usuario.id };
+    if (!esAdmin()) { p.aut = aut.id; const ap = aut.pase || paseDe(aut.id); if (ap) p.aut_pase = ap; }
+    $('dvOk').disabled = true;
+    let d;
+    try { d = await rpc('pos_devolver', { p: conPase(p) }); }
+    catch (e) {
+      $('dvAv').textContent = e instanceof ErrorRed ? 'Sin internet: la devolución necesita conexión. Vuelve a intentarlo cuando haya internet.' : 'No se registró: ' + e.message;
+      $('dvOk').disabled = false; return;
+    }
+    v.devuelto = Number(v.devuelto || 0) + Number(d.monto);
+    for (const x of d.items || []) { const i = (v.venta_items || []).find(y => y.n === x.n); if (i) i.devuelto = Number(i.devuelto || 0) + Number(x.cant); }
+    cargarDatos().catch(() => {});
+    toast('✔ Devolución N° ' + d.numero + ': ' + (Number(d.efectivo) > 0 ? 'entrega ' + plata(d.efectivo) + ' en efectivo' : 'descontado de la deuda'), 5000);
+    if (escritorio()) {
+      const ai = ajustesImp();
+      if (ai.cajon && Number(d.efectivo) > 0) abrirCajon(true);
+      if (ai.auto) imprimirDirecto(devFilas(d, v), { aviso: false });
+    }
+    verDevolucion(d, v, volver);
+  };
+  pintar(); $('dvMot').focus();
+  if (it.length === 1 && queda(it[0]) > 0 && !esKilo(it[0])) poner(it[0].n, Math.min(1, queda(it[0])));
+  efectivoEnCaja().then(h => { hay = h; if ($('dvHay')) pintar(); }).catch(e => {
+    if ($('dvHay')) $('dvHay').textContent = e instanceof ErrorRed ? '⚠ Sin internet: la devolución necesita conexión.' : '⚠ No se pudo revisar el efectivo: ' + e.message;
+  });
+}
+// Comprobante de la devolución (para el cliente y para firmar): mismo formato que los tickets
+function devFilas(d, v) {
+  const n = (negocio && negocio.negocio) || {}, F = [];
+  F.push({ k: 'c', s: n.nombre || 'El Timonel', neg: 1, g: 1.15 }); if (n.rut) F.push({ k: 'c', s: 'RUT ' + n.rut });
+  F.push({ k: 'hr' }); F.push({ k: 'c', s: 'DEVOLUCIÓN N° ' + String(d.numero).padStart(6, '0'), neg: 1 });
+  F.push({ k: 'c', s: 'De la venta N° ' + (d.venta_num || (v && v.numero) || '') + (v && v.t ? ' del ' + fechaHora(v.t) : '') });
+  F.push({ k: 'c', s: fechaHora(d.t || Date.now()) + ' · ' + (listaCajas().find(c => c.id === d.caja) || cajaAct()).nom });
+  F.push({ k: 'hr' }); F.push({ k: 'i', cab: 1, q: 'Cant.', s: 'Descripción', b: 'Total' });
+  for (const i of d.items || []) F.push({ k: 'i', q: cantTxt(i.cant), s: i.nom, b: plata(i.monto) });
+  F.push({ k: 'hr' });
+  F.push({ k: 'box', a: 'DEVUELTO', b: plata(d.monto) });
+  if (Number(d.fiado) > 0) F.push({ k: 'l', a: 'Descontado de la deuda', b: plata(d.fiado) });
+  if (Number(d.efectivo) > 0) F.push({ k: 'l', a: 'Entregado en efectivo', b: plata(d.efectivo) });
+  if (v && v.fiado_nom) F.push({ k: 'l', a: 'Cliente', b: v.fiado_nom });
+  if (d.saldo != null) F.push({ k: 'l', a: 'Total que debe', b: plata(d.saldo) });
+  F.push({ k: 'l', a: 'Motivo', b: d.mot || '' });
+  F.push({ k: 'l', a: 'Atendió', b: d.us_nom || '' });
+  if (d.aut_nom && d.aut_nom !== d.us_nom) F.push({ k: 'l', a: 'Autorizó', b: d.aut_nom });
+  F.push({ k: 'hr' }); F.push({ k: 't', s: ' ' }); F.push({ k: 'c', s: '______________________' }); F.push({ k: 'c', s: 'Firma del cliente' });
+  return F;
+}
+function verDevolucion(d, v, volver) {
+  const F = devFilas(d, v), base = 'Devolucion-' + String(d.numero).padStart(6, '0');
+  ventana('<div class="comp"><div class="comp-lado">' +
+    '<div class="comp-est bien"><i class="i">' + ico('entra') + '</i><div><h2>Devolución N° ' + d.numero + '</h2><small>Venta N° ' + (d.venta_num || v.numero) + ' · ' + fechaHora(d.t || Date.now()) + '</small></div></div>' +
+    '<div class="comp-montos"><div><span>Devuelto</span><b>' + plata(d.monto) + '</b></div>' +
+      (Number(d.efectivo) > 0 ? '<div class="vu"><span>En efectivo</span><b>' + plata(d.efectivo) + '</b></div>' : '') +
+      (Number(d.fiado) > 0 ? '<div><span>Descontado de la deuda</span><b>' + plata(d.fiado) + '</b></div>' : '') + '</div>' +
+    '<div class="botones comp-bot"><button class="pri" id="dsVolver">Volver a la venta</button>' +
+      '<div class="comp-acc"><button id="dsImagen">' + ico('imagen') + ' Imagen</button><button id="dsPDF">' + ico('pdf') + ' PDF</button>' +
+      (nativo() ? '' : '<button id="dsImprimir">' + ico('imprimir') + ' Imprimir</button>') + '</div></div>' +
+    '</div><div class="comp-papel">' + filasHTML(F) + '</div></div>', 'ancha comp-v');
+  $('dsVolver').onclick = volver;
+  $('dsImagen').onclick = e => compartirFilas(F, base, 'png', e.currentTarget);
+  $('dsPDF').onclick = e => compartirFilas(F, base, 'pdf', e.currentTarget);
+  if ($('dsImprimir')) $('dsImprimir').onclick = e => {
+    if (escritorio()) return imprimirDirecto(F, { boton: e.currentTarget });
+    $('impresion').innerHTML = filasHTML(F); window.print();
   };
 }
 
@@ -4357,7 +4552,7 @@ async function verCajaTurno(d) {
   $('tcVolver').onclick = () => abrirTodasCajas();
   $('tcCierres').onclick = () => abrirCierres(d.caja === cajaAct().id ? undefined : d.caja);
   try {
-    const l = await api('ventas?select=id,numero,t,total,descuento,promo,promos,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom)' +
+    const l = await api('ventas?select=id,numero,t,total,descuento,promo,promos,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,us_nom,estado,anul_mot,devuelto,venta_items(n,pid,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom,devuelto)' +
       '&caja=eq.' + encodeURIComponent(d.caja) + '&cierre_id=is.null&order=numero.desc&limit=200');
     if (!$('tcVentas')) return;
     $('tcVentas').className = l.length ? 'lista-ventas lv' : 'vacio';

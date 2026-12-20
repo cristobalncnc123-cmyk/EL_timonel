@@ -114,6 +114,11 @@ select prueba.ok(:nrein = 1 and not exists (select 1 from usuarios where id = 'v
              and (select count(*) from pos_promos where negocio_id = :'demo') = 3,
                  'demo: el reinicio de cada noche limpia lo que hicieron los visitantes y no duplica las promociones');
 select prueba.ok((select count(*) from productos where negocio_id = :'real') = 1, 'demo: el reinicio solo toca las demostraciones');
+select prueba.ok((select count(*) from pos_devoluciones where negocio_id = :'demo' and cierre_id is not null) = 1
+             and (select count(*) from ventas where negocio_id = :'demo' and devuelto > 0) = 1
+             and (select sum(diferencia) from pos_cierres where negocio_id = :'demo'
+                   and (detalle->>'parciales')::int = 1) is not null,
+                 'demo: trae una devolución parcial de ejemplo, dentro de un cierre, sin repetirse al reiniciar');
 
 -- Reiniciar: borra lo agregado y vuelve a cargar; el cliente real no se toca
 set role authenticated;
