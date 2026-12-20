@@ -162,6 +162,13 @@ def cajas(base):
     return resultados(psql(base, "-f", os.path.join(AQUI, "cajas.sql")).stderr)
 
 
+def promos(base):
+    for _ in range(2):  # dos veces: el script se puede repetir sin daño
+        for f in ("nucleo.sql", "seguridad.sql", "pos.sql"):
+            archivo(base, os.path.join(SQL, f))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "promos.sql")).stderr)
+
+
 def dos_cajas(base):
     """20 cobros al mismo tiempo sobre el mismo producto (varias cajas)."""
     from concurrent.futures import ThreadPoolExecutor
@@ -204,6 +211,7 @@ if __name__ == "__main__":
     ok &= escenario("informe", informe)
     ok &= escenario("seguridad", seguridad)
     ok &= escenario("cajas", cajas)
+    ok &= escenario("promos", promos)
     ok &= escenario("estricta", estricta)
     ok &= escenario("sii", sii)
     ok &= escenario("versiones", versiones)

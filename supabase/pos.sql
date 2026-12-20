@@ -118,6 +118,45 @@ create policy del_negocio on public.pos_botones for all to authenticated
 revoke all on public.pos_botones from anon, authenticated;
 grant select, insert, update on public.pos_botones to authenticated;   -- no delete: se borran con del = true
 
+-- Promociones de la Caja (pedido del usuario, Caja 1.40). Las configura un administrador y la Caja las aplica sola en el carro:
+--   n_por      N unidades (de cualquiera de los productos de "prods", mezclados) por $precio      (ej.: 3 bebidas por $5.000)
+--   lleva_paga lleva N, paga M (las N−M más baratas de cada grupo van gratis)                    (ej.: lleva 3, paga 2)
+--   combo      un combo de productos distintos, cada uno con su cantidad, por $precio            (ej.: pan + leche por $2.500)
+-- prods = [{ pid, cant }] (cant solo cuenta en combo). Sin fechas: activa = interruptor.
+create table if not exists public.pos_promos (
+  id          text primary key,
+  negocio_id  text not null default public.mi_negocio() references public.negocios(id),
+  nom         text not null,
+  tipo        text not null check (tipo in ('n_por', 'lleva_paga', 'combo')),
+  n           int,
+  m           int,
+  precio      numeric(14, 0),
+  prods       jsonb not null default '[]'::jsonb,
+  activa      boolean not null default true,
+  orden       int  not null default 0,
+  u           bigint not null default 0,
+  del         boolean not null default false,
+  srv         bigint not null default 0
+);
+create index if not exists pos_promos_negocio_srv on public.pos_promos (negocio_id, srv);
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.pos_promos'::regclass and tgname = 'nucleo_sello') then
+    create trigger nucleo_sello before insert or update on public.pos_promos
+      for each row execute function public.nucleo_sello();
+  end if;
+end $$;
+alter table public.pos_promos enable row level security;
+drop policy if exists del_negocio on public.pos_promos;
+create policy del_negocio on public.pos_promos for all to authenticated
+  using (negocio_id = public.mi_negocio()) with check (negocio_id = public.mi_negocio());
+revoke all on public.pos_promos from anon, authenticated;
+grant select, insert, update on public.pos_promos to authenticated;    -- no delete: se borran con del = true
+-- Lo que ahorró la venta con promociones (ya incluido en ventas.descuento, que es descuento a mano + promociones)
+-- y el detalle [{ id, nom, veces, ahorro }]
+alter table public.ventas add column if not exists promo numeric(14, 2) not null default 0;
+alter table public.ventas add column if not exists promos jsonb;
+
 -- ---------------------------------------------------------------------
 -- 2. Seguridad: el teléfono solo LEE ventas de su negocio.
 -- ---------------------------------------------------------------------
@@ -209,6 +248,9 @@ declare
   v_sub     numeric;
   v_total   numeric := 0;
   v_desc    numeric := round(coalesce(nullif(p->>'descuento', '')::numeric, 0));  -- descuento a toda la venta ($)
+  v_promo   numeric := 0;                  -- ahorro de las promociones (lo calcula la Caja; se guarda dentro del descuento)
+  v_promos  jsonb := '[]'::jsonb;
+  v_pr      jsonb;
   v_nota    text := left(nullif(trim(p->>'nota'), ''), 200);
   v_aut     text;
   v_aut_nom text;
@@ -255,7 +297,7 @@ begin
     if v_ex.negocio_id <> v_neg then
       raise exception 'Id de venta inválido.' using errcode = '22023';
     end if;
-    return jsonb_build_object('id', v_ex.id, 'numero', v_ex.numero, 'total', v_ex.total, 'descuento', v_ex.descuento,
+    return jsonb_build_object('id', v_ex.id, 'numero', v_ex.numero, 'total', v_ex.total, 'descuento', v_ex.descuento, 'promo', v_ex.promo,
                               'vuelto', v_ex.vuelto, 't', v_ex.t, 'inv', v_ex.inv, 'exento', v_ex.exento,
                               'repetida', true, 'alertas', '[]'::jsonb,
                               'fiado', case when v_ex.fiado is null then null
@@ -290,7 +332,27 @@ begin
   if v_desc > v_total then
     raise exception 'El descuento (%) es mayor que el total (%).', v_desc, v_total using errcode = '22023';
   end if;
-  v_total := v_total - v_desc;
+  -- Promociones (Caja 1.40): [{ id, nom, veces, ahorro }]; cada ahorro es un entero de 0 o más y la suma con el descuento
+  -- no puede pasar el total. No necesitan autorización (las configuró un administrador).
+  if jsonb_typeof(p->'promos') = 'array' then
+    if jsonb_array_length(p->'promos') > 50 then
+      raise exception 'Demasiadas promociones en una venta.' using errcode = '22023';
+    end if;
+    for v_pr in select * from jsonb_array_elements(p->'promos') loop
+      if coalesce(nullif(v_pr->>'ahorro', '')::numeric, -1) < 0 or (v_pr->>'ahorro')::numeric <> round((v_pr->>'ahorro')::numeric) then
+        raise exception 'Promoción no válida en "%".', coalesce(v_pr->>'nom', '?') using errcode = '22023';
+      end if;
+      if (v_pr->>'ahorro')::numeric > 0 then
+        v_promo := v_promo + (v_pr->>'ahorro')::numeric;
+        v_promos := v_promos || jsonb_build_array(jsonb_build_object('id', left(v_pr->>'id', 40), 'nom', left(coalesce(v_pr->>'nom', 'Promoción'), 80),
+                                                                     'veces', greatest(1, coalesce(nullif(v_pr->>'veces', '')::int, 1)), 'ahorro', (v_pr->>'ahorro')::numeric));
+      end if;
+    end loop;
+  end if;
+  if v_desc + v_promo > v_total then
+    raise exception 'El descuento y las promociones (%) son más que el total (%).', v_desc + v_promo, v_total using errcode = '22023';
+  end if;
+  v_total := v_total - v_desc - v_promo;
 
   -- Quién autorizó el descuento: un administrador del negocio (el que lo indica la app,
   -- o el mismo vendedor si es administrador). Si no, queda vacío (sin autorizar).
@@ -350,9 +412,10 @@ begin
 
   insert into public.ventas (id, negocio_id, numero, t, total, descuento, desc_aut, desc_aut_nom, medio, recibido, vuelto, us, us_nom, nota, inv, srv, caja,
                              fiado, fiado_nom)
-  values (v_id, v_neg, v_num, v_t, v_total, v_desc, v_aut, v_aut_nom, v_medio, v_rec, v_vuelto,
+  values (v_id, v_neg, v_num, v_t, v_total, v_desc + v_promo, v_aut, v_aut_nom, v_medio, v_rec, v_vuelto,
           p->>'us', p->>'us_nom', v_nota, v_inv, public.ahora_ms(),
           left(coalesce(nullif(trim(p->>'caja'), ''), 'principal'), 40), v_fcli, v_fnom);
+  if v_promo > 0 then update public.ventas set promo = v_promo, promos = v_promos where id = v_id; end if;
   if v_fcli is not null and v_total > 0 then
     insert into public.fiado_movs (id, negocio_id, cliente, tipo, monto, venta_id, venta_num, caja, us, us_nom, aut, aut_nom, t, srv)
     values ('v:' || v_id, v_neg, v_fcli, 'cargo', v_total, v_id, v_num,
@@ -430,10 +493,10 @@ begin
 
   -- parte exenta del total: el descuento se reparte en proporción entre lo afecto y lo exento
   if v_exsub > 0 then
-    v_exento := case when v_total + v_desc > 0 then round(v_exsub * v_total / (v_total + v_desc)) else 0 end;
+    v_exento := case when v_total + v_desc + v_promo > 0 then round(v_exsub * v_total / (v_total + v_desc + v_promo)) else 0 end;
     update public.ventas set exento = v_exento where id = v_id;
   end if;
-  return jsonb_build_object('id', v_id, 'numero', v_num, 'total', v_total, 'descuento', v_desc, 'desc_aut_nom', v_aut_nom, 'vuelto', v_vuelto,
+  return jsonb_build_object('id', v_id, 'numero', v_num, 'total', v_total, 'descuento', v_desc + v_promo, 'promo', v_promo, 'desc_aut_nom', v_aut_nom, 'vuelto', v_vuelto,
                             't', v_t, 'inv', v_inv, 'repetida', false, 'alertas', v_alertas, 'exento', v_exento,
                             'fiado', case when v_fcli is null then null
                                           else jsonb_build_object('cliente', v_fcli, 'nom', v_fnom, 'saldo', v_fsaldo,

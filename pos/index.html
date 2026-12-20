@@ -145,6 +145,18 @@ div.cod-fila{padding:.5em 1em;border:1px dashed var(--bd);border-radius:12px}
 .item .cant button{min-height:38px;min-width:38px;padding:0;font-size:1.2em}
 .item .cant output{min-width:2.6em;text-align:center;font-weight:600}
 .item .sub{min-width:5.2em;text-align:right;font-weight:600}
+.item.promo{background:color-mix(in srgb,var(--ok) 9%,transparent);border-radius:10px;border-bottom:0;margin:.2em 0;color:var(--ok)}
+.item.promo .nom{cursor:default}.item.promo .nom b{display:flex;align-items:center;gap:.35em}.item.promo .nom span{color:var(--ok)}
+.item.promo .ico{width:1.05em;height:1.05em}
+.cobro-promo{display:block;margin-top:.15em;color:var(--ok);font-weight:600;font-size:.92em}
+.pr-sel{display:flex;flex-direction:column;gap:.35em;margin:.4em 0}
+.pr-sel .pr-it{display:flex;align-items:center;gap:.5em;padding:.4em .6em;border:1px solid var(--bd);border-radius:10px;background:var(--card2)}
+.pr-sel .pr-it b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.pr-sel .pr-it input{width:4.2em;min-height:34px;text-align:center}
+.pr-sel .pr-it button{width:auto;min-height:34px;margin:0;padding:.2em .6em}
+.pr-res{display:flex;flex-direction:column;gap:.25em;max-height:14em;overflow:auto}
+.pr-res button{text-align:left;justify-content:flex-start;min-height:38px;margin:0}
+.pill.ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
 .pie-carro{padding:1em;border-top:1px solid var(--bd)}
 .total{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:.6em}
 .total b{font-size:1.8em}
@@ -533,6 +545,7 @@ button.enlace.cobro-extra{text-decoration:none;font-weight:600;padding:.8em 0 .1
 .buscar-v svg.ico{position:absolute;left:.85em;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none}
 .buscar-v input{padding-left:2.6em;margin:0}
 .lista-ventas.lp{margin-top:.7em;max-height:58vh;overflow:auto;padding:.1em .2em}
+.lista-ventas .vx-bot button.pri{background:var(--acc);color:var(--acc-tx);border-color:var(--acc);box-shadow:none;justify-content:center}
 .lista-ventas.lp button{align-items:center;gap:.8em;padding:.55em .8em;border-radius:12px;background:var(--card);border:1px solid var(--bd);box-shadow:var(--sombra2);margin-bottom:.4em}
 .lp .ini{flex:none;width:36px;height:36px;border-radius:10px;background:var(--acc-suave);color:var(--acc);display:grid;place-items:center;font-style:normal;font-weight:700}
 .lp .lp-d{flex:1;min-width:0}.lp .lp-d>b{display:block;font-weight:600}
@@ -882,7 +895,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.39';
+const VERSION = '1.40';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -902,7 +915,7 @@ pintarSoporte();
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1',
-            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1', sii: 'pos.sii.v1', masv: 'pos.masv.v1', espera: 'pos.espera.v1', letra: 'pos.letra.v1', fiado: 'pos.fiado.v1', etiq: 'pos.etiq.v1', guia: 'pos.guia.v1' };
+            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1', sii: 'pos.sii.v1', masv: 'pos.masv.v1', espera: 'pos.espera.v1', letra: 'pos.letra.v1', fiado: 'pos.fiado.v1', etiq: 'pos.etiq.v1', guia: 'pos.guia.v1', promos: 'pos.promos.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
 const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro', fiado: 'Fiado' };
 const TECLA_MEDIO = { F1: 'efectivo', F2: 'debito', F3: 'credito', F4: 'transferencia' };
@@ -971,6 +984,7 @@ let tok = null, tokVence = 0;          // token de acceso: solo en memoria
 let negocio = leer(K.neg, null);       // { negocio:{…}, modulos:[…] }
 let productos = leer(K.prod, { cur: 0, p: {} });
 let botones = leer(K.bot, []);
+let promos = leer(K.promos, []);   // promociones (Caja 1.40): las configura un admin, se aplican solas en el carro
 let usuarios = leer(K.us, []);
 let usuario = leer(K.usr, null);       // { id, nom, rol }
 let carro = leer(K.carro, []);
@@ -1214,6 +1228,8 @@ async function cargarDatos(todo) {
     guardar(K.us, usuarios); usuariosDeNube = true;
     botones = await api('pos_botones?select=*&del=eq.false&order=orden.asc,nom.asc');
     guardar(K.bot, botones);
+    try { promos = await api('pos_promos?select=*&del=eq.false&order=orden.asc,nom.asc'); guardar(K.promos, promos); if (carro.length) pintarCarro(); }
+    catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin promociones */ }
     try { cajas = await api('pos_cajas?select=id,nom,del'); guardar(K.cajas, cajas); if (!$('pVenta').classList.contains('oculto')) pintarCabecera(); }
     catch (e) { /* base aún sin cajas: se usa la principal */ }
     // Precios de pack de las Guías (enlazados a un producto): también se venden en la Caja
@@ -1624,7 +1640,65 @@ function codigoLeido(cod) {
 }
 
 // ---------- carro ----------
-const totalCarro = () => carro.reduce((s, i) => s + Math.round(i.pre * i.cant), 0);
+// Promociones (Caja 1.40, pedido del usuario): n_por = N unidades por $precio, lleva_paga = lleva N paga M, combo = productos distintos por $precio.
+// Cuentan solo las líneas con producto, sin pack, por unidad y sin precio cambiado. Cada unidad entra en una sola promoción
+// (en el orden de la lista). Devuelve { ahorro, lista: [{ id, nom, veces, ahorro }] }; el servidor guarda el ahorro dentro del descuento.
+function calcPromos(items, lista) {
+  const act = (lista || promos || []).filter(p => p && !p.del && p.activa !== false);
+  const res = { ahorro: 0, lista: [] };
+  if (!act.length || !items || !items.length) return res;
+  const unis = [];   // { pid, pre, usada }
+  for (const i of items) {
+    if (!i.pid || (i.pack && i.pack > 1) || decimal(i.uni) || (i.pre_orig != null && i.pre_orig !== i.pre)) continue;
+    for (let k = 0; k < Math.floor(Number(i.cant) || 0); k++) unis.push({ pid: i.pid, pre: Math.round(Number(i.pre) || 0), usada: false });
+  }
+  if (!unis.length) return res;
+  for (const p of act) {
+    const prods = Array.isArray(p.prods) ? p.prods.filter(x => x && x.pid) : [];
+    const pids = new Set(prods.map(x => x.pid));
+    let veces = 0, ahorro = 0;
+    if (p.tipo === 'combo') {
+      const req = prods.map(x => ({ pid: x.pid, cant: Math.max(1, Math.floor(Number(x.cant) || 1)) }));
+      const precio = Math.round(Number(p.precio));
+      if (!req.length || !(precio >= 0)) continue;
+      for (;;) {
+        const toma = [];
+        for (const r of req) {
+          const l = unis.filter(u => !u.usada && u.pid === r.pid && !toma.includes(u)).sort((a, b) => b.pre - a.pre).slice(0, r.cant);
+          if (l.length < r.cant) { toma.length = 0; break; }
+          toma.push(...l);
+        }
+        if (!toma.length) break;
+        const suma = toma.reduce((a, u) => a + u.pre, 0);
+        if (suma <= precio) break;
+        toma.forEach(u => u.usada = true); veces++; ahorro += suma - precio;
+      }
+    } else {
+      const n = Math.floor(Number(p.n));
+      if (!(n >= 2) || !pids.size) continue;
+      const libres = unis.filter(u => !u.usada && pids.has(u.pid)).sort((a, b) => b.pre - a.pre);
+      for (let k = 0; k + n <= libres.length; k += n) {
+        const g = libres.slice(k, k + n), suma = g.reduce((a, u) => a + u.pre, 0);
+        let ah;
+        if (p.tipo === 'lleva_paga') {
+          const m = Math.floor(Number(p.m));
+          if (!(m >= 1 && m < n)) break;
+          ah = g.slice(m).reduce((a, u) => a + u.pre, 0);          // las n−m más baratas del grupo van gratis
+        } else if (p.tipo === 'n_por') {
+          const precio = Math.round(Number(p.precio));
+          if (!(precio >= 0)) break;
+          ah = suma - precio;
+        } else break;
+        if (ah <= 0) break;                                       // los grupos que siguen son más baratos: tampoco conviene
+        g.forEach(u => u.usada = true); veces++; ahorro += ah;
+      }
+    }
+    if (veces && ahorro > 0) { res.lista.push({ id: p.id, nom: p.nom, veces, ahorro }); res.ahorro += ahorro; }
+  }
+  return res;
+}
+const brutoItems = l => l.reduce((s, i) => s + Math.round(i.pre * i.cant), 0);
+const totalCarro = () => brutoItems(carro) - calcPromos(carro).ahorro;
 function guardarCarro() { guardar(K.carro, carro); pintarCarro(); }
 
 function agregarItem(it) {
@@ -1742,7 +1816,9 @@ function pintarCarro() {
   $('items').innerHTML = n ? carro.map(i =>
     '<div class="item" data-k="' + i.k + '"><div class="nom"><b>' + esc(i.nom) + '</b><span>' + (i.pre_orig != null && i.pre_orig !== i.pre ? '<s class="pre-antes">' + plata(i.pre_orig) + '</s> ' : '') + plata(i.pre) + (decimal(i.uni) ? ' × ' + num(i.cant) + (i.uni === 'kilo' ? ' kg' : ' L') : '') + '</span></div>' +
     (decimal(i.uni) ? '' : '<div class="cant"><button data-a="-">−</button><output>' + num(i.cant) + '</output><button data-a="+">+</button></div>') +
-    '<div class="sub">' + plata(Math.round(i.pre * i.cant)) + '</div></div>').join('')
+    '<div class="sub">' + plata(Math.round(i.pre * i.cant)) + '</div></div>').join('') +
+    calcPromos(carro).lista.map(x => '<div class="item promo"><div class="nom"><b>' + ico('etiqueta') + esc(x.nom) + '</b><span>Promoción' + (x.veces > 1 ? ' × ' + x.veces : '') + '</span></div>' +
+      '<div class="sub">−' + plata(x.ahorro) + '</div></div>').join('')
     : '<div class="carro-vacio">' + ico('carro') + '<div>Escanea o toca un producto para agregarlo.</div></div>';
   $('cTotal').textContent = plata(tot); $('mTotal').textContent = plata(tot);
   const unidades = carro.reduce((s, i) => s + (decimal(i.uni) ? 1 : i.cant), 0);
@@ -1758,7 +1834,7 @@ function pintarCarro() {
 // Un cliente se fue a buscar algo: su carro queda guardado en este equipo y se atiende al siguiente. Al retomarla,
 // si hay otra venta a medias, esa queda en espera (se intercambian). No se cobra ni descuenta stock hasta cobrarla.
 const ESPERA_MAX = 9;
-const totalItems = l => l.reduce((s, i) => s + Math.round(i.pre * i.cant), 0);
+const totalItems = l => brutoItems(l) - calcPromos(l).ahorro;
 function guardarEspera() { guardar(K.espera, enEspera); }
 function pintarEspera() {
   const z = $('zEspera'); if (!z) return;
@@ -1907,7 +1983,7 @@ $('bCobrar').onclick = $('mCobrar').onclick = () => abrirCobro();
 // ---------- cobrar ----------
 function abrirCobro(medioIni) {
   if (!carro.length) return;
-  const sub = totalCarro();
+  const sub = totalCarro(), prAh = calcPromos(carro).ahorro;
   let medio = MEDIOS[medioIni] ? medioIni : 'efectivo', tipoDesc = '$', desc = 0, tot = sub, descMal = '';
   // Descuento de un vendedor: lo autoriza un administrador con su PIN (aut = { id, nom, desc })
   const admins = usuarios.filter(u => !u.del && u.rol === 'admin');
@@ -1920,7 +1996,7 @@ function abrirCobro(medioIni) {
   const arts = carro.reduce((a, i) => a + (i.uni === 'unidad' || !i.uni ? Number(i.cant) : 1), 0);
   const icoMedio = { efectivo: 'billete', debito: 'tarjeta', credito: 'tarjeta', transferencia: 'transfer', fiado: 'cuaderno' };
   ventana('<h2>Cobrar</h2><div class="cobro-tot"><span>Total a cobrar · ' + num(arts) + (arts === 1 ? ' artículo' : ' artículos') + '</span>' +
-    '<div class="grande" id="cTot">' + plata(sub) + '</div><div class="subtot oculto" id="cSub"></div></div>' +
+    '<div class="grande" id="cTot">' + plata(sub) + '</div>' + (prAh ? '<span class="cobro-promo" id="cPromo">Incluye promociones: −' + plata(prAh) + '</span>' : '') + '<div class="subtot oculto" id="cSub"></div></div>' +
     '<div class="titulo">Forma de pago</div>' +
     '<div class="medios cobro-medios">' + Object.keys(MEDIOS).filter(m => m !== 'otro').map(m => '<button data-m="' + m + '">' + ico(icoMedio[m] || 'billete') + '<span>' + MEDIOS[m] + '</span>' + (TECLA_DE[m] ? '<kbd class="tecla">' + TECLA_DE[m] + '</kbd>' : '') + '</button>').join('') + '</div>' +
     '<div id="zEfectivo"><label for="cRec">Recibido</label><input id="cRec" class="cobro-rec" inputmode="numeric" autocomplete="off" placeholder="Monto que entrega el cliente">' +
@@ -2067,6 +2143,8 @@ function cobrar(medio, recibido, descuento, nota, aut, fiado) {
       i.pre_orig != null && i.pre_orig !== i.pre && i.pre_aut_pase ? { pre_aut_pase: i.pre_aut_pase } : {}))
   };
   if (descuento) venta.descuento = descuento;
+  const pr = calcPromos(carro);
+  if (pr.lista.length) venta.promos = pr.lista;
   if (descuento && aut) { venta.desc_aut = aut.id; venta.desc_aut_nom = aut.nom; }
   const dPase = aut ? aut.pase : esAdmin() ? paseDe(usuario.id) : '';   // el servidor solo confía en el pase de un admin
   if (descuento && dPase) venta.desc_aut_pase = dPase;
@@ -2395,10 +2473,11 @@ function pdf417Canvas(c, mod) {
 let comprobanteAbierto = null;
 function ticketHTML(v) { return filasHTML(ticketFilas(v)); }
 function datosDeReg(reg) {
-  const r = reg.res || {}, desc = r.descuento != null ? Number(r.descuento) : Number(reg.venta.descuento) || 0;
+  const r = reg.res || {}, prm = (reg.venta.promos || []).reduce((a, x) => a + Number(x.ahorro || 0), 0);
+  const desc = r.descuento != null ? Number(r.descuento) : (Number(reg.venta.descuento) || 0) + prm;
   return { numero: r.numero, t: reg.t, items: reg.venta.items, total: r.total != null ? r.total : reg.total, descuento: desc, nota: reg.venta.nota, medio: reg.venta.medio,
            recibido: reg.venta.recibido, vuelto: r.vuelto != null ? r.vuelto : (reg.venta.recibido != null ? reg.venta.recibido - reg.total : null), us_nom: reg.venta.us_nom,
-           exento: r.exento, bol: reg.bol || null, siiPend: !!(reg.sii && !reg.bol && reg.estado !== 'rechazada'),
+           exento: r.exento, promo: r.promo != null ? Number(r.promo) : prm, promos: reg.venta.promos || null, bol: reg.bol || null, siiPend: !!(reg.sii && !reg.bol && reg.estado !== 'rechazada'),
            fiado_nom: reg.venta.fiado ? reg.venta.fiado.nom : null, fiado_saldo: r.fiado ? r.fiado.saldo : null };
 }
 function verComprobante(reg) {
@@ -2653,7 +2732,14 @@ function ticketFilas(v) {
   hr();
   const art = v.items.reduce((a, i) => a + (Number.isInteger(Number(i.cant)) ? Number(i.cant) : 1), 0), desc = Number(v.descuento) || 0;
   l('Artículos', String(art), 0, 0.88, 1);
-  if (desc) { l('Subtotal', plata(Number(v.total) + desc)); l('Descuento', '−' + plata(desc)); }
+  if (desc) {
+    // desc = descuento a mano + promociones (Caja 1.40)
+    const prs = Array.isArray(v.promos) ? v.promos : [], prm = v.promo != null ? Number(v.promo) : prs.reduce((a, x) => a + Number(x.ahorro || 0), 0);
+    l('Subtotal', plata(Number(v.total) + desc));
+    prs.forEach(x => l('Promo ' + x.nom + (Number(x.veces) > 1 ? ' ×' + x.veces : ''), '−' + plata(Number(x.ahorro))));
+    if (!prs.length && prm) l('Promociones', '−' + plata(prm));
+    if (desc - prm > 0) l('Descuento', '−' + plata(desc - prm));
+  }
   F.push({ k: 'box', a: 'TOTAL', b: plata(v.total) });
   l(MEDIOS[v.medio] || v.medio || '', v.recibido != null ? plata(v.recibido) : '');
   if (v.vuelto != null) l('Vuelto', plata(v.vuelto));
@@ -3246,7 +3332,7 @@ const RESP_TABLAS = [
   ['Productos', 'productos', 'id'], ['Otros códigos', 'producto_codigos', 'cod'], ['Familias', 'familias', 'nombre'],
   ['Usuarios', 'rpc:usuario_lista', ''], ['Ventas', 'ventas', 'id'], ['Detalle de ventas', 'venta_items', 'venta_id,n'],
   ['Cierres de caja', 'pos_cierres', 'id'], ['Ingresos y egresos', 'caja_movs', 'id'], ['Cajas', 'pos_cajas', 'id'],
-  ['Botones rápidos', 'pos_botones', 'id'], ['Fiado: clientes', 'fiado_clientes', 'id'], ['Fiado: movimientos', 'fiado_movs', 'id'],
+  ['Botones rápidos', 'pos_botones', 'id'], ['Promociones', 'pos_promos', 'id'], ['Fiado: clientes', 'fiado_clientes', 'id'], ['Fiado: movimientos', 'fiado_movs', 'id'],
   ['Movimientos de stock', 'movimientos', 'id'], ['Clientes', 'clientes', 'id'],
   ['Guías', 'guias', 'id'], ['Detalle de guías', 'guia_items', 'guia_id,n'], ['Precios de guías', 'guia_precios', 'lista,cod'],
   ['Historial de precios', 'guia_precios_log', 'id'], ['Datos de las guías', 'guia_config', 'negocio_id'], ['Auditoría', 'auditoria', 'id'],
@@ -3448,7 +3534,7 @@ async function abrirVentas(dia) {
     const [a, m, d] = dia.split('-').map(Number), ini = new Date(a, m - 1, d), fin = new Date(a, m - 1, d + 1);
     const [res, ventas] = await Promise.all([
       rpc('pos_resumen', { p_desde: dia }),
-      api('ventas?select=id,numero,t,total,descuento,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
+      api('ventas?select=id,numero,t,total,descuento,promo,promos,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
     ]);
     if (!$('dDia') || $('dDia').value !== dia) return;   // se cerró la ventana o se cambió el día
     if (sii && ventas.length) {   // boletas electrónicas de esas ventas (el timbre para reimprimir)
@@ -3482,7 +3568,7 @@ async function abrirVentas(dia) {
 function verVenta(v, dia, volverA) {
   const volver = () => volverA ? volverA() : abrirVentas(dia);
   const datos = Object.assign({}, v, { t: new Date(v.t).getTime(), items: (v.venta_items || []).sort((a, b) => a.n - b.n) });
-  const autTxt = Number(v.descuento) > 0 ? '<div class="' + (v.desc_aut_nom ? 'aut-ok' : 'aviso') + '">' + (v.desc_aut_nom ? 'Descuento autorizado por ' + esc(v.desc_aut_nom) : '⚠ Descuento sin autorización de un administrador') + '</div>' : '';
+  const autTxt = Number(v.descuento) - Number(v.promo || 0) > 0 ? '<div class="' + (v.desc_aut_nom ? 'aut-ok' : 'aviso') + '">' + (v.desc_aut_nom ? 'Descuento autorizado por ' + esc(v.desc_aut_nom) : '⚠ Descuento sin autorización de un administrador') + '</div>' : '';
   // Precios cambiados en el carro (Caja 1.30): precio de antes y quién lo autorizó (no sale en el comprobante del cliente)
   const preTxt = datos.items.filter(i => i.pre_orig != null && Number(i.pre_orig) !== Number(i.pre)).map(i =>
     '<div class="' + (i.pre_aut_nom ? 'aut-ok' : 'aviso') + '">' + esc(i.nom) + ': precio cambiado de ' + plata(i.pre_orig) + ' a ' + plata(i.pre) +
@@ -3590,6 +3676,103 @@ function editarBoton(b) {
     try { await enviar({ id: b.id, nom, pre, uni: $('bUni').value, pid: $('bPid').value || null, color, orden: b.orden || 0, u: Date.now(), del: false }); }
     catch (e) { $('bAviso').textContent = e.message; $('bGuardar').disabled = false; }
   };
+}
+
+// ---------- promociones (administrador, Caja 1.40) ----------
+const PROMO_TIPOS = { n_por: 'N unidades por $', lleva_paga: 'Lleva N, paga M', combo: 'Combo' };
+const promosAct = () => (promos || []).filter(p => !p.del && p.activa !== false);
+function promoTxt(p) {
+  const n = (p.prods || []).length;
+  if (p.tipo === 'n_por') return p.n + ' por ' + plata(p.precio) + ' · ' + n + (n === 1 ? ' producto' : ' productos, mezclados');
+  if (p.tipo === 'lleva_paga') return 'Lleva ' + p.n + ', paga ' + p.m + ' · ' + n + (n === 1 ? ' producto' : ' productos, mezclados');
+  return 'Combo por ' + plata(p.precio) + ' · ' + (p.prods || []).map(x => (Number(x.cant) > 1 ? x.cant + ' ' : '') + ((productos.p[x.pid] || {}).nom || '?')).join(' + ');
+}
+function abrirPromos() {
+  if (!esAdmin()) return toast('Solo un administrador puede configurar las promociones');
+  ventana('<div class="v-cab"><h2>' + ico('etiqueta') + ' Promociones <small class="mut">' + promos.length + '</small></h2><button class="pri" id="prNueva">＋ Nueva promoción</button></div>' +
+    '<p class="mut v-intro">Se aplican solas en el carro de todos los equipos cuando se juntan los productos. Ej.: 3 bebidas por $5.000, lleva 3 paga 2, pan + leche por $2.500.</p><div class="lista-ventas lp" id="prLista">' +
+    (promos.length ? promos.map(p => '<button data-id="' + esc(p.id) + '"><i class="ini bcol" style="background:' + (p.activa !== false ? 'var(--ok)' : 'var(--mut)') + '">' + ico('etiqueta') + '</i><span class="lp-d"><b>' + esc(p.nom) + '</b>' +
+      '<small>' + esc(promoTxt(p)) + '</small></span><b class="lp-p">' + (p.activa !== false ? '<span class="pill ok">Activa</span>' : '<span class="pill gris">Pausada</span>') + '</b></button>').join('')
+      : '<div class="vacio">' + vacioX('etiqueta', 'Aún no hay promociones', 'Crea una y la Caja la cobra sola cuando el cliente lleva los productos.', [['prPrimera', '＋ Crear la primera', 1]]) + '</div>') +
+    '</div><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+  $('prNueva').onclick = () => editarPromo(null);
+  if ($('prPrimera')) $('prPrimera').onclick = () => editarPromo(null);
+  document.querySelectorAll('#prLista [data-id]').forEach(el => el.onclick = () => editarPromo(promos.find(p => p.id === el.dataset.id)));
+}
+function editarPromo(p) {
+  const nueva = !p;
+  p = p ? JSON.parse(JSON.stringify(p)) : { id: uuid(), nom: '', tipo: 'n_por', n: 3, m: 2, precio: null, prods: [], activa: true, orden: promos.length };
+  let tipo = p.tipo, sel = (p.prods || []).map(x => ({ pid: x.pid, cant: Math.max(1, Number(x.cant) || 1) }));
+  ventana('<div class="v-cab"><h2>' + ico('etiqueta') + ' ' + (nueva ? 'Nueva promoción' : 'Editar promoción') + '</h2></div>' +
+    '<div class="ed-sec"><div class="titulo">Promoción</div><label for="prNom">Nombre (sale en el carro y en el comprobante)</label>' +
+    '<input id="prNom" maxlength="60" autocomplete="off" value="' + esc(p.nom) + '" placeholder="Ej.: 3 bebidas por $5.000">' +
+    '<label>Tipo</label><div class="seg" id="prTipo">' + Object.entries(PROMO_TIPOS).map(([k, v]) => '<button type="button" data-tp="' + k + '">' + v + '</button>').join('') + '</div>' +
+    '<div class="dos-col"><div id="prNz"><label for="prN" id="prNl">Cantidad</label><input id="prN" inputmode="numeric" autocomplete="off" value="' + esc(p.n || '') + '"></div>' +
+    '<div id="prMz"><label for="prM">Paga</label><input id="prM" inputmode="numeric" autocomplete="off" value="' + esc(p.m || '') + '"></div>' +
+    '<div id="prPz"><label for="prPre">Precio de la promoción</label><input id="prPre" class="precio" inputmode="numeric" autocomplete="off" value="' + (p.precio == null ? '' : esc(p.precio)) + '" placeholder="$"></div></div>' +
+    '<small class="mut ayuda-campo" id="prAyuda"></small>' +
+    '<label class="check tarjeta-check"><input type="checkbox" id="prAct"' + (p.activa !== false ? ' checked' : '') + '><span>Activa<small>Desmárcala para pausarla sin borrarla</small></span></label></div>' +
+    '<div class="ed-sec"><div class="titulo" id="prProdTit">Productos</div><div class="pr-sel" id="prSel"></div>' +
+    '<span class="buscar-v"><svg class="ico"><use href="#i-buscar"/></svg><input id="prQ" type="search" placeholder="Buscar producto o escanear su código" autocomplete="off"></span>' +
+    '<div class="pr-res" id="prRes"></div></div>' +
+    '<div class="aviso" id="prAviso"></div><div class="botones ed-bot">' + (nueva ? '' : '<button class="peligro" id="prBorrar">Borrar</button>') +
+    '<button id="prVolver">Volver</button><button class="pri" id="prGuardar">Guardar</button></div>', 'ancha ed-v');
+  const pintar = () => {
+    document.querySelectorAll('#prTipo [data-tp]').forEach(b => b.classList.toggle('sel', b.dataset.tp === tipo));
+    $('prNz').classList.toggle('oculto', tipo === 'combo'); $('prMz').classList.toggle('oculto', tipo !== 'lleva_paga'); $('prPz').classList.toggle('oculto', tipo === 'lleva_paga');
+    $('prNl').textContent = tipo === 'lleva_paga' ? 'Lleva' : 'Cantidad de unidades';
+    $('prAyuda').textContent = tipo === 'n_por' ? 'Ej.: 3 unidades por $5.000. Si eliges varios productos, se pueden mezclar.'
+      : tipo === 'lleva_paga' ? 'Ej.: lleva 3, paga 2: la más barata de cada 3 va gratis. Si eliges varios productos, se pueden mezclar.'
+      : 'Ej.: 1 pan + 1 leche por $2.500. Indica cuántas unidades de cada uno lleva el combo.';
+    $('prProdTit').textContent = tipo === 'combo' ? 'Productos del combo' : 'Productos que entran en la promoción';
+    $('prSel').innerHTML = sel.length ? sel.map((x, k) => '<div class="pr-it"><b>' + esc((productos.p[x.pid] || {}).nom || 'Producto quitado') + '</b>' +
+      '<small class="mut">' + (productos.p[x.pid] ? plata(productos.p[x.pid].pre) : '') + '</small>' +
+      (tipo === 'combo' ? '<input data-cant="' + k + '" inputmode="numeric" value="' + x.cant + '" aria-label="Unidades">' : '') +
+      '<button type="button" data-q="' + k + '" aria-label="Quitar">' + ico('cerrar') + '</button></div>').join('') : '<small class="mut">Busca y toca los productos para agregarlos.</small>';
+    $('prSel').querySelectorAll('[data-q]').forEach(b => b.onclick = () => { sel.splice(Number(b.dataset.q), 1); pintar(); });
+    $('prSel').querySelectorAll('[data-cant]').forEach(i => i.oninput = () => { sel[Number(i.dataset.cant)].cant = Math.max(1, Math.floor(leerNum(i.value) || 1)); });
+  };
+  const buscar = () => {
+    const q = norm($('prQ').value.trim());
+    if (!q) { $('prRes').innerHTML = ''; return; }
+    const l = Object.values(productos.p).filter(x => !sel.some(y => y.pid === x.id) && (norm(x.nom).includes(q) || String(x.cod || '') === $('prQ').value.trim()))
+      .sort((a, b) => norm(a.nom).localeCompare(norm(b.nom))).slice(0, 20);
+    $('prRes').innerHTML = l.length ? l.map(x => '<button type="button" data-pid="' + esc(x.id) + '">＋ ' + esc(x.nom) + ' <small class="mut">' + plata(x.pre) + '</small></button>').join('') : '<small class="mut">No hay productos con ese nombre.</small>';
+    $('prRes').querySelectorAll('[data-pid]').forEach(b => b.onclick = () => { sel.push({ pid: b.dataset.pid, cant: 1 }); $('prQ').value = ''; buscar(); pintar(); $('prQ').focus(); });
+  };
+  $('prQ').oninput = buscar;
+  $('prQ').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); const b = $('prRes').querySelector('[data-pid]'); if (b) b.click(); } };
+  document.querySelectorAll('#prTipo [data-tp]').forEach(b => b.onclick = () => { tipo = b.dataset.tp; pintar(); });
+  pintar();
+  $('prVolver').onclick = abrirPromos;
+  const enviar = async fila => {
+    await api('pos_promos?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: fila });
+    promos = await api('pos_promos?select=*&del=eq.false&order=orden.asc,nom.asc'); guardar(K.promos, promos); pintarCarro(); abrirPromos();
+  };
+  if ($('prBorrar')) $('prBorrar').onclick = () => confirmar('¿Borrar la promoción "' + p.nom + '"?', 'Borrar', () =>
+    enviar({ id: p.id, nom: p.nom, tipo: p.tipo, prods: p.prods || [], del: true, u: Date.now() }).catch(e => toast(e.message)));
+  $('prGuardar').onclick = async () => {
+    const nom = $('prNom').value.trim(), n = leerNum($('prN').value), m = leerNum($('prM').value), precio = leerNum($('prPre').value);
+    const av = t => { $('prAviso').textContent = t; };
+    if (!nom) return av('Escribe el nombre de la promoción');
+    if (tipo !== 'combo' && !(Number.isInteger(n) && n >= 2)) return av('La cantidad debe ser 2 o más');
+    if (tipo === 'lleva_paga' && !(Number.isInteger(m) && m >= 1 && m < n)) return av('"Paga" debe ser menos que "Lleva" (ej.: lleva 3, paga 2)');
+    if (tipo !== 'lleva_paga' && !(precio > 0)) return av('Escribe el precio de la promoción');
+    if (!sel.length) return av('Elige al menos un producto');
+    const prods = sel.filter(x => productos.p[x.pid]).map(x => tipo === 'combo' ? { pid: x.pid, cant: x.cant } : { pid: x.pid });
+    if (tipo === 'combo' && prods.reduce((a, x) => a + x.cant, 0) < 2) return av('Un combo lleva al menos 2 unidades');
+    // Avisa si la promoción sale más cara que el precio normal
+    const normal = tipo === 'combo' ? prods.reduce((a, x) => a + x.cant * Number(productos.p[x.pid].pre || 0), 0)
+      : tipo === 'n_por' ? n * Math.min(...prods.map(x => Number(productos.p[x.pid].pre || 0))) : 1;
+    if (tipo !== 'lleva_paga' && precio >= normal) return av('El precio de la promoción (' + plata(precio) + ') no es menor que el normal (' + plata(normal) + ')');
+    $('prGuardar').disabled = true;
+    try {
+      await enviar({ id: p.id, nom, tipo, n: tipo === 'combo' ? null : n, m: tipo === 'lleva_paga' ? m : null, precio: tipo === 'lleva_paga' ? null : Math.round(precio),
+                     prods, activa: $('prAct').checked, orden: p.orden || 0, u: Date.now(), del: false });
+      toast('Promoción guardada');
+    } catch (e) { av(e.message); $('prGuardar').disabled = false; }
+  };
+  setTimeout(() => $('prNom') && !p.nom && $('prNom').focus(), 50);
 }
 
 // ---------- productos (administrador): agregar, editar y borrar sin la app de inventario ----------
@@ -4124,7 +4307,7 @@ async function verCajaTurno(d) {
   $('tcVolver').onclick = () => abrirTodasCajas();
   $('tcCierres').onclick = () => abrirCierres(d.caja === cajaAct().id ? undefined : d.caja);
   try {
-    const l = await api('ventas?select=id,numero,t,total,descuento,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom)' +
+    const l = await api('ventas?select=id,numero,t,total,descuento,promo,promos,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,us_nom,estado,anul_mot,venta_items(n,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom)' +
       '&caja=eq.' + encodeURIComponent(d.caja) + '&cierre_id=is.null&order=numero.desc&limit=200');
     if (!$('tcVentas')) return;
     $('tcVentas').className = l.length ? 'lista-ventas lv' : 'vacio';
@@ -4908,7 +5091,7 @@ $('hMenu').onclick = () => {
     (adm ? '<div class="titulo">Administración</div><div class="menu-lista">' + it('mInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') + it('mTodas', 'monitor', 'Todas las cajas', 'Turno abierto y cierres de cada caja', 't-azul') + it('mCajas', 'monitor', 'Cajas', 'Este equipo: ' + cj, 't-azul') +
       (escritorio() ? it('mImpresora', 'imprimir', 'Impresora y cajón', '', 't-gris') + it('mCajon', 'billete', 'Abrir cajón', '', 't-verde') : '') +
       it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + it('mEtiquetas', 'etiqueta', 'Etiquetas de precio', 'PDF para imprimir y recortar', 't-ambar') + (tieneInventario() ? it('mInv', 'caja', 'Stock', stockBajo().length ? stockBajo().length + ' bajo el mínimo' : 'Ingresar mercadería y contar', 't-verde') : '') +
-      it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
+      it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mPromos', 'etiqueta', 'Promociones', promosAct().length ? promosAct().length + (promosAct().length === 1 ? ' activa' : ' activas') : '3 por $5.000, lleva 3 paga 2…', 't-verde') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
       it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris') + it('mGuia', 'check', 'Primeros pasos', 'Lo necesario para empezar', 't-verde') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
     it('mTema', TEMA_ICO[temaAct()], 'Tema', TEMAS[temaAct()], 't-gris') + it('mLetra', 'letra', 'Tamaño de letra', LETRAS[letraAct()], 't-gris') + it('mUsuario', 'usuario', 'Cambiar usuario', '', 't-gris') + '</div>' +
@@ -4929,6 +5112,7 @@ $('hMenu').onclick = () => {
   if ($('mImpresora')) $('mImpresora').onclick = abrirImpresora;
   if ($('mCajon')) $('mCajon').onclick = () => { cerrarVentana(); abrirCajon(); };
   if ($('mBotones')) $('mBotones').onclick = abrirBotones;
+  if ($('mPromos')) $('mPromos').onclick = abrirPromos;
   if ($('mGuia')) $('mGuia').onclick = () => { guardarGuia({ oculto: 0, fin: 0 }); cerrarVentana(); pantalla('pInicio'); pintarInicio(); };
   if ($('mProductos')) $('mProductos').onclick = () => abrirProductos();
   if ($('mEtiquetas')) $('mEtiquetas').onclick = () => abrirEtiquetas();

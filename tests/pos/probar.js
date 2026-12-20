@@ -172,13 +172,19 @@ async function conectar(page, S) {
     if (ruta === '/rest/v1/pos_botones' && m === 'POST') {
       const i = S.botones.findIndex(b => b.id === cuerpo.id); if (i >= 0) S.botones[i] = cuerpo; else S.botones.push(cuerpo); S.ultimoBoton = cuerpo; return json(null, 201);
     }
+    if (ruta === '/rest/v1/pos_promos' && m === 'GET') return json((S.promos || []).filter(b => !b.del));
+    if (ruta === '/rest/v1/pos_promos' && m === 'POST') {
+      S.promos = S.promos || []; const i = S.promos.findIndex(b => b.id === cuerpo.id); if (i >= 0) S.promos[i] = cuerpo; else S.promos.push(cuerpo); S.ultimaPromo = cuerpo; return json(null, 201);
+    }
     if (ruta === '/rest/v1/rpc/pos_cobrar') {
       S.llamadasCobro++;
       const p = cuerpo.p;
       if (!S.licenciaPos) return json({ code: '42501', message: 'El Punto de Venta no está activo para este negocio.' }, 403);
       const ya = S.ventas.find(v => v.id === p.id);
       if (ya) return json(Object.assign({}, ya.res, { repetida: true }));
-      const desc = Math.round(p.descuento || 0), total = p.items.reduce((s, i) => s + Math.round(i.pre * i.cant), 0) - desc;
+      const promo = (p.promos || []).reduce((a, x) => a + Math.round(x.ahorro || 0), 0);   // como pos_cobrar: el ahorro va dentro del descuento
+      const desc = Math.round(p.descuento || 0), total = p.items.reduce((s, i) => s + Math.round(i.pre * i.cant), 0) - desc - promo;
+      if ((p.promos || []).some(x => !(x.ahorro >= 0))) return json({ code: '22023', message: 'Promoción no válida.' }, 400);
       if (desc < 0 || total < 0) return json({ code: '22023', message: 'El descuento es mayor que el total.' }, 400);
       const alertas = [];
       for (const i of p.items) { const pr = S.productos.find(x => x.id === i.pid); if (pr) { pr.stock -= i.cant * (i.pack || 1); if (pr.stock <= pr.min) alertas.push({ pid: pr.id, nom: pr.nom, stock: pr.stock, min: pr.min }); } }
@@ -187,7 +193,7 @@ async function conectar(page, S) {
       else if (desc && !S.estricto) ad = S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.desc_aut || p.us)) || null;
       const sub = i => Math.round(i.pre * i.cant), bruto = p.items.reduce((a, i) => a + sub(i), 0);
       const exs = p.items.filter(i => { const pr = S.productos.find(x => x.id === i.pid); return pr ? !!pr.exento : !!i.exento; }).reduce((a, i) => a + sub(i), 0);
-      const res = { exento: bruto > 0 ? Math.round(exs * total / bruto) : 0, id: p.id, numero: ++S.num, total, descuento: desc, desc_aut_nom: ad ? ad.nom : null, vuelto: p.recibido != null ? p.recibido - total : null, t: new Date().toISOString(), inv: true, repetida: false, alertas };
+      const res = { exento: bruto > 0 ? Math.round(exs * total / bruto) : 0, id: p.id, numero: ++S.num, total, descuento: desc + promo, promo, desc_aut_nom: ad ? ad.nom : null, vuelto: p.recibido != null ? p.recibido - total : null, t: new Date().toISOString(), inv: true, repetida: false, alertas };
       for (const i of p.items) {   // precio cambiado en el carro: como pos_cobrar (pase de un admin; sin pase, el id en modo transición)
         if (i.pre_orig == null || i.pre_orig === i.pre) { delete i.pre_orig; continue; }
         let pa = null;
@@ -271,7 +277,7 @@ async function conectar(page, S) {
       return json(S.ventas.filter(v => !v.cierre && (v.p.caja || 'principal') === cj).map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: 0, medio: v.p.medio, us_nom: v.p.us_nom, estado: v.estado,
         venta_items: (v.p.items || []).map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant) })) })).reverse());
     }
-    if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: v.res.descuento || 0, desc_aut_nom: v.res.desc_aut_nom || null, nota: v.p.nota || null, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
+    if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: v.res.descuento || 0, promo: v.res.promo || 0, promos: v.p.promos || null, desc_aut_nom: v.res.desc_aut_nom || null, nota: v.p.nota || null, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
       venta_items: v.p.items.map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant), pre_orig: i.pre_orig != null ? i.pre_orig : null, pre_aut_nom: i.pre_aut_nom || null })) })).reverse());
     const cajaDe = v => v.p.caja || 'principal';
     const nomCaja = id => ((S.cajas || []).find(c => c.id === id) || {}).nom || (id === 'principal' ? 'Caja 1' : id);
@@ -2658,6 +2664,114 @@ async function pruebaEspera(browser) {
   await ctx.close();
 }
 
+// Promociones (Caja 1.40, pedido del usuario): N por $X, lleva N paga M y combo; se aplican solas en el carro
+async function pruebaPromociones(browser) {
+  const S = nuevoServidor();
+  S.productos.push({ id: 'p4', cod: '7800000000017', nom: 'Jugo Naranja 1 L', fam: 'Bebidas', marca: '', uni: 'unidad', pre: 1490, stock: 20, min: 0, del: false, srv: 1004 });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  // 1. El cálculo
+  const calc = (items, lista) => page.evaluate(([i, l]) => calcPromos(i, l), [items, lista]);
+  const it = (pid, pre, cant, x) => Object.assign({ pid, pre, cant, uni: 'unidad' }, x || {});
+  const nPor = { id: 'a', nom: '3 por $5.000', tipo: 'n_por', n: 3, precio: 5000, prods: [{ pid: 'p1' }, { pid: 'p4' }], activa: true };
+  let r = await calc([it('p1', 1990, 2), it('p4', 1490, 1)], [nPor]);
+  ok(r.ahorro === 470 && r.lista[0].veces === 1, 'promo N por $X: 2 bebidas + 1 jugo (mezclados) = $5.000, ahorra $470');
+  r = await calc([it('p1', 1990, 7)], [nPor]);
+  ok(r.ahorro === 2 * 970 && r.lista[0].veces === 2, 'promo N por $X: 7 unidades = 2 veces la promo y 1 a precio normal');
+  r = await calc([it('p1', 1990, 2)], [nPor]);
+  ok(r.ahorro === 0 && !r.lista.length, 'promo N por $X: con menos unidades no se aplica');
+  r = await calc([it('p1', 1990, 3, { pre_orig: 2500 })], [nPor]);
+  ok(r.ahorro === 0, 'promo: no se aplica a un precio cambiado en el carro');
+  r = await calc([it('p1', 1990, 3, { pack: 6 })], [nPor]);
+  ok(r.ahorro === 0, 'promo: no se aplica a los packs');
+  const lleva = { id: 'b', nom: 'Lleva 3 paga 2', tipo: 'lleva_paga', n: 3, m: 2, prods: [{ pid: 'p1' }, { pid: 'p2' }], activa: true };
+  r = await calc([it('p1', 1990, 2), it('p2', 990, 1)], [lleva]);
+  ok(r.ahorro === 990, 'promo lleva 3 paga 2: la más barata del grupo va gratis');
+  r = await calc([it('p1', 1990, 6)], [lleva]);
+  ok(r.ahorro === 2 * 1990 && r.lista[0].veces === 2, 'promo lleva 3 paga 2: 6 unidades = 2 gratis');
+  const combo = { id: 'c', nom: 'Once', tipo: 'combo', precio: 2500, prods: [{ pid: 'p1', cant: 1 }, { pid: 'p2', cant: 1 }], activa: true };
+  r = await calc([it('p1', 1990, 2), it('p2', 990, 1)], [combo]);
+  ok(r.ahorro === 480 && r.lista[0].veces === 1, 'promo combo: bebida + galletas por $2.500 (una vez: hay 1 galleta)');
+  r = await calc([it('p1', 1990, 3), it('p2', 990, 1)], [combo, nPor]);
+  ok(r.ahorro === 480 && r.lista.length === 1, 'promo: cada unidad entra en una sola promoción (el combo usa 1 bebida; quedan 2, no alcanza para 3 por $5.000)');
+  r = await calc([it('p1', 1990, 3)], [Object.assign({}, nPor, { activa: false })]);
+  ok(r.ahorro === 0, 'promo: una promoción pausada no se aplica');
+  // 2. Crearla (admin)
+  await page.click('#hMenu'); await page.click('#mPromos'); await page.waitForSelector('#prPrimera');
+  await foto(page, 'promos-1-vacio');
+  await page.click('#prPrimera'); await page.waitForSelector('#prNom');
+  await page.fill('#prNom', '3 bebidas por $5.000');
+  await page.click('#prGuardar');
+  ok((await texto(page, '#prAviso')).includes('precio'), 'promo: pide el precio');
+  await page.fill('#prN', '3'); await page.fill('#prPre', '7000');
+  await page.click('#prGuardar');
+  ok((await texto(page, '#prAviso')).includes('al menos un producto'), 'promo: pide elegir productos');
+  await page.fill('#prQ', 'bebida'); await page.click('#prRes [data-pid="p1"]');
+  await page.fill('#prQ', 'jugo'); await page.click('#prRes [data-pid="p4"]');
+  ok(await page.locator('#prSel .pr-it').count() === 2, 'promo: se eligen varios productos con el buscador');
+  await page.click('#prGuardar');
+  ok((await texto(page, '#prAviso')).includes('no es menor'), 'promo: avisa si el precio no es menor que el normal (3 × $1.490 = $4.470)');
+  await page.fill('#prPre', '4000');
+  await foto(page, 'promos-2-editar');
+  await page.click('#prGuardar'); await page.waitForSelector('#prLista [data-id]');
+  const pr = S.ultimaPromo;
+  ok(S.promos.length === 1 && pr.tipo === 'n_por' && pr.n === 3 && pr.precio === 4000 && pr.prods.length === 2 && pr.activa === true, 'promo: se guarda en la base (3 por $4.000, 2 productos)');
+  ok((await texto(page, '#prLista')).includes('Activa') && (await texto(page, '#prLista')).includes('3 por $4.000'), 'promo: la lista la muestra activa');
+  await foto(page, 'promos-3-lista');
+  // 3. En el carro
+  await page.click('.ventana .botones .pri'); 
+  const tarjeta = nom => page.click('#zProductos .prod:has-text("' + nom + '")');
+  await tarjeta('Bebida Cola'); await tarjeta('Bebida Cola');
+  ok(!(await page.isVisible('.item.promo')) && (await texto(page, '#cTotal')) === '$3.980', 'carro: sin juntar 3 no hay promoción');
+  await tarjeta('Jugo Naranja');
+  await page.waitForSelector('.item.promo');
+  ok((await texto(page, '.item.promo')).includes('3 bebidas por $5.000') && (await texto(page, '.item.promo')).includes('−$1.470') &&
+     (await texto(page, '#cTotal')) === '$4.000' && (await texto(page, '#bCobrar')) === 'Cobrar $4.000', 'carro: la promoción aparece sola y el total baja a $4.000');
+  await foto(page, 'promos-4-carro');
+  // 4. Cobrar con promo + descuento
+  await page.click('#bCobrar'); await page.waitForSelector('#cOk');
+  ok((await texto(page, '#cTot')) === '$4.000' && (await texto(page, '#cPromo')).includes('$1.470'), 'cobro: total con la promoción y aviso del ahorro');
+  await page.click('#cExtra'); await page.fill('#cDesc', '500');
+  ok((await texto(page, '#cTot')) === '$3.500', 'cobro: un descuento a mano se suma a la promoción');
+  await page.click('[data-m="debito"]');
+  await page.click('#cOk'); await page.waitForSelector('#tNueva');
+  await page.waitForFunction(() => document.querySelector('.ventana h2').textContent.includes('registrada'));
+  await page.waitForFunction(() => /Descuento−\$500/.test(document.querySelector('.ticket').textContent), null, { timeout: 5000 }).catch(() => {});
+  const vp = S.ventas[0].p;
+  ok(vp.promos && vp.promos.length === 1 && vp.promos[0].ahorro === 1470 && vp.promos[0].id === pr.id && vp.descuento === 500 && S.ventas[0].res.total === 3500,
+     'cobro: la venta lleva la promoción y el descuento por separado; total $3.500');
+  const tk = await texto(page, '.ticket');
+  ok(tk.includes('Subtotal$5.470') && tk.includes('Promo 3 bebidas por $5.000−$1.470') && tk.includes('Descuento−$500'), 'ticket: subtotal, promoción y descuento');
+  ok((await texto(page, '.ticket .box')).replace(/\s/g, '') === 'TOTAL$3.500', 'ticket: total con promoción');
+  await foto(page, 'promos-5-ticket');
+  await page.click('#tNueva');
+  // 5. Ventas del día: el comprobante guardado muestra la promoción y "sin autorización" solo mira el descuento a mano
+  const f = await page.evaluate(() => ticketFilas({ items: [{ nom: 'Bebida', pre: 1990, cant: 3 }], total: 4000, descuento: 1970, promo: 1970, promos: [{ nom: 'X', veces: 1, ahorro: 1970 }], medio: 'efectivo', t: Date.now() })
+    .map(x => (x.a || '') + (x.b || '') + (x.s || '')).join('|'));
+  ok(f.includes('Promo X−$1.970') && !f.includes('Descuento'), 'ventas del día: una venta solo con promo no muestra "Descuento"');
+  // 6. Pausarla
+  await page.click('#hMenu'); await page.click('#mPromos'); await page.click('#prLista [data-id]'); await page.waitForSelector('#prAct');
+  await page.uncheck('#prAct'); await page.click('#prGuardar'); await page.waitForSelector('#prLista [data-id]');
+  ok(S.ultimaPromo.activa === false && (await texto(page, '#prLista')).includes('Pausada'), 'promo: se puede pausar sin borrarla');
+  await page.click('.ventana .botones .pri');
+  await tarjeta('Bebida Cola'); await tarjeta('Bebida Cola'); await tarjeta('Bebida Cola');
+  ok(!(await page.isVisible('.item.promo')) && (await texto(page, '#cTotal')) === '$5.970', 'carro: una promoción pausada no se aplica');
+  // 7. Un vendedor no la configura, pero sí se le aplica; se recuerda sin internet
+  await page.click('#hMenu'); await page.click('#mPromos'); await page.click('#prLista [data-id]'); await page.waitForSelector('#prAct');
+  await page.check('#prAct'); await page.click('#prGuardar'); await page.waitForSelector('#prLista [data-id]');
+  await recargarVenta(page, 'Ana');
+  ok(await page.evaluate(() => promos.length) === 1 && (await texto(page, '#cTotal')) === '$4.000' && await page.isVisible('.item.promo'),
+     'vendedora: al volver a activarla se aplica también a ella (el carro guardado se recalcula: 3 bebidas = $4.000)');
+  await page.click('#hMenu');
+  ok(!(await page.isVisible('#mPromos')), 'vendedora: no ve Promociones en el Menú');
+  ok(!errores.length || console.log(errores), 'promociones: sin errores en la página');
+  await ctx.close();
+}
+
 // Fiado (Caja 1.32, pedido del usuario): vender al fiado (el vendedor con PIN de un admin), tope, abonos y la cuenta del cliente
 async function pruebaFiado(browser) {
   const S = nuevoServidor();
@@ -3583,7 +3697,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

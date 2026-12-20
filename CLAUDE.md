@@ -239,6 +239,15 @@ Etiquetas de precio (Caja 1.32 e Inventario, pedido del usuario; admin): Menú �
 carta (`etqPDF`: canvas 612×792 pt, líneas de corte, nombre, precio grande, código de barras EAN-13/EAN-8/UPC-A o Code128 propio `etqBarras`).
 Guarda el precio impreso (`pos.etiq.v1` = {pid: pre}; `etqEstado` → nuevo | cambio | igual). El mismo núcleo `etq*` está en el Inventario:
 si cambias uno, cambia el otro. Prueba: `pruebaEtiquetas` (lee los códigos con ZXing).
+Promociones (Caja 1.40, pedido del usuario; las configura un admin, sin fechas: interruptor `activa`): tabla `pos_promos` (pos.sql: id, nom, tipo `n_por` | `lleva_paga` |
+`combo`, n, m, precio, prods = [{pid, cant}], activa, orden, u, del, srv; RLS por negocio, sin delete) → `promos` (`pos.promos.v1`, en `cargarDatos`). Menú → Administración
+`mPromos` → `abrirPromos` (`#prLista`, `#prNueva`) → `editarPromo` (`#prNom`, tipo `#prTipo [data-tp]`, `#prN`/`#prM`/`#prPre`, productos con buscador `#prQ`/`#prRes`/`#prSel`, `#prAct`).
+`calcPromos(items, lista?)` → {ahorro, lista:[{id, nom, veces, ahorro}]}: solo líneas con pid, sin pack, por unidad y sin precio cambiado; cada unidad en una sola promo (orden
+de la lista); n_por y lleva_paga mezclan los productos elegidos (unidades de mayor a menor precio, grupos de N; en lleva_paga las N−M más baratas del grupo gratis); combo =
+veces que alcanzan todas las cantidades. `totalCarro()`/`totalItems()` = bruto − ahorro; el carro muestra `.item.promo`; el cobro `#cPromo`; la venta lleva `promos`.
+`pos_cobrar` valida cada ahorro (entero ≥ 0, descuento + promos ≤ total), guarda `ventas.descuento` = descuento a mano + promos (así SII, exento, informe y cierre cuadran),
+`ventas.promo` y `ventas.promos`; la autorización es solo del descuento a mano (`verVenta` mira descuento − promo). Ticket: "Promo <nom>" por promo y "Descuento" = descuento − promo.
+Pruebas: `pruebaPromociones` y tests/sql escenario "promos".
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas
