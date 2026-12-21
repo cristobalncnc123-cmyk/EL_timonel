@@ -198,7 +198,7 @@ textarea{width:100%;padding:.75em .9em;border:1px solid var(--bd);border-radius:
 @media (max-width:700px){.aviso-ver{left:.6em;right:.6em;max-width:none;bottom:calc(5em + env(safe-area-inset-bottom))}}
 
 /* ===== Mismo diseño que la Caja (Guías 1.13, pedido del usuario): íconos, Inicio, encabezado y Menú ===== */
-:root{--acc2:#14b8a6;--acc-suave:#e1f4f1;--sombra2:0 1px 2px rgba(20,24,40,.06),0 4px 14px rgba(20,24,40,.06)}
+:root{--acc-rgb:15,118,110;--acc2:#14b8a6;--acc-suave:#e1f4f1;--sombra2:0 1px 2px rgba(20,24,40,.06),0 4px 14px rgba(20,24,40,.06)}
 [data-tema=oscuro]{--acc2:#5eead4;--acc-suave:#123330;--sombra2:none}
 svg.ico{width:1.25em;height:1.25em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.22em}
 header{border-bottom:1px solid var(--bd);box-shadow:var(--sombra2)}
@@ -213,7 +213,7 @@ header .ib svg.ico{width:22px;height:22px}
 .inicio button:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(20,24,40,.12)}
 .inicio button .i{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:var(--tono-s,var(--acc-suave));color:var(--tono,var(--acc));font-size:1em}
 .inicio button .i svg.ico{width:26px;height:26px}
-.inicio button.grande{background:linear-gradient(135deg,var(--acc),var(--acc2));min-height:150px;flex-direction:row;gap:1em;justify-content:center;box-shadow:0 10px 30px rgba(15,118,110,.32)}
+.inicio button.grande{background:linear-gradient(135deg,var(--acc),var(--acc2));min-height:150px;flex-direction:row;gap:1em;justify-content:center;box-shadow:0 10px 30px rgba(var(--acc-rgb),.32)}
 .inicio button.grande .i{width:64px;height:64px;border-radius:18px;background:rgba(255,255,255,.18);color:#fff}
 .inicio button.grande .i svg.ico{width:34px;height:34px}
 .inicio button.grande .tx{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:.2em}
@@ -283,6 +283,19 @@ button.mi.peligro{color:var(--mal)}
 button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{background:#178a49}button.wsp .ico{color:#fff}
 .cob-g{display:flex;gap:.4em;align-items:stretch;margin-bottom:.4em}.cob-g>button[data-id]{flex:1;min-width:0;margin-bottom:0}.cob-g .cob-pag{flex:0 0 auto;width:auto;white-space:nowrap;margin-bottom:0}
 @media (max-width:560px){.cob-g{flex-wrap:wrap;gap:.3em}.cob-g .cob-pag{flex:1 1 100%;justify-content:center}}
+.mc-ayuda{font-size:.85em;margin:.2em 0 .6em}
+.mc-cols{display:flex;flex-wrap:wrap;gap:.5em;align-items:center}
+.mc-cols button{width:2.4em;height:2.4em;min-height:0;padding:0;border-radius:50%;border:3px solid var(--card);background:var(--mc);box-shadow:0 0 0 1px var(--bd);cursor:pointer}
+.mc-cols button.mc-def{background:conic-gradient(#4f46e5 0 33%,#0f766e 0 66%,#c2410c 0)}
+.mc-cols button.sel,.mc-otro.sel{box-shadow:0 0 0 3px var(--tx)}
+.mc-otro{display:flex;align-items:center;gap:.3em;margin:0;padding:.2em .6em .2em .25em;border-radius:999px;box-shadow:0 0 0 1px var(--bd);cursor:pointer;font-size:.85em}
+.mc-otro input{width:1.9em;height:1.9em;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
+.mc-vista{display:flex;gap:.8em;align-items:center;margin-top:.8em;flex-wrap:wrap}
+.mc-bot{background:var(--mv);color:#fff;border-radius:10px;padding:.5em 1.2em;font-weight:700}
+.mc-tk{display:flex;flex-direction:column;align-items:center;background:#fff;color:#111;border:1px dashed #bbb;border-radius:8px;padding:.4em .9em;min-width:9em}
+.mc-tk b{color:var(--mv)}.mc-tk i{font-style:normal;font-weight:700;border:1.5px solid var(--mv);background:var(--mv-s);border-radius:5px;padding:.1em .5em;margin-top:.2em}
+.mc-pres{display:flex;flex-wrap:wrap;gap:.4em;margin-bottom:.3em}
+.mc-pres button{min-height:0;padding:.35em .8em;border-radius:999px;font-size:.85em}
 </style>
 </head>
 <body>
@@ -421,7 +434,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.21';
+const VERSION = '1.22';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -612,7 +625,7 @@ async function iniciar() {
 async function cargarSesion() {
   const s = await rpc('mi_sesion');
   if (!s) throw new Error('Esta cuenta no está asociada a ningún negocio.');
-  negocio = s; guardar(K.neg, s);
+  negocio = s; guardar(K.neg, s); aplicarMarca();
 }
 
 function bloqueo(txt) {
@@ -1776,6 +1789,7 @@ const COLS = [{ t: 'Código', x: 36, w: 72 }, { t: 'Producto', x: 108, w: 246 },
 async function paginasGuia(g) {
   const E = emisor(), logo = await imagen(E.logo), items = g.guia_items || [], filasT = filasGuia(g), pags = paginar(items.length, altoPie(Number(g.abono), E.catalogo, filasT.length));
   const titulo = (TIPOS[g.tipo] || 'Guía').toUpperCase(), nro = 'N° ' + numGuia(g.numero);
+  const MP = marcaPapel(), MC = MP ? MP.tx : '#000', tm = temporada(g.fecha || g.t);   // color y mensaje de temporada (Guías 1.22)
   const unidades = items.reduce((s, i) => s + Number(i.cant), 0);
   return pags.map((pg, k) => {
     const cv = document.createElement('canvas'); cv.width = Math.round(612 * PT); cv.height = Math.round(792 * PT);
@@ -1790,10 +1804,10 @@ async function paginasGuia(g) {
       }
       const ancho = 380 - tx;
       let ly = 48;
-      texto(cx, E.nombre, tx, ly, { b: 1, s: 15.5, w: ancho }); ly += 16;
+      texto(cx, E.nombre, tx, ly, { b: 1, s: 15.5, w: ancho, c: MC }); ly += 16;
       for (const s of [E.rut ? 'RUT: ' + E.rut : '', E.giro, E.direccion, [E.telefono ? 'Fono: ' + E.telefono : '', E.correo].filter(Boolean).join('  ·  ')].filter(Boolean)) { texto(cx, s, tx, ly, { s: 10.5, w: ancho }); ly += 13; }
-      rect(cx, 386, 36, 190, 50, { g: 1.5 });
-      texto(cx, titulo, 481, 55, { b: 1, s: 13, a: 'center', w: 180 });
+      rect(cx, 386, 36, 190, 50, { g: 1.5, c: MC });
+      texto(cx, titulo, 481, 55, { b: 1, s: 13, a: 'center', w: 180, c: MC });
       texto(cx, nro, 481, 77, { b: 1, s: 19, a: 'center' });
       texto(cx, 'Fecha: ' + fechaTxt(g.fecha), 576, 100, { s: 10.5, a: 'right' });
       texto(cx, 'Emitida por: ' + (g.us_nom || ''), 576, 113, { s: 10.5, a: 'right', w: 190 });
@@ -1811,13 +1825,13 @@ async function paginasGuia(g) {
       if (g.tipo === 'consignacion') dato('Pago:', g.estado === 'anulada' ? '—' : g.pago === 'pagada' ? 'Pagada' + (g.pago_fecha ? ' ' + fechaTxt(g.pago_fecha) : '') : 'Pendiente', 384, 206, 186);
       y = 230;
     } else {
-      texto(cx, E.nombre, 36, 50, { b: 1, s: 13, w: 300 });
+      texto(cx, E.nombre, 36, 50, { b: 1, s: 13, w: 300, c: MC });
       texto(cx, (TIPOS[g.tipo] || '') + ' ' + nro + ' (continuación)', 576, 50, { b: 1, s: 12, a: 'right' });
       linea(cx, 36, 58, 576, 58, 1);
       y = 70;
     }
     // Tabla
-    rect(cx, 36, y, 540, 22, { fondo: '#e5e7eb', g: 0.8 });
+    rect(cx, 36, y, 540, 22, { fondo: MP ? MP.suave : '#e5e7eb', g: 0.8 });
     for (const c of COLS) texto(cx, c.t, c.a === 'right' ? c.x + c.w - 5 : c.x + 5, y + 15, { b: 1, s: 10.5, a: c.a || 'left', w: c.w - 6 });
     y += 22;
     for (let i = pg.desde; i < pg.hasta; i++) {
@@ -1836,7 +1850,7 @@ async function paginasGuia(g) {
       let ty = y0 + 6;
       filas.forEach((f, j) => {
         const fin = j === filas.length - 1;
-        if (fin) { rect(cx, 386, ty, 190, 25, { fondo: '#f3f4f6', g: 1.2 }); texto(cx, f[0], 394, ty + 17.5, { b: 1, s: 13 }); texto(cx, f[1], 570, ty + 17.5, { b: 1, s: 14.5, a: 'right' }); ty += 25; }
+        if (fin) { rect(cx, 386, ty, 190, 25, { fondo: MP ? MP.suave : '#f3f4f6', g: 1.2, c: MC }); texto(cx, f[0], 394, ty + 17.5, { b: 1, s: 13 }); texto(cx, f[1], 570, ty + 17.5, { b: 1, s: 14.5, a: 'right' }); ty += 25; }
         else { texto(cx, f[0], 394, ty + 13, { s: 11 }); texto(cx, f[1], 570, ty + 13, { s: 11, a: 'right' }); ty += 17; }
       });
       // QR del catálogo (izquierda, al lado de los totales): se escanea con la cámara del celular
@@ -1865,6 +1879,7 @@ async function paginasGuia(g) {
       texto(cx, 'ANULADA', 0, 30, { b: 1, s: 96, a: 'center', c: 'rgba(220,38,38,.28)' });
       cx.restore();
     }
+    if (pg.pie && tm) texto(cx, tm, 36, 772, { b: 1, s: 10.5, c: MC, w: 440 });
     texto(cx, 'Página ' + (k + 1) + ' de ' + pags.length, 576, 772, { s: 9.5, a: 'right', c: '#444' });
     return cv;
   });
@@ -2451,13 +2466,14 @@ function abrirAjustes() {
     '<label for="ajTel">Teléfono</label><input id="ajTel" inputmode="tel"><label for="ajCorreo">Correo</label><input id="ajCorreo" type="email">' +
     '<label>Logo</label><div class="logo-vista" id="ajLogoV"></div><div class="botones" style="margin-top:.5em"><button id="ajLogoB">Elegir imagen</button><button id="ajLogoQ">Quitar</button></div><input type="file" id="ajLogoF" accept="image/*" class="oculto">' +
     '<label for="ajCat">Enlace al catálogo (Canva u otro)</label><input id="ajCat" type="url" placeholder="https://…">' +
-    '<label for="ajMin">Minutos que un vendedor puede editar su guía</label><input id="ajMin" inputmode="numeric">' +
+    '<label for="ajMin">Minutos que un vendedor puede editar su guía</label><input id="ajMin" inputmode="numeric">' + marcaHTML(n) +
     '<div class="aviso" id="ajAv"></div><div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="ajOk">Guardar</button></div>');
   const v = (k, val, ph) => { $(k).value = val || ''; if (ph) $(k).placeholder = ph; };
   v('ajNom', c.nombre, n.nombre); v('ajRut', c.rut, n.rut); v('ajGiro', c.giro, n.giro); v('ajDir', c.direccion, n.direccion);
   v('ajTel', c.telefono, n.telefono); v('ajCorreo', c.correo, n.correo); v('ajCat', c.catalogo); $('ajMin').value = c.edit_min != null ? c.edit_min : 120;
   const verLogo = () => { $('ajLogoV').innerHTML = logo ? '<img alt="Logo" src="' + esc(logo) + '">' : '<span class="mut">' + (n.logo ? 'Se usa el logo del negocio' : 'Sin logo') + '</span>'; };
   verLogo();
+  const leerMarca = marcaIniciar(n);
   $('ajLogoB').onclick = () => $('ajLogoF').click();
   $('ajLogoQ').onclick = () => { logo = null; verLogo(); };
   $('ajLogoF').onchange = async () => { const f = $('ajLogoF').files[0]; if (!f) return; try { logo = await achicarLogo(f); verLogo(); } catch (e) { $('ajAv').textContent = 'No se pudo leer la imagen.'; } };
@@ -2465,6 +2481,8 @@ function abrirAjustes() {
     const min = leerNum($('ajMin').value), cat = $('ajCat').value.trim();
     if (min == null || !Number.isInteger(min) || min < 0 || min > 10080) { $('ajAv').textContent = 'Los minutos deben ser un número entero entre 0 y 10080.'; return; }
     if (cat && !/^https?:\/\//i.test(cat)) { $('ajAv').textContent = 'El enlace del catálogo debe empezar con https://'; return; }
+    const mc = leerMarca(); if (mc.error) { $('ajAv').textContent = mc.error; return; }
+    delete mc.error;
     const d = { nombre: $('ajNom').value.trim() || null, rut: $('ajRut').value.trim() || null, giro: $('ajGiro').value.trim() || null,
                 direccion: $('ajDir').value.trim() || null, telefono: $('ajTel').value.trim() || null, correo: $('ajCorreo').value.trim() || null,
                 logo, catalogo: cat || null, edit_min: min, u: Date.now() };
@@ -2472,6 +2490,12 @@ function abrirAjustes() {
     try {
       const r = await api('guia_config?on_conflict=negocio_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: d });
       cfg = (r && r[0]) || Object.assign({}, c, d); guardar(K.cfg, cfg);
+      // Color y mensaje de temporada: son del negocio (los comparte con la Caja)
+      if (Object.keys(mc).some(k => (n[k] == null ? null : String(n[k]).slice(0, k === 'temp_msg' ? 999 : 10)) !== mc[k])) {
+        const rn = await api('negocios?id=eq.' + encodeURIComponent(n.id), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: Object.assign({ u: Math.max(Date.now(), Number(n.u || 0) + 1) }, mc) });
+        if (!rn || !rn.length) throw new Error('La base de datos no aceptó el color ni el mensaje.');
+        Object.assign(negocio.negocio, mc); guardar(K.neg, negocio); aplicarMarca();
+      }
       cerrarVentana(); toast('✔ Datos de las guías guardados');
     } catch (e) {
       $('ajAv').textContent = 'No se guardaron los datos: ' + (e.estado === 403 || e.codigo === '42501' ? 'la base de datos no dio permiso. Avisa a El Timonel.' : errTxt(e));
@@ -2671,9 +2695,93 @@ function abrirTema() {
   $('tmOp').onclick = ev => { const b = ev.target.closest('[data-v]'); if (!b) return; if (b.dataset.v === 'auto') localStorage.removeItem(K.tema); else guardar(K.tema, b.dataset.v); aplicarTema(); pintar(); };
   pintar();
 }
+// ---------- Marca del negocio: color y mensaje de temporada (Caja 1.43 y Guías 1.22, pedido del usuario, 2026-12-21) ----------
+// negocios.color ('#rrggbb' o null = el de la app), temp_msg, temp_desde, temp_hasta (fechas; sin fechas sale siempre). Se editan en la Caja
+// (Datos del comprobante) y en Guías (Datos de las guías). El color tiñe botones y encabezado (variables --acc*), el comprobante en pantalla,
+// imagen y PDF; la impresora térmica sigue en negro. Si la base aún no tiene las columnas, no se ofrece. Mismo código en las dos apps.
+const MARCA_COLORES = [['#4f46e5', 'Índigo'], ['#2563eb', 'Azul'], ['#0f766e', 'Turquesa'], ['#15803d', 'Verde'], ['#c2410c', 'Naranjo'],
+  ['#b91c1c', 'Rojo'], ['#be185d', 'Fucsia'], ['#7e22ce', 'Morado'], ['#92400e', 'Café'], ['#334155', 'Gris']];
+const MARCA_TEMPS = [   // [botón, mensaje, (año) => [desde, hasta]]
+  ['Navidad y Año Nuevo', '¡Feliz Navidad y próspero Año Nuevo! Gracias por preferirnos', a => [a + '-12-01', (a + 1) + '-01-06']],
+  ['Fiestas Patrias', '¡Felices Fiestas Patrias! Que lo pasen muy bien', a => [a + '-09-10', a + '-09-21']],
+  ['Aniversario', '¡Estamos de aniversario! Gracias por acompañarnos', () => { const d = new Date(); return [hoyISO(d), hoyISO(new Date(d.getTime() + 7 * 864e5))]; }]];
+const META_COLOR = (document.querySelector('meta[name="theme-color"]') || {}).content || '';
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const rgbHex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const mezcla = (a, b, t) => { const x = hexRgb(a), y = hexRgb(b); return rgbHex(x.map((v, i) => v + (y[i] - v) * t)); };
+function luzColor(h) { const c = hexRgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+function contraste(a, b) { const x = luzColor(a), y = luzColor(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function colorLegible(h, fondo, hacia) { let c = h; for (let i = 0; i < 24 && contraste(c, fondo) < 4.5; i++) c = mezcla(c, hacia, 0.12); return c; }
+function colorMarca(c) {
+  if (c === undefined) c = ((negocio && negocio.negocio) || {}).color;
+  c = String(c || '').toLowerCase(); return /^#[0-9a-f]{6}$/.test(c) ? c : '';
+}
+// Colores del comprobante (fondo blanco): tx = texto legible, suave = fondo del recuadro del total. null = sin color propio.
+function marcaPapel() { const c = colorMarca(); if (!c) return null; const tx = colorLegible(c, '#ffffff', '#000000'); return { tx, suave: mezcla(tx, '#ffffff', 0.88) }; }
+function aplicarMarca() {
+  const c = colorMarca(); let st = document.getElementById('estMarca');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!c) { if (st) st.remove(); if (meta && META_COLOR) meta.content = META_COLOR; return; }
+  if (!st) { st = document.createElement('style'); st.id = 'estMarca'; document.head.appendChild(st); }
+  const cl = colorLegible(c, '#ffffff', '#000000'), co = colorLegible(mezcla(c, '#ffffff', 0.35), '#141726', '#ffffff');
+  st.textContent = ':root{--acc:' + cl + ';--acc2:' + mezcla(cl, '#ffffff', 0.22) + ';--acc-suave:' + mezcla(cl, '#ffffff', 0.9) + ';--acc-tx:#fff;--acc-rgb:' + hexRgb(cl).join(',') + '}' +
+    '[data-tema=oscuro]{--acc:' + co + ';--acc2:' + mezcla(co, '#ffffff', 0.25) + ';--acc-suave:' + mezcla(co, '#0b0d16', 0.8) + ';--acc-tx:#0b0d16;--acc-rgb:' + hexRgb(co).join(',') + '}';
+  if (meta) meta.content = cl;
+}
+// Mensaje de temporada para un documento de la fecha t (ms, ISO o 'AAAA-MM-DD'; sin t = hoy): '' si no corresponde
+function temporada(t) {
+  const n = (negocio && negocio.negocio) || {}, m = String(n.temp_msg || '').trim(); if (!m) return '';
+  const d = typeof t === 'string' && /^\d{4}-\d\d-\d\d$/.test(t) ? t : hoyISO(t ? new Date(t) : new Date());
+  if (n.temp_desde && d < String(n.temp_desde).slice(0, 10)) return '';
+  if (n.temp_hasta && d > String(n.temp_hasta).slice(0, 10)) return '';
+  return m;
+}
+function marcaHTML(n) {
+  if (!('color' in n)) return '';   // la base aún no tiene las columnas (nucleo.sql)
+  return '<div class="ed-sec"><div class="titulo">Color de la marca</div><p class="mut mc-ayuda">Botones y encabezado de la Caja y de Guías, y el comprobante en pantalla, imagen y PDF. ' +
+    'La impresora térmica sigue en blanco y negro.</p><div class="mc-cols" id="mcCols">' +
+    [['', 'El de la app']].concat(MARCA_COLORES).map(([c, t]) => '<button type="button" data-c="' + c + '" title="' + t + '" aria-label="' + t + '"' + (c ? ' style="--mc:' + c + '"' : ' class="mc-def"') + '></button>').join('') +
+    '<label class="mc-otro" title="Otro color"><input type="color" id="mcOtro" value="#4f46e5"><span>Otro</span></label></div>' +
+    '<div class="mc-vista" id="mcVista"><span class="mc-bot">Cobrar</span><span class="mc-tk"><b id="mcVNom"></b><i>TOTAL $12.990</i></span></div></div>' +
+    '<div class="ed-sec"><div class="titulo">Mensaje de temporada</div><p class="mut mc-ayuda">Sale en el comprobante solo entre esas fechas y después se apaga solo. Sin fechas sale siempre.</p>' +
+    '<div class="mc-pres" id="mcPres">' + MARCA_TEMPS.map((p, i) => '<button type="button" data-p="' + i + '">' + esc(p[0]) + '</button>').join('') + '<button type="button" data-p="x">Quitar</button></div>' +
+    '<label for="mcMsg">Mensaje</label><input id="mcMsg" maxlength="160" placeholder="¡Felices fiestas! Gracias por preferirnos" autocomplete="off">' +
+    '<div class="dos-col"><div><label for="mcDesde">Desde</label><input type="date" id="mcDesde"></div><div><label for="mcHasta">Hasta</label><input type="date" id="mcHasta"></div></div></div>';
+}
+// Prepara la sección (después de ventana()) y devuelve leer(): {color, temp_msg, temp_desde, temp_hasta} o {error}
+function marcaIniciar(n) {
+  if (!('color' in n)) return () => ({});
+  let sel = colorMarca(n.color);
+  const pintar = () => {
+    $('mcCols').querySelectorAll('[data-c]').forEach(b => b.classList.toggle('sel', b.dataset.c === sel));
+    $('mcCols').querySelector('.mc-otro').classList.toggle('sel', !!sel && !MARCA_COLORES.some(c => c[0] === sel));
+    const tx = sel ? colorLegible(sel, '#ffffff', '#000000') : '';
+    $('mcVista').style.setProperty('--mv', tx || 'var(--acc)'); $('mcVista').style.setProperty('--mv-s', tx ? mezcla(tx, '#ffffff', 0.88) : '#f2f2f2');
+    $('mcVNom').textContent = n.nombre || 'Tu negocio';
+  };
+  $('mcCols').onclick = ev => { const b = ev.target.closest('[data-c]'); if (!b) return; sel = b.dataset.c; pintar(); };
+  $('mcOtro').value = sel || '#4f46e5';
+  $('mcOtro').oninput = () => { sel = colorMarca($('mcOtro').value); pintar(); };
+  $('mcMsg').value = n.temp_msg || ''; $('mcDesde').value = n.temp_desde ? String(n.temp_desde).slice(0, 10) : ''; $('mcHasta').value = n.temp_hasta ? String(n.temp_hasta).slice(0, 10) : '';
+  $('mcPres').onclick = ev => {
+    const b = ev.target.closest('[data-p]'); if (!b) return;
+    if (b.dataset.p === 'x') { $('mcMsg').value = ''; $('mcDesde').value = ''; $('mcHasta').value = ''; return; }
+    const p = MARCA_TEMPS[+b.dataset.p], hoy = hoyISO(), a = new Date().getFullYear();
+    let [d, h] = p[2](a); if (h < hoy) [d, h] = p[2](a + 1);
+    if (p[0] === 'Navidad y Año Nuevo' && hoy <= a + '-01-06') [d, h] = p[2](a - 1);
+    $('mcMsg').value = p[1]; $('mcDesde').value = d; $('mcHasta').value = h;
+  };
+  pintar();
+  return () => {
+    const msg = $('mcMsg').value.trim(), d = $('mcDesde').value || null, h = $('mcHasta').value || null;
+    if (d && h && h < d) return { error: 'En el mensaje de temporada, "Hasta" no puede ser antes de "Desde".' };
+    return { color: sel || null, temp_msg: msg || null, temp_desde: msg ? d : null, temp_hasta: msg ? h : null };
+  };
+}
 function aplicarTema() {
   const t = temaAct() === 'auto' ? (osc.matches ? 'oscuro' : 'claro') : temaAct();
   document.documentElement.dataset.tema = t;
+  aplicarMarca();
 }
 
 // ---------- ventanas ----------

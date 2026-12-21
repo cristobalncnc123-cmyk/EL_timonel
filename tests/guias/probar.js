@@ -216,6 +216,7 @@ async function conectar(page, S) {
     if (ruta === '/rest/v1/guia_precios') return json(S.precios.filter(x => !x.del).map(({ del, ...x }) => x));
     if (ruta === '/rest/v1/clientes') return json(S.clientes.filter(x => !x.del));
     if (ruta === '/rest/v1/productos') { S.pidioProductos = true; return json(S.productos.filter(x => !x.del)); }
+    if (ruta === '/rest/v1/negocios' && m === 'PATCH') { S.patchesNegocio = (S.patchesNegocio || 0) + 1; Object.assign(S.negocio, JSON.parse(req.postData() || '{}')); return json([S.negocio]); }
     if (ruta === '/rest/v1/guia_config' && m === 'GET') return json(S.config ? [S.config] : []);
     if (ruta === '/rest/v1/guia_config' && m === 'POST') {
       S.upsertConfig = { cuerpo, prefer: req.headers()['prefer'], conflicto: q('on_conflict') };
@@ -1042,6 +1043,48 @@ async function pruebaRespaldo(browser) {
   await ctx.close();
 }
 
+// Marca (Guías 1.22, pedido del usuario): color y mensaje de temporada del negocio (los comparte con la Caja), en la app y en el PDF
+async function pruebaMarca(browser) {
+  const S = nuevoServidor();
+  Object.assign(S.negocio, { color: null, temp_msg: null, temp_desde: null, temp_hasta: null });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }); const page = await ctx.newPage();
+  const errores = []; page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pApp:not(.oculto)');
+  const acc = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--acc').trim());
+  ok(await acc() === '#0f766e', 'marca: sin color propio Guías usa su turquesa');
+  await page.click('#iAjustes'); await page.waitForSelector('#mcCols');
+  await page.click('#mcCols [data-c="#15803d"]'); await page.click('#mcPres [data-p="2"]');
+  ok(/aniversario/.test(await page.inputValue('#mcMsg')), 'marca: en Datos de las guías se elige el color y el mensaje');
+  await page.fill('#mcDesde', '2026-12-01'); await page.fill('#mcHasta', '2026-12-31');   // la guía de prueba es del 09-12-2026
+  await foto(page, '30-marca');
+  await page.click('#ajOk'); await page.waitForFunction(() => document.getElementById('ventana').classList.contains('oculto'));
+  ok(S.negocio.color === '#15803d' && /aniversario/.test(S.negocio.temp_msg) && S.patchesNegocio === 1, 'marca: se guardan en el negocio (los ve también la Caja)');
+  ok(await acc() === '#15803d', 'marca: la app toma el color');
+  await page.click('#iAjustes'); await page.waitForSelector('#mcCols'); await page.click('#ajOk');
+  await page.waitForFunction(() => document.getElementById('ventana').classList.contains('oculto'));
+  ok(S.patchesNegocio === 1, 'marca: guardar sin cambios no vuelve a escribir el negocio');
+  // Guía: el PDF lleva el nombre con el color y el mensaje abajo
+  await page.click('#iNueva');
+  await page.click('#nDoc button[data-v="Boleta"]');
+  await page.click('#nElegir'); await page.click('#ecLista button >> nth=0');
+  await page.click('#nListas button[data-v="mayorista"]');
+  await agregar(page, '101', 1);
+  await page.click('#nGuardar'); await page.waitForFunction(() => document.querySelector('#gPdf'));
+  const px = await page.evaluate(async () => {
+    const cv = (await paginasGuia(guiaAbierta))[0], x = cv.getContext('2d'), k = cv.width / 612;
+    const verde = (y0, y1) => { const d = x.getImageData(0, Math.round(y0 * k), cv.width, Math.round((y1 - y0) * k)).data; let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] < 90 && d[i + 1] > 90 && d[i + 2] < 100 && d[i + 1] - d[i] > 40) n++; return n; };
+    return { nombre: verde(36, 56), pie: verde(760, 778) };
+  });
+  ok(px.nombre > 200 && px.pie > 200 || console.log(px), 'marca: en el PDF el nombre y el mensaje de temporada van con el color');
+  await foto(page, '31-marca-guia');
+  ok(await page.evaluate(() => temporada(guiaAbierta.fecha) !== '' && temporada('2000-01-01') === ''), 'marca: el mensaje sale solo en las fechas elegidas');
+  ok(errores.length === 0, 'marca: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 async function pruebaExento(browser) {
   const S = nuevoServidor();
   S.productos.find(x => x.id === 'pf').exento = true;                     // Fanta exenta (lo marcó la Caja o el Inventario)
@@ -1482,6 +1525,7 @@ async function pruebaVersion(browser) {
     await pruebaSinInternet(browser);
     await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaWhatsapp(browser); await pruebaCobranza(browser); await pruebaDemo(browser); await pruebaActualizarSola(browser);
     await pruebaExento(browser);
+    await pruebaMarca(browser);
     await pruebaRespaldo(browser);
     await pruebaTema(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }

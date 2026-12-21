@@ -109,6 +109,18 @@ begin
     alter table public.negocios add constraint negocios_logo_largo
       check (logo is null or (length(logo) <= 300000 and logo like 'data:image/%'));
   end if;
+  -- Marca (Caja 1.43 y Guías 1.22): color propio ('#rrggbb') y mensaje de temporada con sus fechas (sin fechas sale siempre)
+  alter table public.negocios add column if not exists color text;
+  alter table public.negocios add column if not exists temp_msg text;
+  alter table public.negocios add column if not exists temp_desde date;
+  alter table public.negocios add column if not exists temp_hasta date;
+  if not exists (select 1 from pg_constraint where conname = 'negocios_color_ok') then
+    alter table public.negocios add constraint negocios_color_ok check (color is null or color ~ '^#[0-9a-f]{6}$');
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'negocios_temp_ok') then
+    alter table public.negocios add constraint negocios_temp_ok
+      check ((temp_msg is null or length(temp_msg) <= 160) and (temp_desde is null or temp_hasta is null or temp_hasta >= temp_desde));
+  end if;
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -370,7 +382,7 @@ begin
 end $$;
 -- Del negocio, la app solo puede editar sus datos visibles (no el id).
 revoke insert, update, delete on public.negocios from authenticated;
-grant update (nombre, rut, giro, direccion, comuna, telefono, correo, pie, zona, logo, u) on public.negocios to authenticated;
+grant update (nombre, rut, giro, direccion, comuna, telefono, correo, pie, zona, logo, color, temp_msg, temp_desde, temp_hasta, u) on public.negocios to authenticated;
 revoke insert, update, delete on public.miembros, public.licencias from authenticated;
 
 revoke all on function public.mi_negocio(), public.tiene_modulo(text), public.mi_sesion() from public, anon;

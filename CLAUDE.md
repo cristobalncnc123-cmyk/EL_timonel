@@ -267,6 +267,13 @@ Caja: en `verVenta` el botón `#vDevolver` → `abrirDevolucion(v, volver)` (`#d
 autorización `#dvAut` como el retiro) → `verDevolucion` (comprobante `devFilas` con firma del cliente; imprime y abre el cajón en Windows). `devMonto` = el cálculo del servidor.
 `pintarDevsVenta` (`#vDevs`) lista las devoluciones de la venta; la lista de ventas marca "Devolución". Ejemplo en `demo_cargar` (hace 6 días). Pruebas: `pruebaDevoluciones` y
 tests/sql escenario "devoluciones".
+Marca (Caja 1.43 y Guías 1.22, pedido del usuario, 2026-12-21): `negocios.color` ('#rrggbb' o null = el de la app), `temp_msg`, `temp_desde`, `temp_hasta` (nucleo.sql;
+llegan en `mi_sesion`). Mismo bloque de código en las dos apps (`MARCA_COLORES`, `MARCA_TEMPS`, `colorLegible` contraste ≥ 4,5, `aplicarMarca` → `<style id="estMarca">` con
+--acc/--acc2/--acc-suave/--acc-rgb claro y oscuro + meta theme-color, `marcaPapel()`, `temporada(t)`, `marcaHTML(n)`/`marcaIniciar(n)`: si `n` no tiene `color` (base sin la columna)
+no se muestra ni se envía). Caja: Datos del comprobante (`#mcCols [data-c]`, `#mcOtro`, `#mcPres [data-p]`, `#mcMsg`, `#mcDesde`, `#mcHasta`); el ticket marca con `mk` el nombre y el
+mensaje (`.ticket .mk`, recuadro del total con `--tk`/`--tk-s`) y `filasCanvas(F, escala, bn)`: con `bn` (térmica, `bytesTicket`) sin color; `#impresion` siempre negro. Guías: Datos de
+las guías (PATCH negocios solo si cambió) y el PDF (nombre, recuadro del título, cabecera de la tabla y TOTAL con el color; el mensaje abajo a la izquierda de la última página).
+Ejemplo en `demo_cargar` (mensaje vigente, color de la app). Pruebas: `pruebaMarca` (tests/pos y tests/guias) y tests/sql (pruebas.sql sección 12, demo).
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas

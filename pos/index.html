@@ -206,7 +206,8 @@ a.boton.pri{background:var(--acc);color:var(--acc-tx)}a.boton.wsp{background:#16
 .ticket .i>span:last-child{text-align:right;white-space:nowrap}
 .ticket .i small{display:block;color:#555;font-size:.85em}
 .ticket .i.cab{font-size:.75em;font-weight:700;color:#555;margin:0}
-.ticket .box{display:flex;justify-content:space-between;border:1.5px solid #111;border-radius:6px;padding:.35em .6em;margin:.5em 0;font-weight:700;font-size:1.3em;background:#f2f2f2}
+.ticket .box{display:flex;justify-content:space-between;border:1.5px solid var(--tk,#111);border-radius:6px;padding:.35em .6em;margin:.5em 0;font-weight:700;font-size:1.3em;background:var(--tk-s,#f2f2f2)}
+.ticket .mk{color:var(--tk,inherit)}
 .ticket img.logo{max-width:62%;max-height:90px;margin-bottom:.3em}
 .ticket img.ted{width:100%;max-width:62mm;image-rendering:pixelated;margin:.3em 0}
 .fila-check{display:flex;align-items:center;gap:.5em;margin:.8em 0;font-weight:600}
@@ -268,6 +269,7 @@ html.cam-nativo #vid{visibility:hidden}
 @media all{
   #impresion .ticket{border:0;border-radius:0;padding:0;color:#000;font-family:Arial,Helvetica,sans-serif;font-weight:500;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #impresion .ticket *{color:#000!important}
+  #impresion .ticket .box{border-color:#000!important;background:#fff!important}
   #impresion .ticket .m,#impresion .ticket .i small{font-weight:400}
   #impresion .ticket .i.cab{font-size:.8em!important;font-weight:700}
   #impresion .ticket .i{grid-template-columns:2.2rem 1fr auto}
@@ -278,7 +280,7 @@ html.cam-nativo #vid{visibility:hidden}
 #impresion{display:none}
 
 /* ===== Pulido visual (Caja 1.23) ===== */
-:root{--acc2:#6366f1;--acc-suave:#eef0ff;--sombra2:0 1px 2px rgba(20,24,40,.06),0 4px 14px rgba(20,24,40,.06)}
+:root{--acc-rgb:79,70,229;--acc2:#6366f1;--acc-suave:#eef0ff;--sombra2:0 1px 2px rgba(20,24,40,.06),0 4px 14px rgba(20,24,40,.06)}
 [data-tema=oscuro]{--acc2:#a5abff;--acc-suave:#1e2140;--sombra2:none}
 svg.ico{width:1.25em;height:1.25em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.22em}
 header{border-bottom:1px solid var(--bd);box-shadow:var(--sombra2)}
@@ -318,7 +320,7 @@ header .ib svg.ico{width:22px;height:22px}
 .inicio button:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(20,24,40,.12)}
 .inicio button .i{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:var(--tono-s,var(--acc-suave));color:var(--tono,var(--acc));font-size:1em}
 .inicio button .i svg.ico{width:26px;height:26px}
-.inicio button.grande{background:linear-gradient(135deg,var(--acc),var(--acc2));min-height:150px;flex-direction:row;gap:1em;justify-content:center;box-shadow:0 10px 30px rgba(79,70,229,.35)}
+.inicio button.grande{background:linear-gradient(135deg,var(--acc),var(--acc2));min-height:150px;flex-direction:row;gap:1em;justify-content:center;box-shadow:0 10px 30px rgba(var(--acc-rgb),.35)}
 .inicio button.grande .i{width:64px;height:64px;border-radius:18px;background:rgba(255,255,255,.18);color:#fff}
 .inicio button.grande .i svg.ico{width:34px;height:34px}
 .inicio button.grande .tx{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:.2em}
@@ -348,7 +350,7 @@ header .ib svg.ico{width:22px;height:22px}
 .carro-vacio svg.ico{width:56px;height:56px;padding:14px;border-radius:50%;background:var(--acc-suave);color:var(--acc);box-sizing:content-box}
 .total b{font-variant-numeric:tabular-nums}
 .pie-carro button.pri,.barra-movil button.pri{border-radius:14px}
-.pie-carro button.pri:not(:disabled){box-shadow:0 8px 20px rgba(79,70,229,.3)}
+.pie-carro button.pri:not(:disabled){box-shadow:0 8px 20px rgba(var(--acc-rgb),.3)}
 .ventana{border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.25);animation:sube .16s ease-out}
 @keyframes sube{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
 #toast{border-radius:999px;padding:.6em 1.2em;animation:sube .16s ease-out}
@@ -371,7 +373,7 @@ header .ib svg.ico{width:22px;height:22px}
 .v-cab input{width:auto;margin:0}
 .dos-col{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1em;align-items:start}
 .dos-col>div>.titulo:first-child{margin-top:.6em}
-.resumen.hero{display:block;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-radius:18px;padding:1.1em 1.2em;box-shadow:0 10px 26px rgba(79,70,229,.25)}
+.resumen.hero{display:block;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-radius:18px;padding:1.1em 1.2em;box-shadow:0 10px 26px rgba(var(--acc-rgb),.25)}
 .resumen.hero div{background:none;border-radius:0;padding:0}
 .resumen.hero .h-tot span{font-size:.85em;opacity:.85}
 .resumen.hero .h-tot b{display:block;font-size:2.1em;line-height:1.15;font-variant-numeric:tabular-nums}
@@ -492,7 +494,7 @@ button.mi.peligro{color:var(--mal)}
 @media (min-width:821px){ body:has(#ventana:not(.oculto)) #toast{top:auto;bottom:1.2em} }
 /* Ventana de cobro (Caja 1.23) */
 .ventana.cobro-v{max-width:540px}
-.cobro-tot{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-radius:18px;padding:.9em 1.1em;text-align:center;box-shadow:0 10px 26px rgba(79,70,229,.25)}
+.cobro-tot{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-radius:18px;padding:.9em 1.1em;text-align:center;box-shadow:0 10px 26px rgba(var(--acc-rgb),.25)}
 .cobro-tot>span{font-size:.88em;opacity:.9}
 .cobro-tot .grande{margin:.05em 0 0;font-size:2.6em;line-height:1.15;font-variant-numeric:tabular-nums}
 .cobro-tot .subtot{color:#fff;opacity:.9;margin:0;font-size:.9em}
@@ -741,6 +743,19 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 .sop-bot .sop-wsp .ico{color:#25a65a}
 .sop-pie{margin-top:.85em;font-size:.82em;color:var(--mut)}
 .sop-pie a{color:var(--mut)}
+.mc-ayuda{font-size:.85em;margin:.2em 0 .6em}
+.mc-cols{display:flex;flex-wrap:wrap;gap:.5em;align-items:center}
+.mc-cols button{width:2.4em;height:2.4em;min-height:0;padding:0;border-radius:50%;border:3px solid var(--card);background:var(--mc);box-shadow:0 0 0 1px var(--bd);cursor:pointer}
+.mc-cols button.mc-def{background:conic-gradient(#4f46e5 0 33%,#0f766e 0 66%,#c2410c 0)}
+.mc-cols button.sel,.mc-otro.sel{box-shadow:0 0 0 3px var(--tx)}
+.mc-otro{display:flex;align-items:center;gap:.3em;margin:0;padding:.2em .6em .2em .25em;border-radius:999px;box-shadow:0 0 0 1px var(--bd);cursor:pointer;font-size:.85em}
+.mc-otro input{width:1.9em;height:1.9em;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
+.mc-vista{display:flex;gap:.8em;align-items:center;margin-top:.8em;flex-wrap:wrap}
+.mc-bot{background:var(--mv);color:#fff;border-radius:10px;padding:.5em 1.2em;font-weight:700}
+.mc-tk{display:flex;flex-direction:column;align-items:center;background:#fff;color:#111;border:1px dashed #bbb;border-radius:8px;padding:.4em .9em;min-width:9em}
+.mc-tk b{color:var(--mv)}.mc-tk i{font-style:normal;font-weight:700;border:1.5px solid var(--mv);background:var(--mv-s);border-radius:5px;padding:.1em .5em;margin-top:.2em}
+.mc-pres{display:flex;flex-wrap:wrap;gap:.4em;margin-bottom:.3em}
+.mc-pres button{min-height:0;padding:.35em .8em;border-radius:999px;font-size:.85em}
 </style>
 </head>
 <body>
@@ -912,7 +927,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.42';
+const VERSION = '1.43';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1120,7 +1135,7 @@ async function iniciar() {
 async function cargarSesion() {
   const s = await rpc('mi_sesion');
   if (!s) throw new Error('Esta cuenta no está asociada a ningún negocio.');
-  negocio = s; guardar(K.neg, s); logoPromesa();
+  negocio = s; guardar(K.neg, s); aplicarMarca(); logoPromesa();
 }
 
 function bloqueo(txt) {
@@ -2651,7 +2666,7 @@ function rasterEscPos(cv) {
   return out;
 }
 function bytesTicket(F, conCajon) {
-  const cv = filasCanvas(F, ANCHO_PUNTOS / 360);
+  const cv = filasCanvas(F, ANCHO_PUNTOS / 360, true);
   return new Uint8Array([].concat(ESCPOS.inicio, conCajon ? ESCPOS.cajon : [], rasterEscPos(cv), ESCPOS.avance, ESCPOS.corte));
 }
 async function enviarImpresora(bytes) {
@@ -2764,7 +2779,7 @@ function ticketFilas(v) {
   const s = v.bol ? (sii || {}) : {}, em = v.bol ? { giro: s.giro || n.giro, rut: s.rut_emisor ? rutBonito(s.rut_emisor) : n.rut,
     direccion: s.direccion || n.direccion, comuna: s.comuna || n.comuna } : n;
   if (n.logo) { logoPromesa(); F.push({ k: 'img', src: n.logo, img: logoListo() }); }
-  c(n.nombre || 'El Timonel', 1, 1.3);
+  F.push({ k: 'c', s: n.nombre || 'El Timonel', neg: 1, g: 1.3, mk: 1 });
   if (v.bol && s.razon && norm(s.razon) !== norm(n.nombre)) c(s.razon, 1, 0.92);
   if (em.giro) c(em.giro, 0, 0.88, 1);
   if (em.rut && !v.bol) c('RUT ' + em.rut, 0, 0.88, 1);
@@ -2815,10 +2830,14 @@ function ticketFilas(v) {
     hr(); F.push({ k: 'ted', ted: v.bol.ted });
     c('Timbre Electrónico SII', 1, 0.8);
     c('Res. ' + (s.nro_resol == null ? 0 : s.nro_resol) + ' de ' + String(s.fch_resol || '').slice(0, 4) + ' · Verifique documento: www.sii.cl', 0, 0.75);
-    if (n.pie) { hr(); c(n.pie, 1); }
+    const tb = temporada(v.t);
+    if (n.pie || tb) hr();
+    if (tb) F.push({ k: 'c', s: tb, neg: 1, mk: 1 });
+    if (n.pie) c(n.pie, 1);
     return F;
   }
-  hr(); if (n.pie) c(n.pie, 1); c('Comprobante interno. No válido como boleta.', 0, 0.75, 1);
+  hr(); const tm = temporada(v.t); if (tm) F.push({ k: 'c', s: tm, neg: 1, mk: 1 });   // mensaje de temporada (Caja 1.43)
+  if (n.pie) c(n.pie, 1); c('Comprobante interno. No válido como boleta.', 0, 0.75, 1);
   if (v.siiPend) c('La boleta electrónica se emitirá al volver internet.', 0, 0.75, 1);
   return F;
 }
@@ -2839,7 +2858,7 @@ function logoListo() {
   return i && logoCache.src === src && i.complete && i.naturalWidth ? i : null;
 }
 function ticketCanvas(v, escala) { return filasCanvas(ticketFilas(v), escala); }
-function filasCanvas(filas, escala) {
+function filasCanvas(filas, escala, bn) {   // bn = para la térmica (sin el color de la marca)
   const W = 360, P = 20, ANCHO = W - 2 * P, BASE = 15, INTER = 1.45, QW = 46;
   const FUENTE = 'system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
   const cv = document.createElement('canvas'), cx = cv.getContext('2d');
@@ -2862,9 +2881,9 @@ function filasCanvas(filas, escala) {
   let TW = 56;
   filas.forEach(f => { if (f.k === 'i') { cx.font = fuente(f); TW = Math.max(TW, cx.measureText(f.b || '').width); } });
   const NW = ANCHO - QW - TW - 10;
-  const GRIS = '#555', NEGRO = '#111';
+  const GRIS = '#555', NEGRO = '#111', MP = bn ? null : marcaPapel();
   const ops = []; let y = P;
-  const txt = (t, f, yy, x, al, col) => ops.push({ t, f, y: yy, x, al, col: col || (f.m ? GRIS : NEGRO) });
+  const txt = (t, f, yy, x, al, col) => ops.push({ t, f, y: yy, x, al, col: col || (f.mk && MP ? MP.tx : f.m ? GRIS : NEGRO) });
   filas.forEach(f => {
     const tam = BASE * (f.g || 1), lh = tam * INTER;
     if (f.k === 'hr') { ops.push({ hr: true, y: y + lh * 0.35 }); y += lh * 0.7; return; }
@@ -2921,7 +2940,7 @@ function filasCanvas(filas, escala) {
     }
     if (o.img) { cx.drawImage(o.img, o.x, o.y, o.w, o.h); return; }
     if (o.caja) {
-      cx.setLineDash([]); cx.fillStyle = '#f2f2f2'; cx.strokeStyle = NEGRO; cx.lineWidth = 1.5;
+      cx.setLineDash([]); cx.fillStyle = MP ? MP.suave : '#f2f2f2'; cx.strokeStyle = MP ? MP.tx : NEGRO; cx.lineWidth = 1.5;
       cx.beginPath(); if (cx.roundRect) cx.roundRect(P, o.y, ANCHO, o.h, 6); else cx.rect(P, o.y, ANCHO, o.h); cx.fill(); cx.stroke(); return;
     }
     cx.fillStyle = o.col; cx.font = fuente(o.f); cx.textAlign = o.al; cx.fillText(o.t, o.x, o.y);
@@ -2979,13 +2998,14 @@ function tedURL(ted) {
 // Mismas filas en HTML (para ver en pantalla o imprimir)
 function filasHTML(F) {
   const tam = f => f.g ? ' style="font-size:' + f.g + 'em"' : '', b = (f, t) => f.neg ? '<b>' + t + '</b>' : t, m = f => f.m ? ' m' : '';
-  return '<div class="ticket">' + F.map(f =>
+  const mp = marcaPapel();
+  return '<div class="ticket"' + (mp ? ' style="--tk:' + mp.tx + ';--tk-s:' + mp.suave + '"' : '') + '>' + F.map(f =>
     f.k === 'hr' ? '<hr>' :
     f.k === 'img' ? '<div class="c"><img class="logo" alt="" src="' + esc(f.src) + '"></div>' :
     f.k === 'ted' ? '<div class="c"><img class="ted" alt="Timbre electrónico" src="' + tedURL(f.ted) + '"></div>' :
     f.k === 'box' ? '<div class="box"><span>' + esc(f.a) + '</span><span>' + esc(f.b) + '</span></div>' :
     f.k === 'i' ? '<div class="i' + (f.cab ? ' cab' : '') + '"><span>' + esc(f.q) + '</span><span>' + esc(f.s) + (f.d ? '<small>' + esc(f.d) + '</small>' : '') + '</span><span>' + esc(f.b) + '</span></div>' :
-    f.k === 'c' ? '<div class="c' + m(f) + '"' + tam(f) + '>' + b(f, esc(f.s)) + '</div>' :
+    f.k === 'c' ? '<div class="c' + m(f) + (f.mk ? ' mk' : '') + '"' + tam(f) + '>' + b(f, esc(f.s)) + '</div>' :
     f.k === 't' ? '<div class="' + m(f).trim() + '"' + tam(f) + '>' + b(f, esc(f.s)) + '</div>' :
     '<div class="l' + m(f) + '"' + tam(f) + '><span>' + b(f, esc(f.a).replace(/^ +/, x => '&nbsp;'.repeat(x.length))) + '</span><span>' + b(f, esc(f.b || '')) + '</span></div>').join('') + '</div>';
 }
@@ -4217,13 +4237,14 @@ function abrirNegocio() {
     '<input type="file" id="nLogoArchivo" accept="image/*" class="oculto"></div>' +
     '<div class="ed-sec"><div class="titulo">Negocio</div>' + campo('nombre', 'Nombre del negocio') + dos(campo('rut', 'RUT', '12.345.678-9'), campo('giro', 'Giro')) + '</div>' +
     '<div class="ed-sec"><div class="titulo">Dirección y contacto</div>' + campo('direccion', 'Dirección') + dos(campo('comuna', 'Comuna'), campo('telefono', 'Teléfono')) + '</div>' +
-    '<div class="ed-sec"><div class="titulo">Pie del comprobante</div>' + campo('pie', 'Mensaje al pie', '¡Gracias por su compra!') + '</div>' +
+    '<div class="ed-sec"><div class="titulo">Pie del comprobante</div>' + campo('pie', 'Mensaje al pie', '¡Gracias por su compra!') + '</div>' + marcaHTML(n) +
     '<div class="aviso" id="nAv"></div><div class="botones ed-bot"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="nGuardar">Guardar</button></div>', 'ancha ed-v');
   const vista = () => {
     $('nLogoVista').innerHTML = logoNuevo ? '<img alt="Logo" src="' + esc(logoNuevo) + '">' : '<span class="mut">Sin logo</span>';
     $('nLogoQuitar').classList.toggle('oculto', !logoNuevo);
   };
   vista();
+  const leerMarca = marcaIniciar(n);
   $('nLogoElegir').onclick = () => $('nLogoArchivo').click();
   $('nLogoQuitar').onclick = () => { logoNuevo = null; vista(); };
   $('nLogoArchivo').onchange = async () => {
@@ -4237,6 +4258,8 @@ function abrirNegocio() {
     const d = { u: Math.max(Date.now(), Number(n.u || 0) + 1), logo: logoNuevo };
     for (const k of ['nombre', 'rut', 'giro', 'direccion', 'comuna', 'telefono', 'pie']) d[k] = $('n_' + k).value.trim() || null;
     if (!d.nombre) return $('nAv').textContent = 'El nombre es obligatorio';
+    const mc = leerMarca(); if (mc.error) return $('nAv').textContent = mc.error;
+    delete mc.error; Object.assign(d, mc);
     $('nGuardar').disabled = true;
     try {
       // Se pide de vuelta lo guardado para confirmar que la base de verdad lo aceptó
@@ -4244,8 +4267,8 @@ function abrirNegocio() {
       if (!r || !r.length) throw new Error('La base de datos no aceptó el cambio.');
       await cargarSesion();
       const g = (negocio && negocio.negocio) || {};
-      if (['nombre', 'rut', 'giro', 'direccion', 'comuna', 'telefono', 'pie', 'logo'].some(k => (g[k] || null) !== d[k])) throw new Error('Los datos no quedaron guardados en la base de datos.');
-      logoPromesa();
+      if (['nombre', 'rut', 'giro', 'direccion', 'comuna', 'telefono', 'pie', 'logo', ...Object.keys(mc)].some(k => (g[k] || null) !== d[k])) throw new Error('Los datos no quedaron guardados en la base de datos.');
+      logoPromesa(); aplicarMarca();
       pintarTodo(); cerrarVentana(); toast('✔ Datos guardados en la nube');
     } catch (e) {
       $('nAv').textContent = 'No se guardaron los datos: ' + (e.estado === 403 || e.codigo === '42501' ? 'la base de datos no dio permiso. Avisa a El Timonel.'
@@ -5384,9 +5407,93 @@ function abrirTema() {
   $('tmOp').onclick = ev => { const b = ev.target.closest('[data-v]'); if (!b) return; if (b.dataset.v === 'auto') localStorage.removeItem(K.tema); else guardar(K.tema, b.dataset.v); aplicarTema(); pintar(); };
   pintar();
 }
+// ---------- Marca del negocio: color y mensaje de temporada (Caja 1.43 y Guías 1.22, pedido del usuario, 2026-12-21) ----------
+// negocios.color ('#rrggbb' o null = el de la app), temp_msg, temp_desde, temp_hasta (fechas; sin fechas sale siempre). Se editan en la Caja
+// (Datos del comprobante) y en Guías (Datos de las guías). El color tiñe botones y encabezado (variables --acc*), el comprobante en pantalla,
+// imagen y PDF; la impresora térmica sigue en negro. Si la base aún no tiene las columnas, no se ofrece. Mismo código en las dos apps.
+const MARCA_COLORES = [['#4f46e5', 'Índigo'], ['#2563eb', 'Azul'], ['#0f766e', 'Turquesa'], ['#15803d', 'Verde'], ['#c2410c', 'Naranjo'],
+  ['#b91c1c', 'Rojo'], ['#be185d', 'Fucsia'], ['#7e22ce', 'Morado'], ['#92400e', 'Café'], ['#334155', 'Gris']];
+const MARCA_TEMPS = [   // [botón, mensaje, (año) => [desde, hasta]]
+  ['Navidad y Año Nuevo', '¡Feliz Navidad y próspero Año Nuevo! Gracias por preferirnos', a => [a + '-12-01', (a + 1) + '-01-06']],
+  ['Fiestas Patrias', '¡Felices Fiestas Patrias! Que lo pasen muy bien', a => [a + '-09-10', a + '-09-21']],
+  ['Aniversario', '¡Estamos de aniversario! Gracias por acompañarnos', () => { const d = new Date(); return [hoyISO(d), hoyISO(new Date(d.getTime() + 7 * 864e5))]; }]];
+const META_COLOR = (document.querySelector('meta[name="theme-color"]') || {}).content || '';
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const rgbHex = c => '#' + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const mezcla = (a, b, t) => { const x = hexRgb(a), y = hexRgb(b); return rgbHex(x.map((v, i) => v + (y[i] - v) * t)); };
+function luzColor(h) { const c = hexRgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+function contraste(a, b) { const x = luzColor(a), y = luzColor(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function colorLegible(h, fondo, hacia) { let c = h; for (let i = 0; i < 24 && contraste(c, fondo) < 4.5; i++) c = mezcla(c, hacia, 0.12); return c; }
+function colorMarca(c) {
+  if (c === undefined) c = ((negocio && negocio.negocio) || {}).color;
+  c = String(c || '').toLowerCase(); return /^#[0-9a-f]{6}$/.test(c) ? c : '';
+}
+// Colores del comprobante (fondo blanco): tx = texto legible, suave = fondo del recuadro del total. null = sin color propio.
+function marcaPapel() { const c = colorMarca(); if (!c) return null; const tx = colorLegible(c, '#ffffff', '#000000'); return { tx, suave: mezcla(tx, '#ffffff', 0.88) }; }
+function aplicarMarca() {
+  const c = colorMarca(); let st = document.getElementById('estMarca');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!c) { if (st) st.remove(); if (meta && META_COLOR) meta.content = META_COLOR; return; }
+  if (!st) { st = document.createElement('style'); st.id = 'estMarca'; document.head.appendChild(st); }
+  const cl = colorLegible(c, '#ffffff', '#000000'), co = colorLegible(mezcla(c, '#ffffff', 0.35), '#141726', '#ffffff');
+  st.textContent = ':root{--acc:' + cl + ';--acc2:' + mezcla(cl, '#ffffff', 0.22) + ';--acc-suave:' + mezcla(cl, '#ffffff', 0.9) + ';--acc-tx:#fff;--acc-rgb:' + hexRgb(cl).join(',') + '}' +
+    '[data-tema=oscuro]{--acc:' + co + ';--acc2:' + mezcla(co, '#ffffff', 0.25) + ';--acc-suave:' + mezcla(co, '#0b0d16', 0.8) + ';--acc-tx:#0b0d16;--acc-rgb:' + hexRgb(co).join(',') + '}';
+  if (meta) meta.content = cl;
+}
+// Mensaje de temporada para un documento de la fecha t (ms, ISO o 'AAAA-MM-DD'; sin t = hoy): '' si no corresponde
+function temporada(t) {
+  const n = (negocio && negocio.negocio) || {}, m = String(n.temp_msg || '').trim(); if (!m) return '';
+  const d = typeof t === 'string' && /^\d{4}-\d\d-\d\d$/.test(t) ? t : hoyISO(t ? new Date(t) : new Date());
+  if (n.temp_desde && d < String(n.temp_desde).slice(0, 10)) return '';
+  if (n.temp_hasta && d > String(n.temp_hasta).slice(0, 10)) return '';
+  return m;
+}
+function marcaHTML(n) {
+  if (!('color' in n)) return '';   // la base aún no tiene las columnas (nucleo.sql)
+  return '<div class="ed-sec"><div class="titulo">Color de la marca</div><p class="mut mc-ayuda">Botones y encabezado de la Caja y de Guías, y el comprobante en pantalla, imagen y PDF. ' +
+    'La impresora térmica sigue en blanco y negro.</p><div class="mc-cols" id="mcCols">' +
+    [['', 'El de la app']].concat(MARCA_COLORES).map(([c, t]) => '<button type="button" data-c="' + c + '" title="' + t + '" aria-label="' + t + '"' + (c ? ' style="--mc:' + c + '"' : ' class="mc-def"') + '></button>').join('') +
+    '<label class="mc-otro" title="Otro color"><input type="color" id="mcOtro" value="#4f46e5"><span>Otro</span></label></div>' +
+    '<div class="mc-vista" id="mcVista"><span class="mc-bot">Cobrar</span><span class="mc-tk"><b id="mcVNom"></b><i>TOTAL $12.990</i></span></div></div>' +
+    '<div class="ed-sec"><div class="titulo">Mensaje de temporada</div><p class="mut mc-ayuda">Sale en el comprobante solo entre esas fechas y después se apaga solo. Sin fechas sale siempre.</p>' +
+    '<div class="mc-pres" id="mcPres">' + MARCA_TEMPS.map((p, i) => '<button type="button" data-p="' + i + '">' + esc(p[0]) + '</button>').join('') + '<button type="button" data-p="x">Quitar</button></div>' +
+    '<label for="mcMsg">Mensaje</label><input id="mcMsg" maxlength="160" placeholder="¡Felices fiestas! Gracias por preferirnos" autocomplete="off">' +
+    '<div class="dos-col"><div><label for="mcDesde">Desde</label><input type="date" id="mcDesde"></div><div><label for="mcHasta">Hasta</label><input type="date" id="mcHasta"></div></div></div>';
+}
+// Prepara la sección (después de ventana()) y devuelve leer(): {color, temp_msg, temp_desde, temp_hasta} o {error}
+function marcaIniciar(n) {
+  if (!('color' in n)) return () => ({});
+  let sel = colorMarca(n.color);
+  const pintar = () => {
+    $('mcCols').querySelectorAll('[data-c]').forEach(b => b.classList.toggle('sel', b.dataset.c === sel));
+    $('mcCols').querySelector('.mc-otro').classList.toggle('sel', !!sel && !MARCA_COLORES.some(c => c[0] === sel));
+    const tx = sel ? colorLegible(sel, '#ffffff', '#000000') : '';
+    $('mcVista').style.setProperty('--mv', tx || 'var(--acc)'); $('mcVista').style.setProperty('--mv-s', tx ? mezcla(tx, '#ffffff', 0.88) : '#f2f2f2');
+    $('mcVNom').textContent = n.nombre || 'Tu negocio';
+  };
+  $('mcCols').onclick = ev => { const b = ev.target.closest('[data-c]'); if (!b) return; sel = b.dataset.c; pintar(); };
+  $('mcOtro').value = sel || '#4f46e5';
+  $('mcOtro').oninput = () => { sel = colorMarca($('mcOtro').value); pintar(); };
+  $('mcMsg').value = n.temp_msg || ''; $('mcDesde').value = n.temp_desde ? String(n.temp_desde).slice(0, 10) : ''; $('mcHasta').value = n.temp_hasta ? String(n.temp_hasta).slice(0, 10) : '';
+  $('mcPres').onclick = ev => {
+    const b = ev.target.closest('[data-p]'); if (!b) return;
+    if (b.dataset.p === 'x') { $('mcMsg').value = ''; $('mcDesde').value = ''; $('mcHasta').value = ''; return; }
+    const p = MARCA_TEMPS[+b.dataset.p], hoy = hoyISO(), a = new Date().getFullYear();
+    let [d, h] = p[2](a); if (h < hoy) [d, h] = p[2](a + 1);
+    if (p[0] === 'Navidad y Año Nuevo' && hoy <= a + '-01-06') [d, h] = p[2](a - 1);
+    $('mcMsg').value = p[1]; $('mcDesde').value = d; $('mcHasta').value = h;
+  };
+  pintar();
+  return () => {
+    const msg = $('mcMsg').value.trim(), d = $('mcDesde').value || null, h = $('mcHasta').value || null;
+    if (d && h && h < d) return { error: 'En el mensaje de temporada, "Hasta" no puede ser antes de "Desde".' };
+    return { color: sel || null, temp_msg: msg || null, temp_desde: msg ? d : null, temp_hasta: msg ? h : null };
+  };
+}
 function aplicarTema() {
   const t = temaAct() === 'auto' ? (osc.matches ? 'oscuro' : 'claro') : temaAct();
   document.documentElement.dataset.tema = t;
+  aplicarMarca();
   document.documentElement.dataset.letra = letraAct();
 }
 // Tamaño de letra (Caja 1.32, pedido del usuario): por equipo (pos.letra.v1). Todo está en em: crece la letra y los botones.

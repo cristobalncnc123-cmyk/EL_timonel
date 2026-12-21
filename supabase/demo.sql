@@ -142,6 +142,7 @@ begin
      set nombre = 'Almacén Demo', rut = public.demo_rut(76543210), giro = 'Almacén y botillería',
          direccion = 'Av. Principal 1234', comuna = 'Santiago', telefono = '+56 2 2345 6789',
          pie = '¡Gracias por su compra! · Cuenta de demostración de El Timonel', logo = null,
+         color = null, temp_msg = '¡Felices fiestas! Esta semana: 3 bebidas 1,5 L por $5.000', temp_desde = v_hoy - 3, temp_hasta = v_hoy + 10,   -- ejemplo (Caja 1.43)
          u = greatest(coalesce(u, 0) + 1, v_ms)
    where id = p_neg;
   for i in 1..3 loop

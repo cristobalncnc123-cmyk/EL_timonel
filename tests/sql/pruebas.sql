@@ -406,6 +406,15 @@ select prueba.falla($$update negocios set logo = 'https://sitio-malo.cl/x.png', 
 select prueba.falla($$update negocios set logo = 'data:image/png;base64,' || repeat('A', 300000), u = 199999999999992 where id = mi_negocio()$$, 'logo: no se aceptan imágenes gigantes', 'negocios_logo_largo');
 update negocios set logo = null, u = 199999999999993 where id = mi_negocio();
 select prueba.ok(mi_sesion()->'negocio'->>'logo' is null, 'logo: se puede quitar');
+-- Marca (Caja 1.43 / Guías 1.22): color y mensaje de temporada, los guarda la app y llegan en mi_sesion
+update negocios set color = '#be185d', temp_msg = '¡Felices fiestas!', temp_desde = '2026-12-01', temp_hasta = '2027-01-06', u = 199999999999994 where id = mi_negocio();
+select prueba.ok(mi_sesion()->'negocio'->>'color' = '#be185d' and mi_sesion()->'negocio'->>'temp_msg' = '¡Felices fiestas!' and mi_sesion()->'negocio'->>'temp_hasta' = '2027-01-06',
+                 'marca: la app guarda el color y el mensaje de temporada y llegan en mi_sesion');
+select prueba.falla($$update negocios set color = 'rojo', u = 199999999999995 where id = mi_negocio()$$, 'marca: el color debe ser #rrggbb', 'negocios_color_ok');
+select prueba.falla($$update negocios set temp_desde = '2027-02-01', u = 199999999999996 where id = mi_negocio()$$, 'marca: "hasta" no puede ser antes de "desde"', 'negocios_temp_ok');
+select prueba.falla($$update negocios set temp_msg = repeat('x', 161), u = 199999999999997 where id = mi_negocio()$$, 'marca: el mensaje tiene hasta 160 letras', 'negocios_temp_ok');
+update negocios set color = null, temp_msg = null, temp_desde = null, temp_hasta = null, u = 199999999999998 where id = mi_negocio();
+select prueba.ok(mi_sesion()->'negocio'->>'color' is null, 'marca: se puede volver al color de la app');
 reset role;
 
 -- ===================== 13. Borrar un cliente de prueba desde el panel =====================

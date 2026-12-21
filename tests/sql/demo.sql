@@ -44,6 +44,8 @@ reset role;
 select prueba.ok((:'r1'::jsonb->>'productos')::int = 32 and (:'r1'::jsonb->>'ventas')::int > 400 and (:'r1'::jsonb->>'cierres')::int = 29,
                  'demo: carga 32 productos, más de 400 ventas y 29 cierres (' || :'r1' || ')');
 select prueba.ok((select nombre from negocios where id = :'demo') = 'Almacén Demo' and (select demo from negocios where id = :'demo'), 'demo: el negocio queda como "Almacén Demo" y marcado');
+select prueba.ok((select temp_msg like '¡Felices fiestas!%' and temp_desde <= current_date and temp_hasta >= current_date and color is null from negocios where id = :'demo'),
+                 'demo: trae un mensaje de temporada vigente de ejemplo (y el color de la app)');
 select prueba.ok((select count(*) from usuarios where negocio_id = :'demo' and not del) = 3
              and (select h from usuarios where negocio_id = :'demo' and id = 'demo-adm') = pin_hash('demo-adm', '1234'),
                  'demo: 3 usuarios con PIN (Carolina 1234)');

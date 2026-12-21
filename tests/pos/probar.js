@@ -1864,6 +1864,71 @@ async function pruebaTicket(browser) {
   await ctx.close();
 }
 
+// Marca (Caja 1.43, pedido del usuario): color propio y mensaje de temporada (negocios.color, temp_msg, temp_desde, temp_hasta)
+async function pruebaMarca(browser) {
+  const S = nuevoServidor();
+  Object.assign(S.negocio, { color: null, temp_msg: null, temp_desde: null, temp_hasta: null });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  const acc = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--acc').trim());
+  ok(await acc() === '#4f46e5', 'marca: sin color propio la Caja usa su índigo');
+  await page.click('#hMenu'); await page.click('#mNegocio'); await page.waitForSelector('#mcCols');
+  ok(await page.locator('#mcCols [data-c]').count() === 11 && await page.isVisible('#mcOtro') && await page.isVisible('#mcMsg'), 'marca: en Datos del comprobante, 10 colores + el de la app + otro, y el mensaje');
+  await page.click('#mcCols [data-c="#be185d"]');
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.mc-bot')).backgroundColor) === 'rgb(190, 24, 93)', 'marca: la vista previa muestra el color elegido');
+  await page.click('#mcPres [data-p="0"]');
+  const hoy = await page.evaluate(() => hoyISO());
+  ok(/Feliz Navidad/.test(await page.inputValue('#mcMsg')) && await page.inputValue('#mcDesde') <= hoy && await page.inputValue('#mcHasta') >= hoy,
+     'marca: el botón "Navidad y Año Nuevo" llena el mensaje y fechas vigentes');
+  await page.fill('#mcDesde', '2027-02-01'); await page.fill('#mcHasta', '2027-01-01'); await page.click('#nGuardar');
+  ok(/no puede ser antes/.test(await texto(page, '#nAv')) && S.negocio.color === null, 'marca: "Hasta" antes de "Desde" no se guarda');
+  await page.click('#mcPres [data-p="0"]');
+  await foto(page, 'marca-1-datos');
+  await page.click('#nGuardar'); await page.waitForFunction(() => document.getElementById('ventana').classList.contains('oculto'));
+  ok(S.negocio.color === '#be185d' && /Feliz Navidad/.test(S.negocio.temp_msg) && S.negocio.temp_hasta >= hoy, 'marca: color y mensaje quedan en la nube');
+  ok(await acc() === '#be185d' && await page.evaluate(() => document.querySelector('meta[name="theme-color"]').content) === '#be185d', 'marca: los botones y la barra del celular toman el color');
+  // Comprobante: nombre y total con el color, mensaje de temporada
+  await page.fill('#q', 'bebida'); await page.click('#zProductos .prod');
+  await page.click('#bCobrar'); await page.click('[data-m="debito"]'); await page.click('#cOk'); await page.waitForSelector('#tNueva');
+  const mk = await page.$$eval('.ticket .mk', l => l.map(e => [e.textContent, getComputedStyle(e).color]));
+  ok(mk.length === 2 && mk[0][0] === 'El Timonel' && /Feliz Navidad/.test(mk[1][0]) && mk.every(x => x[1] === 'rgb(190, 24, 93)') || console.log(mk), 'marca: el comprobante muestra el nombre y el mensaje de temporada con el color');
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector('.ticket .box')).borderTopColor) === 'rgb(190, 24, 93)', 'marca: el recuadro del total con el color');
+  await foto(page, 'marca-2-comprobante');
+  const [baja] = await Promise.all([page.waitForEvent('download'), page.click('#tImagen')]);
+  const rosado = await page.evaluate(async b64 => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode();
+    const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    const d = x.getImageData(0, 0, i.width, i.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] > 150 && d[k + 1] < 90 && d[k + 2] > 60 && d[k + 2] < 140) n++; return n; },
+    fs.readFileSync(await baja.path()).toString('base64'));
+  ok(rosado > 500, 'marca: la imagen del comprobante lleva el color (' + rosado + ' puntos)');
+  const termica = await page.evaluate(() => { const v = { numero: 1, t: Date.now(), items: [{ nom: 'Bebida', cant: 1, pre: 1990, subtotal: 1990 }], total: 1990, medio: 'debito' }; const cv = filasCanvas(ticketFilas(v), 2, true), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+    let n = 0; for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k] - d[k + 1]) > 30 || Math.abs(d[k + 1] - d[k + 2]) > 30) n++; return n; });
+  ok(termica === 0, 'marca: para la impresora térmica el ticket sigue sin colores');
+  ok(await page.evaluate(() => { const m = temporada('2026-12-21'); return /Feliz Navidad/.test(m) && temporada('2027-03-01') === '' && temporada('2026-11-30') === ''; }),
+     'marca: el mensaje sale solo entre sus fechas');
+  // Modo oscuro: un color claro y legible
+  ok(await page.evaluate(() => { document.documentElement.dataset.tema = 'oscuro'; const c = getComputedStyle(document.documentElement).getPropertyValue('--acc').trim();
+    document.documentElement.dataset.tema = 'claro'; return c !== '#be185d' && contraste(c, '#141726') >= 4.5; }), 'marca: en modo oscuro usa un tono que se lee');
+  await page.click('#tNueva');
+  // Volver al color de la app y sin mensaje
+  await page.click('#hMenu'); await page.click('#mNegocio'); await page.waitForSelector('#mcCols');
+  ok((await page.getAttribute('#mcCols [data-c="#be185d"]', 'class') || '').includes('sel'), 'marca: al volver a abrir, el color guardado sale marcado');
+  await page.click('#mcCols [data-c=""]'); await page.click('#mcPres [data-p="x"]'); await page.click('#nGuardar');
+  await page.waitForFunction(() => document.getElementById('ventana').classList.contains('oculto'));
+  ok(S.negocio.color === null && S.negocio.temp_msg === null && await acc() === '#4f46e5' && !(await page.$('#estMarca')), 'marca: se puede volver al color de la Caja y quitar el mensaje');
+  // Base sin las columnas nuevas: no se ofrece (y guardar sigue funcionando)
+  for (const k of ['color', 'temp_msg', 'temp_desde', 'temp_hasta']) delete S.negocio[k];
+  await page.evaluate(() => cargarSesion());
+  await page.click('#hMenu'); await page.click('#mNegocio'); await page.waitForSelector('#n_nombre');
+  ok(!(await page.$('#mcCols')), 'marca: si la base no tiene las columnas, no se ofrece');
+  await page.click('#nGuardar'); await page.waitForFunction(() => document.getElementById('ventana').classList.contains('oculto'));
+  ok(!('color' in S.negocio), 'marca: y guardar los datos no las envía');
+  ok(errores.length === 0, 'marca: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
+
 // Impresión en impresora térmica de 80 mm (XP-80): sin encabezado del navegador, todo negro, logo en blanco y negro
 async function pruebaImpresion(browser) {
   const S = nuevoServidor();
@@ -3868,7 +3933,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));
