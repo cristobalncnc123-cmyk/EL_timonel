@@ -297,6 +297,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 .mc-pres{display:flex;flex-wrap:wrap;gap:.4em;margin-bottom:.3em}
 .mc-pres button{min-height:0;padding:.35em .8em;border-radius:999px;font-size:.85em}
 .fuera-v .fu-fila{display:flex;align-items:center;justify-content:space-between;gap:.8em}.fuera-v .fu-fila b{display:block;font-size:1.15em;word-break:break-all}.fuera-v .fu-msg{width:100%;box-sizing:border-box;font:inherit;margin:.3em 0}.fuera-v .fu-ayuda{width:100%;height:min(65vh,640px);border:1px solid var(--borde,#ccc);border-radius:10px;background:#fff}.fuera-v .fu-nota{font-size:.88em}
+.rut-sug{display:flex;align-items:center;flex-wrap:wrap;gap:.5em;margin:.45em 0 .2em;padding:.55em .7em;border-radius:10px;background:var(--acc-suave);font-size:.92em}.rut-sug>.ico{flex:none;color:var(--acc)}.rut-sug span{flex:1;min-width:12em}.rut-sug button{width:auto;margin:0;padding:.4em .9em;min-height:38px}
 </style>
 </head>
 <body>
@@ -435,7 +436,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.25';
+const VERSION = '1.26';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1320,6 +1321,7 @@ function elegirCliente() {
     $('ecLista').querySelectorAll('button[data-i]').forEach(b => b.onclick = () => { usarCliente(r[b.dataset.i]); cerrarVentana(); });
   };
   $('ecQ').oninput = pintar; pintar(); $('ecQ').focus();
+  $('ecQ').onkeydown = ev => { if (ev.key !== 'Enter') return; const r = buscarClientes($('ecQ').value); if (r.length === 1) { usarCliente(r[0]); cerrarVentana(); } };   // RUT o código + Enter
   $('ecNuevo').onclick = () => formCliente(null, c => usarCliente(c), $('ecQ').value.trim());
   $('ecMano').onclick = clienteAMano;
 }
@@ -1330,12 +1332,14 @@ function usarCliente(c) {
 function clienteAMano() {
   const c = (bor.cliente && !bor.cliente.id) ? bor.cliente : {};
   ventana('<h2>Datos del cliente (sin guardar)</h2><p class="mut">Solo quedan en esta guía; no se agregan a la lista de clientes.</p>' +
-    '<label for="cmNom">Nombre</label><input id="cmNom"><label for="cmRut">RUT</label><input id="cmRut">' +
+    '<label for="cmRut">RUT</label><input id="cmRut" autocomplete="off" placeholder="Escríbelo y se llenan los datos que ya conoces"><div id="cmSug"></div><label for="cmNom">Nombre</label><input id="cmNom">' +
     '<label for="cmDir">Dirección</label><input id="cmDir"><label for="cmTel">Teléfono</label><input id="cmTel" inputmode="tel">' +
     '<label for="cmPago">Forma de pago</label><select id="cmPago"><option>Efectivo</option><option>Crédito</option></select><div class="aviso" id="cmAv"></div>' +
     '<div class="botones"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="cmOk">Usar en la guía</button></div>');
   $('cmNom').value = c.nom || ''; $('cmRut').value = c.rut || ''; $('cmDir').value = c.dir || ''; $('cmTel').value = c.tel || ''; $('cmPago').value = c.pago || 'Efectivo';
   $('cmRut').onblur = () => { $('cmRut').value = formatoRut($('cmRut').value); };
+  rutAutocompletar({ rut: 'cmRut', nom: 'cmNom', dir: 'cmDir', tel: 'cmTel', pago: 'cmPago', sug: 'cmSug' }, g => { cerrarVentana(); usarCliente(g); });
+  if (!c.nom) $('cmRut').focus();
   $('cmOk').onclick = () => {
     const nom = $('cmNom').value.trim(), rut = formatoRut($('cmRut').value);
     if (!nom) { $('cmAv').textContent = 'Escribe el nombre del cliente.'; return; }
@@ -1359,12 +1363,61 @@ function rutOk(s) {
   const dv = 11 - (suma % 11);
   return r.slice(-1) === (dv === 11 ? '0' : dv === 10 ? 'K' : String(dv));
 }
+// Autocompletar por RUT (Guías 1.26, pedido del usuario): al escribir un RUT completo en "Cliente nuevo" o "Escribir sin guardar" se buscan
+// tus clientes guardados (y si no está, la guía más reciente con ese RUT) y se llenan solos los campos vacíos (nunca borra lo ya escrito).
+// Si ya es un cliente guardado, ofrece usarlo (evita clientes repetidos; el mismo RUT puede ser otra sucursal, por eso no se bloquea).
+const rutClave = s => String(s || '').toUpperCase().replace(/[^0-9K]/g, '').replace(/^0+/, '');
+function rutVariantes(rut) {
+  const f = formatoRut(rut), sin = f.replace(/\./g, '');
+  return [...new Set([f, sin, f.toLowerCase(), sin.toLowerCase(), sin.replace('-', '')])];
+}
+async function buscarPorRut(rut) {
+  const k = rutClave(rut); if (k.length < 2) return null;
+  const guardados = clientes.filter(c => rutClave(c.rut) === k);
+  if (guardados.length) return { cliente: guardados[0], mas: guardados.length - 1 };
+  try {
+    let q = 'guias?select=numero,tipo,cli_nom,cli_rut,cli_dir,cli_tel,cli_pago&cli_rut=in.(' + rutVariantes(rut).map(v => '"' + encodeURIComponent(v) + '"').join(',') + ')&order=t.desc&limit=1';
+    if (!esAdmin()) q += '&us=eq.' + encodeURIComponent(usuario.id);
+    const r = await api(q);
+    if (r && r[0] && r[0].cli_nom) return { guia: r[0] };
+  } catch (e) {}   // sin internet: solo los clientes guardados
+  return null;
+}
+// ids = { rut, nom, dir, tel, pago, sug }; usar(c) = qué hacer con el cliente guardado
+function rutAutocompletar(ids, usar) {
+  let ultimo = '';
+  const revisar = async () => {
+    if (!$(ids.rut) || !$(ids.sug)) return;   // la ventana ya se cerró
+    const v = $(ids.rut).value, k = rutClave(v);
+    if (k === ultimo) return;
+    ultimo = k; $(ids.sug).innerHTML = '';
+    if (k.length < 7 || !rutOk(v)) return;
+    const r = await buscarPorRut(v);
+    if (!$(ids.rut) || !$(ids.sug) || rutClave($(ids.rut).value) !== k || !r) return;
+    const d = r.cliente || { nom: r.guia.cli_nom, dir: r.guia.cli_dir, tel: r.guia.cli_tel, pago: r.guia.cli_pago };
+    const llenos = [];
+    for (const [campo, nom] of [['nom', 'nombre'], ['dir', 'dirección'], ['tel', 'teléfono']]) {
+      const el = $(ids[campo]); if (el && !el.disabled && !el.value.trim() && d[campo]) { el.value = d[campo]; llenos.push(nom); }
+    }
+    if (ids.pago && d.pago && /^(Efectivo|Crédito)$/.test(d.pago) && llenos.length) $(ids.pago).value = d.pago;
+    const txt = llenos.length ? ' Se llenaron ' + llenos.join(', ').replace(/, ([^,]*)$/, ' y $1') + '.' : '';
+    if (r.cliente) {
+      $(ids.sug).innerHTML = '<div class="rut-sug">' + ico('usuario') + '<span>Ya tienes guardado este RUT: <b>' + esc(r.cliente.cod) + ' - ' + esc(r.cliente.nom) + '</b>' +
+        (r.mas ? ' (y ' + r.mas + ' más con el mismo RUT)' : '') + '.' + esc(txt) + '</span><button type="button" id="' + ids.sug + 'Usar">Usar este cliente</button></div>';
+      $(ids.sug + 'Usar').onclick = () => usar(r.cliente);
+    } else {
+      $(ids.sug).innerHTML = '<div class="rut-sug">' + ico('libro') + '<span>Datos tomados de la ' + esc(TIPOS[r.guia.tipo] || 'guía') + ' N° ' + esc(numGuia(r.guia.numero)) + '.' + esc(txt) + '</span></div>';
+    }
+  };
+  $(ids.rut).addEventListener('input', revisar);
+  $(ids.rut).addEventListener('blur', () => setTimeout(revisar, 0));
+}
 function formCliente(c, alGuardar, nomInicial) {
   const soloContacto = !!c && !esAdmin();
   ventana('<h2>' + (c ? 'Cliente ' + esc(c.cod) : 'Cliente nuevo') + '</h2>' +
     (soloContacto ? '<p class="mut">Puedes cambiar la dirección y el teléfono. El resto lo cambia un administrador.</p>' : '') +
     '<label for="fcNom">Nombre o razón social</label><input id="fcNom"' + (soloContacto ? ' disabled' : '') + '>' +
-    '<label for="fcRut">RUT</label><input id="fcRut"' + (soloContacto ? ' disabled' : '') + '>' +
+    '<label for="fcRut">RUT</label><input id="fcRut" autocomplete="off"' + (soloContacto ? ' disabled' : '') + '><div id="fcSug"></div>' +
     '<label for="fcDir">Dirección</label><input id="fcDir"><label for="fcTel">Teléfono</label><input id="fcTel" inputmode="tel">' +
     '<label for="fcPago">Forma de pago</label><select id="fcPago"' + (soloContacto ? ' disabled' : '') + '><option>Efectivo</option><option>Crédito</option></select>' +
     '<div class="aviso" id="fcAv"></div><div class="botones">' +
@@ -1375,6 +1428,8 @@ function formCliente(c, alGuardar, nomInicial) {
   $('fcNom').value = c.nom || nomInicial || ''; $('fcRut').value = c.rut || ''; $('fcDir').value = c.dir || ''; $('fcTel').value = c.tel || ''; $('fcPago').value = c.pago || 'Efectivo';
   if (!soloContacto) $('fcNom').focus();
   $('fcRut').onblur = () => { $('fcRut').value = formatoRut($('fcRut').value); };
+  if (!c.id) rutAutocompletar({ rut: 'fcRut', nom: 'fcNom', dir: 'fcDir', tel: 'fcTel', pago: 'fcPago', sug: 'fcSug' },
+    g => { if (alGuardar) { cerrarVentana(); alGuardar(g); } else formCliente(g); });
   $('fcOk').onclick = async () => {
     const nom = $('fcNom').value.trim(), rut = formatoRut($('fcRut').value);
     if (!nom) { $('fcAv').textContent = 'Escribe el nombre del cliente.'; return; }

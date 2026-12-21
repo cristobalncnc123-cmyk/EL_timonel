@@ -444,6 +444,12 @@ oferta/consignación/signos) y mismo pack— ya está enlazado a un solo product
 `#fpPidQ` sobre `#fpPid`, sugerencia `#fpSug` (`sugerirProducto`: ≥2 palabras en común, sin empate) y casilla `#fpOtras` que enlaza
 también los hermanos (`hermanos`) con `enlazarPrecio` (guia_lista con el mismo precio y `confirmar`).
 
+Autocompletar por RUT (Guías 1.26, pedido del usuario): en "Escribir sin guardar" (`clienteAMano`, el RUT `#cmRut` va primero) y en "Cliente nuevo" (`formCliente`
+sin id) `rutAutocompletar(ids, usar)`: con un RUT válido (`rutOk`, `rutClave` = solo dígitos y K) `buscarPorRut` mira los clientes guardados y, si no está, la guía más reciente
+con ese RUT (`guias?cli_rut=in.(…)` con `rutVariantes`: con/sin puntos y k; el vendedor solo las suyas). Llena solo los campos vacíos (nombre, dirección, teléfono y pago) y
+muestra `.rut-sug` en `#cmSug`/`#fcSug`: cliente guardado → "Usar este cliente" (`#cmSugUsar`/`#fcSugUsar`; en Clientes abre su ficha; no bloquea: puede ser otra sucursal),
+de una guía → "Datos tomados de la …". En Elegir cliente, RUT o código + Enter con un solo resultado lo elige. Prueba: `pruebaRut`.
+
 ## Boleta electrónica SII (en preparación; el negocio sigue usando LocalShop)
 Idea (como LocalShop): en la Caja, "Integración SII" pide una vez por local el RUT y la contraseña del certificado y el
 archivo .pfx; la Caja emite la boleta con timbre. Etapas: 1 núcleo (HECHO), 2 servidor (Edge Function: certificado

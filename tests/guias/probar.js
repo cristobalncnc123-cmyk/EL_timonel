@@ -229,6 +229,8 @@ async function conectar(page, S) {
       if (q('us')) r = r.filter(g => g.us === q('us').slice(3));
       if (q('numero')) r = r.filter(g => String(g.numero) === q('numero').slice(3));
       for (const k of ['tipo', 'estado', 'pago']) if (q(k)) r = r.filter(g => g[k] === q(k).slice(3));
+      if (q('cli_rut')) { const vs = q('cli_rut').replace(/^in\.\(|\)$/g, '').split(',').map(v => v.replace(/^"|"$/g, '')); r = r.filter(g => vs.includes(g.cli_rut)); }
+      if (q('limit')) r = r.slice(0, +q('limit'));
       const conItems = (q('select') || '').includes('guia_items');
       return json(r.map(({ res, guia_items, ...g }) => conItems ? Object.assign({}, g, { guia_items: guia_items.slice().reverse() }) : g));
     }
@@ -1006,6 +1008,49 @@ async function pruebaEnlacesWindows(browser) {
   ok(!errores.length, 'enlaces: sin errores' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();
 }
+// Autocompletar por RUT (Guías 1.26, pedido del usuario): con un RUT conocido se llenan solos los datos del cliente
+async function pruebaRut(browser) {
+  const S = nuevoServidor();
+  S.guias.push({ id: 'gx', tipo: 'despacho', numero: 7, fecha: '2026-12-01', t: '2026-12-01T10:00:00Z', cli_nom: 'Ferretería Antigua', cli_cod: '', cli_rut: '11111111-1',
+    cli_dir: 'Calle Uno 1', cli_tel: '922223333', cli_pago: 'Efectivo', total: 1000, estado: 'activa', pago: null, us: 'adm1', us_nom: 'Cristobal', doc: 'Boleta' });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pApp:not(.oculto)');
+  await page.evaluate(() => irA('nueva')); await page.click('#nElegir'); await page.click('#ecMano');
+  // un RUT guardado: se llenan nombre, dirección, teléfono y pago, y ofrece usar el cliente guardado
+  await page.fill('#cmRut', '12345678-5'); await page.waitForSelector('#cmSug .rut-sug');
+  ok((await page.textContent('#cmSug')).includes('1 - Almacén Don Pepe') && await page.inputValue('#cmNom') === 'Almacén Don Pepe' && await page.inputValue('#cmDir') === 'Los Aromos 123' &&
+    await page.inputValue('#cmTel') === '911112222' && await page.inputValue('#cmPago') === 'Crédito', 'rut: con un RUT guardado se llenan solos nombre, dirección, teléfono y pago');
+  await page.click('#cmSugUsar');
+  ok(await page.evaluate(() => bor.cliente && bor.cliente.id === 'c1') && (await page.textContent('#nCli')).includes('Almacén Don Pepe'), 'rut: "Usar este cliente" pone el cliente guardado en la guía');
+  // lo que ya estaba escrito no se borra
+  await page.click('#nCambiarCli'); await page.click('#ecMano');
+  await page.fill('#cmNom', 'Don Pepe sucursal 2'); await page.fill('#cmRut', '12.345.678-5'); await page.waitForSelector('#cmSug .rut-sug');
+  ok(await page.inputValue('#cmNom') === 'Don Pepe sucursal 2' && await page.inputValue('#cmDir') === 'Los Aromos 123', 'rut: no cambia lo que ya escribiste (otra sucursal), llena el resto');
+  // un RUT mal escrito no busca
+  await page.fill('#cmRut', '12345678-9'); await page.waitForTimeout(300);
+  ok(!(await page.$('#cmSug .rut-sug')), 'rut: un RUT inválido no muestra nada');
+  await page.click('#ventanaIn button:has-text("Cancelar")');
+  // un RUT de una guía anterior (cliente sin guardar): se llena con esa guía
+  await page.click('#nCambiarCli'); await page.click('#ecNuevo');
+  await page.fill('#fcNom', ''); await page.fill('#fcRut', '11.111.111-1'); await page.waitForSelector('#fcSug .rut-sug');
+  ok((await page.textContent('#fcSug')).includes('Guía de Despacho N° 7') && await page.inputValue('#fcNom') === 'Ferretería Antigua' && await page.inputValue('#fcDir') === 'Calle Uno 1',
+    'rut: si no está guardado, toma los datos de la guía más reciente con ese RUT');
+  ok(S.consultasGuias.some(x => x.includes('cli_rut=in.')), 'rut: busca el RUT en la nube con y sin puntos');
+  await page.click('#fcOk'); await page.waitForFunction(() => document.getElementById('ventana').classList.contains('oculto'));
+  ok(S.clientes.some(c => c.nom === 'Ferretería Antigua' && c.dir === 'Calle Uno 1') && await page.evaluate(() => bor.cliente && bor.cliente.nom === 'Ferretería Antigua'), 'rut: guardar el cliente nuevo con esos datos y usarlo en la guía');
+  // elegir cliente: RUT + Enter
+  await page.click('#nCambiarCli'); await page.fill('#ecQ', '12345678-5'); await page.press('#ecQ', 'Enter');
+  ok(await page.evaluate(() => bor.cliente && bor.cliente.id === 'c1'), 'rut: en Elegir cliente, el RUT + Enter lo elige');
+  // en Clientes: "Cliente nuevo" con un RUT guardado ofrece abrir ese cliente
+  await page.evaluate(() => irA('clientes')); await page.click('#clNuevo');
+  await page.fill('#fcRut', '123456785'); await page.waitForSelector('#fcSug .rut-sug'); await page.click('#fcSugUsar');
+  ok((await page.textContent('#ventanaIn h2')).includes('Cliente 1'), 'rut: en Clientes abre la ficha del cliente que ya existe');
+  ok(!errores.length, 'rut: sin errores' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
 async function pruebaTema(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, colorScheme: 'light' });
@@ -1611,6 +1656,7 @@ async function pruebaVersion(browser) {
     await pruebaTema(browser);
     await pruebaVolverPin(browser);
     await pruebaEnlacesWindows(browser);
+    await pruebaRut(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');
