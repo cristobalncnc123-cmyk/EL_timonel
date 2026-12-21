@@ -50,7 +50,7 @@ begin
   end if;
   -- orden: primero lo que depende de otras tablas
   foreach tb in array array['venta_items', 'fiado_movs', 'fiado_clientes', 'caja_movs', 'sii_documentos', 'sii_envios', 'ventas',
-                            'pos_devoluciones', 'pos_cierres', 'pos_botones', 'pos_promos', 'pos_cajas', 'producto_codigos', 'guia_items', 'guias', 'guia_precios_log',
+                            'pos_devoluciones', 'pos_cierres', 'pos_botones', 'pos_promos', 'proveedores', 'pos_cajas', 'producto_codigos', 'guia_items', 'guias', 'guia_precios_log',
                             'guia_precios', 'clientes', 'guia_config', 'auditoria', 'movimientos', 'productos', 'usuario_pases',
                             'usuario_intentos', 'usuarios', 'familias', 'correlativos'] loop
     if to_regclass('public.' || tb) is not null then
@@ -143,6 +143,7 @@ begin
          direccion = 'Av. Principal 1234', comuna = 'Santiago', telefono = '+56 2 2345 6789',
          pie = '¡Gracias por su compra! · Cuenta de demostración de El Timonel', logo = null,
          color = null, temp_msg = '¡Felices fiestas! Esta semana: 3 bebidas 1,5 L por $5.000', temp_desde = v_hoy - 3, temp_hasta = v_hoy + 10,   -- ejemplo (Caja 1.43)
+         cierre_wsp = null,
          u = greatest(coalesce(u, 0) + 1, v_ms)
    where id = p_neg;
   for i in 1..3 loop
@@ -184,6 +185,17 @@ begin
         ('demo-pr3-' || left(md5($1), 8), $1, 'Combo once: leche + 2 yogures', 'combo', null, null, 1690,
          jsonb_build_array(jsonb_build_object('pid', $2[7], 'cant', 1), jsonb_build_object('pid', $2[8], 'cant', 2)), true, 2, false, $3)
     $q$ using p_neg, v_pid, v_ms;
+  end if;
+
+  -- Proveedores de ejemplo (Caja 1.44 / Inventario): los mismos nombres de productos.prov; teléfonos de mentira (9 0000 000x)
+  if to_regclass('public.proveedores') is not null then
+    execute $q$
+      insert into public.proveedores (id, negocio_id, nom, tel, dias, nota, del, u) values
+        ('demo-pv1-' || left(md5($1), 8), $1, 'Distribuidora Norte', '56900000001', '{1,4}', 'Pedir antes de las 12', false, $2),
+        ('demo-pv2-' || left(md5($1), 8), $1, 'Lácteos del Sur', '56900000002', '{2,5}', '', false, $2),
+        ('demo-pv3-' || left(md5($1), 8), $1, 'Mayorista Central', '56900000003', '{3}', 'Despacho los jueves', false, $2),
+        ('demo-pv4-' || left(md5($1), 8), $1, 'Panadería San José', '', '{0,1,2,3,4,5,6}', 'Pasa todas las mañanas', false, $2)
+    $q$ using p_neg, v_ms;
   end if;
 
   -- Clientes del fiado

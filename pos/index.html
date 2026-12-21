@@ -551,6 +551,15 @@ button.enlace.cobro-extra{text-decoration:none;font-weight:600;padding:.8em 0 .1
 .buscar-v svg.ico{position:absolute;left:.85em;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none}
 .buscar-v input{padding-left:2.6em;margin:0}
 .lista-ventas.lp{margin-top:.7em;max-height:58vh;overflow:auto;padding:.1em .2em}
+/* Hacer el pedido (Caja 1.44): una tarjeta por proveedor */
+.pd-g{background:var(--card);border:1px solid var(--bd);border-radius:14px;box-shadow:var(--sombra2);padding:.7em .85em;margin:.7em 0}
+.pd-cab{display:flex;flex-wrap:wrap;align-items:center;gap:.3em .5em;margin-bottom:.35em}.pd-cab b{font-size:1.05em}.pd-cab small{flex:1 1 100%}
+.pd-l{display:grid;grid-template-columns:1fr 5.5em auto;align-items:center;gap:.5em;padding:.4em 0;border-top:1px solid var(--bd)}
+.pd-l>span{min-width:0}.pd-l>span b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis}.pd-l small{font-size:.8em}
+.pd-l input{margin:0;text-align:right;padding:.35em .5em}
+.pd-bot{margin-top:.5em}.pd-bot button[disabled]{opacity:.5}
+.pv-dias button{min-width:3.4em}
+button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{background:#178a49}button.wsp .ico{color:#fff}
 .lista-ventas .vx-bot button.pri{background:var(--acc);color:var(--acc-tx);border-color:var(--acc);box-shadow:none;justify-content:center}
 .lista-ventas.lp button{align-items:center;gap:.8em;padding:.55em .8em;border-radius:12px;background:var(--card);border:1px solid var(--bd);box-shadow:var(--sombra2);margin-bottom:.4em}
 .lp .ini{flex:none;width:36px;height:36px;border-radius:10px;background:var(--acc-suave);color:var(--acc);display:grid;place-items:center;font-style:normal;font-weight:700}
@@ -793,6 +802,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
   <symbol id="i-pausa" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
   <symbol id="i-cuaderno" viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6z"/><path d="M6 3v18M4 7h4M4 12h4M4 17h4M10 8h6M10 12h5"/></symbol>
   <symbol id="i-rayo" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-camion" viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 9h4l3 3.5V16h-7M6.5 19a2 2 0 1 0 0-.01M17.5 19a2 2 0 1 0 0-.01"/></symbol>
   <symbol id="i-tienda" viewBox="0 0 24 24"><path d="M3 9l1.5-5h15L21 9M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M3 9h18M5 13v8h14v-8M10 21v-5h4v5"/></symbol>
   <symbol id="i-sello" viewBox="0 0 24 24"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2z"/><path d="m9 11 2 2 4-4"/></symbol>
   <symbol id="i-actualizar" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L3 9M3 4v5h5M4 13a8 8 0 0 0 14.5 4.5L21 15M21 20v-5h-5"/></symbol>
@@ -927,7 +937,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.43';
+const VERSION = '1.44';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -947,7 +957,7 @@ pintarSoporte();
 const K = { ses: 'pos.ses.v1', neg: 'pos.neg.v1', prod: 'pos.prod.v1', bot: 'pos.bot.v1', us: 'pos.us.v1',
             usr: 'pos.usr.v1', carro: 'pos.carro.v1', cola: 'pos.cola.v1', tema: 'pos.tema.v1', ult: 'pos.ult.v1',
             caja: 'pos.caja.v1', cajas: 'pos.cajas.v1', fam: 'pos.fam.v1', packs: 'pos.packs.v1', codigos: 'pos.codigos.v1', imp: 'pos.imp.v1',
-            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1', sii: 'pos.sii.v1', masv: 'pos.masv.v1', espera: 'pos.espera.v1', letra: 'pos.letra.v1', fiado: 'pos.fiado.v1', etiq: 'pos.etiq.v1', guia: 'pos.guia.v1', promos: 'pos.promos.v1', demo: 'pos.demo.v1' };
+            movs: 'pos.movs.v1', prov: 'pos.prov.v1', pases: 'pos.pases.v1', pinloc: 'pos.pinloc.v1', sii: 'pos.sii.v1', masv: 'pos.masv.v1', espera: 'pos.espera.v1', letra: 'pos.letra.v1', fiado: 'pos.fiado.v1', etiq: 'pos.etiq.v1', guia: 'pos.guia.v1', promos: 'pos.promos.v1', provs: 'pos.provs.v1', demo: 'pos.demo.v1' };
 const COLORES = ['#4f46e5', '#0f9d6b', '#d97706', '#db2777', '#0891b2', '#7c3aed', '#dc2626', '#475569'];
 const MEDIOS = { efectivo: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia', otro: 'Otro', fiado: 'Fiado' };
 const TECLA_MEDIO = { F1: 'efectivo', F2: 'debito', F3: 'credito', F4: 'transferencia' };
@@ -1017,6 +1027,9 @@ let negocio = leer(K.neg, null);       // { negocio:{…}, modulos:[…] }
 let productos = leer(K.prod, { cur: 0, p: {} });
 let botones = leer(K.bot, []);
 let promos = leer(K.promos, []);   // promociones (Caja 1.40): las configura un admin, se aplican solas en el carro
+let proveedores = leer(K.provs, []);   // proveedores con su WhatsApp (Caja 1.44): para mandarles el pedido
+// Caja 1.44: los productos traen su proveedor (prov); lo guardado antes no lo tiene, así que se bajan todos una vez
+if (!productos.vp) { productos.cur = 0; productos.vp = 1; }
 let usuarios = leer(K.us, []);
 let usuario = leer(K.usr, null);       // { id, nom, rol }
 let carro = leer(K.carro, []);
@@ -1273,9 +1286,9 @@ function cerrarTodos() {
   });
 }
 function salirCuenta(msg) {
-  for (const k of [K.ses, K.neg, K.prod, K.bot, K.us, K.usr, K.packs, K.codigos, K.pases, K.pinloc, K.sii, K.fiado, K.etiq]) localStorage.removeItem(k);
+  for (const k of [K.ses, K.neg, K.prod, K.bot, K.us, K.usr, K.packs, K.codigos, K.pases, K.pinloc, K.sii, K.fiado, K.etiq, K.provs]) localStorage.removeItem(k);
   packs = []; codigos = []; pases = {}; pinLoc = {}; sii = null; fiado = { t: 0, l: [] };
-  ses = null; tok = null; negocio = null; productos = { cur: 0, p: {} }; botones = []; usuarios = []; usuario = null;
+  ses = null; tok = null; negocio = null; productos = { cur: 0, p: {}, vp: 1 }; botones = []; proveedores = []; usuarios = []; usuario = null;
   pantalla('pLogin'); $('lAviso').classList.remove('bien'); if (msg) $('lAviso').textContent = msg;
 }
 
@@ -1286,9 +1299,9 @@ async function cargarDatos(todo) {
   try {
     // Productos: solo lo cambiado desde la última vez (5 s de margen)
     let desde = todo ? 0 : Math.max(0, productos.cur - 5000), seguir = true;
-    if (todo) productos = { cur: 0, p: {} };
+    if (todo) productos = { cur: 0, p: {}, vp: 1 };
     while (seguir) {
-      const filas = await api('productos?select=id,cod,nom,fam,marca,uni,pre,stock,min,del,srv,origen,u,exento&srv=gt.' + desde + '&order=srv.asc&limit=1000');
+      const filas = await api('productos?select=id,cod,nom,fam,marca,uni,prov,pre,stock,min,del,srv,origen,u,exento&srv=gt.' + desde + '&order=srv.asc&limit=1000');
       for (const f of filas) { if (f.del) delete productos.p[f.id]; else productos.p[f.id] = f; productos.cur = Math.max(productos.cur, f.srv || 0); desde = f.srv; }
       seguir = filas.length === 1000;
     }
@@ -1303,6 +1316,8 @@ async function cargarDatos(todo) {
     guardar(K.bot, botones);
     try { promos = await api('pos_promos?select=*&del=eq.false&order=orden.asc,nom.asc'); guardar(K.promos, promos); if (carro.length) pintarCarro(); }
     catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin promociones */ }
+    try { proveedores = await api('proveedores?select=id,nom,tel,dias,nota,u,del&del=eq.false&order=nom.asc'); guardar(K.provs, proveedores); }
+    catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin proveedores */ }
     try { cajas = await api('pos_cajas?select=id,nom,del'); guardar(K.cajas, cajas); if (!$('pVenta').classList.contains('oculto')) pintarCabecera(); }
     catch (e) { /* base aún sin cajas: se usa la principal */ }
     // Precios de pack de las Guías (enlazados a un producto): también se venden en la Caja
@@ -2427,7 +2442,7 @@ function pintarSii(e) {
 // ---------- productos creados desde la Caja y stock por completar ----------
 const tieneInventario = () => !!(negocio && (negocio.modulos || []).includes('inventario'));
 async function crearProducto(d) {
-  const fila = { id: uuid(), cod: d.cod || '', nom: d.nom, pre: d.pre, stock: 0, min: 0, uni: d.uni || 'unidad', fam: d.fam || '', marca: d.marca || '', u: Date.now(), del: false, origen: 'caja' };
+  const fila = { id: uuid(), cod: d.cod || '', nom: d.nom, pre: d.pre, stock: 0, min: 0, uni: d.uni || 'unidad', fam: d.fam || '', marca: d.marca || '', prov: d.prov || '', u: Date.now(), del: false, origen: 'caja' };
   if (d.exento) fila.exento = true;
   const r = await api('productos', { method: 'POST', body: fila, headers: { Prefer: 'return=representation' } });
   const p = Object.assign(fila, (r && r[0]) || {});
@@ -3256,7 +3271,7 @@ function abrirInvStock(q) {
     '<input id="sbQ" type="search" autocomplete="off" placeholder="Buscar o escanear código…" value="' + esc(q || '') + '">' +
     '<div class="seg inv-fil" id="sbFil"><button data-f="todos">Todos</button><button data-f="cero">Sin stock <b>' + n0 + '</b></button>' +
     '<button data-f="bajo">Bajo el mínimo <b>' + nBajo + '</b></button></div>' +
-    '<div id="sbLista"></div><div class="botones"><button id="sbPedido">' + ico('recibo') + ' Compartir lista para el pedido</button><button id="sbAct">' + ico('actualizar') + ' Actualizar</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+    '<div id="sbLista"></div><div class="botones"><button id="sbPedido">' + ico('camion') + ' Hacer el pedido</button><button id="sbAct">' + ico('actualizar') + ' Actualizar</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
   const pintar = () => {
     $('sbFil').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.f === invFiltro));
     const t = norm($('sbQ').value.trim());
@@ -3280,7 +3295,7 @@ function abrirInvStock(q) {
     document.querySelectorAll('[data-sb]').forEach(b => b.onclick = () => moverStock(productos.p[b.dataset.sb], 'entrada', $('sbQ').value));
     $('sbPedido').classList.toggle('oculto', invFiltro !== 'bajo' || !l.length);
   };
-  $('sbPedido').onclick = () => compartirTexto(listaPedido(todos.filter(bajoMinimo)), 'Lista para el pedido');
+  $('sbPedido').onclick = () => abrirPedido(() => abrirInvStock($('sbQ') ? $('sbQ').value : ''));
   $('sbFil').onclick = ev => { const b = ev.target.closest('[data-f]'); if (b) { invFiltro = b.dataset.f; pintar(); } };
   $('sbQ').oninput = pintar;
   $('sbQ').onkeydown = ev => {   // pistola: código + Enter abre el producto
@@ -3294,12 +3309,194 @@ function abrirInvStock(q) {
   pintar();
   if (matchMedia('(pointer:fine)').matches) $('sbQ').focus();
 }
-// Texto para mandar al proveedor (WhatsApp, correo): lo que está bajo el mínimo, de menos a más
-function listaPedido(l) {
-  l = l.slice().sort((a, b) => (Number(a.stock) || 0) - (Number(b.stock) || 0) || a.nom.localeCompare(b.nom, 'es'));
-  return 'Pedido · ' + ((negocio && negocio.negocio && negocio.negocio.nombre) || 'El Timonel') + ' · ' + new Date().toLocaleDateString('es-CL') + '\n\n' +
-    l.map(p => '• ' + p.nom + (p.marca ? ' (' + p.marca + ')' : '') + ': quedan ' + num(Math.max(0, Number(p.stock) || 0)) +
-      (Number(p.min) > 0 ? ', mínimo ' + num(p.min) : '')).join('\n') + '\n\n' + l.length + (l.length === 1 ? ' producto' : ' productos');
+// ---------- proveedores y pedido por WhatsApp: núcleo (Caja 1.44 e Inventario, pedido del usuario, 2026-12-21) ----------
+// Mismo bloque en la Caja (pos/index.html) y en el Inventario (www/index.html): si cambias uno, cambia el otro.
+// Tabla `proveedores` (nom, tel = solo dígitos con 56, dias = 0 domingo … 6 sábado, nota). Los productos los nombran en `prov` (texto):
+// se juntan por el nombre sin mayúsculas, tildes ni signos (pvClave). WhatsApp no deja mandar solo: se abre el chat con el texto listo.
+var PV_DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+var PV_BASE = 30;   // días que se miran para saber cuánto se vende por día
+function pvClave(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+function pvTel(t) {   // número para wa.me: 9 dígitos → 56…, 8 → 569…, 56 + 9 dígitos se respeta ('' si no sirve)
+  var d = String(t || '').replace(/\D/g, ''); if (d.indexOf('00') === 0) d = d.slice(2);
+  if (d.length === 11 && d.indexOf('56') === 0) return d;
+  if (d.length === 9) return '56' + d;
+  if (d.length === 8) return '569' + d;
+  return d.length >= 10 && d.length <= 15 && d.indexOf('56') !== 0 ? d : '';   // otro país, con su código
+}
+function pvTelTxt(t) { var d = pvTel(t); return !d ? '' : d.length === 11 && d.indexOf('569') === 0 ? '+56 9 ' + d.slice(3, 7) + ' ' + d.slice(7) : '+' + d; }
+function pvBuscar(lista, nom) {
+  var k = pvClave(nom); if (!k) return null;
+  for (var i = 0; i < (lista || []).length; i++) if (!lista[i].del && pvClave(lista[i].nom) === k) return lista[i];
+  return null;
+}
+function pvToca(pv, f) { var d = (f || new Date()).getDay(); return !!(pv && pv.dias && pv.dias.indexOf(d) > -1); }
+function pvDiasTxt(d) {
+  if (!d || !d.length) return '';
+  if (d.length === 7) return 'Todos los días';
+  return d.slice().sort(function (a, b) { return (a + 6) % 7 - (b + 6) % 7; }).map(function (i) { return PV_DIAS[i]; }).join(', ');
+}
+// Cuánto pedir de un producto para que alcance `para` días (x = su fila de rpc/inv_informe: pri = primer movimiento, vendido en PV_BASE días).
+// Sin datos de ventas (x vacío) solo lo que falta para pasar el mínimo.
+function pvSugerido(p, x, ahora, para) {
+  var st = Math.max(0, +p.stock || 0), min = +p.min || 0, vend = x ? +x.vendido || 0 : 0;
+  var base = x && x.pri ? Math.min(PV_BASE, Math.max(7, Math.floor((ahora - x.pri) / 86400000))) : PV_BASE, dia = vend / base;
+  var dec = p.uni === 'kilo' || p.uni === 'litro', red = function (n) { return dec ? Math.ceil(n * 10) / 10 : Math.ceil(n); };
+  var pedir = dia > 0 ? red(dia * para - st) : 0;
+  if (min > 0 && st <= min) pedir = Math.max(pedir, red(min - st + (dec ? 0.1 : 1)));
+  return { p: p, st: st, dia: dia, pedir: pedir, alcanza: dia > 0 ? st / dia : null };
+}
+// lineas = [{ p, pedir }] → [{ nom, pv, sin, toca, lineas }]: a los que les toca pedir hoy primero y "Sin proveedor" al final
+function pvGrupos(lineas, lista, f) {
+  var g = {}, out = [];
+  lineas.forEach(function (l) {
+    var pv = pvBuscar(lista, l.p.prov), c = pvClave(l.p.prov), k = pv ? 'p:' + pv.id : c ? 'n:' + c : '';
+    if (!g[k]) { g[k] = { nom: pv ? pv.nom : c ? String(l.p.prov).trim() : 'Sin proveedor', pv: pv, sin: !k, toca: pvToca(pv, f), lineas: [] }; out.push(g[k]); }
+    g[k].lineas.push(l);
+  });
+  return out.sort(function (a, b) { return (a.sin - b.sin) || (b.toca - a.toca) || a.nom.localeCompare(b.nom, 'es'); });
+}
+function pvCant(n, uni) { var d = uni === 'kilo' || uni === 'litro'; return Number(d ? Math.round(n * 10) / 10 : Math.round(n)).toLocaleString('es-CL'); }
+function pvUni(p, n) {
+  var u = p.uni || 'unidad', pl = { unidad: 'unidades', caja: 'cajas', pack: 'packs', bolsa: 'bolsas', botella: 'botellas', kilo: 'kilos', litro: 'litros' };
+  return n === 1 ? u : (pl[u] || u);
+}
+// Mensaje para el proveedor (o, sin proveedor, una lista para compartir)
+function pvLineas(g) { return g.lineas.map(function (x) { return '• ' + pvCant(x.pedir, x.p.uni) + ' ' + pvUni(x.p, x.pedir) + ' de ' + x.p.nom + (x.p.marca ? ' (' + x.p.marca + ')' : ''); }).join('\n'); }
+function pvDia(n) { return Number(n >= 10 ? Math.round(n) : Math.round(n * 10) / 10).toLocaleString('es-CL'); }
+function pvTexto(g, neg, fecha) {
+  var l = pvLineas(g), n = neg || 'El Timonel';
+  if (g.sin) return 'Pedido · ' + n + ' · ' + (fecha || new Date()).toLocaleDateString('es-CL') + '\n\n' + l;
+  return 'Hola, ' + g.nom + '. Le escribo de ' + n + ' para hacer un pedido:\n\n' + l + '\n\n' +
+    g.lineas.length + (g.lineas.length === 1 ? ' producto' : ' productos') + '. ¡Muchas gracias!';
+}
+function pvWspUrl(tel, txt) { return 'https://wa.me/' + pvTel(tel) + '?text=' + encodeURIComponent(txt); }
+// ---------- proveedores y pedido (Caja 1.44, pedido del usuario, 2026-12-21; admin con la licencia de Inventario) ----------
+// Menú → Proveedores (`abrirProveedores`): nombre, WhatsApp, días en que se le pide y nota (tabla `proveedores`, la misma del Inventario).
+// Stock → "Hacer el pedido" e Inicio `#iPedido` → `abrirPedido`: lo que conviene reponer (pvSugerido con rpc/inv_informe; sin internet
+// para el informe, solo lo que está bajo el mínimo) separado por proveedor, con "Enviar por WhatsApp" (abre el chat con el pedido listo).
+const provsVivos = () => (proveedores || []).filter(p => !p.del).sort((a, b) => a.nom.localeCompare(b.nom, 'es'));
+const provsHoy = () => provsVivos().filter(p => pvToca(p));
+function abrirWsp(url) { window.__ultimoWsp = url; window.open(url, '_blank'); }
+function abrirProveedores(volver) {
+  if (!esAdmin()) return toast('Solo un administrador puede cambiar los proveedores');
+  volver = volver || null;
+  const l = provsVivos(), cuenta = {};
+  Object.values(productos.p).forEach(p => { if (!p.del && p.prov) { const k = pvClave(p.prov); cuenta[k] = (cuenta[k] || 0) + 1; } });
+  const sinFicha = [...new Set(Object.values(productos.p).filter(p => !p.del && p.prov && !pvBuscar(l, p.prov)).map(p => String(p.prov).trim()))].sort((a, b) => a.localeCompare(b, 'es'));
+  ventana('<div class="v-cab"><h2>' + ico('camion') + ' Proveedores <small class="mut">' + l.length + '</small></h2><button class="pri" id="pvNuevo">＋ Nuevo proveedor</button></div>' +
+    '<p class="mut v-intro">Con su WhatsApp, el pedido se le manda con un toque. Los productos se asignan a un proveedor en su ficha (campo «Proveedor»).</p>' +
+    '<div id="pvLista">' + (l.length ? '<div class="lista-ventas lp">' + l.map(p => '<button data-pv="' + esc(p.id) + '"><i class="ini">' + esc(inicial(p.nom)) + '</i><span class="lp-d"><b>' + esc(p.nom) +
+      (pvToca(p) ? ' <span class="pill ok">Hoy se le pide</span>' : '') + '</b><small>' + [p.tel ? pvTelTxt(p.tel) : 'Sin WhatsApp', pvDiasTxt(p.dias), (cuenta[pvClave(p.nom)] || 0) + ' productos', esc(p.nota || '')].filter(Boolean).join(' · ') +
+      '</small></span></button>').join('') + '</div>'
+      : '<div class="vacio">' + vacioX('camion', 'Todavía no hay proveedores', 'Agrégalos con su WhatsApp para mandarles el pedido desde la Caja.', [['pvPrimero', '＋ Agregar el primero', true]]) + '</div>') + '</div>' +
+    (sinFicha.length ? '<div class="titulo">Nombrados en los productos, sin ficha</div><div class="seg" id="pvSin">' + sinFicha.map(n => '<button data-pn="' + esc(n) + '">＋ ' + esc(n) + '</button>').join('') + '</div>' : '') +
+    '<div class="botones">' + (volver ? '<button id="pvVolver">Volver</button>' : '') + '<button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+  const otra = () => abrirProveedores(volver);
+  $('pvNuevo').onclick = () => editarProveedor(null, otra);
+  if ($('pvPrimero')) $('pvPrimero').onclick = () => editarProveedor(null, otra);
+  if ($('pvVolver')) $('pvVolver').onclick = volver;
+  document.querySelectorAll('#pvLista [data-pv]').forEach(b => b.onclick = () => editarProveedor(proveedores.find(p => p.id === b.dataset.pv), otra));
+  document.querySelectorAll('#pvSin [data-pn]').forEach(b => b.onclick = () => editarProveedor({ nom: b.dataset.pn }, otra));
+}
+function editarProveedor(p, volver) {
+  if (!esAdmin()) return toast('Solo un administrador puede cambiar los proveedores');
+  const nuevo = !(p && p.id); p = Object.assign({ nom: '', tel: '', dias: [], nota: '' }, p || {});
+  const dias = new Set(p.dias || []);
+  ventana('<h2>' + ico('camion') + ' ' + (nuevo ? 'Nuevo proveedor' : 'Editar proveedor') + '</h2>' +
+    '<div class="ed-sec"><div class="titulo">Proveedor</div><label for="pvNom">Nombre</label><input id="pvNom" maxlength="80" autocomplete="off" value="' + esc(p.nom) + '" placeholder="Ej.: Distribuidora Norte">' +
+    '<label for="pvTel">WhatsApp (opcional)</label><input id="pvTel" inputmode="tel" autocomplete="off" value="' + esc(p.tel ? pvTelTxt(p.tel) : '') + '" placeholder="+56 9 1234 5678">' +
+    '<label for="pvNota">Nota (opcional)</label><input id="pvNota" maxlength="200" autocomplete="off" value="' + esc(p.nota || '') + '" placeholder="Ej.: pedir antes de las 12"></div>' +
+    '<div class="ed-sec"><div class="titulo">Días en que se le pide (opcional)</div><div class="seg pv-dias" id="pvDias">' +
+    [1, 2, 3, 4, 5, 6, 0].map(d => '<button data-d="' + d + '" class="' + (dias.has(d) ? 'sel' : '') + '">' + PV_DIAS[d] + '</button>').join('') + '</div>' +
+    '<small class="mut ayuda-campo">Ese día sale primero en «Hacer el pedido» y el Inicio te lo recuerda.</small></div>' +
+    '<div class="aviso" id="pvAv"></div><div class="botones ed-bot">' + (nuevo ? '' : '<button class="peligro" id="pvQuitar">Quitar</button>') +
+    '<button id="pvCancelar">Volver</button><button class="pri" id="pvOk">Guardar</button></div>', 'ancha ed-v');
+  $('pvCancelar').onclick = () => volver ? volver() : cerrarVentana();
+  $('pvDias').onclick = ev => { const b = ev.target.closest('[data-d]'); if (!b) return; const d = Number(b.dataset.d); dias.has(d) ? dias.delete(d) : dias.add(d); b.classList.toggle('sel', dias.has(d)); };
+  $('pvNom').focus();
+  const guardarPv = async fila => {
+    const u = Math.max(Date.now(), Number(p.u || 0) + 1);
+    const r = await api('proveedores?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: Object.assign({ id: p.id || uuid() }, fila, { u }) });
+    const g = (r && r[0]) || Object.assign({ id: p.id }, fila, { u });
+    proveedores = proveedores.filter(x => x.id !== g.id); if (!g.del) proveedores.push(g);
+    guardar(K.provs, proveedores);
+    return g;
+  };
+  $('pvOk').onclick = async () => {
+    const nom = $('pvNom').value.trim().replace(/\s+/g, ' '), telTxt = $('pvTel').value.trim(), tel = telTxt ? pvTel(telTxt) : '';
+    if (!nom) return $('pvAv').textContent = 'Escribe el nombre del proveedor';
+    if (telTxt && !tel) return $('pvAv').textContent = 'El WhatsApp no parece un número de celular (ej.: +56 9 1234 5678)';
+    const otro = pvBuscar(provsVivos().filter(x => x.id !== p.id), nom);
+    if (otro) return $('pvAv').textContent = 'Ya hay un proveedor llamado "' + otro.nom + '"';
+    $('pvOk').disabled = true;
+    try {
+      // Si se cambia el nombre, los productos que lo nombraban pasan al nombre nuevo
+      const antes = !nuevo && pvClave(p.nom) !== pvClave(nom) ? Object.values(productos.p).filter(x => !x.del && pvClave(x.prov) === pvClave(p.nom)) : [];
+      await guardarPv({ nom, tel, dias: [...dias].sort((a, b) => a - b), nota: $('pvNota').value.trim(), del: false });
+      for (const x of antes) { const r = await guardarProducto(x.id, { prov: nom }); productos.p[x.id] = Object.assign({}, x, { prov: nom }, r || {}); }
+      if (antes.length) guardar(K.prod, productos);
+      toast('✔ Proveedor guardado'); volver ? volver() : cerrarVentana();
+    } catch (e) { $('pvAv').textContent = errorProducto(e); $('pvOk').disabled = false; }
+  };
+  if ($('pvQuitar')) $('pvQuitar').onclick = () => confirmar('¿Quitar a ' + p.nom + '? Los productos siguen con su nombre; solo se borra su WhatsApp y sus días.', 'Quitar', async () => {
+    try { await guardarPv({ nom: p.nom, tel: p.tel || '', dias: p.dias || [], nota: p.nota || '', del: true }); toast(p.nom + ' quitado'); }
+    catch (e) { toast(errorProducto(e), 5000); }
+    volver ? volver() : cerrarVentana();
+  });
+}
+let pedPara = 15;
+async function abrirPedido(volver) {
+  if (!puedeStock()) return toast(tieneInventario() ? 'Solo un administrador puede hacer el pedido.' : 'El pedido se arma con el stock de la app de Inventario.');
+  volver = volver || null;
+  ventana('<div class="v-cab"><h2>' + ico('camion') + ' Hacer el pedido</h2><button id="pdProv">' + ico('camion') + ' Proveedores</button></div>' +
+    '<p class="mut v-intro">Lo que conviene reponer, separado por proveedor. «Enviar por WhatsApp» abre el chat del proveedor con el pedido escrito: revísalo y toca Enviar.</p>' +
+    '<div class="seg" id="pdPara">' + [7, 15, 30].map(d => '<button data-d="' + d + '">Para ' + d + ' días</button>').join('') + '</div>' +
+    '<div id="pdCuerpo" class="vacio">Revisando lo que se vende…</div>' +
+    '<div class="botones">' + (volver ? '<button id="pdVolver">Volver</button>' : '') + '<button id="pdTodo" class="oculto">' + ico('recibo') + ' Compartir todo</button><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+  const otra = () => abrirPedido(volver);
+  $('pdProv').onclick = () => abrirProveedores(otra);
+  if ($('pdVolver')) $('pdVolver').onclick = volver;
+  let inf = null, aviso = '';
+  try { const d = await rpc('inv_informe', { p_dias: PV_BASE }); inf = { ahora: Number(d.ahora) || Date.now(), p: {} }; (d.productos || []).forEach(x => { inf.p[x.pid] = x; }); }
+  catch (e) { aviso = e instanceof ErrorRed ? 'Sin internet: solo se pide lo que está bajo el mínimo.' : 'No se pudo revisar lo vendido: solo se pide lo que está bajo el mínimo.'; }
+  if (!$('pdCuerpo')) return;
+  const cant = {};   // cantidades que cambió la persona (pid → número)
+  const neg = (negocio && negocio.negocio && negocio.negocio.nombre) || 'El Timonel';
+  const grupos = () => {
+    const l = Object.values(productos.p).filter(p => !p.del).map(p => {
+      const x = pvSugerido(p, inf && inf.p[p.id], inf ? inf.ahora : Date.now(), pedPara);
+      if (!inf && bajoMinimo(p)) x.pedir = Math.max(x.pedir, Math.max(1, Math.ceil((Number(p.min) || 0) - x.st + 1)));   // sin el informe: lo que está bajo el mínimo
+      return x;
+    }).filter(x => x.pedir > 0);
+    l.forEach(x => { if (cant[x.p.id] != null) x.pedir = cant[x.p.id]; });
+    l.sort((a, b) => (a.alcanza == null ? 1e9 : a.alcanza) - (b.alcanza == null ? 1e9 : b.alcanza) || a.st - b.st || a.p.nom.localeCompare(b.p.nom, 'es'));
+    return pvGrupos(l, provsVivos()).map(g => Object.assign(g, { lineas: g.lineas.filter(x => x.pedir > 0), todas: g.lineas }));
+  };
+  const pintar = () => {
+    $('pdPara').querySelectorAll('button').forEach(b => b.classList.toggle('sel', Number(b.dataset.d) === pedPara));
+    const G = grupos();
+    $('pdTodo').classList.toggle('oculto', !G.some(g => g.lineas.length));
+    $('pdCuerpo').className = G.length ? '' : 'vacio';
+    $('pdCuerpo').innerHTML = (aviso ? '<div class="estado">' + esc(aviso) + '</div>' : '') + (G.length ? G.map((g, i) => {
+      const tel = g.pv && pvTel(g.pv.tel);
+      return '<div class="pd-g" data-g="' + i + '"><div class="pd-cab"><b>' + esc(g.nom) + '</b>' + (g.toca ? ' <span class="pill ok">Hoy se le pide</span>' : '') +
+        '<small class="mut">' + [g.sin ? 'Productos sin proveedor en su ficha' : tel ? pvTelTxt(tel) : 'Sin WhatsApp', g.pv ? pvDiasTxt(g.pv.dias) : '', g.pv && g.pv.nota ? esc(g.pv.nota) : ''].filter(Boolean).join(' · ') + '</small></div>' +
+        g.todas.map(x => '<div class="pd-l"><span><b>' + esc(x.p.nom) + '</b><small class="mut">Quedan ' + pvCant(x.st, x.p.uni) + (Number(x.p.min) > 0 ? ' · mín. ' + num(x.p.min) : '') +
+          (x.dia > 0 ? ' · se venden ' + pvDia(x.dia) + ' al día' : '') + '</small></span>' +
+          '<input data-pq="' + esc(x.p.id) + '" inputmode="decimal" autocomplete="off" value="' + (x.pedir > 0 ? pvCant(x.pedir, x.p.uni) : '0') + '" aria-label="Cantidad de ' + esc(x.p.nom) + '"><small class="mut">' + pvUni(x.p, x.pedir) + '</small></div>').join('') +
+        '<div class="botones pd-bot">' + (tel ? '<button class="wsp" data-pw="' + i + '"' + (g.lineas.length ? '' : ' disabled') + '>' + ico('wsp') + ' Enviar por WhatsApp</button>'
+          : (!g.sin ? '<button data-pa="' + i + '">＋ Agregar su WhatsApp</button>' : '')) +
+        '<button data-pc="' + i + '"' + (g.lineas.length ? '' : ' disabled') + '>Compartir</button></div></div>';
+    }).join('') : vacioX('check', 'No hay nada que pedir', 'Con lo que se vende, el stock alcanza para ' + pedPara + ' días y nada está bajo el mínimo.'));
+    $('pdCuerpo').querySelectorAll('[data-pq]').forEach(el => el.onchange = () => { const v = leerNum(el.value); cant[el.dataset.pq] = v == null || v < 0 ? 0 : v; pintar(); });
+    $('pdCuerpo').querySelectorAll('[data-pw]').forEach(b => b.onclick = () => { const g = G[b.dataset.pw]; abrirWsp(pvWspUrl(g.pv.tel, pvTexto(g, neg))); });
+    $('pdCuerpo').querySelectorAll('[data-pc]').forEach(b => b.onclick = () => { const g = G[b.dataset.pc]; compartirTexto(pvTexto(g, neg), 'Pedido · ' + g.nom); });
+    $('pdCuerpo').querySelectorAll('[data-pa]').forEach(b => b.onclick = () => { const g = G[b.dataset.pa]; editarProveedor(g.pv || { nom: g.nom }, otra); });
+    $('pdTodo').onclick = () => compartirTexto('Pedido · ' + neg + ' · ' + new Date().toLocaleDateString('es-CL') + ' · para ' + pedPara + ' días\n\n' +
+      G.filter(g => g.lineas.length).map(g => g.nom + ':\n' + pvLineas(g)).join('\n\n'), 'Pedido');
+  };
+  $('pdPara').onclick = ev => { const b = ev.target.closest('[data-d]'); if (b) { pedPara = Number(b.dataset.d); pintar(); } };
+  pintar();
 }
 async function compartirTexto(txt, titulo) {
   try {
@@ -3413,7 +3610,7 @@ const RESP_TABLAS = [
   ['Productos', 'productos', 'id'], ['Otros códigos', 'producto_codigos', 'cod'], ['Familias', 'familias', 'nombre'],
   ['Usuarios', 'rpc:usuario_lista', ''], ['Ventas', 'ventas', 'id'], ['Detalle de ventas', 'venta_items', 'venta_id,n'],
   ['Cierres de caja', 'pos_cierres', 'id'], ['Ingresos y egresos', 'caja_movs', 'id'], ['Cajas', 'pos_cajas', 'id'],
-  ['Botones rápidos', 'pos_botones', 'id'], ['Promociones', 'pos_promos', 'id'], ['Devoluciones', 'pos_devoluciones', 'id'], ['Fiado: clientes', 'fiado_clientes', 'id'], ['Fiado: movimientos', 'fiado_movs', 'id'],
+  ['Botones rápidos', 'pos_botones', 'id'], ['Promociones', 'pos_promos', 'id'], ['Proveedores', 'proveedores', 'id'], ['Devoluciones', 'pos_devoluciones', 'id'], ['Fiado: clientes', 'fiado_clientes', 'id'], ['Fiado: movimientos', 'fiado_movs', 'id'],
   ['Movimientos de stock', 'movimientos', 'id'], ['Clientes', 'clientes', 'id'],
   ['Guías', 'guias', 'id'], ['Detalle de guías', 'guia_items', 'guia_id,n'], ['Precios de guías', 'guia_precios', 'lista,cod'],
   ['Historial de precios', 'guia_precios_log', 'id'], ['Datos de las guías', 'guia_config', 'negocio_id'], ['Auditoría', 'auditoria', 'id'],
@@ -4085,6 +4282,8 @@ function editarProducto(p, volver) {
     '<div class="ed-sec"><div class="titulo">Orden y tributación</div><div class="dos-col">' +
     '<div><label for="gFam">Familia (opcional)</label><input id="gFam" list="gFams" autocomplete="off" value="' + esc(p.fam || '') + '" placeholder="Ej.: Bebidas"><datalist id="gFams">' + fams.map(f => '<option value="' + esc(f) + '">').join('') + '</datalist></div>' +
     '<div><label for="gMarca">Marca (opcional)</label><input id="gMarca" autocomplete="off" value="' + esc(p.marca || '') + '"></div></div>' +
+    '<label for="gProv">Proveedor (opcional)</label><input id="gProv" list="gProvs" autocomplete="off" maxlength="80" value="' + esc(p.prov || '') + '" placeholder="A quién se le pide">' +
+    '<datalist id="gProvs">' + [...new Set(provsVivos().map(x => x.nom).concat(Object.values(productos.p).map(x => x.prov).filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'es')).map(f => '<option value="' + esc(f) + '">').join('') + '</datalist>' +
     '<label class="check tarjeta-check"><input type="checkbox" id="gExento"' + (p.exento ? ' checked' : '') + '><span>Exento de IVA<small>Por ejemplo cigarros. Sale con (E) en el comprobante.</small></span></label></div>' +
     (nuevo ? '' : '<div class="otros-cod ed-sec"><div class="titulo">Otros códigos de este producto</div>' +
       '<p class="mut" style="font-size:.85em;margin:.1em 0 .4em">Otro código de barras (paquete, caja de la distribuidora…) con su precio: descuenta de este mismo stock.</p>' +
@@ -4104,7 +4303,7 @@ function editarProducto(p, volver) {
   $(nuevo && !p.cod ? 'gCod' : 'gNom').focus();
   // La pistola USB escribe el código + Enter: pasa al nombre
   $('gCod').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('gNom').focus(); } };
-  ['gNom', 'gPre', 'gFam', 'gMarca'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') $('gGuardar').click(); });
+  ['gNom', 'gPre', 'gFam', 'gMarca', 'gProv'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') $('gGuardar').click(); });
   ['gNom', 'gPre'].forEach(id => $(id).oninput = () => { if (!/^Ojo/.test($('gAviso').textContent)) $('gAviso').textContent = ''; });
   $('gCam').onclick = () => {
     escDestino = cod => { $('gCod').value = cod; $('gNom').focus(); revisarCodigo(); };
@@ -4133,7 +4332,8 @@ function editarProducto(p, volver) {
   };
   $('gGuardar').onclick = async () => {
     const d = { cod: $('gCod').value.trim(), nom: $('gNom').value.trim(), pre: leerNum($('gPre').value), uni: $('gUni').value,
-                fam: $('gFam').value.trim(), marca: $('gMarca').value.trim(), exento: $('gExento').checked };
+                fam: $('gFam').value.trim(), marca: $('gMarca').value.trim(), prov: $('gProv').value.trim().replace(/\s+/g, ' '), exento: $('gExento').checked };
+    { const pv = pvBuscar(provsVivos(), d.prov); if (pv) d.prov = pv.nom; }   // mismo nombre que la ficha del proveedor
     if (!d.nom) return $('gAviso').textContent = 'Escribe el nombre';
     if (d.pre == null || d.pre < 0) return $('gAviso').textContent = 'Escribe el precio';
     const malo = d.cod !== String(p.cod || '').trim() && errorCodigoPrincipal(d.cod);   // un código antiguo sin cambios se respeta
@@ -4238,6 +4438,9 @@ function abrirNegocio() {
     '<div class="ed-sec"><div class="titulo">Negocio</div>' + campo('nombre', 'Nombre del negocio') + dos(campo('rut', 'RUT', '12.345.678-9'), campo('giro', 'Giro')) + '</div>' +
     '<div class="ed-sec"><div class="titulo">Dirección y contacto</div>' + campo('direccion', 'Dirección') + dos(campo('comuna', 'Comuna'), campo('telefono', 'Teléfono')) + '</div>' +
     '<div class="ed-sec"><div class="titulo">Pie del comprobante</div>' + campo('pie', 'Mensaje al pie', '¡Gracias por su compra!') + '</div>' + marcaHTML(n) +
+    ('cierre_wsp' in n ? '<div class="ed-sec"><div class="titulo">Resumen del cierre por WhatsApp</div><label for="nCierreWsp">WhatsApp del dueño (opcional)</label>' +
+      '<input id="nCierreWsp" inputmode="tel" autocomplete="off" value="' + esc(n.cierre_wsp ? pvTelTxt(n.cierre_wsp) : '') + '" placeholder="+56 9 1234 5678">' +
+      '<small class="mut ayuda-campo">Al cerrar la caja, «Enviar resumen por WhatsApp» abre el chat de este número con el total, el efectivo y si cuadró.</small></div>' : '') +
     '<div class="aviso" id="nAv"></div><div class="botones ed-bot"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="nGuardar">Guardar</button></div>', 'ancha ed-v');
   const vista = () => {
     $('nLogoVista').innerHTML = logoNuevo ? '<img alt="Logo" src="' + esc(logoNuevo) + '">' : '<span class="mut">Sin logo</span>';
@@ -4260,6 +4463,10 @@ function abrirNegocio() {
     if (!d.nombre) return $('nAv').textContent = 'El nombre es obligatorio';
     const mc = leerMarca(); if (mc.error) return $('nAv').textContent = mc.error;
     delete mc.error; Object.assign(d, mc);
+    if ($('nCierreWsp')) {
+      const t = $('nCierreWsp').value.trim(); d.cierre_wsp = t ? pvTel(t) : null;
+      if (t && !d.cierre_wsp) return $('nAv').textContent = 'El WhatsApp del dueño no parece un número de celular (ej.: +56 9 1234 5678)';
+    }
     $('nGuardar').disabled = true;
     try {
       // Se pide de vuelta lo guardado para confirmar que la base de verdad lo aceptó
@@ -4267,7 +4474,7 @@ function abrirNegocio() {
       if (!r || !r.length) throw new Error('La base de datos no aceptó el cambio.');
       await cargarSesion();
       const g = (negocio && negocio.negocio) || {};
-      if (['nombre', 'rut', 'giro', 'direccion', 'comuna', 'telefono', 'pie', 'logo', ...Object.keys(mc)].some(k => (g[k] || null) !== d[k])) throw new Error('Los datos no quedaron guardados en la base de datos.');
+      if (['nombre', 'rut', 'giro', 'direccion', 'comuna', 'telefono', 'pie', 'logo', ...Object.keys(mc), ...('cierre_wsp' in d ? ['cierre_wsp'] : [])].some(k => (g[k] || null) !== d[k])) throw new Error('Los datos no quedaron guardados en la base de datos.');
       logoPromesa(); aplicarMarca();
       pintarTodo(); cerrarVentana(); toast('✔ Datos guardados en la nube');
     } catch (e) {
@@ -4477,14 +4684,43 @@ function abrirRevision(r) {
     }
   };
 }
+// Resumen del cierre por WhatsApp (Caja 1.44, pedido del usuario): texto corto para el dueño. El número se guarda una vez
+// en Datos del comprobante (`negocios.cierre_wsp`); sin número se abre WhatsApp para elegir el chat.
+function resumenCierreTxt(c) {
+  const n = (negocio && negocio.negocio) || {}, d = c.detalle || {}, N = Number, dif = N(c.diferencia), L = [];
+  L.push('*Cierre de caja N° ' + c.numero + '* · ' + (n.nombre || 'El Timonel') + (c.caja_nom ? ' · ' + c.caja_nom : ''));
+  L.push(fechaHora(c.hasta) + (c.us_nom ? ' · cerró ' + c.us_nom : ''));
+  L.push('');
+  L.push('*Total vendido: ' + plata(c.total) + '* (' + c.ventas + (N(c.ventas) === 1 ? ' venta' : ' ventas') + ')');
+  Object.keys(MEDIOS).filter(k => d.por_medio && d.por_medio[k]).forEach(k => L.push('• ' + MEDIOS[k] + ': ' + plata(d.por_medio[k].total)));
+  if (N(d.devoluciones)) L.push('• Devoluciones (' + d.devoluciones + '): −' + plata(d.devoluciones_total));
+  if (N(d.anuladas)) L.push('• Anuladas (' + d.anuladas + '): ' + plata(d.anulado_total));
+  if (d.por_vendedor && d.por_vendedor.length > 1) { L.push(''); L.push('Por vendedor:'); d.por_vendedor.forEach(x => L.push('• ' + x.nom + ': ' + plata(x.total) + ' (' + x.ventas + ')')); }
+  L.push('');
+  L.push('Efectivo: debería haber ' + plata(c.esperado) + ', se contaron ' + plata(c.contado));
+  L.push(dif === 0 ? '✅ Cuadra' : (dif > 0 ? '⚠️ Sobran ' : '⚠️ Faltan ') + plata(Math.abs(dif)));
+  if (N(c.ingresos)) L.push('Ingresos de efectivo: ' + plata(c.ingresos));
+  if (N(c.egresos)) L.push('Egresos (proveedores, retiros): −' + plata(c.egresos));
+  L.push('Queda en caja ' + plata(c.deja) + ' · retiro ' + plata(N(c.contado) - N(c.deja)));
+  if (c.nota) { L.push(''); L.push('Nota: ' + c.nota); }
+  if (c.rev_t) { const rd = N(c.rev_contado) - N(c.rev_esperado); L.push(''); L.push('Revisión (' + (c.rev_us_nom || '') + '): ' + (rd === 0 ? 'cuadraba' : (rd > 0 ? 'sobraban ' : 'faltaban ') + plata(Math.abs(rd)))); }
+  return L.join('\n');
+}
+function enviarCierreWsp(c) {
+  const tel = pvTel(((negocio && negocio.negocio) || {}).cierre_wsp);
+  abrirWsp(pvWspUrl(tel, resumenCierreTxt(c)));
+  if (!tel) toast(esAdmin() ? 'Elige el chat en WhatsApp. Para que vaya directo al dueño, guarda su número en Datos del comprobante.' : 'Elige el chat en WhatsApp.', 5000);
+}
 function verCierre(c, recien, filtro) {
   const F = cierreFilas(c), base = 'Cierre-' + String(c.numero).padStart(6, '0');
   ventana('<h2>' + (recien ? '✅ Caja cerrada' : 'Cierre N° ' + c.numero) + '</h2>' +
     (recien ? '<div class="estado">Al terminar se elige quién atiende el turno siguiente: esa persona cuenta la caja y confirma que esté cuadrada.</div>' : '') + filasHTML(F) +
     '<div class="botones">' + (recien ? '' : '<button id="kVolver">Volver</button>') +
+    '<button class="wsp" id="kWsp">' + ico('wsp') + ' Enviar resumen por WhatsApp</button>' +
     '<button id="kImagen">🖼 Imagen</button><button id="kPDF">📄 PDF</button>' + (nativo() ? '' : '<button id="kImprimir">Imprimir</button>') +
     (recien ? '<button class="pri" onclick="cerrarVentana()">Listo</button>' : '') + '</div>');
   if ($('kVolver')) $('kVolver').onclick = () => abrirCierres(filtro);
+  $('kWsp').onclick = () => enviarCierreWsp(c);
   $('kImagen').onclick = e => compartirFilas(F, base, 'png', e.currentTarget);
   $('kPDF').onclick = e => compartirFilas(F, base, 'pdf', e.currentTarget);
   if ($('kImprimir')) $('kImprimir').onclick = e => {
@@ -4756,7 +4992,7 @@ function abrirMov(tipo, motivo) {
   const egreso = tipo === 'egreso'; motivo = egreso ? (motivo || 'proveedor') : 'ingreso';
   const id = uuid(), admins = usuarios.filter(u => !u.del && u.rol === 'admin');
   let aut = esAdmin() ? { id: usuario.id, nom: usuario.nom } : null, autSel = admins.length === 1 ? admins[0].id : null, autFallas = 0, autEspera = 0;
-  const provs = leer(K.prov, []);
+  const provs = [...new Set(leer(K.prov, []).concat(provsVivos().map(x => x.nom)))];
   let hay = null, sinRed = false;   // efectivo que hay en la caja (null = aún no se sabe)
   ventana('<div class="v-cab mv-cab ' + (egreso ? 't-rojo' : 't-verde') + '"><i class="mv-ic">' + ico(egreso ? 'sale' : 'entra') + '</i><h2>' + (egreso ? 'Egreso de efectivo' : 'Ingreso de efectivo') +
     '<small class="mut">' + esc(cajaAct().nom) + ' · ' + esc(usuario ? usuario.nom : '') + '</small></h2></div>' +
@@ -5323,7 +5559,8 @@ function pintarInicio() {
     b('iVentas', 'recibo', 'Ventas del día', pend ? pend + ' por enviar' : '', 't-azul') +
     b('iCierre', 'candado', 'Cierre de caja', cajaAct().nom, 't-gris') +
     b('iFiado', 'cuaderno', 'Fiado', fiadoResumen(), 't-ambar') +
-    (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + (tieneInventario() ? (nBajo => b('iInv', 'caja', 'Stock', nBajo ? nBajo + (nBajo === 1 ? ' producto' : ' productos') + ' bajo el mínimo' : 'Ingresar mercadería y contar', nBajo ? 'aviso-i t-ambar' : 't-verde'))(stockBajo().length) : '') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') +
+    (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + (tieneInventario() ? (nBajo => b('iInv', 'caja', 'Stock', nBajo ? nBajo + (nBajo === 1 ? ' producto' : ' productos') + ' bajo el mínimo' : 'Ingresar mercadería y contar', nBajo ? 'aviso-i t-ambar' : 't-verde'))(stockBajo().length) : '') +
+      (tieneInventario() && provsVivos().length ? (h => b('iPedido', 'camion', 'Hacer el pedido', h.length ? 'Hoy se le pide a ' + h.map(x => x.nom).join(', ') : 'Por proveedor, por WhatsApp', h.length ? 'aviso-i t-azul' : 't-azul'))(provsHoy()) : '') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') +
       (listaCajas().length > 1 ? b('iTodas', 'monitor', 'Todas las cajas', listaCajas().length + ' cajas · turnos y cierres', 't-azul') : '') : '') +
     (adm && respToca() && !respaldando ? b('iRespaldo', 'respaldo', respToca() === 'nuevo' ? 'Hacer un respaldo' : 'Respaldo pendiente', respToca() === 'nuevo' ? 'Planilla con todos los datos' : 'Último: ' + respCorto(respInfo().t), 'aviso-i t-verde') : '') +
     (sinStock ? b('iStock', 'alerta', 'Stock por completar', sinStock + (sinStock === 1 ? ' producto' : ' productos'), 'aviso-i t-ambar') : '') +
@@ -5333,7 +5570,7 @@ function pintarInicio() {
   $('iCierre').onclick = () => abrirCierre();
   $('iFiado').onclick = () => abrirFiado();
   const si = (id, f) => { if ($(id)) $(id).onclick = f; };
-  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iTodas', () => abrirTodasCajas()); si('iRespaldo', abrirRespaldo); si('iInv', () => { if (stockBajo().length) invFiltro = 'bajo'; abrirInvStock(); });
+  si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iPedido', () => abrirPedido()); si('iTodas', () => abrirTodasCajas()); si('iRespaldo', abrirRespaldo); si('iInv', () => { if (stockBajo().length) invFiltro = 'bajo'; abrirInvStock(); });
   $('iIngreso').onclick = () => abrirMov('ingreso'); $('iEgreso').onclick = () => abrirMov('egreso');
   $('iUsuario').onclick = () => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
 }
@@ -5358,7 +5595,7 @@ $('hMenu').onclick = () => {
     it('mCierre', 'candado', 'Cierre de caja', cj, 't-gris') + it('mFiado', 'cuaderno', 'Fiado', esc(fiadoResumen()), 't-ambar') + '</div>' +
     (adm ? '<div class="titulo">Administración</div><div class="menu-lista">' + it('mInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') + it('mTodas', 'monitor', 'Todas las cajas', 'Turno abierto y cierres de cada caja', 't-azul') + it('mCajas', 'monitor', 'Cajas', 'Este equipo: ' + cj, 't-azul') +
       (escritorio() ? it('mImpresora', 'imprimir', 'Impresora y cajón', '', 't-gris') + it('mCajon', 'billete', 'Abrir cajón', '', 't-verde') : '') +
-      it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + it('mEtiquetas', 'etiqueta', 'Etiquetas de precio', 'PDF para imprimir y recortar', 't-ambar') + (tieneInventario() ? it('mInv', 'caja', 'Stock', stockBajo().length ? stockBajo().length + ' bajo el mínimo' : 'Ingresar mercadería y contar', 't-verde') : '') +
+      it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + it('mEtiquetas', 'etiqueta', 'Etiquetas de precio', 'PDF para imprimir y recortar', 't-ambar') + it('mProv', 'camion', 'Proveedores', provsVivos().length ? provsVivos().length + (provsVivos().length === 1 ? ' proveedor' : ' proveedores') + ' · WhatsApp' : 'WhatsApp para el pedido', 't-azul') + (tieneInventario() ? it('mInv', 'caja', 'Stock', stockBajo().length ? stockBajo().length + ' bajo el mínimo' : 'Ingresar mercadería y contar', 't-verde') : '') +
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mPromos', 'etiqueta', 'Promociones', promosAct().length ? promosAct().length + (promosAct().length === 1 ? ' activa' : ' activas') : '3 por $5.000, lleva 3 paga 2…', 't-verde') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
       (esDemo() ? '' : it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris')) + it('mGuia', 'check', 'Primeros pasos', 'Lo necesario para empezar', 't-verde') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
@@ -5384,6 +5621,7 @@ $('hMenu').onclick = () => {
   if ($('mPromos')) $('mPromos').onclick = abrirPromos;
   if ($('mGuia')) $('mGuia').onclick = () => { guardarGuia({ oculto: 0, fin: 0 }); cerrarVentana(); pantalla('pInicio'); pintarInicio(); };
   if ($('mProductos')) $('mProductos').onclick = () => abrirProductos();
+  if ($('mProv')) $('mProv').onclick = () => abrirProveedores();
   if ($('mEtiquetas')) $('mEtiquetas').onclick = () => abrirEtiquetas();
   if ($('mUsuarios')) $('mUsuarios').onclick = abrirUsuarios;
   if ($('mNegocio')) $('mNegocio').onclick = abrirNegocio;

@@ -434,7 +434,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.22';
+const VERSION = '1.23';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1992,7 +1992,7 @@ const RESP_TABLAS = [
   ['Precios de guías', 'guia_precios', 'lista,cod'], ['Historial de precios', 'guia_precios_log', 'id'], ['Datos de las guías', 'guia_config', 'negocio_id'],
   ['Auditoría', 'auditoria', 'id'], ['Usuarios', 'rpc:usuario_lista', ''], ['Productos', 'productos', 'id'], ['Otros códigos', 'producto_codigos', 'cod'],
   ['Familias', 'familias', 'nombre'], ['Movimientos de stock', 'movimientos', 'id'], ['Ventas', 'ventas', 'id'], ['Detalle de ventas', 'venta_items', 'venta_id,n'],
-  ['Cierres de caja', 'pos_cierres', 'id'], ['Ingresos y egresos', 'caja_movs', 'id'], ['Cajas', 'pos_cajas', 'id'], ['Botones rápidos', 'pos_botones', 'id'],
+  ['Cierres de caja', 'pos_cierres', 'id'], ['Ingresos y egresos', 'caja_movs', 'id'], ['Cajas', 'pos_cajas', 'id'], ['Botones rápidos', 'pos_botones', 'id'], ['Proveedores', 'proveedores', 'id'],
   ['Negocio', 'negocios', 'id'], ['Licencias', 'licencias', 'modulo']];
 const RESP_QUITAR = ['negocio_id', 'logo'];   // igual para todas las filas / imagen grande
 function respInfo() { return Object.assign({ cada: 'semana', t: 0, filas: 0 }, leer(K_RESP, {}) || {}); }

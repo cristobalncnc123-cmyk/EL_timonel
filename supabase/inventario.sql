@@ -160,4 +160,36 @@ grant execute on function public.inv_informe(int) to authenticated;
 revoke all on function public.inv_signo(text), public.inv_proteger_stock(), public.inv_mov_stock() from public, anon;
 grant execute on function public.inv_signo(text) to authenticated;
 
+-- ---------------------------------------------------------------------
+-- Proveedores (Caja 1.44 e Inventario, pedido del usuario, 2026-12-21): nombre, WhatsApp y días de pedido.
+-- El pedido se arma con lo que hay que reponer y se manda por WhatsApp a cada uno. Los productos los nombran
+-- en productos.prov (texto); se juntan por el nombre sin mayúsculas, tildes ni espacios de más.
+-- dias = días de la semana en que se le pide (0 = domingo … 6 = sábado). Sin delete: se quitan con del = true.
+-- ---------------------------------------------------------------------
+create table if not exists public.proveedores (
+  id          text primary key,
+  negocio_id  text not null default public.mi_negocio() references public.negocios(id),
+  nom         text not null check (length(btrim(nom)) between 1 and 80),
+  tel         text not null default '' check (tel = '' or tel ~ '^[0-9]{8,15}$'),
+  dias        int[] not null default '{}' check (dias <@ array[0, 1, 2, 3, 4, 5, 6]),
+  nota        text not null default '' check (length(nota) <= 200),
+  u           bigint not null default 0,
+  del         boolean not null default false,
+  srv         bigint not null default 0
+);
+create index if not exists proveedores_negocio_srv on public.proveedores (negocio_id, srv);
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgrelid = 'public.proveedores'::regclass and tgname = 'nucleo_sello') then
+    create trigger nucleo_sello before insert or update on public.proveedores
+      for each row execute function public.nucleo_sello();
+  end if;
+end $$;
+alter table public.proveedores enable row level security;
+drop policy if exists del_negocio on public.proveedores;
+create policy del_negocio on public.proveedores for all to authenticated
+  using (negocio_id = public.mi_negocio()) with check (negocio_id = public.mi_negocio());
+revoke all on public.proveedores from anon, authenticated;
+grant select, insert, update on public.proveedores to authenticated;    -- no delete: se quitan con del = true
+
 commit;

@@ -177,6 +177,12 @@ async function conectar(page, S) {
     if (ruta === '/rest/v1/pos_botones' && m === 'POST') {
       const i = S.botones.findIndex(b => b.id === cuerpo.id); if (i >= 0) S.botones[i] = cuerpo; else S.botones.push(cuerpo); S.ultimoBoton = cuerpo; return json(null, 201);
     }
+    if (ruta === '/rest/v1/proveedores' && m === 'GET') { if (S.sinProveedores) return json({ message: 'relation "proveedores" does not exist' }, 404); return json((S.proveedores || []).filter(b => !b.del)); }
+    if (ruta === '/rest/v1/proveedores' && m === 'POST') {
+      S.proveedores = S.proveedores || []; const f = Object.assign({}, cuerpo, { srv: Date.now() }); const i = S.proveedores.findIndex(b => b.id === f.id);
+      if (i >= 0) S.proveedores[i] = f; else S.proveedores.push(f); S.ultimoProv = f; return json([f], 201);
+    }
+    if (ruta === '/rest/v1/rpc/inv_informe') return S.invInforme ? json(S.invInforme) : json({ message: 'function inv_informe does not exist' }, 404);
     if (ruta === '/rest/v1/pos_promos' && m === 'GET') return json((S.promos || []).filter(b => !b.del));
     if (ruta === '/rest/v1/pos_promos' && m === 'POST') {
       S.promos = S.promos || []; const i = S.promos.findIndex(b => b.id === cuerpo.id); if (i >= 0) S.promos[i] = cuerpo; else S.promos.push(cuerpo); S.ultimaPromo = cuerpo; return json(null, 201);
@@ -2937,7 +2943,7 @@ async function pruebaPromociones(browser) {
   ok(vp.promos && vp.promos.length === 1 && vp.promos[0].ahorro === 1470 && vp.promos[0].id === pr.id && vp.descuento === 500 && S.ventas[0].res.total === 3500,
      'cobro: la venta lleva la promoción y el descuento por separado; total $3.500');
   const tk = await texto(page, '.ticket');
-  ok(tk.includes('Subtotal$5.470') && tk.includes('Promo 3 bebidas por $5.000−$1.470') && tk.includes('Descuento−$500'), 'ticket: subtotal, promoción y descuento');
+  ok(tk.includes('Subtotal$5.470') && tk.includes('Promo 3 bebidas por $5.000−$1.470') && tk.includes('Descuento−$500') || console.log('TK', tk), 'ticket: subtotal, promoción y descuento');
   ok((await texto(page, '.ticket .box')).replace(/\s/g, '') === 'TOTAL$3.500', 'ticket: total con promoción');
   await foto(page, 'promos-5-ticket');
   await page.click('#tNueva');
@@ -3338,6 +3344,121 @@ async function pruebaTodasCajas(browser) {
   await ctx.close();
 }
 
+// Proveedores y pedido por WhatsApp (Caja 1.44)
+async function pruebaProveedores(browser) {
+  const S = nuevoServidor(), D = 86400000, hoy = new Date().getDay();
+  Object.assign(S.productos.find(p => p.id === 'p1'), { prov: 'Distribuidora Norte' });
+  Object.assign(S.productos.find(p => p.id === 'p2'), { prov: 'distribuidora  NORTE', min: 5 });   // mismo proveedor escrito distinto
+  Object.assign(S.productos.find(p => p.id === 'p3'), { prov: 'Quesos Ltda' });                     // sin ficha de proveedor
+  S.proveedores = [{ id: 'pv1', nom: 'Distribuidora Norte', tel: '56911112222', dias: [hoy], nota: 'Antes de las 12', u: 1, del: false },
+                   { id: 'pv9', nom: 'Proveedor quitado', tel: '', dias: [], nota: '', u: 1, del: true }];
+  S.invInforme = { ahora: Date.now(), dias: 30, productos: [{ pid: 'p1', pri: Date.now() - 60 * D, ult: Date.now() - D, vendido: 60 }, { pid: 'p3', pri: Date.now() - 60 * D, ult: Date.now() - D, vendido: 30 }] };
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  await page.evaluate(() => { window.open = () => null; });
+  await page.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  ok(await page.isVisible('#iPedido') && (await texto(page, '#iPedido')).includes('Hoy se le pide a Distribuidora Norte'), 'proveedores: el Inicio recuerda a quién se le pide hoy');
+  await page.click('#iPedido'); await page.waitForSelector('#pdCuerpo .pd-g');
+  const grupos = await page.$$eval('#pdCuerpo .pd-g .pd-cab b', l => l.map(e => e.textContent));
+  ok(grupos.join('|') === 'Distribuidora Norte|Quesos Ltda', 'pedido: un grupo por proveedor (el de hoy primero; "distribuidora  NORTE" es el mismo) ' + grupos.join('|'));
+  const g0 = await texto(page, '.pd-g[data-g="0"]');
+  ok(g0.includes('Hoy se le pide') && g0.includes('+56 9 1111 2222') && g0.includes('Antes de las 12') && g0.includes('se venden 2 al día'), 'pedido: muestra el WhatsApp, la nota y cuánto se vende');
+  ok(await page.inputValue('[data-pq="p1"]') === '20' && await page.inputValue('[data-pq="p2"]') === '2' && await page.inputValue('[data-pq="p3"]') === '13',
+     'pedido: para 15 días (60 vendidos en 30 días: 2 al día × 15 − 10 = 20), lo que falta para el mínimo (2) y en kilos (13)');
+  await page.click('[data-pw="0"]');
+  let w = await page.evaluate(() => window.__ultimoWsp || ''), txt = decodeURIComponent(w.split('?text=')[1] || '');
+  ok(w.startsWith('https://wa.me/56911112222?text=') && txt.startsWith('Hola, Distribuidora Norte. Le escribo de El Timonel para hacer un pedido:') &&
+     txt.includes('• 20 unidades de Bebida Cola 1,5 L (Cola)') && txt.includes('• 2 unidades de Galletas Agua') && txt.includes('2 productos'), 'pedido: "Enviar por WhatsApp" abre el chat del proveedor con el pedido');
+  await page.fill('[data-pq="p2"]', '0'); await page.dispatchEvent('[data-pq="p2"]', 'change');
+  await page.click('[data-pw="0"]'); txt = decodeURIComponent((await page.evaluate(() => window.__ultimoWsp)).split('?text=')[1]);
+  ok(!txt.includes('Galletas') && txt.includes('1 producto.'), 'pedido: con 0 un producto no va en el pedido');
+  await page.click('#pdPara [data-d="30"]');
+  ok(await page.inputValue('[data-pq="p1"]') === '50', 'pedido: "Para 30 días" recalcula (2 × 30 − 10 = 50)');
+  ok(!(await page.isVisible('.pd-g[data-g="1"] [data-pw]')) && await page.isVisible('.pd-g[data-g="1"] [data-pa]'), 'pedido: un proveedor sin ficha ofrece agregar su WhatsApp');
+  await foto(page, 'pedido-1');
+  await page.click('.pd-g[data-g="1"] [data-pa]'); await page.waitForSelector('#pvNom');
+  ok(await page.inputValue('#pvNom') === 'Quesos Ltda', 'proveedores: la ficha nueva trae el nombre de los productos');
+  await page.fill('#pvTel', '123'); await page.click('#pvOk');
+  ok((await texto(page, '#pvAv')).includes('no parece un número'), 'proveedores: un WhatsApp mal escrito se avisa');
+  await page.fill('#pvTel', '9 8765 4321'); await page.click('#pvDias [data-d="1"]'); await page.click('#pvDias [data-d="4"]'); await page.click('#pvOk');
+  await page.waitForSelector('#pdCuerpo .pd-g');
+  ok(S.ultimoProv && S.ultimoProv.nom === 'Quesos Ltda' && S.ultimoProv.tel === '56987654321' && S.ultimoProv.dias.join() === '1,4' && S.ultimoProv.u > 0,
+     'proveedores: se guarda en la nube con el número para WhatsApp (56…) y sus días');
+  ok(await page.isVisible('.pd-g [data-pw="1"]') || await page.isVisible('.pd-g [data-pw="0"]'), 'pedido: vuelve al pedido y ya se le puede mandar por WhatsApp');
+  // Menú → Proveedores: lista, nombre repetido, cambiar el nombre (los productos lo siguen), quitar
+  await page.click('#pdProv'); await page.waitForSelector('#pvLista');
+  ok((await page.locator('#pvLista [data-pv]').count()) === 2 && !(await texto(page, '#pvLista')).includes('quitado') && (await texto(page, '#pvLista [data-pv="pv1"]')).includes('2 productos'),
+     'proveedores: la lista (sin los quitados) con cuántos productos tiene cada uno');
+  await page.click('#pvLista [data-pv="pv1"]'); await page.waitForSelector('#pvNom');
+  ok(await page.inputValue('#pvTel') === '+56 9 1111 2222' && await page.locator('#pvDias .sel').count() === 1, 'proveedores: la ficha muestra el WhatsApp y los días');
+  await page.fill('#pvNom', 'quesos ltda'); await page.click('#pvOk');
+  ok((await texto(page, '#pvAv')).includes('Ya hay un proveedor'), 'proveedores: no se repiten nombres');
+  await page.fill('#pvNom', 'Distribuidora Norte SpA'); await page.click('#pvOk'); await page.waitForSelector('#pvLista');
+  ok(S.productos.find(p => p.id === 'p1').prov === 'Distribuidora Norte SpA' && S.productos.find(p => p.id === 'p2').prov === 'Distribuidora Norte SpA' && S.productos.find(p => p.id === 'p3').prov === 'Quesos Ltda',
+     'proveedores: al cambiar el nombre, sus productos pasan al nombre nuevo');
+  await foto(page, 'proveedores-1');
+  await page.click('#pvLista [data-pv="pv1"]'); await page.waitForSelector('#pvQuitar'); await page.click('#pvQuitar'); await page.click('#cfSi');
+  await page.waitForSelector('#pvLista');
+  ok(S.proveedores.find(p => p.id === 'pv1').del === true && (await page.locator('#pvLista [data-pv]').count()) === 1, 'proveedores: quitar = del en la nube');
+  // Ficha del producto: campo Proveedor; egreso: el proveedor sale en la lista
+  await page.evaluate(() => editarProducto(productos.p.p2)); await page.waitForSelector('#gProv');
+  ok(await page.inputValue('#gProv') === 'Distribuidora Norte SpA' && (await page.$$eval('#gProvs option', l => l.map(o => o.value))).includes('Quesos Ltda'), 'producto: campo Proveedor con la lista de proveedores');
+  await page.fill('#gProv', 'QUESOS LTDA'); await page.click('#gGuardar'); await page.waitForFunction(() => !document.getElementById('gProv'));
+  ok(S.productos.find(p => p.id === 'p2').prov === 'Quesos Ltda', 'producto: el proveedor se guarda con el nombre de su ficha');
+  await page.evaluate(() => abrirMov('egreso')); await page.waitForSelector('#mvProvL', { state: 'attached' });
+  ok((await page.$$eval('#mvProvL option', l => l.map(o => o.value))).includes('Quesos Ltda'), 'egreso: el pago a proveedor sugiere los proveedores guardados');
+  // Base sin la tabla de proveedores: el pedido sigue funcionando
+  ok(errores.length === 0, 'proveedores: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+  const S2 = nuevoServidor(); S2.sinProveedores = true; S2.productos.find(p => p.id === 'p2').min = 5;
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } }); const p2 = await ctx2.newPage(); const err2 = [];
+  p2.on('pageerror', e => err2.push(e.message));
+  await conectar(p2, S2); await p2.goto(URL_APP); await ingresar(p2);
+  await p2.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await p2.click('#pinTeclas button[data-k="' + d + '"]');
+  await p2.click('#pinOk'); await p2.waitForSelector('#pInicio:not(.oculto)');
+  ok(!(await p2.isVisible('#iPedido')), 'proveedores: sin proveedores no sale el botón del pedido en el Inicio');
+  await p2.evaluate(() => abrirPedido()); await p2.waitForSelector('#pdCuerpo .pd-g');
+  ok((await texto(p2, '.pd-g')).includes('Galletas Agua') && err2.length === 0, 'proveedores: con una base sin la tabla, el pedido funciona igual');
+  await ctx2.close();
+}
+// Resumen del cierre por WhatsApp (Caja 1.44)
+async function pruebaCierreWsp(browser) {
+  const S = nuevoServidor();
+  const venta = (id, medio, total) => ({ id, p: { medio, items: [], us_nom: 'Cristobal' }, res: { total, t: new Date(Date.now() - 3600e3).toISOString() }, estado: 'ok' });
+  S.ventas.push(venta('v1', 'efectivo', 3000), venta('v2', 'debito', 1990));
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.evaluate(() => { window.open = () => null; });
+  await page.click('#hMenu'); await page.click('#mNegocio'); await page.waitForSelector('#nGuardar');
+  ok(!(await page.isVisible('#nCierreWsp')), 'cierre WhatsApp: con una base sin la columna no se muestra el número');
+  await page.click('#ventanaIn button:has-text("Cancelar")');
+  S.negocio.cierre_wsp = null; await page.evaluate(() => cargarSesion());
+  await page.click('#hMenu'); await page.click('#mNegocio'); await page.waitForSelector('#nCierreWsp');
+  await page.fill('#nCierreWsp', '1234'); await page.click('#nGuardar');
+  ok((await texto(page, '#nAv')).includes('no parece un número') && S.negocio.cierre_wsp === null, 'cierre WhatsApp: un número mal escrito no se guarda');
+  await page.fill('#nCierreWsp', '+56 9 1234 5678'); await page.click('#nGuardar'); await page.waitForFunction(() => document.getElementById('ventana').classList.contains('oculto'));
+  ok(S.negocio.cierre_wsp === '56912345678', 'cierre WhatsApp: el número del dueño queda en la nube (solo dígitos)');
+  await page.click('#hMenu'); await page.click('#mCierre'); await page.waitForSelector('#kFondo');
+  await page.fill('#kFondo', '10000'); await page.fill('#kCont', '12500'); await page.fill('#kDeja', '10000'); await page.fill('#kNota', 'Faltó vuelto');
+  await page.click('#kOk'); await page.waitForSelector('#kWsp');
+  ok(await page.isVisible('#kWsp'), 'cierre WhatsApp: el comprobante del cierre tiene "Enviar resumen por WhatsApp"');
+  await page.click('#kWsp');
+  const w = await page.evaluate(() => window.__ultimoWsp || ''), t = decodeURIComponent(w.split('?text=')[1] || '');
+  ok(w.startsWith('https://wa.me/56912345678?text=') && t.startsWith('*Cierre de caja N° 1* · El Timonel · Caja 1') && t.includes('cerró Cristobal'), 'cierre WhatsApp: abre el chat del dueño con el resumen');
+  ok(t.includes('*Total vendido: $4.990* (2 ventas)') && t.includes('• Efectivo: $3.000') && t.includes('• Débito: $1.990') && t.includes('debería haber $13.000, se contaron $12.500') &&
+     t.includes('⚠️ Faltan $500') && t.includes('Queda en caja $10.000 · retiro $2.500') && t.includes('Nota: Faltó vuelto') || console.log(t), 'cierre WhatsApp: total, medios de pago, efectivo, si cuadró, retiro y nota');
+  // Sin número: se elige el chat
+  S.negocio.cierre_wsp = null; await page.evaluate(() => cargarSesion().then(() => enviarCierreWsp(Object.assign({}, window.__c || {}, { numero: 2, total: 0, ventas: 0, esperado: 0, contado: 0, diferencia: 0, deja: 0 }))));
+  ok((await page.evaluate(() => window.__ultimoWsp)).startsWith('https://wa.me/?text=') && (await texto(page, '#toast')).includes('Elige el chat'), 'cierre WhatsApp: sin número guardado se elige el chat en WhatsApp');
+  ok(errores.length === 0, 'cierre WhatsApp: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
 async function pruebaStock(browser) {
   const S = nuevoServidor();
   S.productos.push({ id: 'p5', cod: '7800000000017', nom: 'Hielo 2 kg', fam: '', uni: 'unidad', pre: 1500, stock: 0, min: 0, del: false, srv: 1004, origen: 'caja' });
@@ -3363,11 +3484,15 @@ async function pruebaStock(browser) {
   ok((await page.locator('#sbLista [data-sb]').count()) === 2 && (await texto(page, '#sbLista [data-sb] >> nth=0')).includes('Hielo') &&
      (await texto(page, '#sbLista [data-sb="p2"]')).includes('mín. 5'), 'stock: "Bajo el mínimo" (stock ≤ mínimo, como Inventario), del que tiene menos, con su mínimo');
   await foto(page, 'stock-0-bajo');
-  await page.click('#sbPedido'); await page.waitForFunction(() => !!window.__ultimoTexto);
+  await page.click('#sbPedido'); await page.waitForSelector('#pdCuerpo .pd-g');
+  ok((await page.locator('#pdCuerpo .pd-g').count()) === 1 && (await texto(page, '#pdCuerpo .pd-g')).includes('Sin proveedor') && (await texto(page, '#pdCuerpo')).includes('solo se pide lo que está bajo el mínimo'),
+     'stock: "Hacer el pedido" agrupa por proveedor (sin informe: lo que está bajo el mínimo)');
+  await page.click('#pdTodo'); await page.waitForFunction(() => !!window.__ultimoTexto);
   const ped = await page.evaluate(() => window.__ultimoTexto);
-  ok(ped.startsWith('Pedido · El Timonel · ') && ped.includes('• Hielo 2 kg: quedan 0') && ped.includes('• Galletas Agua: quedan 4, mínimo 5') && ped.indexOf('Hielo') < ped.indexOf('Galletas') && ped.trim().endsWith('2 productos'),
-     'stock: "Compartir lista para el pedido" arma el texto para el proveedor (en el PC lo copia)');
+  ok(ped.startsWith('Pedido · El Timonel · ') && ped.includes('• 1 unidad de Hielo 2 kg') && ped.includes('• 2 unidades de Galletas Agua') && ped.indexOf('Hielo') < ped.indexOf('Galletas'),
+     'stock: "Compartir todo" arma el pedido (lo que falta para pasar el mínimo; en el PC lo copia)');
   ok((await texto(page, '#toast')).includes('Lista copiada'), 'stock: avisa que la lista quedó copiada');
+  await page.click('#pdVolver'); await page.waitForSelector('#sbLista');
   await page.click('#sbFil [data-f="todos"]');
   await page.fill('#sbQ', 'galle'); ok((await page.locator('#sbLista [data-sb]').count()) === 1, 'stock: el buscador filtra');
   await foto(page, 'stock-1-lista');
@@ -3933,7 +4058,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

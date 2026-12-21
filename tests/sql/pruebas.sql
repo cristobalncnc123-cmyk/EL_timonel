@@ -415,6 +415,10 @@ select prueba.falla($$update negocios set temp_desde = '2027-02-01', u = 1999999
 select prueba.falla($$update negocios set temp_msg = repeat('x', 161), u = 199999999999997 where id = mi_negocio()$$, 'marca: el mensaje tiene hasta 160 letras', 'negocios_temp_ok');
 update negocios set color = null, temp_msg = null, temp_desde = null, temp_hasta = null, u = 199999999999998 where id = mi_negocio();
 select prueba.ok(mi_sesion()->'negocio'->>'color' is null, 'marca: se puede volver al color de la app');
+-- Resumen del cierre por WhatsApp (Caja 1.44): número del dueño, solo dígitos
+update negocios set cierre_wsp = '56912345678', u = 199999999999999 where id = mi_negocio();
+select prueba.ok(mi_sesion()->'negocio'->>'cierre_wsp' = '56912345678', 'cierre por WhatsApp: la app guarda el número y llega en mi_sesion');
+select prueba.falla($$update negocios set cierre_wsp = '+56 9 1234', u = 200000000000000 where id = mi_negocio()$$, 'cierre por WhatsApp: solo dígitos (8 a 15)', 'negocios_cierre_wsp_ok');
 reset role;
 
 -- ===================== 13. Borrar un cliente de prueba desde el panel =====================
@@ -568,6 +572,25 @@ select prueba.ok((inv_informe(5000)->>'dias')::int = 365, 'informe: el periodo s
 select prueba.como('otro@prueba.cl');
 select prueba.ok(not exists (select 1 from jsonb_array_elements(inv_informe(30)->'productos') e where e->>'pid' like 'inf%'),
                  'informe: otro negocio no ve estos movimientos');
+-- Proveedores (Caja 1.44 e Inventario)
+select prueba.como('timonel@prueba.cl');
+insert into proveedores (id, nom, tel, dias, nota, u) values ('pv1', 'Distribuidora Norte', '56911112222', '{1,4}', 'Antes de las 12', 1);
+select prueba.ok((select negocio_id from proveedores where id = 'pv1') = mi_negocio() and (select srv from proveedores where id = 'pv1') > 0,
+                 'proveedores: se guardan en el negocio con su hora srv');
+select prueba.falla($$insert into proveedores (id, nom, tel, u) values ('pv2', 'Malo', '+56 9 1111', 1)$$, 'proveedores: el WhatsApp va solo con dígitos', 'check');
+select prueba.falla($$insert into proveedores (id, nom, dias, u) values ('pv3', 'Malo', '{7}', 1)$$, 'proveedores: días de 0 (domingo) a 6 (sábado)', 'check');
+select prueba.falla($$insert into proveedores (id, nom, u) values ('pv4', '  ', 1)$$, 'proveedores: el nombre es obligatorio', 'check');
+select prueba.falla($$delete from proveedores where id = 'pv1'$$, 'proveedores: no se borran directo', 'permission denied');
+insert into proveedores (id, nom, tel, dias, u) values ('pv1', 'Distribuidora Norte', '', '{}', 2)
+  on conflict (id) do update set tel = excluded.tel, dias = excluded.dias, u = excluded.u;
+select prueba.ok((select tel = '' and dias = '{}' from proveedores where id = 'pv1'), 'proveedores: se editan (upsert) y el teléfono es opcional');
+insert into proveedores (id, nom, u) values ('pv1', 'Distribuidora Norte', 1)
+  on conflict (id) do update set nom = 'Cambio viejo', u = excluded.u;
+select prueba.ok((select nom from proveedores where id = 'pv1') = 'Distribuidora Norte', 'proveedores: un cambio más antiguo (u menor) no pisa al nuevo');
+select prueba.como('otro@prueba.cl');
+select prueba.ok(not exists (select 1 from proveedores), 'proveedores: otro negocio no los ve');
+select prueba.falla($$insert into proveedores (id, negocio_id, nom, u) values ('pvx', (select id from negocios where nombre = 'El Timonel'), 'Intruso', 1)$$,
+                    'proveedores: no se escriben en otro negocio', 'row-level security');
 reset role;
 
 -- ===================== 17. Más vendidos (pos_mas_vendidos, Caja 1.32) =====================

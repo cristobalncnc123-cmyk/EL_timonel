@@ -274,6 +274,18 @@ no se muestra ni se envía). Caja: Datos del comprobante (`#mcCols [data-c]`, `#
 mensaje (`.ticket .mk`, recuadro del total con `--tk`/`--tk-s`) y `filasCanvas(F, escala, bn)`: con `bn` (térmica, `bytesTicket`) sin color; `#impresion` siempre negro. Guías: Datos de
 las guías (PATCH negocios solo si cambió) y el PDF (nombre, recuadro del título, cabecera de la tabla y TOTAL con el color; el mensaje abajo a la izquierda de la última página).
 Ejemplo en `demo_cargar` (mensaje vigente, color de la app). Pruebas: `pruebaMarca` (tests/pos y tests/guias) y tests/sql (pruebas.sql sección 12, demo).
+Proveedores y pedido por WhatsApp (Caja 1.44 e Inventario, pedido del usuario, 2026-12-21; admin con la licencia de Inventario para el pedido): tabla `proveedores`
+(inventario.sql: id, nom, tel = solo dígitos con 56, dias int[] 0 domingo … 6 sábado, nota, u, del, srv; RLS por negocio, sin delete). Los productos los nombran en `productos.prov`
+(texto): se juntan con `pvClave` (sin mayúsculas, tildes ni signos). Núcleo común `pv*` (mismo bloque en pos/ y en el Inventario: `pvTel`, `pvTelTxt`, `pvBuscar`, `pvToca`,
+`pvDiasTxt`, `pvSugerido(p, x, ahora, para)` = el cálculo de "Qué pedir" con rpc/inv_informe, `pvGrupos`, `pvTexto`, `pvWspUrl`). Caja: `proveedores` (`pos.provs.v1`, en `cargarDatos`),
+Menú → Administración `mProv` → `abrirProveedores` (`#pvLista [data-pv]`, `#pvNuevo`, sin ficha `#pvSin [data-pn]`) → `editarProveedor` (`#pvNom`, `#pvTel`, `#pvDias [data-d]`, `#pvNota`,
+`#pvOk`, `#pvQuitar`; cambiar el nombre cambia `prov` de sus productos). Stock → `#sbPedido` "Hacer el pedido" e Inicio `#iPedido` (si hay proveedores; "Hoy se le pide a …") → `abrirPedido`
+(`#pdPara` 7/15/30, una tarjeta `.pd-g` por proveedor con cantidades `[data-pq]`, `[data-pw]` WhatsApp, `[data-pa]` agregar su WhatsApp, `[data-pc]` compartir, `#pdTodo`; sin el informe
+solo lo bajo el mínimo). `abrirWsp(url)` (deja `window.__ultimoWsp`). Ficha del producto: `#gProv` (los productos se bajan con `prov`; `productos.vp` = ya bajados con prov).
+El egreso "pago a proveedor" sugiere sus nombres. Ejemplo en `demo_cargar` (4 proveedores, teléfonos 569000000xx). Pruebas: `pruebaProveedores` y tests/sql (pruebas.sql sección 16, demo).
+Resumen del cierre por WhatsApp (Caja 1.44): `negocios.cierre_wsp` (nucleo.sql, solo dígitos; Datos del comprobante `#nCierreWsp`, solo si la base tiene la columna); en el comprobante
+del cierre `#kWsp` → `enviarCierreWsp(c)` con `resumenCierreTxt(c)` (total, medios, devoluciones, anuladas, por vendedor, efectivo, si cuadró, retiro, nota, revisión); sin número
+se elige el chat. Prueba: `pruebaCierreWsp`.
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas

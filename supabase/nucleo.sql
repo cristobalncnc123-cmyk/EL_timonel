@@ -121,6 +121,11 @@ begin
     alter table public.negocios add constraint negocios_temp_ok
       check ((temp_msg is null or length(temp_msg) <= 160) and (temp_desde is null or temp_hasta is null or temp_hasta >= temp_desde));
   end if;
+  -- Resumen del cierre por WhatsApp (Caja 1.44): número del dueño, solo dígitos con el código del país (56912345678)
+  alter table public.negocios add column if not exists cierre_wsp text;
+  if not exists (select 1 from pg_constraint where conname = 'negocios_cierre_wsp_ok') then
+    alter table public.negocios add constraint negocios_cierre_wsp_ok check (cierre_wsp is null or cierre_wsp ~ '^[0-9]{8,15}$');
+  end if;
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -382,7 +387,7 @@ begin
 end $$;
 -- Del negocio, la app solo puede editar sus datos visibles (no el id).
 revoke insert, update, delete on public.negocios from authenticated;
-grant update (nombre, rut, giro, direccion, comuna, telefono, correo, pie, zona, logo, color, temp_msg, temp_desde, temp_hasta, u) on public.negocios to authenticated;
+grant update (nombre, rut, giro, direccion, comuna, telefono, correo, pie, zona, logo, color, temp_msg, temp_desde, temp_hasta, cierre_wsp, u) on public.negocios to authenticated;
 revoke insert, update, delete on public.miembros, public.licencias from authenticated;
 
 revoke all on function public.mi_negocio(), public.tiene_modulo(text), public.mi_sesion() from public, anon;

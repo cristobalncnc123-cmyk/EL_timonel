@@ -87,6 +87,10 @@ select prueba.ok((pos_informe(('{"us":"demo-adm","pase":"' || :'pa' || '","desde
 select prueba.ok((select count(*) from pos_promos where not del and activa) = 3
              and (select string_agg(tipo, ',' order by orden) from pos_promos) = 'n_por,lleva_paga,combo',
                  'demo: trae 3 promociones de ejemplo (una de cada tipo)');
+select prueba.ok((select count(*) from proveedores where not del) = 4
+             and not exists (select 1 from productos p where not del and p.prov <> '' and not exists (select 1 from proveedores v where v.nom = p.prov))
+             and (select tel from proveedores where nom = 'Distribuidora Norte') like '569000%',
+                 'demo: trae 4 proveedores de ejemplo con los nombres de los productos y teléfonos de mentira');
 select prueba.ok((pos_cobrar(('{"id":"dx2","us":"demo-ped","us_nom":"Pedro","items":[{"pid":"' || (select id from productos where nom = 'Bebida cola 1,5 L') || '","nom":"Bebida cola 1,5 L","pre":1990,"cant":3}],'
                  || '"promos":[{"id":"x","nom":"3 bebidas 1,5 L por $5.000","veces":1,"ahorro":970}]}')::jsonb)->>'total')::numeric = 5000,
                  'demo: se puede vender con la promoción');
@@ -113,7 +117,7 @@ select prueba.ok((demo_cuenta()->>'uid')::uuid in (select user_id from miembros 
              and (demo_cuenta()->>'email') = (select email from auth.users where id = (demo_cuenta()->>'uid')::uuid),
                  'demo: demo_cuenta da la cuenta y el correo del negocio de demostración');
 select prueba.ok(:nrein = 1 and not exists (select 1 from usuarios where id = 'visita') and not exists (select 1 from ventas where id = 'dx2')
-             and (select count(*) from pos_promos where negocio_id = :'demo') = 3,
+             and (select count(*) from pos_promos where negocio_id = :'demo') = 3 and (select count(*) from proveedores where negocio_id = :'demo') = 4,
                  'demo: el reinicio de cada noche limpia lo que hicieron los visitantes y no duplica las promociones');
 select prueba.ok((select count(*) from productos where negocio_id = :'real') = 1, 'demo: el reinicio solo toca las demostraciones');
 select prueba.ok((select count(*) from pos_devoluciones where negocio_id = :'demo' and cierre_id is not null) = 1
@@ -146,3 +150,4 @@ select prueba.ok(not exists (select 1 from negocios where id = :'demo') and not 
              and not exists (select 1 from fiado_movs where negocio_id = :'demo') and not exists (select 1 from caja_movs where negocio_id = :'demo'),
                  'borrar negocio: también borra guías, fiado y movimientos de caja');
 select prueba.ok(not exists (select 1 from pos_promos where negocio_id = :'demo'), 'borrar negocio: también borra sus promociones');
+select prueba.ok(not exists (select 1 from proveedores where negocio_id = :'demo'), 'borrar negocio: también borra sus proveedores');
