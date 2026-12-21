@@ -286,6 +286,11 @@ El egreso "pago a proveedor" sugiere sus nombres. Ejemplo en `demo_cargar` (4 pr
 Resumen del cierre por WhatsApp (Caja 1.44): `negocios.cierre_wsp` (nucleo.sql, solo dígitos; Datos del comprobante `#nCierreWsp`, solo si la base tiene la columna); en el comprobante
 del cierre `#kWsp` → `enviarCierreWsp(c)` con `resumenCierreTxt(c)` (total, medios, devoluciones, anuladas, por vendedor, efectivo, si cuadró, retiro, nota, revisión); sin número
 se elige el chat. Prueba: `pruebaCierreWsp`.
+Volver a pedir el PIN (Caja 1.45, Guías 1.24 e Inventario, pedido del usuario, 2026-12-21: "al cerrar la app pida verificar el usuario, en PC y en el celular"):
+al abrir SIEMPRE se pide el PIN (Guías ya no reusa `guias.usr.v1` aunque el pase siga vigente) y `pedirPinAlVolver()` lo pide otra vez si la app estuvo oculta más de
+`AUSENCIA_MS` = 1 min (`visibilitychange` + `ocultaDesde`), si el navegador la restaura de su memoria (`pageshow` persisted) o si los relojes se pararon (equipo dormido:
+`ultimoLatido`, cada 5 s). Cierra la ventana abierta; el carro (Caja) y el borrador (Guías) quedan. Mismo bloque en las tres (Inventario: `hiddenAt`, `logout()`; antes 5 min).
+Prueba: `pruebaVolverPin` (tests/pos, tests/guias y el Inventario).
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas

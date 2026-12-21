@@ -3242,6 +3242,52 @@ async function pruebaTema(browser) {
 }
 
 // Tamaño de letra (Caja 1.32): por equipo, sin desbordar en el celular
+// Volver a pedir el PIN (Caja 1.45, pedido del usuario): al abrir siempre, y al volver después de más de 1 minuto fuera
+async function pruebaVolverPin(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Ana', '5555');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.fill('#q', '7801234567890'); await page.press('#q', 'Enter');
+  await page.waitForFunction(() => carro.length === 1);
+  // simula que la app pasa a segundo plano y vuelve después de "seg" segundos
+  const salirYVolver = seg => page.evaluate(seg => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    ocultaDesde = Date.now() - seg * 1000;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, seg);
+  const enPin = () => page.evaluate(() => !document.getElementById('pPin').classList.contains('oculto') && usuario === null && localStorage.getItem(K.usr) === null);
+  await salirYVolver(20);
+  ok(!(await enPin()) && await page.isVisible('#pVenta'), 'volver: después de 20 segundos fuera se sigue sin pedir el PIN');
+  await page.evaluate(() => abrirCobro()); await page.waitForSelector('#cOk');
+  await salirYVolver(90);
+  ok(await enPin(), 'volver: después de más de 1 minuto fuera pide el PIN otra vez');
+  ok(!(await page.isVisible('#ventana')), 'volver: se cierra la ventana que estaba abierta');
+  ok(await page.evaluate(() => carro.length === 1 && JSON.parse(localStorage.getItem(K.carro)).length === 1), 'volver: la venta a medias queda guardada');
+  await pin(page, 'Ana', '5555');
+  ok(await page.isVisible('#pVenta') && await page.evaluate(() => carro.length === 1), 'volver: después del PIN se sigue con la venta');
+  // el navegador la restaura de su memoria (cerrar y volver a abrir la pestaña)
+  await page.evaluate(() => { const e = new Event('pageshow'); Object.defineProperty(e, 'persisted', { value: true }); window.dispatchEvent(e); });
+  ok(await enPin(), 'volver: si el navegador la restaura de su memoria pide el PIN');
+  await pin(page, 'Ana', '5555');
+  // el equipo estuvo dormido (los relojes de la página se pararon)
+  await page.evaluate(() => { ultimoLatido = Date.now() - 120000; });
+  await page.waitForTimeout(5600);
+  ok(await enPin(), 'volver: si el equipo estuvo dormido pide el PIN');
+  // en la pantalla del PIN no hace nada (no hay usuario)
+  await salirYVolver(90);
+  ok(await enPin() && !errores.length, 'volver: en la pantalla del PIN no falla' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  // cerrar y abrir la app: pide el PIN
+  await pin(page, 'Ana', '5555');
+  await page.reload(); await page.waitForSelector('#pPin:not(.oculto)');
+  ok(await enPin(), 'volver: al abrir la app de nuevo pide el PIN');
+  await ctx.close();
+}
 async function pruebaLetra(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -4058,7 +4104,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaVolverPin(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

@@ -925,6 +925,42 @@ function leerXlsx(archivo) {
 }
 
 // Tema (Guías 1.14, pedido del usuario): Automático (como el equipo) / Claro / Oscuro
+// Volver a pedir el PIN (Guías 1.24, pedido del usuario): al abrir siempre (aunque el pase siga vigente), y al volver después de más de 1 minuto fuera
+async function pruebaVolverPin(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pApp:not(.oculto)');
+  await page.evaluate(() => { bor.obs = 'guía a medias'; guardarBorrador(); });
+  const salirYVolver = seg => page.evaluate(seg => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    ocultaDesde = Date.now() - seg * 1000;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, seg);
+  const enPin = () => page.evaluate(() => !document.getElementById('pPin').classList.contains('oculto') && usuario === null && localStorage.getItem(K.usr) === null);
+  await salirYVolver(20);
+  ok(!(await enPin()) && await page.isVisible('#pApp'), 'volver: después de 20 segundos fuera se sigue sin pedir el PIN');
+  await salirYVolver(90);
+  ok(await enPin(), 'volver: después de más de 1 minuto fuera pide el PIN otra vez');
+  ok(await page.evaluate(() => JSON.parse(localStorage.getItem(K.bor)).obs === 'guía a medias'), 'volver: la guía a medias queda en el borrador');
+  await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pApp:not(.oculto)');
+  await page.evaluate(() => { const e = new Event('pageshow'); Object.defineProperty(e, 'persisted', { value: true }); window.dispatchEvent(e); });
+  ok(await enPin(), 'volver: si el navegador la restaura de su memoria pide el PIN');
+  await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pApp:not(.oculto)');
+  await page.evaluate(() => { ultimoLatido = Date.now() - 120000; });
+  await page.waitForTimeout(5600);
+  ok(await enPin(), 'volver: si el equipo estuvo dormido pide el PIN');
+  await pin(page, 'Cristobal', '1234'); await page.waitForSelector('#pApp:not(.oculto)');
+  ok(await page.evaluate(() => !!paseDe(usuario.id)), 'volver: el pase sigue vigente');
+  await page.reload(); await page.waitForSelector('#pPin:not(.oculto)');
+  ok(await enPin(), 'volver: al abrir la app de nuevo pide el PIN aunque el pase siga vigente');
+  ok(!errores.length, 'volver: sin errores' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
 async function pruebaTema(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, colorScheme: 'light' });
@@ -1528,6 +1564,7 @@ async function pruebaVersion(browser) {
     await pruebaMarca(browser);
     await pruebaRespaldo(browser);
     await pruebaTema(browser);
+    await pruebaVolverPin(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');

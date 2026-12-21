@@ -937,7 +937,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.44';
+const VERSION = '1.45';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -5956,6 +5956,23 @@ $('escZoom').onclick = async () => {
 window.addEventListener('online', () => { enviarCola(); cargarDatos().catch(() => {}); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ses) { enviarCola(); cargarDatos().catch(() => {}); } });
 setInterval(() => { if (ses && !document.hidden) { enviarCola(); cargarDatos().catch(() => {}); } }, 30000);
+// Volver a pedir el PIN (Caja 1.45, pedido del usuario, 2026-12-21; igual en Guías e Inventario): al abrir siempre se pide (iniciar), y también
+// si la app estuvo cerrada, minimizada o en segundo plano más de AUSENCIA_MS (celular: botón de inicio o cambiar de app; PC: minimizar, otra
+// pestaña, suspender). Lo mismo si el navegador la restaura de su memoria (pageshow persisted) o si el equipo estuvo dormido (los relojes se paran).
+// La venta a medias queda guardada en el carro y se sigue después del PIN.
+const AUSENCIA_MS = 60000;
+let ocultaDesde = 0, ultimoLatido = Date.now();
+function pedirPinAlVolver() {
+  if (!ses || !usuario) return;
+  cerrarVentana(); usuario = null; localStorage.removeItem(K.usr); mostrarPin();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { ocultaDesde = Date.now(); return; }
+  const fuera = ocultaDesde ? Date.now() - ocultaDesde : 0; ocultaDesde = 0; ultimoLatido = Date.now();
+  if (fuera > AUSENCIA_MS) pedirPinAlVolver();
+});
+window.addEventListener('pageshow', ev => { if (ev.persisted) pedirPinAlVolver(); });
+setInterval(() => { const ahora = Date.now(); if (!document.hidden && ahora - ultimoLatido > AUSENCIA_MS + 15000) pedirPinAlVolver(); ultimoLatido = ahora; }, 5000);
 // Versión web (PC y programa de Windows): abre sin internet con la última copia guardada (pos/sw.js).
 if (location.protocol === 'https:' && !nativo() && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 if (escritorio() && leer('pos.completa.v1', false)) invocar('pantalla_completa', { si: true }).catch(() => {});

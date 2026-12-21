@@ -434,7 +434,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.23';
+const VERSION = '1.24';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -617,9 +617,9 @@ async function iniciar() {
   if (negocio && !(negocio.modulos || []).includes('guias')) return bloqueo('La licencia de Guías no está activa para este negocio. Contacta a El Timonel para activarla.');
   if (!usuarios.length) { try { await cargarDatos(); } catch (e) { if (!(e instanceof ErrorRed)) return bloqueo(e.message); } }
   else cargarDatos().catch(() => {});
-  // Sin pase vigente (venció a los 7 días, o se entró sin internet) se vuelve a pedir el PIN
-  if (usuario && usuarios.some(u => u.id === usuario.id && !u.del) && paseDe(usuario.id)) pantalla('pApp');
-  else mostrarPin();
+  // Al abrir la app SIEMPRE se pide quién es + PIN (Guías 1.24, pedido del usuario, 2026-12-21; como la Caja). La guía a medias queda en el borrador.
+  usuario = null; hist = null; localStorage.removeItem(K.usr);
+  mostrarPin();
 }
 
 async function cargarSesion() {
@@ -2879,6 +2879,20 @@ setTimeout(() => revisarVersion(true), 3000);
 window.addEventListener('online', () => { if (ses) cargarDatos().catch(() => {}); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ses && usuario) cargarDatos().catch(() => {}); });
 setInterval(() => { if (ses && usuario && !document.hidden) cargarDatos().catch(() => {}); }, 120000);
+// Volver a pedir el PIN si la app estuvo cerrada, minimizada o en segundo plano más de AUSENCIA_MS (Guías 1.24; el mismo bloque de la Caja 1.45).
+const AUSENCIA_MS = 60000;
+let ocultaDesde = 0, ultimoLatido = Date.now();
+function pedirPinAlVolver() {
+  if (!ses || !usuario) return;
+  cerrarVentana(); usuario = null; hist = null; localStorage.removeItem(K.usr); mostrarPin();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { ocultaDesde = Date.now(); return; }
+  const fuera = ocultaDesde ? Date.now() - ocultaDesde : 0; ocultaDesde = 0; ultimoLatido = Date.now();
+  if (fuera > AUSENCIA_MS) pedirPinAlVolver();
+});
+window.addEventListener('pageshow', ev => { if (ev.persisted) pedirPinAlVolver(); });
+setInterval(() => { const ahora = Date.now(); if (!document.hidden && ahora - ultimoLatido > AUSENCIA_MS + 15000) pedirPinAlVolver(); ultimoLatido = ahora; }, 5000);
 
 const regreso = leerRegreso();
 // ?demo=1 (botón "Probar la demo"): entra a la demostración, salvo que este equipo ya tenga abierta una cuenta real
