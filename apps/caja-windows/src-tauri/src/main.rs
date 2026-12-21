@@ -4,6 +4,8 @@
 // iniciar con Windows y una sola ventana abierta.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod enlaces;
+
 mod impresora;
 
 use base64::Engine;
@@ -55,6 +57,12 @@ fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--al-iniciar"]),
         ))
+        // La ventana se crea aquí (no en tauri.conf.json: "create": false) para abrir los enlaces de afuera en el navegador
+        .setup(|app| {
+            let conf = app.config().app.windows.iter().find(|w| w.label == "main").cloned().expect("falta la ventana main");
+            enlaces::con_enlaces(tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?).build()?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![impresoras, imprimir, pantalla_completa])
         .run(tauri::generate_context!())
         .expect("no se pudo abrir la Caja");

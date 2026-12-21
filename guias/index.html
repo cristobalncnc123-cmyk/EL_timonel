@@ -296,6 +296,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 .mc-tk b{color:var(--mv)}.mc-tk i{font-style:normal;font-weight:700;border:1.5px solid var(--mv);background:var(--mv-s);border-radius:5px;padding:.1em .5em;margin-top:.2em}
 .mc-pres{display:flex;flex-wrap:wrap;gap:.4em;margin-bottom:.3em}
 .mc-pres button{min-height:0;padding:.35em .8em;border-radius:999px;font-size:.85em}
+.fuera-v .fu-fila{display:flex;align-items:center;justify-content:space-between;gap:.8em}.fuera-v .fu-fila b{display:block;font-size:1.15em;word-break:break-all}.fuera-v .fu-msg{width:100%;box-sizing:border-box;font:inherit;margin:.3em 0}.fuera-v .fu-ayuda{width:100%;height:min(65vh,640px);border:1px solid var(--borde,#ccc);border-radius:10px;background:#fff}.fuera-v .fu-nota{font-size:.88em}
 </style>
 </head>
 <body>
@@ -434,7 +435,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.24';
+const VERSION = '1.25';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -451,6 +452,55 @@ function pintarSoporte() {
   });
 }
 pintarSoporte();
+// Enlaces de afuera en el programa de Windows (Caja 1.46 y Guías 1.25, pedido del usuario, 2026-12-21: "Instrucciones" y "WhatsApp" no hacían nada).
+// El programa nuevo (apps/*-windows, enlaces.rs) los abre solo en el navegador y avisa con window.__ET_ENLACES. Un programa instalado antes no puede:
+// ahí `fueraAqui(url)` muestra lo útil dentro de la app: WhatsApp → número y mensaje para copiar (el de soporte con los datos de contacto),
+// instrucciones → la página de ayuda dentro de una ventana, correo → la dirección. Mismo bloque en pos/ y guias/: si cambias uno, cambia el otro.
+const enProgramaWin = () => !!(window.__TAURI__ || window.__TAURI_INTERNALS__);
+const fueraBloqueado = () => enProgramaWin() && !window.__ET_ENLACES;
+const telLindo = n => /^569\d{8}$/.test(n) ? '+56 9 ' + n.slice(3, 7) + ' ' + n.slice(7) : (n ? '+' + n : '');
+async function copiarFuera(txt, boton) {
+  let ok = false;
+  try { await navigator.clipboard.writeText(txt); ok = true; } catch (e) {
+    const t = document.createElement('textarea'); t.value = txt; t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select();
+    try { ok = document.execCommand('copy'); } catch (e2) {} t.remove();
+  }
+  if (boton) boton.textContent = ok ? 'Copiado ✔' : 'Selecciónalo y cópialo';
+}
+function fueraAqui(url) {
+  let u; try { u = new URL(url, location.href); } catch (e) { return; }
+  const nota = '<p class="mut fu-nota">Para que se abra solo, instala la versión nueva del programa de Windows (Instrucciones → Instalar las apps → En el computador con Windows).</p>';
+  const fila = (id, tit, val) => '<div class="ed-sec fu-fila"><div><small class="mut">' + tit + '</small><b>' + esc(val) + '</b></div><button type="button" data-copia="' + id + '">Copiar</button></div>';
+  const datos = {}; let html;
+  if (/(^|\.)wa\.me$|whatsapp\.com$/.test(u.hostname)) {
+    const n = (u.pathname.match(/\d{8,15}/) || [''])[0], txt = u.searchParams.get('text') || '', soporte = n === SOPORTE.wsp;
+    datos.n = telLindo(n); datos.t = txt; datos.c = SOPORTE.correo;
+    html = '<div class="v-cab">' + ico('wsp') + '<h2>' + (soporte ? 'Contacto de El Timonel' : 'Enviar por WhatsApp') + '</h2></div>' +
+      '<p class="v-intro">' + (soporte ? 'Escríbenos por WhatsApp o al correo y te ayudamos.' : 'Este programa no puede abrir WhatsApp. Copia el mensaje y pégalo en WhatsApp.') + '</p>' +
+      (n ? fila('n', 'WhatsApp', datos.n) : '') + (soporte ? fila('c', 'Correo', SOPORTE.correo) : '') +
+      (txt ? '<div class="ed-sec"><small class="mut">Mensaje</small><textarea class="fu-msg" readonly rows="' + (soporte ? 2 : 8) + '">' + esc(txt) + '</textarea><button type="button" data-copia="t">Copiar mensaje</button></div>' : '');
+  } else if (u.protocol === 'mailto:') {
+    datos.c = decodeURIComponent(u.pathname);
+    html = '<div class="v-cab">' + ico('libro') + '<h2>Correo</h2></div>' + fila('c', 'Escribe a', datos.c);
+  } else if (u.href.indexOf(SOPORTE.ayuda) === 0) {
+    datos.a = u.href;
+    html = '<div class="v-cab">' + ico('libro') + '<h2>Instrucciones</h2></div><iframe class="fu-ayuda" src="' + esc(u.href) + '" title="Instrucciones"></iframe>' +
+      '<p class="mut fu-nota">También puedes abrirlas en el navegador: <b>' + esc(u.href) + '</b> <button type="button" data-copia="a">Copiar dirección</button></p>';
+  } else {
+    datos.a = u.href;
+    html = '<div class="v-cab">' + ico('libro') + '<h2>Abrir en el navegador</h2></div>' + fila('a', 'Copia esta dirección en el navegador', u.href);
+  }
+  ventana(html + nota + '<div class="botones"><button class="pri" onclick="cerrarVentana()">Listo</button></div>', 'ancha fuera-v');
+  $('ventanaIn').querySelectorAll('[data-copia]').forEach(b => b.onclick = () => copiarFuera(datos[b.dataset.copia], b));
+}
+document.addEventListener('click', ev => {
+  const a = ev.target.closest && ev.target.closest('a[href]');
+  if (!a || !fueraBloqueado()) return;
+  const h = a.getAttribute('href') || '';
+  if (a.target === '_blank' || /^mailto:|^https:\/\/(wa\.me|api\.whatsapp\.com)\//.test(h)) { ev.preventDefault(); fueraAqui(a.href); }
+}, true);
+{ const abrirOrig = window.open;
+  window.open = function (url, ...resto) { if (url && fueraBloqueado()) { fueraAqui(String(url)); return null; } return abrirOrig.call(window, url, ...resto); }; }
 const K = { ses: 'guias.ses.v1', neg: 'guias.neg.v1', us: 'guias.us.v1', usr: 'guias.usr.v1', pre: 'guias.pre.v1',
             cli: 'guias.cli.v1', cfg: 'guias.cfg.v1', prod: 'guias.prod.v1', bor: 'guias.bor.v1', tema: 'guias.tema.v1', tab: 'guias.tab.v1',
             pases: 'guias.pases.v1', pinloc: 'guias.pinloc.v1', guia: 'guias.pasos.v1', demo: 'guias.demo.v1' };

@@ -54,7 +54,7 @@ guias/               app de Guías de despacho y consignación (una página; web
 apps/guias/          envoltorio Android (Capacitor 7, app.eltimonel.guias, su propio debug.keystore: no cambiar)
 .github/workflows/guias.yml  compila el APK (artefacto "guias-apk")
 apps/guias-windows/  programa para Windows (Tauri 2, app.eltimonel.guias.windows): www/index.html abre Guías web (GitHub Pages)
-                     en su ventana, una sola ventana (single-instance), sin comandos propios (capabilities/guias.json = core:default).
+                     en su ventana, una sola ventana (single-instance), sin comandos propios (capabilities/guias.json = core:default); enlaces de afuera al navegador (enlaces.rs).
                      Imprimir (ventana de imprimir) y descargar el PDF van como en el navegador (probado en el PC por el usuario, 2026-12-14). Se actualiza solo.
 .github/workflows/guias-windows.yml  compila el instalador NSIS (artefacto "guias-windows")
 guias/sw.js          trabajador de Guías web: abre sin internet (igual que pos/sw.js; Guías 1.9). Prueba: pruebaSinInternet.
@@ -291,6 +291,13 @@ al abrir SIEMPRE se pide el PIN (Guías ya no reusa `guias.usr.v1` aunque el pas
 `AUSENCIA_MS` = 1 min (`visibilitychange` + `ocultaDesde`), si el navegador la restaura de su memoria (`pageshow` persisted) o si los relojes se pararon (equipo dormido:
 `ultimoLatido`, cada 5 s). Cierra la ventana abierta; el carro (Caja) y el borrador (Guías) quedan. Mismo bloque en las tres (Inventario: `hiddenAt`, `logout()`; antes 5 min).
 Prueba: `pruebaVolverPin` (tests/pos, tests/guias y el Inventario).
+Enlaces de afuera en el programa de Windows (Caja 1.46 y Guías 1.25, pedido del usuario, 2026-12-21: "Instrucciones" y "WhatsApp" del ingreso no hacían nada):
+la ventana de Tauri bloquea `target=_blank` y `window.open`. Programa nuevo (`src-tauri/src/enlaces.rs`, mismo archivo en caja-windows y guias-windows; la ventana se crea
+en `setup` con `"create": false` en tauri.conf.json): `on_new_window` → abre en el navegador con `tauri_plugin_opener::open_url` (solo https/http/mailto/whatsapp) y niega la
+ventana; `on_navigation` saca afuera mailto:/wa.me; `initialization_script` deja `window.__ET_ENLACES = 1`. Programa instalado antes (`fueraBloqueado()`: Tauri sin
+`__ET_ENLACES`): un clic en `a[target=_blank]`/mailto/wa.me y `window.open` van a `fueraAqui(url)` (ventana `fuera-v`): WhatsApp → número (`telLindo`) y mensaje con
+"Copiar" (`[data-copia]`, `copiarFuera`; el de soporte con el correo), Instrucciones → `iframe.fu-ayuda`, correo → la dirección. Mismo bloque en pos/ y guias/.
+Prueba: `pruebaEnlacesWindows` (tests/pos y tests/guias). Lo de Rust exige reinstalar el programa.
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas
@@ -392,7 +399,7 @@ Enviar por WhatsApp (Guías 1.19, pedido del usuario): botón `#gWsp` (verde, `b
 WhatsApp no deja abrir un chat con número Y adjuntar un archivo: en el celular/APK `compartirBlob(..., texto)` comparte el PDF con el mensaje (Share `text` /
 `navigator.share({files, text})`); en el PC abre `https://wa.me/<telWsp>?text=` (sin número si el cliente no tiene teléfono válido) y descarga el PDF ("Arrástralo al chat").
 `telWsp`: 9 dígitos → 56…, 8 → 569…, 56 + 9 dígitos se respeta; `telCliente` usa la ficha del cliente o `cli_tel`; `msgWsp`: saludo, tipo, N°, fecha, total, pago de consignación,
-catálogo y nombre del negocio. `compartirBlob` guarda el `innerHTML` del botón (antes perdía el ícono). En el programa de Windows `window.open` no está probado. Prueba: `pruebaWhatsapp`.
+catálogo y nombre del negocio. `compartirBlob` guarda el `innerHTML` del botón (antes perdía el ícono). En el programa de Windows `window.open` va al navegador (ver "Enlaces de afuera"). Prueba: `pruebaWhatsapp`.
 Cobranza de consignaciones (Guías 1.20, pedido del usuario): Inicio `#iCobranza` → `abrirCobranza(sel?)` (`cargarCobranza`: consignaciones `estado=activa`, `pago=pendiente`,
 por fecha; el vendedor solo las suyas con `us=eq.`) → `pintarCobranza` (resumen `#coTot`, filtro `#coFil` Todas / Más de 30 días (`cobrMas30`), clientes `#coLista`
 [data-k] agrupados con `gruposCobranza`, el que más debe primero) → `pintarClienteCobranza(c)` (`#coDebe`, `#coGuias .cob-g`: abrir la guía o "Pagada" `[data-pag]`

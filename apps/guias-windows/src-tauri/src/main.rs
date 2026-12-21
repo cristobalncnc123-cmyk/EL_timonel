@@ -3,6 +3,8 @@
 // escritorio y una sola ventana abierta. Imprimir y descargar el PDF funcionan como en el navegador.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod enlaces;
+
 use tauri::Manager;
 
 fn main() {
@@ -15,6 +17,12 @@ fn main() {
                 let _ = w.set_focus();
             }
         }))
+        // La ventana se crea aquí (no en tauri.conf.json: "create": false) para abrir los enlaces de afuera en el navegador
+        .setup(|app| {
+            let conf = app.config().app.windows.iter().find(|w| w.label == "main").cloned().expect("falta la ventana main");
+            enlaces::con_enlaces(tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?).build()?;
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("no se pudo abrir Guías");
 }

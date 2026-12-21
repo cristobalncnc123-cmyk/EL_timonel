@@ -11,6 +11,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "El Timonel · Caja",
         "url": "index.html",
         "width": 1280,

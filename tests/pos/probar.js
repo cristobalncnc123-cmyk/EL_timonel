@@ -3288,6 +3288,51 @@ async function pruebaVolverPin(browser) {
   ok(await enPin(), 'volver: al abrir la app de nuevo pide el PIN');
   await ctx.close();
 }
+// Enlaces de afuera en el programa de Windows (pedido del usuario, 2026-12-21): WhatsApp e Instrucciones no hacían nada en el programa
+async function pruebaEnlacesWindows(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.route('**/EL_timonel/ayuda/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Instrucciones</h1>' }));
+  await conectar(page, S); await page.goto(URL_APP); await page.waitForSelector('#pLogin:not(.oculto) .sop-wsp');
+  // registra si la página dejó seguir el enlace (y no abre pestañas de verdad)
+  await page.evaluate(() => { window.__siguio = []; window.__abiertas = [];
+    document.addEventListener('click', ev => { const a = ev.target.closest('a[href]'); if (a) { window.__siguio.push(!ev.defaultPrevented); ev.preventDefault(); } });
+    const o = window.open; window.open = function (u) { window.__abiertas.push(String(u)); return null; }; window.__openOrig = o; });
+  const vent = () => page.evaluate(() => !document.getElementById('ventana').classList.contains('oculto') && document.getElementById('ventanaIn').classList.contains('fuera-v'));
+  // en el navegador: los enlaces siguen igual
+  await page.click('#pLogin .sop-wsp');
+  ok(await page.evaluate(() => window.__siguio.pop() === true) && !(await vent()), 'enlaces: en el navegador WhatsApp se abre como siempre');
+  // programa de Windows instalado antes (sin __ET_ENLACES): muestra los datos dentro de la app
+  await page.evaluate(() => { window.__TAURI_INTERNALS__ = { invoke: () => Promise.reject('no') }; });
+  await page.click('#pLogin .sop-wsp');
+  const txt = await page.textContent('#ventanaIn');
+  ok(await vent() && await page.evaluate(() => window.__siguio.pop() === false), 'enlaces: en el programa antiguo WhatsApp no queda sin hacer nada (abre una ventana)');
+  ok(/Contacto de El Timonel/.test(txt) && txt.includes('+56 9 3297 3931') && txt.includes('eltimonel.app@gmail.com'), 'enlaces: muestra el WhatsApp y el correo de contacto');
+  ok(/instala de nuevo el programa|versión nueva del programa/.test(txt), 'enlaces: explica cómo dejarlo abriendo solo');
+  await page.click('#ventanaIn [data-copia="n"]'); await page.waitForFunction(() => document.querySelector('#ventanaIn [data-copia="n"]').textContent !== 'Copiar').catch(() => {});
+  ok(await page.textContent('#ventanaIn [data-copia="n"]') === 'Copiado ✔' && await page.evaluate(() => navigator.clipboard.readText()) === '+56 9 3297 3931', 'enlaces: "Copiar" copia el número');
+  await page.click('#ventanaIn button.pri'); await page.click('#pLogin .sop-ayuda');
+  ok(await vent() && await page.evaluate(() => { const f = document.querySelector('#ventanaIn iframe.fu-ayuda'); return !!f && f.src === SOPORTE.ayuda; }), 'enlaces: Instrucciones se ven dentro del programa');
+  await page.click('#ventanaIn button.pri'); await page.click('#pLogin .sop-pie a[href^="mailto:"]');
+  ok(await vent() && (await page.textContent('#ventanaIn')).includes('eltimonel.app@gmail.com'), 'enlaces: el correo muestra la dirección');
+  await page.click('#ventanaIn button.pri');
+  // window.open (pedido, cierre, estado de cuenta…) en el programa antiguo: número y mensaje para copiar
+  await page.evaluate(() => { window.open = window.__openOrig; window.open('https://wa.me/56911112222?text=' + encodeURIComponent('Hola, pedido:\n- 2 Arroz')); });
+  const t2 = await page.textContent('#ventanaIn');
+  ok(await vent() && /Enviar por WhatsApp/.test(t2) && t2.includes('+56 9 1111 2222') && await page.inputValue('#ventanaIn .fu-msg') === 'Hola, pedido:\n- 2 Arroz', 'enlaces: un mensaje de WhatsApp muestra el número y el mensaje para copiar');
+  await page.click('#ventanaIn [data-copia="t"]'); await page.waitForFunction(() => document.querySelector('#ventanaIn [data-copia="t"]').textContent !== 'Copiar mensaje').catch(() => {});
+  ok(await page.evaluate(() => navigator.clipboard.readText()) === 'Hola, pedido:\n- 2 Arroz', 'enlaces: "Copiar mensaje" copia el mensaje');
+  await page.click('#ventanaIn button.pri');
+  // programa nuevo (avisa con __ET_ENLACES): los enlaces siguen y el programa los abre en el navegador
+  await page.evaluate(() => { window.__ET_ENLACES = 1; window.open = function (u) { window.__abiertas.push(String(u)); return null; }; });
+  await page.click('#pLogin .sop-ayuda');
+  ok(await page.evaluate(() => window.__siguio.pop() === true) && !(await vent()), 'enlaces: con el programa nuevo Instrucciones sigue al navegador');
+  ok(!errores.length, 'enlaces: sin errores' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+}
 async function pruebaLetra(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -4104,7 +4149,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaVolverPin(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));
