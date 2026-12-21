@@ -298,6 +298,10 @@ ventana; `on_navigation` saca afuera mailto:/wa.me; `initialization_script` deja
 `__ET_ENLACES`): un clic en `a[target=_blank]`/mailto/wa.me y `window.open` van a `fueraAqui(url)` (ventana `fuera-v`): WhatsApp → número (`telLindo`) y mensaje con
 "Copiar" (`[data-copia]`, `copiarFuera`; el de soporte con el correo), Instrucciones → `iframe.fu-ayuda`, correo → la dirección. Mismo bloque en pos/ y guias/.
 Prueba: `pruebaEnlacesWindows` (tests/pos y tests/guias). Lo de Rust exige reinstalar el programa.
+Aviso del código al leerlo (Caja 1.47 e Inventario, pedido del usuario, 2026-12-21: antes el código repetido se avisaba recién al guardar): en `editarProducto`, bajo el código
+`#gCodAv` (`revisarCodigo`, al escribir con espera corta, Enter de la pistola, cámara `escDestino` y producto nuevo con código): `.cod-av.mal` "Ya está ingresado: nombre · stock · precio"
+(también si es otro código) con `#gCodAbrir` "Abrir ese producto", `.ojo` = `errorCodigoPrincipal`, `.bien` "Código nuevo: no está ingresado"; nada si está vacío o es su propio código.
+Guardar sigue revisando. Inventario: `eCodRevisar` / `#eCodAv` / `#eCodAbrir` (mismo diseño). Pruebas: `pruebaGestionProductos` (tests/pos) y `pruebaCodigoAlLeer` (Inventario).
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas

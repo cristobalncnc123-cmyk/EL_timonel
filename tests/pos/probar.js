@@ -1752,7 +1752,7 @@ async function pruebaLectorNativo(browser) {
   await ver('7802215505263', 'EAN_13', 2); await esperar(200);
   ok(await page.inputValue('#gCod') === '7802215505263' && (await cuantos()) === enCarro && !(await page.evaluate(() => document.documentElement.classList.contains('cam-nativo'))),
      'ficha de producto: la cámara pone el código en el campo, se cierra y no agrega nada al carro');
-  ok((await texto(page, '#gAviso')).includes('Leche Entera'), 'ficha de producto: avisa si el código escaneado ya es de otro producto');
+  ok((await texto(page, '#gCodAv')).includes('Ya está ingresado') && (await texto(page, '#gCodAv')).includes('Leche Entera'), 'ficha de producto: avisa al tiro si el código escaneado ya es de otro producto');
   await page.keyboard.press('Escape');
   await page.tap('#bEscanear'); await page.waitForFunction(() => document.documentElement.classList.contains('cam-nativo'));
   await ver('7802215505263', 'EAN_13', 2);
@@ -2079,8 +2079,21 @@ async function pruebaGestionProductos(browser) {
   await page.keyboard.press('Escape');
   await page.fill('#q', '7802215505263'); await page.press('#q', 'Enter');
   ok(await page.evaluate(() => carro.some(i => i.nom === 'Leche Entera 1 L' && i.pre === 1100)), 'nuevo: ya se puede vender escaneando su código');
-  // Código repetido
+  // Código repetido: lo dice apenas se lee (pedido del usuario, 2026-12-21), no recién al guardar
   await page.click('#hMenu'); await page.click('#mProductos'); await page.click('#gpNuevo');
+  ok(await texto(page, '#gCodAv') === '', 'código al leer: la ficha nueva parte sin aviso');
+  await page.fill('#gCod', '7801234567890'); await page.press('#gCod', 'Enter');
+  { const t = await texto(page, '#gCodAv');
+    ok(t.includes('Ya está ingresado') && t.includes('Bebida Cola') && t.includes('$1.990') && !t.includes('stock'), 'código al leer: la pistola + Enter avisa al tiro que ya es de "Bebida Cola" con su precio (sin inventario no muestra stock)'); }
+  ok(await page.evaluate(() => document.activeElement.id === 'gNom'), 'código al leer: igual pasa al nombre');
+  await page.fill('#gCod', '7804444444448'); await page.waitForFunction(() => document.getElementById('gCodAv').textContent.includes('Código nuevo'));
+  ok((await texto(page, '#gCodAv')).includes('Código nuevo'), 'código al leer: un código que no existe dice "Código nuevo: no está ingresado" (sin Enter)');
+  await page.fill('#gCod', '6290'); await esperar(900);
+  ok((await texto(page, '#gCodAv')).includes('Otros códigos'), 'código al leer: un código corto explica que va en "Otros códigos"');
+  await page.fill('#gCod', '7801234567890'); await esperar(400);
+  await page.click('#gCodAbrir');
+  ok(await page.inputValue('#gNom') === 'Bebida Cola 1,5 L' && await texto(page, '#gCodAv') === '', 'código al leer: "Abrir ese producto" abre su ficha (sin aviso: es su propio código)');
+  await page.click('#gVolver'); await page.click('#gpNuevo');
   await page.fill('#gCod', '7801234567890'); await page.fill('#gNom', 'Otra bebida'); await page.fill('#gPre', '500'); await page.click('#gGuardar');
   ok((await texto(page, '#gAviso')).includes('Bebida Cola') && S.productos.length === 5, 'nuevo: no deja repetir un código que ya es de otro producto');
   await page.click('#gVolver');

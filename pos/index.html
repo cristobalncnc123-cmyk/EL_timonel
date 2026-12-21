@@ -766,6 +766,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 .mc-pres{display:flex;flex-wrap:wrap;gap:.4em;margin-bottom:.3em}
 .mc-pres button{min-height:0;padding:.35em .8em;border-radius:999px;font-size:.85em}
 .fuera-v .fu-fila{display:flex;align-items:center;justify-content:space-between;gap:.8em}.fuera-v .fu-fila b{display:block;font-size:1.15em;word-break:break-all}.fuera-v .fu-msg{width:100%;box-sizing:border-box;font:inherit;margin:.3em 0}.fuera-v .fu-ayuda{width:100%;height:min(65vh,640px);border:1px solid var(--borde,#ccc);border-radius:10px;background:#fff}.fuera-v .fu-nota{font-size:.88em}
+.cod-av{display:flex;align-items:center;flex-wrap:wrap;gap:.5em;margin:.45em 0 .2em;padding:.55em .75em;border-radius:10px;font-size:.92em;line-height:1.35}.cod-av>.ico{flex:none}.cod-av span{flex:1;min-width:12em}.cod-av button{width:auto;margin:0;padding:.4em .9em;min-height:38px}.cod-av.mal{background:rgba(217,58,58,.1);color:var(--mal);border:1px solid var(--mal)}.cod-av.ojo{background:#fdf0dc;color:#b45309}[data-tema=oscuro] .cod-av.ojo{background:#3a2a12;color:#f2b45f}.cod-av.bien{background:rgba(15,157,107,.1);color:var(--ok)}
 </style>
 </head>
 <body>
@@ -938,7 +939,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.46';
+const VERSION = '1.47';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -4324,7 +4325,7 @@ function editarProducto(p, volver) {
     (!nuevo && inv ? '<div class="stock-chip' + (Number(p.stock) <= 0 ? ' mal' : '') + '">Stock actual: <b>' + num(p.stock) + '</b> · se ingresa en la app de inventario</div>' : '') +
     '<div class="ed-sec"><div class="titulo">Producto</div>' +
     '<label for="gCod">Código de barras (opcional)</label><div class="fila"><input id="gCod" inputmode="numeric" autocomplete="off" value="' + esc(p.cod || '') + '" placeholder="Escanea o escribe">' +
-    '<button id="gCam" class="ib-cam" title="Escanear con la cámara" style="flex:none">' + ico('scan') + '</button></div>' +
+    '<button id="gCam" class="ib-cam" title="Escanear con la cámara" style="flex:none">' + ico('scan') + '</button></div><div id="gCodAv" aria-live="polite"></div>' +
     '<small class="mut ayuda-campo">Los códigos cortos (por ejemplo los de 4 números) van en "Otros códigos".</small>' +
     '<label for="gNom">Nombre</label><input id="gNom" autocomplete="off" value="' + esc(p.nom || '') + '" placeholder="Ej.: Bebida Cola 1,5 L">' +
     '<div class="dos-col"><div><label for="gPre">Precio de venta</label><input id="gPre" class="precio" inputmode="numeric" autocomplete="off" value="' + (p.pre == null ? '' : esc(p.pre)) + '" placeholder="$"></div>' +
@@ -4352,20 +4353,38 @@ function editarProducto(p, volver) {
   $('gVolver').onclick = () => volver();
   $(nuevo && !p.cod ? 'gCod' : 'gNom').focus();
   // La pistola USB escribe el código + Enter: pasa al nombre
-  $('gCod').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('gNom').focus(); } };
+  $('gCod').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(codT); revisarCodigo(); $('gNom').focus(); } };
   ['gNom', 'gPre', 'gFam', 'gMarca', 'gProv'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') $('gGuardar').click(); });
   ['gNom', 'gPre'].forEach(id => $(id).oninput = () => { if (!/^Ojo/.test($('gAviso').textContent)) $('gAviso').textContent = ''; });
   $('gCam').onclick = () => {
     escDestino = cod => { $('gCod').value = cod; $('gNom').focus(); revisarCodigo(); };
     abrirEscaner();
   };
+  // Aviso del código apenas se lee (pedido del usuario, 2026-12-21: antes salía al guardar): bajo el código (#gCodAv) dice si ya está ingresado
+  // (nombre, stock y precio, botón "Abrir ese producto"), si no sirve como código principal o "Código nuevo". Igual que el Inventario (eCodRevisar).
+  let codT = 0;
   const revisarCodigo = () => {
-    const c = $('gCod').value.trim(), cx = c && codigos.find(x => x.cod === c && x.pid !== p.id && productos.p[x.pid]);
-    const otro = c && (buscarCodigo(c) || (cx && productos.p[cx.pid]));
-    $('gAviso').textContent = otro && otro.id !== p.id ? 'Ojo: el código ' + c + ' ya es de "' + otro.nom + '".' : '';
-    return otro && otro.id !== p.id ? otro : null;
+    const c = $('gCod') ? $('gCod').value.trim() : '', cx = c && codigos.find(x => x.cod === c && x.pid !== p.id && productos.p[x.pid]);
+    const principal = c && buscarCodigo(c), otro = principal || (cx && productos.p[cx.pid]);
+    const es = otro && otro.id !== p.id ? otro : null, av = $('gCodAv');
+    if (!av) return es;
+    av.innerHTML = '';
+    if (!c || (!es && c === String(p.cod || '').trim())) return es;
+    if (es) {
+      av.innerHTML = '<div class="cod-av mal">' + ico('alerta') + '<span><b>Ya está ingresado:</b> ' + esc(es.nom) + (principal && principal.id === es.id ? '' : ' (como otro código)') +
+        (inv ? ' · stock ' + num(es.stock) : '') + ' · ' + plata(es.pre) + '</span><button type="button" id="gCodAbrir">Abrir ese producto</button></div>';
+      $('gCodAbrir').onclick = () => editarProducto(es, volver);
+    } else {
+      const m = errorCodigoPrincipal(c);
+      av.innerHTML = m ? '<div class="cod-av ojo">' + ico('alerta') + '<span>' + esc(m) + '</span></div>'
+                       : '<div class="cod-av bien">' + ico('check') + '<span><b>Código nuevo:</b> no está ingresado.</span></div>';
+    }
+    return es;
   };
-  $('gCod').onchange = () => { if (!revisarCodigo()) { const m = errorCodigoPrincipal($('gCod').value); if (m) $('gAviso').textContent = 'Ojo: ' + m; } };
+  $('gCod').oninput = () => { clearTimeout(codT); codT = setTimeout(revisarCodigo, $('gCod').value.trim().length >= 8 ? 150 : 700); };
+  // Al salir del código hacia "Guardar" no se dibuja el aviso: movería el botón bajo el dedo y se perdería el clic (guardar revisa igual)
+  $('gCod').onfocusout = e => { clearTimeout(codT); if (!(e.relatedTarget && e.relatedTarget.id === 'gGuardar')) revisarCodigo(); };
+  if (nuevo && p.cod) revisarCodigo();
   if (!nuevo) otrosCodigos(p);
   if (!nuevo) $('gBorrar').onclick = () => {
     ventana('<div class="dialogo t-rojo"><i class="mv-ic">' + ico('alerta') + '</i><h2>¿Borrar producto?</h2><p>"' + esc(p.nom) + '" deja de aparecer en la Caja' + (inv ? ' y en el inventario' : '') + '. Las ventas ya hechas no cambian.</p></div>' +
