@@ -939,7 +939,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.47';
+const VERSION = '1.48';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -5668,7 +5668,7 @@ $('hMenu').onclick = () => {
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mPromos', 'etiqueta', 'Promociones', promosAct().length ? promosAct().length + (promosAct().length === 1 ? ' activa' : ' activas') : '3 por $5.000, lleva 3 paga 2…', 't-verde') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
       (esDemo() ? '' : it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris')) + it('mGuia', 'check', 'Primeros pasos', 'Lo necesario para empezar', 't-verde') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
-    it('mTema', TEMA_ICO[temaAct()], 'Tema', TEMAS[temaAct()], 't-gris') + it('mLetra', 'letra', 'Tamaño de letra', LETRAS[letraAct()], 't-gris') + it('mUsuario', 'usuario', 'Cambiar usuario', '', 't-gris') + '</div>' +
+    it('mTema', TEMA_ICO[temaAct()], 'Tema', TEMAS[temaAct()], 't-gris') + it('mBuscarAct', 'actualizar', 'Buscar actualizaciones', 'Versión ' + VERSION, 't-azul') + it('mLetra', 'letra', 'Tamaño de letra', LETRAS[letraAct()], 't-gris') + it('mUsuario', 'usuario', 'Cambiar usuario', '', 't-gris') + '</div>' +
     (esDemo() ? '<div class="titulo">Demostración</div><div class="menu-lista">' + it('mSalir', 'salir', 'Salir de la demostración', 'Te ' + (demoQuedan() === 1 ? 'queda 1 día' : 'quedan ' + demoQuedan() + ' días') + ' en este equipo', 't-rojo peligro') + '</div>'
      : adm ? '<div class="titulo">Cuenta</div><div class="menu-lista">' + it('mTodos', 'escudo', 'Cerrar sesión en todos los equipos', '', 't-rojo peligro') +
       it('mSalir', 'salir', 'Cerrar sesión de la cuenta', 'Solo en este equipo', 't-rojo peligro') + '</div>' : '') +
@@ -5698,6 +5698,7 @@ $('hMenu').onclick = () => {
   $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); cargarDatos(true).then(() => toast('Productos al día')).catch(e => toast(e.message)); };
   $('mLetra').onclick = () => abrirLetra();
   $('mTema').onclick = () => abrirTema();
+  $('mBuscarAct').onclick = () => buscarActualizaciones();
   $('mUsuario').onclick = () => { cerrarVentana(); usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
   if ($('mTodos')) $('mTodos').onclick = cerrarTodos;
   if ($('mSalir')) $('mSalir').onclick = () => confirmar('Se cerrará la sesión de la cuenta del negocio en este equipo. Las ventas por enviar se conservan.', 'Cerrar sesión', () => salirCuenta());
@@ -6093,25 +6094,40 @@ async function actualizarApp() {
 const REL_API = 'https://api.github.com/repos/cristobalncnc123-cmyk/EL_timonel/releases/tags/caja-android';
 let verBase = null, verRevisada = 0;
 const huellaTexto = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + ':' + t.length; };
-async function revisarVersion(forzar) {
-  if (!forzar && Date.now() - verRevisada < 30 * 60e3) return;
+// Devuelve 'nueva' | 'aldia' | 'error' (sin internet). manual = Menú → "Buscar actualizaciones": avisa aunque se haya dicho "Más tarde".
+async function revisarVersion(forzar, manual) {
+  if (!forzar && Date.now() - verRevisada < 30 * 60e3) return '';
   verRevisada = Date.now();
   try {
     if (nativo()) {
-      const mia = Number(window.__compilacionPrueba || COMPILACION); if (!mia) return;
-      const r = await fetch(REL_API, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } }); if (!r.ok) return;
+      const mia = Number(window.__compilacionPrueba || COMPILACION); if (!mia) return 'aldia';
+      const r = await fetch(REL_API, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } }); if (!r.ok) return 'error';
       const m = /compilaci[oó]n (\d+)/i.exec((await r.json()).body || ''), n = m ? Number(m[1]) : 0;
-      if (n > mia) mostrarAvisoVersion('apk', n);
+      if (n > mia) { mostrarAvisoVersion('apk', n, manual); return 'nueva'; }
     } else if (location.protocol === 'https:' || window.__probarVersion) {
-      const r = await fetch(window.__probarVersion || location.href.split('#')[0], { cache: 'no-store' }); if (!r.ok) return;
+      const r = await fetch(window.__probarVersion || location.href.split('#')[0], { cache: 'no-store' }); if (!r.ok) return 'error';
       const h = huellaTexto(await r.text());
-      if (verBase == null) verBase = h; else if (h !== verBase) mostrarAvisoVersion('web');
+      if (verBase == null) verBase = h; else if (h !== verBase) { mostrarAvisoVersion('web', 0, manual); return 'nueva'; }
     }
-  } catch (e) { /* sin internet: se revisa más tarde */ }
+    return 'aldia';
+  } catch (e) { return 'error'; /* sin internet: se revisa más tarde */ }
 }
-function mostrarAvisoVersion(tipo, n) {
+// Menú → Este equipo → "Buscar actualizaciones" (pedido del usuario, 2026-12-22). Mismo bloque en pos/, guias/ y el Inventario (buscarAct).
+async function buscarActualizaciones() {
+  ventana('<div class="dialogo t-azul"><i class="mv-ic">' + ico('actualizar') + '</i><h2>Buscar actualizaciones</h2><p id="baTx">Buscando una versión nueva…</p></div>' +
+    '<div class="botones cobro-bot"><button id="baCerrar">Cerrar</button><button class="pri oculto" id="baOtra">Reintentar</button></div>', 'dialogo-v');
+  $('baCerrar').onclick = () => cerrarVentana();
+  $('baOtra').onclick = () => buscarActualizaciones();
+  const r = await revisarVersion(true, true);
+  if (!$('baTx')) return;
+  if (r === 'nueva') { cerrarVentana(); toast('Hay una versión nueva: toca Actualizar'); return; }
+  $('baTx').innerHTML = r === 'error' ? 'No se pudo revisar. Revisa que tengas internet y prueba otra vez.'
+    : '<b>Tienes la última versión.</b><br>' + esc(versionTxt());
+  $('baOtra').classList.toggle('oculto', r !== 'error');
+}
+function mostrarAvisoVersion(tipo, n, manual) {
   const clave = tipo + (n || ''), d = leer('pos.verdesc.v1', null);
-  if (d && d.k === clave && Date.now() - d.t < 12 * 3600e3) return;
+  if (!manual && d && d.k === clave && Date.now() - d.t < 12 * 3600e3) return;
   const apk = tipo === 'apk', sola = apk && puedeActualizarSola(), el = $('avisoVer');
   el.innerHTML = '<i class="av-ic">' + ico('actualizar') + '</i><div class="av-tx"><b>Hay una versión nueva de la Caja</b><small id="avTx">' +
     (apk ? (sola ? 'Se descarga y se instala encima de la que tienes: no se pierde nada.' : 'Se abre el navegador: toca Descargar y, cuando termine, toca el archivo para instalarlo encima. No se pierde nada.') : 'Actualiza para tener las últimas mejoras. La venta en curso queda guardada.') + '</small></div>' +

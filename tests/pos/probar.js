@@ -3234,6 +3234,7 @@ async function pruebaTema(browser) {
   ok(true, 'tema: en Automático cambia solo cuando el equipo pasa a oscuro');
   await page.click('#hMenu');
   ok(/Automático/.test(await page.textContent('#mTema')), 'tema: el Menú dice el tema elegido');
+  ok(await page.isVisible('#mBuscarAct') && (await page.textContent('#mBuscarAct')).includes('Buscar actualizaciones'), 'menú: "Buscar actualizaciones" está en Este equipo (para todos)');
   await page.click('#mTema'); await page.waitForSelector('#tmOp');
   ok(await page.locator('#tmOp button.sel').getAttribute('data-v') === 'auto', 'tema: la ventana marca "Automático"');
   await foto(page, 'tema-1-ventana');
@@ -4154,6 +4155,23 @@ async function pruebaVersion(browser) {
   notas = 'Última versión (compilación 42).';
   await page.evaluate(() => revisarVersion(true));
   ok(await visible(page, '#avisoVer'), 'versión APK: "Más tarde" vale para esa versión; si sale otra más nueva vuelve a avisar');
+  // Menú → "Buscar actualizaciones" (pedido del usuario, 2026-12-22)
+  await page.tap('#avLuego'); ok(await page.isHidden('#avisoVer'), 'buscar actualizaciones: "Más tarde" lo ocultó');
+  await page.evaluate(() => buscarActualizaciones());
+  await page.waitForSelector('#avisoVer:not(.oculto)');
+  ok(!(await page.$('#baTx')), 'buscar actualizaciones: con una versión nueva vuelve a mostrar el aviso aunque se haya dicho "Más tarde" (y cierra la ventana)');
+  await page.tap('#avLuego');
+  notas = 'Última versión (compilación 40).';
+  await page.evaluate(() => buscarActualizaciones());
+  await page.waitForFunction(() => document.getElementById('baTx') && !/Buscando/.test(document.getElementById('baTx').textContent));
+  ok((await texto(page, '#baTx')).includes('Tienes la última versión') && (await texto(page, '#baTx')).includes('1.48') && await page.isHidden('#avisoVer') && await page.isHidden('#baOtra'),
+     'buscar actualizaciones: al día dice "Tienes la última versión" con el número de versión');
+  await page.unroute('https://api.github.com/**');
+  await page.route('https://api.github.com/**', r => r.abort());
+  await page.evaluate(() => buscarActualizaciones());
+  await page.waitForFunction(() => document.getElementById('baTx') && !/Buscando/.test(document.getElementById('baTx').textContent));
+  ok((await texto(page, '#baTx')).includes('No se pudo revisar') && await visible(page, '#baOtra'), 'buscar actualizaciones: sin internet lo dice y ofrece Reintentar');
+  await page.tap('#baCerrar');
   ok(errores.length === 0, 'versión APK: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();
 }
