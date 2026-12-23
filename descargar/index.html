@@ -21,13 +21,14 @@ ol{margin:0;padding-left:1.3em}li{margin:8px 0}
 b.bt{display:inline-block;border:1px solid var(--linea);border-radius:8px;padding:0 8px;font-weight:600}
 .pie{color:var(--suave);font-size:.9em;text-align:center}
 .pie a{color:inherit}
+.tarjeta.marca{outline:3px solid var(--app);background:color-mix(in srgb,var(--app) 8%,#fff)}
 </style>
 </head>
 <body>
 <main>
   <h1 id="dTit">Versión nueva de la Caja</h1>
   <p class="sub">El Timonel · se instala encima de la que tienes: no se pierde nada.</p>
-  <a class="btn" id="dBtn" href="https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/caja-android/ElTimonel-Caja.apk">⬇ <span id="dTxt">Descargar la Caja</span></a>
+  <a class="btn" id="dBtn" target="_blank" rel="noopener" href="https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/caja-android/ElTimonel-Caja.apk">⬇ <span id="dTxt">Descargar la Caja</span></a>
   <div class="tarjeta">
     <h2>Cómo instalarla</h2>
     <ol>
@@ -37,9 +38,11 @@ b.bt{display:inline-block;border:1px solid var(--linea);border-radius:8px;paddin
       <li>Abre la app como siempre.</li>
     </ol>
   </div>
-  <div class="tarjeta">
+  <div class="tarjeta" id="dPegada">
     <h2>Si la descarga se queda pegada</h2>
-    <p style="margin:0">Si la pantalla dice "Descargando…" pero ya llegó al 100 %, el archivo ya está: cierra con la <b>X</b> y búscalo en <b>Mis archivos → Descargas</b>.</p>
+    <p style="margin:0">Si la pantalla dice "Descargando…" pero ya llegó al 100 % (por ejemplo 28 MB/28 MB), el archivo ya está: cierra con la <b>X</b> y búscalo en
+      <b>Mis archivos → Descargas</b>. Si lo bajaste varias veces puede llamarse <b id="dArch2">ElTimonel-Caja (1).apk</b>: abre el más nuevo.</p>
+    <p style="margin:.6em 0 0">Pasa cuando el enlace se abre dentro de otra app (WhatsApp, Instagram…). Para que no pase, toca <b>⋮ → Abrir en el navegador</b> antes de descargar.</p>
   </div>
   <p class="pie"><a href="../ayuda/#instalar">Instrucciones completas</a></p>
 </main>
@@ -52,6 +55,12 @@ const a = APPS[new URLSearchParams(location.search).get('app')] || APPS.caja;
 document.getElementById('dTit').textContent = a.tit;
 document.getElementById('dTxt').textContent = 'Descargar ' + a.nom;
 document.getElementById('dArch').textContent = a.arch.split('/')[1];
+document.getElementById('dArch2').textContent = a.arch.split('/')[1].replace('.apk', ' (1).apk');
+// Al tocar Descargar (se abre aparte: al cerrar la descarga con la X se vuelve aquí) se marca el aviso de qué hacer si se queda pegada
+document.getElementById('dBtn').addEventListener('click', () => {
+  const t = document.getElementById('dPegada');
+  setTimeout(() => { t.classList.add('marca'); t.scrollIntoView({ block: 'center' }); }, 1500);
+});
 document.getElementById('dBtn').href = 'https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/' + a.arch;
 document.documentElement.style.setProperty('--app', a.color);
 </script>

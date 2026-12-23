@@ -360,7 +360,12 @@ const DESCARGAS = {
   'guias-android': 'guias-android/ElTimonel-Guias.apk',
   'guias-windows': 'guias-windows/ElTimonel-Guias-Windows.exe',
 };
-document.querySelectorAll('[data-descarga]').forEach((a) => { a.href = REPO + DESCARGAS[a.dataset.descarga]; });
+// Android: la página corta de descarga (explica qué hacer si el navegador se queda en "Descargando…" al 100 %; 2026-12-23)
+document.querySelectorAll('[data-descarga]').forEach((a) => {
+  const k = a.dataset.descarga;
+  a.href = /-android$/.test(k) ? '../descargar/?app=' + k.replace('-android', '') : REPO + DESCARGAS[k];
+  a.dataset.archivo = REPO + DESCARGAS[k];
+});
 </script>
 </body>
 </html>

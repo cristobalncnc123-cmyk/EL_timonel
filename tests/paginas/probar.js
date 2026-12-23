@@ -39,10 +39,12 @@ async function revisarComun(page, nombre) {
   ok(rel.length > 0 && !rotos.length, nombre + ': enlaces a otras páginas existen (' + rel.join(' ') + ')' + (rotos.length ? ' ROTOS ' + rotos : ''));
   // Descargas
   const W = descargasDeWorkflows();
-  const desc = await page.$$eval('[data-descarga]', (as) => as.map((a) => [a.dataset.descarga, a.href]));
+  const desc = await page.$$eval('[data-descarga]', (as) => as.map((a) => [a.dataset.descarga, a.href, a.dataset.archivo, a.getAttribute('href')]));
   ok(desc.length >= 4, nombre + ': tiene ' + desc.length + ' botones de descarga');
-  ok(desc.every(([k, h]) => W[k] && h === 'https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/' + W[k]),
+  ok(desc.every(([k, h, arch]) => W[k] && arch === 'https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/' + W[k]),
     nombre + ': cada descarga coincide con lo que publica su workflow');
+  ok(desc.every(([k, h, arch, rel]) => /-android$/.test(k) ? rel === '../descargar/?app=' + k.replace('-android', '') : h === arch),
+    nombre + ': los APK abren la página de descarga (con qué hacer si se queda en "Descargando…"); Windows baja directo');
   // Nada de datos de clientes / otra marca
   const txt = await page.evaluate(() => document.documentElement.outerHTML);
   ok(!/gallardo/i.test(txt), nombre + ': no menciona otra marca');
