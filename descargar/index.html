@@ -28,6 +28,11 @@ b.bt{display:inline-block;border:1px solid var(--linea);border-radius:8px;paddin
 <main>
   <h1 id="dTit">Versión nueva de la Caja</h1>
   <p class="sub">El Timonel · se instala encima de la que tienes: no se pierde nada.</p>
+  <div class="tarjeta marca" id="dBrave" hidden>
+    <h2>Estás en Brave: mejor descárgala con Chrome</h2>
+    <p style="margin:0 0 12px">Brave baja el archivo completo pero se queda pegado en "Descargando…" y no lo guarda. Ábrela en Chrome (o en el navegador de Samsung) y descarga desde ahí.</p>
+    <a class="btn" id="dChrome" style="margin:0" href="#">Abrir en Chrome</a>
+  </div>
   <a class="btn" id="dBtn" target="_blank" rel="noopener" href="https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/caja-android/ElTimonel-Caja.apk">⬇ <span id="dTxt">Descargar la Caja</span></a>
   <div class="tarjeta">
     <h2>Cómo instalarla</h2>
@@ -41,7 +46,7 @@ b.bt{display:inline-block;border:1px solid var(--linea);border-radius:8px;paddin
   <div class="tarjeta" id="dPegada">
     <h2>Si la descarga se queda pegada</h2>
     <p style="margin:0">Si la pantalla dice "Descargando…" pero ya llegó al 100 % (por ejemplo 28 MB/28 MB), el archivo ya está: cierra con la <b>X</b> y búscalo en
-      <b>Mis archivos → Descargas</b>. Si lo bajaste varias veces puede llamarse <b id="dArch2">ElTimonel-Caja (1).apk</b>: abre el más nuevo.</p>
+      <b>Mis archivos → Descargas</b>. Si lo bajaste varias veces puede llamarse <b id="dArch2">ElTimonel-Caja (1).apk</b>: abre el más nuevo. <b>En Brave no pasa esto</b>: ahí el archivo no queda guardado; descárgala con Chrome.</p>
     <p style="margin:.6em 0 0">Pasa cuando el enlace se abre dentro de otra app (WhatsApp, Instagram…). Para que no pase, toca <b>⋮ → Abrir en el navegador</b> antes de descargar.</p>
   </div>
   <p class="pie"><a href="../ayuda/#instalar">Instrucciones completas</a></p>
@@ -63,6 +68,11 @@ document.getElementById('dBtn').addEventListener('click', () => {
 });
 document.getElementById('dBtn').href = 'https://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/' + a.arch;
 document.documentElement.style.setProperty('--app', a.color);
+// Brave (Android) deja las descargas de APK pegadas al 100 % (2026-12-23): ofrece abrir esta misma página en Chrome
+if (navigator.brave || window.__probarBrave) {
+  document.getElementById('dBrave').hidden = false;
+  document.getElementById('dChrome').href = 'intent://' + location.host + location.pathname + location.search + '#Intent;scheme=https;package=com.android.chrome;end';
+}
 </script>
 </body>
 </html>
