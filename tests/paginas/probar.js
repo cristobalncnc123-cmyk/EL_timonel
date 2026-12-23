@@ -173,11 +173,12 @@ async function sinDesborde(page, nombre) {
       ok((await pag.textContent('#dTxt')) === nom && (await pag.textContent('#dArch')) === W[k].split('/')[1], 'descargar (' + app + '): dice qué app y qué archivo buscar en Descargas');
       await sinDesborde(pag, 'descargar (' + app + ')');
       await foto(pag, 'descargar-' + app);
+      ok(!(await pag.getAttribute('#dBtn', 'target')), 'descargar (' + app + '): el botón baja en la misma pestaña (una pestaña nueva podía abrirse en otro navegador)');
       ok(await pag.isHidden('#dBrave'), 'descargar (' + app + '): fuera de Brave no sale el aviso de Brave');
       const pb = await nav.newPage({ viewport: { width: 390, height: 800 } });
       await pb.addInitScript(() => { window.__probarBrave = 1; }); await pb.goto(url('descargar/index.html') + '?app=' + app);
-      ok(await pb.isVisible('#dBrave') && /^intent:\/\/.*descargar\/index\.html\?app=/.test(await pb.getAttribute('#dChrome', 'href'))
-         && /package=com\.android\.chrome;end$/.test(await pb.getAttribute('#dChrome', 'href')), 'descargar (' + app + '): en Brave ofrece abrir la página en Chrome');
+      ok(await pb.isVisible('#dBrave') && (await pb.getAttribute('#dChrome', 'href')) === 'intent://github.com/cristobalncnc123-cmyk/EL_timonel/releases/download/' + W[k] + '#Intent;scheme=https;package=com.android.chrome;end'
+         && /package=com\.android\.chrome;end$/.test(await pb.getAttribute('#dChrome', 'href')), 'descargar (' + app + '): en Brave ofrece bajar el APK directo con Chrome');
       await sinDesborde(pb, 'descargar en Brave (' + app + ')');
       if (app === 'guias') await foto(pb, 'descargar-brave');
       await pb.close();
