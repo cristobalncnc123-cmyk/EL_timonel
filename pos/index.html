@@ -767,6 +767,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 .mc-pres button{min-height:0;padding:.35em .8em;border-radius:999px;font-size:.85em}
 .fuera-v .fu-fila{display:flex;align-items:center;justify-content:space-between;gap:.8em}.fuera-v .fu-fila b{display:block;font-size:1.15em;word-break:break-all}.fuera-v .fu-msg{width:100%;box-sizing:border-box;font:inherit;margin:.3em 0}.fuera-v .fu-ayuda{width:100%;height:min(65vh,640px);border:1px solid var(--borde,#ccc);border-radius:10px;background:#fff}.fuera-v .fu-nota{font-size:.88em}
 .cod-av{display:flex;align-items:center;flex-wrap:wrap;gap:.5em;margin:.45em 0 .2em;padding:.55em .75em;border-radius:10px;font-size:.92em;line-height:1.35}.cod-av>.ico{flex:none}.cod-av span{flex:1;min-width:12em}.cod-av button{width:auto;margin:0;padding:.4em .9em;min-height:38px}.cod-av.mal{background:rgba(217,58,58,.1);color:var(--mal);border:1px solid var(--mal)}.cod-av.ojo{background:#fdf0dc;color:#b45309}[data-tema=oscuro] .cod-av.ojo{background:#3a2a12;color:#f2b45f}.cod-av.bien{background:rgba(15,157,107,.1);color:var(--ok)}
+.kg-modo{display:flex;gap:.5em;margin:.2em 0 .6em}.kg-modo button{flex:1;margin:0}.kg-modo button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
 </style>
 </head>
 <body>
@@ -939,7 +940,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.48';
+const VERSION = '1.49';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1867,25 +1868,50 @@ function usarBoton(b) {
   agregarItem(Object.assign(base, { cant: 1 }));
 }
 
-// Pide cantidad (kilos/litros) y/o precio cuando hace falta.
+// Kilos (o litros) que dan justo el precio que marcó la pesa: con 3 decimales (gramos), round(pre × kg) = monto si se puede; si no, el más cercano.
+function kgDesdeMonto(monto, pre) {
+  if (!(monto > 0) || !(pre > 0)) return 0;
+  const k0 = Math.round(monto / pre * 1000);
+  let mejor = k0, dif = Infinity;
+  for (let d = 0; d <= 6; d++) for (const k of [k0 - d, k0 + d]) {
+    if (k <= 0) continue;
+    const e = Math.abs(Math.round(pre * (k / 1000)) - monto);
+    if (e < dif) { dif = e; mejor = k; }
+    if (e === 0) return k / 1000;
+  }
+  return mejor / 1000;
+}
+// Pide cantidad (kilos/litros) y/o precio cuando hace falta. Con precio por kilo conocido se puede escribir el precio que marca la pesa
+// ("Por precio", pedido del usuario, 2026-12-23) y la Caja calcula los kilos; "Por peso" escribe los kilos. Se recuerda en el equipo (pos.kgmodo.v1).
 function pedirCantidad(base) {
-  const pidePre = base.pre == null, pideCant = decimal(base.uni);
-  const u = base.uni === 'kilo' ? 'kilos' : base.uni === 'litro' ? 'litros' : 'unidades';
+  const pidePre = base.pre == null, pideCant = decimal(base.uni), conMonto = pideCant && !pidePre && base.pre > 0;
+  const u = base.uni === 'kilo' ? 'kilos' : base.uni === 'litro' ? 'litros' : 'unidades', uc = base.uni === 'kilo' ? 'kg' : 'L';
+  let modo = conMonto ? (leer('pos.kgmodo.v1', 'pre') === 'kg' ? 'kg' : 'pre') : 'kg';
   ventana('<div class="v-cab mv-cab t-azul"><i class="mv-ic">' + ico(pideCant ? 'etiqueta' : 'carro') + '</i><h2>' + esc(base.nom) +
     '<small class="mut">' + (pidePre ? 'Escribe el precio' : plata(base.pre) + (pideCant ? ' por ' + (base.uni === 'kilo' ? 'kilo' : 'litro') : '')) + '</small></h2></div>' +
-    (pideCant ? '<label for="aCant">Cantidad (' + u + ', ej.: 0,5)</label><input id="aCant" class="mv-monto" inputmode="decimal" autocomplete="off">' +
-      '<div class="billetes cobro-bill">' + ['0,25', '0,5', '1', '1,5', '2'].map(x => '<button data-c="' + x + '">' + x + '</button>').join('') + '</div>' : '') +
+    (conMonto ? '<div class="chips kg-modo" id="aModo"><button data-md="pre">Por precio</button><button data-md="kg">Por peso (' + uc + ')</button></div>' +
+      '<div id="aZPre"><label for="aMonto">Precio que marca la pesa</label><input id="aMonto" class="mv-monto" inputmode="numeric" autocomplete="off" placeholder="$"></div>' : '') +
+    (pideCant ? '<div id="aZKg"><label for="aCant">Cantidad (' + u + ', ej.: 0,5)</label><input id="aCant" class="mv-monto" inputmode="decimal" autocomplete="off">' +
+      '<div class="billetes cobro-bill">' + ['0,25', '0,5', '1', '1,5', '2'].map(x => '<button data-c="' + x + '">' + x + '</button>').join('') + '</div></div>' : '') +
     (pidePre ? '<label for="aPre">Precio' + (pideCant ? ' por ' + (base.uni === 'kilo' ? 'kilo' : 'litro') : '') + '</label><input id="aPre" class="mv-monto" inputmode="numeric" autocomplete="off">' : '') +
     '<p id="aSub" class="grande sub-total"></p><div class="aviso" id="aAviso"></div>' +
     '<div class="botones cobro-bot"><button onclick="cerrarVentana()">Cancelar</button><button class="pri" id="aOk">' + ico('carro') + ' Agregar</button></div>', 'cobro-v');
-  const sub = () => { const c = pideCant ? leerNum($('aCant').value) : 1, p = pidePre ? leerNum($('aPre').value) : base.pre;
-    $('aSub').textContent = c > 0 && p != null ? plata(Math.round(c * p)) : ''; };
+  const cantAct = () => !pideCant ? 1 : modo === 'pre' ? kgDesdeMonto(leerNum($('aMonto').value), base.pre) : leerNum($('aCant').value);
+  const sub = () => { const c = cantAct(), p = pidePre ? leerNum($('aPre').value) : base.pre;
+    $('aSub').textContent = c > 0 && p != null ? (modo === 'pre' ? num(c) + ' ' + uc + ' · ' : '') + plata(Math.round(c * p)) : ''; };
+  const ponerModo = m => {
+    modo = m; if (!conMonto) return;
+    $('aZPre').classList.toggle('oculto', m !== 'pre'); $('aZKg').classList.toggle('oculto', m !== 'kg');
+    document.querySelectorAll('#aModo [data-md]').forEach(b => b.setAttribute('aria-pressed', b.dataset.md === m));
+    $('aAviso').textContent = ''; sub(); $(m === 'pre' ? 'aMonto' : 'aCant').focus();
+  };
+  if (conMonto) document.querySelectorAll('#aModo [data-md]').forEach(b => b.onclick = () => { guardar('pos.kgmodo.v1', b.dataset.md); ponerModo(b.dataset.md); });
   document.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { $('aCant').value = b.dataset.c; sub(); });
-  ['aCant', 'aPre'].forEach(id => { if ($(id)) { $(id).oninput = sub; $(id).onkeydown = e => { if (e.key === 'Enter') $('aOk').click(); }; } });
-  ($(pideCant ? 'aCant' : 'aPre')).focus();
+  ['aCant', 'aPre', 'aMonto'].forEach(id => { if ($(id)) { $(id).oninput = sub; $(id).onkeydown = e => { if (e.key === 'Enter') $('aOk').click(); }; } });
+  if (conMonto) ponerModo(modo); else ($(pideCant ? 'aCant' : 'aPre')).focus();
   $('aOk').onclick = () => {
-    const c = pideCant ? leerNum($('aCant').value) : 1, p = pidePre ? leerNum($('aPre').value) : base.pre;
-    if (!(c > 0)) return $('aAviso').textContent = 'Escribe una cantidad mayor que 0';
+    const c = cantAct(), p = pidePre ? leerNum($('aPre').value) : base.pre;
+    if (!(c > 0)) return $('aAviso').textContent = modo === 'pre' ? 'Escribe el precio que marca la pesa' : 'Escribe una cantidad mayor que 0';
     if (p == null || p < 0) return $('aAviso').textContent = 'Escribe el precio';
     cerrarVentana(); agregarItem(Object.assign({}, base, { pre: p, cant: Math.round(c * 1000) / 1000 })); enfocar();
   };

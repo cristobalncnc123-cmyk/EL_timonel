@@ -60,7 +60,7 @@ async function carro(page) {
   for (const [q, n] of [['bebida cola', 2], ['leche', 3], ['arroz', 1], ['papas', 1], ['queso', 0]]) {
     await page.fill('#q', q);
     if (n) for (let i = 0; i < n; i++) await page.click('#zProductos .prod');
-    else { await page.click('#zProductos .prod'); await page.fill('#aCant', '0,35'); await page.press('#aCant', 'Enter'); }
+    else { await page.click('#zProductos .prod'); if (await page.$('#aModo')) await page.click('#aModo [data-md="kg"]'); await page.fill('#aCant', '0,35'); await page.press('#aCant', 'Enter'); }
   }
   await page.fill('#q', '');
 }

@@ -306,6 +306,9 @@ Aviso del código al leerlo (Caja 1.47 e Inventario, pedido del usuario, 2026-12
 `#gCodAv` (`revisarCodigo`, al escribir con espera corta, Enter de la pistola, cámara `escDestino` y producto nuevo con código): `.cod-av.mal` "Ya está ingresado: nombre · stock · precio"
 (también si es otro código) con `#gCodAbrir` "Abrir ese producto", `.ojo` = `errorCodigoPrincipal`, `.bien` "Código nuevo: no está ingresado"; nada si está vacío o es su propio código.
 Guardar sigue revisando. Inventario: `eCodRevisar` / `#eCodAv` / `#eCodAbrir` (mismo diseño). Pruebas: `pruebaGestionProductos` (tests/pos) y `pruebaCodigoAlLeer` (Inventario).
+Productos por kilo o litro (Caja 1.49, pedido del usuario, 2026-12-23: "agregar el precio que aparece al pesarlo"): `pedirCantidad` con precio conocido muestra `#aModo`
+"Por precio" (`[data-md=pre]`, por defecto: `#aMonto` = lo que marca la pesa → `kgDesdeMonto(monto, pre)` busca los kilos con 3 decimales que dan justo ese monto, o el más cercano)
+/ "Por peso" (`[data-md=kg]`, `#aCant` como antes); se recuerda en `pos.kgmodo.v1`. `#aSub` muestra "0,166 kg · $1.494". Prueba: en `pruebaPC` (tests/pos).
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas

@@ -517,14 +517,34 @@ async function pruebaPC(browser) {
   await page.keyboard.type('7801234567890', { delay: 5 }); await page.keyboard.press('Enter');
   ok((await page.locator('#items .item').first().locator('output').textContent()) === '2' || (await page.locator('#items output').allTextContents()).includes('2'),
      'la pistola funciona aunque el buscador no tenga el foco');
-  // Botón rápido por kilo
+  // Botón rápido por kilo: por defecto pide el precio que marca la pesa
   await page.click('#zRapidos .rapidos button');
+  ok(await visible(page, '#aMonto') && !(await visible(page, '#aCant')), 'kilo: por defecto pide el precio de la pesa');
+  await page.click('#aModo [data-md="kg"]');
+  ok(await visible(page, '#aCant') && !(await visible(page, '#aMonto')), 'kilo: "Por peso" pide los kilos');
   await page.fill('#aCant', '0,5'); await page.click('#aOk');
   ok((await texto(page, '#items')).includes('Pan') && (await texto(page, '#items')).includes('$1.200'), 'botón Pan por kilo: 0,5 kg × $2.400 = $1.200');
   // Producto por kilo de la lista
   await page.fill('#q', 'queso'); await page.click('#zProductos .prod');
   await page.fill('#aCant', '0,25'); await page.press('#aCant', 'Enter');
   ok((await texto(page, '#items')).includes('$2.250'), 'queso por kilo: 0,25 kg × $9.000 = $2.250');
+  ok(await page.evaluate(() => JSON.parse(localStorage.getItem('pos.kgmodo.v1'))) === 'kg', 'kilo: recuerda "Por peso" en el equipo');
+  // Por precio: se escribe lo que marca la pesa y la Caja calcula los kilos
+  await page.fill('#q', 'queso'); await page.click('#zProductos .prod');
+  await page.click('#aModo [data-md="pre"]');
+  await page.fill('#aMonto', '1.494');
+  ok((await texto(page, '#aSub')).includes('0,166') && (await texto(page, '#aSub')).includes('$1.494'), 'por precio: $1.494 de queso a $9.000 = 0,166 kg ($1.494)');
+  await page.press('#aMonto', 'Enter');
+  ok((await texto(page, '#items')).includes('0,166 kg') && (await texto(page, '#items')).includes('$1.494'), 'por precio: entra al carro con 0,166 kg y $1.494');
+  // La pesa marca el precio de un peso en gramos: para cualquier peso, los kilos calculados dan justo ese monto
+  ok(await page.evaluate(() => [2400, 1990, 9000, 1290, 12990, 650].every(p => { for (let g = 1; g <= 5000; g++) { const m = Math.round(p * (g / 1000)); if (Math.round(kgDesdeMonto(m, p) * p) !== m) return false; } return true; })),
+     'por precio: los kilos calculados dan justo el monto que marca la pesa');
+  ok(await page.evaluate(() => kgDesdeMonto(1500, 9000) === 0.167 && kgDesdeMonto(0, 9000) === 0), 'por precio: un monto que no sale justo usa el peso más cercano');
+  await page.click('#zProductos .prod'); await page.click('#aOk');
+  ok((await texto(page, '#aAviso')).includes('precio que marca la pesa'), 'por precio: sin monto avisa');
+  await page.click('.ventana button:has-text("Cancelar")');
+  // Quitar la línea de prueba del queso por precio
+  await page.evaluate(() => { carro = carro.filter(i => !(i.cant === 0.166)); guardarCarro(); guardar('pos.kgmodo.v1', 'kg'); });
   // Código desconocido → venta rápida
   await page.fill('#q', '7800000000000'); await page.press('#q', 'Enter');
   ok(await visible(page, '#vPre'), 'código desconocido: ofrece venta rápida');
@@ -1813,7 +1833,7 @@ async function pruebaTicket(browser) {
   ok(String(S.negocio.logo).startsWith('data:image/') && S.negocio.logo.length < 300000, 'logo: se guarda en la nube (' + Math.round(S.negocio.logo.length / 1024) + ' KB)');
   // Venta con descuento en % y nota
   await page.fill('#q', 'bebida'); await page.click('#zProductos .prod'); await page.click('#zProductos .prod');
-  await page.fill('#q', 'queso'); await page.click('#zProductos .prod'); await page.fill('#aCant', '0,5'); await page.click('#aOk');
+  await page.fill('#q', 'queso'); await page.click('#zProductos .prod'); await page.click('#aModo [data-md="kg"]'); await page.fill('#aCant', '0,5'); await page.click('#aOk');
   await page.click('#bCobrar');
   await page.click('#cExtra');
   await page.fill('#cDesc', '20000');
@@ -4164,7 +4184,7 @@ async function pruebaVersion(browser) {
   notas = 'Última versión (compilación 40).';
   await page.evaluate(() => buscarActualizaciones());
   await page.waitForFunction(() => document.getElementById('baTx') && !/Buscando/.test(document.getElementById('baTx').textContent));
-  ok((await texto(page, '#baTx')).includes('Tienes la última versión') && (await texto(page, '#baTx')).includes('1.48') && await page.isHidden('#avisoVer') && await page.isHidden('#baOtra'),
+  ok((await texto(page, '#baTx')).includes('Tienes la última versión') && (await texto(page, '#baTx')).includes(await page.evaluate(() => VERSION)) && await page.isHidden('#avisoVer') && await page.isHidden('#baOtra'),
      'buscar actualizaciones: al día dice "Tienes la última versión" con el número de versión');
   await page.unroute('https://api.github.com/**');
   await page.route('https://api.github.com/**', r => r.abort());
