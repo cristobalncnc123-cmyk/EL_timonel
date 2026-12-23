@@ -1869,9 +1869,12 @@ function usarBoton(b) {
   agregarItem(Object.assign(base, { cant: 1 }));
 }
 
-// Kilos (o litros) que dan justo el precio que marcó la pesa: con 3 decimales (gramos), round(pre × kg) = monto si se puede; si no, el más cercano.
+// Kilos (o litros) que dan justo el monto escrito (Caja 1.50, pedido del usuario: "se piden $1.500 de cecina… se colocan los $1.500"): con 6 decimales
+// round(pre × kg) = monto siempre (la línea y la boleta dicen $1.500; el SII acepta cantidades con 6 decimales). Se muestra con 3 (0,167 kg).
 function kgDesdeMonto(monto, pre) {
   if (!(monto > 0) || !(pre > 0)) return 0;
+  const k6 = Math.round(monto / pre * 1e6) / 1e6;
+  if (k6 > 0 && Math.round(pre * k6) === monto) return k6;
   const k0 = Math.round(monto / pre * 1000);
   let mejor = k0, dif = Infinity;
   for (let d = 0; d <= 6; d++) for (const k of [k0 - d, k0 + d]) {
@@ -1914,7 +1917,7 @@ function pedirCantidad(base) {
     const c = cantAct(), p = pidePre ? leerNum($('aPre').value) : base.pre;
     if (!(c > 0)) return $('aAviso').textContent = modo === 'pre' ? 'Escribe el precio que marca la pesa' : 'Escribe una cantidad mayor que 0';
     if (p == null || p < 0) return $('aAviso').textContent = 'Escribe el precio';
-    cerrarVentana(); agregarItem(Object.assign({}, base, { pre: p, cant: Math.round(c * 1000) / 1000 })); enfocar();
+    cerrarVentana(); agregarItem(Object.assign({}, base, { pre: p, cant: modo === 'pre' ? c : Math.round(c * 1000) / 1000 })); enfocar();
   };
 }
 
@@ -2131,7 +2134,8 @@ function editarItem(it) {
       } catch (e) { ocupado = false; $('eOk').disabled = false; return $('eAviso').textContent = errorProducto(e); }
       ocupado = false;
     }
-    it.cant = Math.round(c * 1000) / 1000; it.pre = p;
+    if (num(c) !== num(it.cant)) it.cant = Math.round(c * 1000) / 1000;   // si no la cambió, queda la cantidad exacta (p. ej. 0,166667 kg = $1.500)
+    it.pre = p;
     if (p === base) { delete it.pre_orig; delete it.pre_aut; delete it.pre_aut_nom; delete it.pre_aut_pase; }
     else {
       it.pre_orig = base;

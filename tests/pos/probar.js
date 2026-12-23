@@ -542,7 +542,20 @@ async function pruebaPC(browser) {
   // La pesa marca el precio de un peso en gramos: para cualquier peso, los kilos calculados dan justo ese monto
   ok(await page.evaluate(() => [2400, 1990, 9000, 1290, 12990, 650].every(p => { for (let g = 1; g <= 5000; g++) { const m = Math.round(p * (g / 1000)); if (Math.round(kgDesdeMonto(m, p) * p) !== m) return false; } return true; })),
      'por precio: los kilos calculados dan justo el monto que marca la pesa');
-  ok(await page.evaluate(() => kgDesdeMonto(1500, 9000) === 0.167 && kgDesdeMonto(0, 9000) === 0), 'por precio: un monto que no sale justo usa el peso más cercano');
+  ok(await page.evaluate(() => kgDesdeMonto(1500, 9000) === 0.166667 && kgDesdeMonto(0, 9000) === 0
+       && [[1500, 9000], [1000, 1900], [999, 1990], [3333, 12990], [50, 2400]].every(([m, p]) => Math.round(kgDesdeMonto(m, p) * p) === m)),
+     'por precio: cualquier monto escrito da justo ese monto ($1.500 a $9.000 = 0,166667 kg)');
+  // Se piden $1.500 de queso: la línea dice $1.500 (no $1.503)
+  await page.fill('#q', 'queso'); await page.click('#zProductos .prod');
+  await page.fill('#aMonto', '1.500');
+  ok((await texto(page, '#aSub')) === '0,167 kg · $1.500', 'por precio: $1.500 de queso muestra 0,167 kg · $1.500');
+  await page.press('#aMonto', 'Enter');
+  ok(await page.evaluate(() => carro.some(i => i.cant === 0.166667 && Math.round(i.pre * i.cant) === 1500)), 'por precio: entra al carro con 0,166667 kg = $1.500');
+  // Abrir la línea y guardar sin cambiar la cantidad no la cambia
+  await page.locator('#items .item', { hasText: '0,167 kg' }).locator('.nom').click();
+  await page.click('#eOk');
+  ok(await page.evaluate(() => carro.some(i => i.cant === 0.166667)), 'por precio: editar la línea sin cambiar la cantidad deja los $1.500');
+  await page.evaluate(() => { carro = carro.filter(i => i.cant !== 0.166667); guardarCarro(); });
   await page.click('#zProductos .prod'); await page.click('#aOk');
   ok((await texto(page, '#aAviso')).includes('precio que marca la pesa'), 'por precio: sin monto avisa');
   await page.click('.ventana button:has-text("Cancelar")');

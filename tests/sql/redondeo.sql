@@ -57,3 +57,16 @@ select prueba.ok((pos_caja()->>'en_caja')::numeric = :caja0 + 1000 + 999, 'redon
 -- 5. El cierre cuadra con lo contado
 select (pos_cerrar(jsonb_build_object('id', 'c1', 'us', 'adm', 'us_nom', 'Ana Admin', 'contado', :caja0 + 1999, 'deja', 0, 'caja', 'principal'))) as c1 \gset
 select prueba.ok((select esperado from pos_cierres where id = 'c1') = :caja0 + 1999, 'redondeo: el cierre espera el efectivo con el redondeo');
+
+-- 6. Por precio (Caja 1.50): $1.500 de algo a $9.000 el kilo = 0,166667 kg y la línea da justo $1.500
+select pos_cobrar('{"id":"k1","us":"adm","us_nom":"Ana Admin","medio":"debito","items":[{"nom":"Cecina","pre":9000,"cant":0.166667}]}') as k1 \gset
+select prueba.ok((:'k1'::jsonb->>'total')::numeric = 1500 and (select cant from venta_items where venta_id = 'k1') = 0.166667
+                 and (select subtotal from venta_items where venta_id = 'k1') = 1500,
+                 'kilos con 6 decimales: $1.500 de cecina a $9.000 = 0,166667 kg y la línea da $1.500');
+-- Devolver "0,167" (lo que se ve) cuenta como todo lo que queda
+select usuario_entrar('adm', '1234')->>'pase' as pa \gset
+select pos_caja_mov(jsonb_build_object('id', 'fondo', 'motivo', 'ingreso', 'monto', 5000, 'us', 'adm', 'pase', :'pa'));
+select pos_devolver(jsonb_build_object('id', 'dk1', 'venta_id', 'k1', 'us', 'adm', 'us_nom', 'Ana Admin', 'pase', :'pa', 'caja', 'principal', 'mot', 'Prueba',
+                                       'items', '[{"n":1,"cant":0.167}]'::jsonb)) as dk1 \gset
+select prueba.ok((:'dk1'::jsonb->>'monto')::numeric = 1500 and (select devuelto from venta_items where venta_id = 'k1') = 0.166667,
+                 'kilos con 6 decimales: devolver 0,167 de 0,166667 kg devuelve todo ($1.500)');

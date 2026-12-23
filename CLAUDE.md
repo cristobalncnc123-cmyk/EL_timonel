@@ -308,7 +308,10 @@ Aviso del código al leerlo (Caja 1.47 e Inventario, pedido del usuario, 2026-12
 Guardar sigue revisando. Inventario: `eCodRevisar` / `#eCodAv` / `#eCodAbrir` (mismo diseño). Pruebas: `pruebaGestionProductos` (tests/pos) y `pruebaCodigoAlLeer` (Inventario).
 Productos por kilo o litro (Caja 1.49, pedido del usuario, 2026-12-23: "agregar el precio que aparece al pesarlo"): `pedirCantidad` con precio conocido muestra `#aModo`
 "Por precio" (`[data-md=pre]`, por defecto: `#aMonto` = lo que marca la pesa → `kgDesdeMonto(monto, pre)` busca los kilos con 3 decimales que dan justo ese monto, o el más cercano)
-/ "Por peso" (`[data-md=kg]`, `#aCant` como antes); se recuerda en `pos.kgmodo.v1`. `#aSub` muestra "0,166 kg · $1.494". Prueba: en `pruebaPC` (tests/pos).
+/ "Por peso" (`[data-md=kg]`, `#aCant` como antes); se recuerda en `pos.kgmodo.v1`. `#aSub` muestra "0,167 kg · $1.500". Prueba: en `pruebaPC` (tests/pos).
+Caja 1.50 (pedido del usuario: "se piden $1.500 de cecina… que aparezcan los $1.500"): por precio los kilos van con 6 decimales (`kgDesdeMonto(1500, 9000)` = 0,166667 → la línea
+y la boleta dan justo $1.500; se muestran con 3). `venta_items.cant` y `devuelto` son numeric(16, 6) (pos.sql; el SII acepta QtyItem con 6 decimales); `editarItem` no toca la cantidad
+si no se cambió; `pos_devolver` toma una cantidad que pasa por menos de 0,0005 como todo lo que queda (tests/sql escenario "redondeo", sección 6).
 Redondeo del efectivo (Caja 1.50, Ley 20.956, pedido del usuario, 2026-12-23: "¿cómo doy el vuelto de 1 peso?"): en efectivo se paga al múltiplo de $10 más cercano
 (1 a 5 baja, 6 a 9 sube); débito, crédito, transferencia y fiado exactos. La venta y la boleta quedan con el total exacto. `redondeoEfectivo(t)` (= `pos_redondeo` en pos.sql);
 el cobro muestra `#cRed` "En efectivo se paga $X (redondeo ±$N)", Exacto/billetes/vuelto/Confirmar usan `paga()`; la venta lleva `redondeo` (la base lo vuelve a calcular y lo guarda

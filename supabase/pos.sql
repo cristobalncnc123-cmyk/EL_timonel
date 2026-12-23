@@ -747,6 +747,15 @@ revoke all on public.pos_devoluciones from anon, authenticated;
 grant select on public.pos_devoluciones to authenticated;
 alter table public.ventas      add column if not exists devuelto numeric(14, 0) not null default 0;   -- suma de sus devoluciones
 alter table public.venta_items add column if not exists devuelto numeric(14, 3) not null default 0;   -- cantidad devuelta de la línea
+-- Caja 1.50: kilos con 6 decimales (al vender "por precio" $1.500 de algo a $9.000 el kilo = 0,166667 kg: la línea da justo $1.500).
+do $$ begin
+  if (select numeric_scale from information_schema.columns where table_schema = 'public' and table_name = 'venta_items' and column_name = 'cant') <> 6 then
+    alter table public.venta_items alter column cant type numeric(16, 6);
+  end if;
+  if (select numeric_scale from information_schema.columns where table_schema = 'public' and table_name = 'venta_items' and column_name = 'devuelto') <> 6 then
+    alter table public.venta_items alter column devuelto type numeric(16, 6);
+  end if;
+end $$;
 
 create table if not exists public.pos_cajas (
   negocio_id text not null default public.mi_negocio() references public.negocios(id),
@@ -1647,6 +1656,10 @@ begin
     v_q := nullif(x->>'cant', '')::numeric;
     if v_q is null or v_q <= 0 then
       raise exception 'Indica cuánto se devuelve de "%".', v_it.nom using errcode = '22023';
+    end if;
+    -- lo que se ve con 3 decimales (0,167 de 0,166667 kg) cuenta como todo lo que queda
+    if v_q > v_it.cant - coalesce(v_it.devuelto, 0) and v_q - (v_it.cant - coalesce(v_it.devuelto, 0)) < 0.0005 then
+      v_q := v_it.cant - coalesce(v_it.devuelto, 0);
     end if;
     if v_q > v_it.cant - coalesce(v_it.devuelto, 0) then
       raise exception 'De "%" quedan % por devolver.', v_it.nom, trim_scale(v_it.cant - coalesce(v_it.devuelto, 0)) using errcode = '22023';
