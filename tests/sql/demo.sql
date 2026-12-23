@@ -120,6 +120,10 @@ select prueba.ok(:nrein = 1 and not exists (select 1 from usuarios where id = 'v
              and (select count(*) from pos_promos where negocio_id = :'demo') = 3 and (select count(*) from proveedores where negocio_id = :'demo') = 4,
                  'demo: el reinicio de cada noche limpia lo que hicieron los visitantes y no duplica las promociones');
 select prueba.ok((select count(*) from productos where negocio_id = :'real') = 1, 'demo: el reinicio solo toca las demostraciones');
+select prueba.ok((select count(*) from ventas where negocio_id = :'demo' and medio = 'efectivo' and redondeo <> 0) > 0
+             and not exists (select 1 from ventas where negocio_id = :'demo' and (redondeo <> pos_redondeo(total) and medio = 'efectivo' or medio <> 'efectivo' and redondeo <> 0
+                                                                                  or recibido < total + redondeo)),
+                 'demo: las ventas en efectivo traen el redondeo de la Ley 20.956');
 select prueba.ok((select count(*) from pos_devoluciones where negocio_id = :'demo' and cierre_id is not null) = 1
              and (select count(*) from ventas where negocio_id = :'demo' and devuelto > 0) = 1
              and (select sum(diferencia) from pos_cierres where negocio_id = :'demo'

@@ -116,7 +116,7 @@ declare
   v_dia0  timestamptz;
   v_ini   timestamptz;
   v_tot   numeric; v_exe numeric; v_sub numeric; v_cant numeric; v_pre numeric;
-  v_medio text; v_rec numeric; v_u int;
+  v_medio text; v_rec numeric; v_red numeric; v_u int;
   v_items int;
   v_d     jsonb; v_esp numeric; v_dif numeric;
   v_fcli  text[] := array['demo-f1', 'demo-f2', 'demo-f3', 'demo-f4', 'demo-f5'];
@@ -245,9 +245,11 @@ begin
                   case when x->>0 = '' then '' else public.demo_ean(x->>0) end, v_pre, 'salida', v_cant, 'venta', 'Venta N° ' || v_num, v_us[v_u], p_neg);
         end;
       end loop;
-      v_rec := case when v_medio = 'efectivo' then (case when random() < 0.3 then v_tot else ceil(v_tot / 5000.0) * 5000 end) end;
+      -- en efectivo se paga con el redondeo de la Ley 20.956 (Caja 1.50)
+      v_red := case when v_medio = 'efectivo' then public.pos_redondeo(v_tot) else 0 end;
+      v_rec := case when v_medio = 'efectivo' then (case when random() < 0.3 then v_tot + v_red else ceil(v_tot / 5000.0) * 5000 end) end;
       update public.ventas
-         set total = v_tot, exento = v_exe, recibido = v_rec, vuelto = case when v_rec is not null then v_rec - v_tot end,
+         set total = v_tot, exento = v_exe, recibido = v_rec, vuelto = case when v_rec is not null then v_rec - v_tot - v_red end, redondeo = v_red,
              medio = v_medio, fiado = case when v_fi > 0 then v_fcli[v_fi] end, fiado_nom = case when v_fi > 0 then v_fnom[v_fi] end
        where id = v_vid;
       v_n_ventas := v_n_ventas + 1;

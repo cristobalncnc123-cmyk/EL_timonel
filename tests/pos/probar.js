@@ -48,7 +48,8 @@ function turnoSimulado(vs) {
   for (const v of ok) { por[v.p.medio] = por[v.p.medio] || { ventas: 0, total: 0 }; por[v.p.medio].ventas++; por[v.p.medio].total += v.res.total; }
   return { desde: vs.length ? vs.map(v => v.res.t).sort()[0] : null, ventas: ok.length, total: ok.reduce((a, v) => a + v.res.total, 0),
            exento: ok.reduce((a, v) => a + (v.res.exento || 0), 0),
-           efectivo: ok.filter(v => v.p.medio === 'efectivo').reduce((a, v) => a + v.res.total, 0),
+           efectivo: ok.filter(v => v.p.medio === 'efectivo').reduce((a, v) => a + v.res.total + (v.res.redondeo || 0), 0),   // como pos_caja_datos: con el redondeo
+           redondeo: ok.filter(v => v.p.medio === 'efectivo').reduce((a, v) => a + (v.res.redondeo || 0), 0),
            anuladas: vs.length - ok.length, anulado_total: vs.filter(v => v.estado !== 'ok').reduce((a, v) => a + v.res.total, 0),
            por_medio: por, devoluciones: 0, devoluciones_total: 0, devoluciones_efectivo: 0,
            por_vendedor: Object.values(ok.reduce((m, v) => { const n = v.p.us_nom || 'Sin nombre'; m[n] = m[n] || { nom: n, ventas: 0, total: 0 }; m[n].ventas++; m[n].total += v.res.total; return m; }, {})) };
@@ -202,9 +203,11 @@ async function conectar(page, S) {
       let ad = null;
       if (desc && p.desc_aut_pase) { const u = dePase(p.desc_aut_pase); ad = u && u.rol === 'admin' ? u : null; }
       else if (desc && !S.estricto) ad = S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.desc_aut || p.us)) || null;
+      const red = p.medio === 'efectivo' && 'redondeo' in p ? Math.floor((total + 4) / 10) * 10 - total : 0;   // como pos_redondeo
       const sub = i => Math.round(i.pre * i.cant), bruto = p.items.reduce((a, i) => a + sub(i), 0);
       const exs = p.items.filter(i => { const pr = S.productos.find(x => x.id === i.pid); return pr ? !!pr.exento : !!i.exento; }).reduce((a, i) => a + sub(i), 0);
-      const res = { exento: bruto > 0 ? Math.round(exs * total / bruto) : 0, id: p.id, numero: ++S.num, total, descuento: desc + promo, promo, desc_aut_nom: ad ? ad.nom : null, vuelto: p.recibido != null ? p.recibido - total : null, t: new Date().toISOString(), inv: true, repetida: false, alertas };
+      const res = { exento: bruto > 0 ? Math.round(exs * total / bruto) : 0, id: p.id, numero: ++S.num, total, descuento: desc + promo, promo, desc_aut_nom: ad ? ad.nom : null, vuelto: p.recibido != null ? p.recibido - total - red : null, redondeo: red, t: new Date().toISOString(), inv: true, repetida: false, alertas };
+      if (p.recibido != null && p.recibido < total + red) return json({ code: '22023', message: 'El monto recibido (' + p.recibido + ') es menor que el total (' + (total + red) + ').' }, 400);
       for (const i of p.items) {   // precio cambiado en el carro: como pos_cobrar (pase de un admin; sin pase, el id en modo transición)
         if (i.pre_orig == null || i.pre_orig === i.pre) { delete i.pre_orig; continue; }
         let pa = null;
@@ -288,7 +291,7 @@ async function conectar(page, S) {
       return json(S.ventas.filter(v => !v.cierre && (v.p.caja || 'principal') === cj).map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: 0, medio: v.p.medio, us_nom: v.p.us_nom, estado: v.estado,
         venta_items: (v.p.items || []).map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant) })) })).reverse());
     }
-    if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: v.res.descuento || 0, promo: v.res.promo || 0, promos: v.p.promos || null, desc_aut_nom: v.res.desc_aut_nom || null, nota: v.p.nota || null, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, us_nom: v.p.us_nom, estado: v.estado,
+    if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: v.res.descuento || 0, promo: v.res.promo || 0, promos: v.p.promos || null, desc_aut_nom: v.res.desc_aut_nom || null, nota: v.p.nota || null, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, redondeo: v.res.redondeo || 0, us_nom: v.p.us_nom, estado: v.estado,
       fiado_nom: v.p.fiado ? v.p.fiado.nom : null, devuelto: v.devuelto || 0,
       venta_items: v.p.items.map((i, n) => ({ n: n + 1, pid: i.pid || null, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant), exento: !!i.exento, devuelto: i.devuelto || 0,
         pre_orig: i.pre_orig != null ? i.pre_orig : null, pre_aut_nom: i.pre_aut_nom || null })) })).reverse());
@@ -1840,22 +1843,29 @@ async function pruebaTicket(browser) {
   ok((await texto(page, '#cAviso')).includes('mayor que el total'), 'descuento: avisa si es mayor que el total');
   await page.click('#cOk'); ok(S.llamadasCobro === 0, 'descuento: con un descuento inválido no cobra');
   await page.click('[data-td="%"]'); await page.fill('#cDesc', '10');
-  ok((await texto(page, '#cTot')) === '$7.632' && (await texto(page, '#cSub')).includes('848') && (await texto(page, '#cOk')).includes('$7.632'),
-     'descuento 10%: $8.480 → $7.632 (muestra subtotal y descuento)');
-  ok((await page.locator('#cBilletes [data-b]').first().getAttribute('data-b')) === '7632', 'descuento: "Exacto" usa el total con descuento');
+  ok((await texto(page, '#cTot')) === '$7.632' && (await texto(page, '#cSub')).includes('848') && (await texto(page, '#cOk')).includes('$7.630'),
+     'descuento 10%: $8.480 → $7.632 (muestra subtotal y descuento; en efectivo se confirma $7.630)');
+  ok((await texto(page, '#cRed')) === 'En efectivo se paga $7.630 (redondeo −$2)', 'redondeo: en efectivo muestra lo que se paga ($7.632 → $7.630)');
+  ok((await page.locator('#cBilletes [data-b]').first().getAttribute('data-b')) === '7630', 'descuento: "Exacto" usa el total con descuento y el redondeo del efectivo');
+  await page.click('[data-m="debito"]');
+  ok(await page.isHidden('#cRed') && (await texto(page, '#cOk')).includes('$7.632'), 'redondeo: con débito se cobra exacto ($7.632)');
+  await page.click('[data-m="efectivo"]');
   await page.fill('#cNota', 'Cliente Juan Pérez');
   await page.fill('#cRec', '10000');
-  ok((await texto(page, '#cVuelto')).includes('2.368'), 'descuento: el vuelto se calcula sobre el total con descuento');
+  ok((await texto(page, '#cVuelto')).includes('2.370'), 'descuento: el vuelto se calcula sobre el total con descuento y redondeo ($10.000 − $7.630)');
   await foto(page, 'ticket-1-cobro');
   await page.click('#cOk'); await page.waitForSelector('#tNueva');
   await page.waitForFunction(() => document.querySelector('.ventana h2').textContent.includes('registrada'));
   const vp = S.ventas[0].p;
   ok(vp.descuento === 848 && vp.nota === 'Cliente Juan Pérez' && vp.recibido === 10000, 'descuento y nota llegan a la base');
+  ok(vp.redondeo === -2, 'redondeo: la venta lleva el redondeo del efectivo');
   const tk = await texto(page, '.ticket');
   ok(tk.includes('CANT.') && tk.includes('DESCRIPCIÓN') && tk.includes('2 × $1.990') && tk.includes('$3.980'), 'ticket: tabla Cant. | Descripción | Total con el precio unitario');
   ok(tk.includes('Artículos3') && tk.includes('Subtotal$8.480') && tk.includes('Descuento−$848'), 'ticket: artículos, subtotal y descuento');
   ok((await texto(page, '.ticket .box')).replace(/\s/g, '') === 'TOTAL$7.632', 'ticket: total en un recuadro');
-  ok(tk.includes('Nota: Cliente Juan Pérez') && tk.includes('Vuelto$2.368'), 'ticket: nota y vuelto');
+  ok(tk.includes('Nota: Cliente Juan Pérez') && tk.includes('Vuelto$2.370'), 'ticket: nota y vuelto');
+  ok(tk.includes('Redondeo efectivo−$2') && tk.includes('Total pagado$7.630'), 'redondeo: el ticket muestra el redondeo y el total pagado (el TOTAL queda exacto)');
+  ok((await texto(page, '.comp-red')).includes('$7.630'), 'redondeo: el comprobante muestra lo pagado en efectivo');
   ok(await page.locator('.ticket img.logo').count() === 1, 'ticket: muestra el logo');
   await foto(page, 'ticket-2-comprobante');
   const [baja] = await Promise.all([page.waitForEvent('download'), page.click('#tImagen')]);

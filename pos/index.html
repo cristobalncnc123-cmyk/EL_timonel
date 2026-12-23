@@ -768,6 +768,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 .fuera-v .fu-fila{display:flex;align-items:center;justify-content:space-between;gap:.8em}.fuera-v .fu-fila b{display:block;font-size:1.15em;word-break:break-all}.fuera-v .fu-msg{width:100%;box-sizing:border-box;font:inherit;margin:.3em 0}.fuera-v .fu-ayuda{width:100%;height:min(65vh,640px);border:1px solid var(--borde,#ccc);border-radius:10px;background:#fff}.fuera-v .fu-nota{font-size:.88em}
 .cod-av{display:flex;align-items:center;flex-wrap:wrap;gap:.5em;margin:.45em 0 .2em;padding:.55em .75em;border-radius:10px;font-size:.92em;line-height:1.35}.cod-av>.ico{flex:none}.cod-av span{flex:1;min-width:12em}.cod-av button{width:auto;margin:0;padding:.4em .9em;min-height:38px}.cod-av.mal{background:rgba(217,58,58,.1);color:var(--mal);border:1px solid var(--mal)}.cod-av.ojo{background:#fdf0dc;color:#b45309}[data-tema=oscuro] .cod-av.ojo{background:#3a2a12;color:#f2b45f}.cod-av.bien{background:rgba(15,157,107,.1);color:var(--ok)}
 .kg-modo{display:flex;gap:.5em;margin:.2em 0 .6em}.kg-modo button{flex:1;margin:0}.kg-modo button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.cobro-red{display:block;font-weight:700;margin-top:.2em}
 </style>
 </head>
 <body>
@@ -940,7 +941,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.49';
+const VERSION = '1.50';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -2149,6 +2150,10 @@ $('cCerrar').onclick = () => $('carro').classList.remove('abierto');
 $('bCobrar').onclick = $('mCobrar').onclick = () => abrirCobro();
 
 // ---------- cobrar ----------
+// Redondeo del pago en efectivo (Ley 20.956, Caja 1.50, pedido del usuario: "¿cómo doy el vuelto de 1 peso?"): se paga al múltiplo de $10 más
+// cercano (1 a 5 baja, 6 a 9 sube). La venta y la boleta quedan con el total exacto; la base lo calcula igual (pos_redondeo) y lo guarda en ventas.redondeo.
+const redondeoEfectivo = t => Math.floor((Math.round(t) + 4) / 10) * 10 - Math.round(t);
+const signoPlata = n => (n > 0 ? '+' : '−') + plata(Math.abs(n));
 function abrirCobro(medioIni) {
   if (!carro.length) return;
   const sub = totalCarro(), prAh = calcPromos(carro).ahorro;
@@ -2164,7 +2169,7 @@ function abrirCobro(medioIni) {
   const arts = carro.reduce((a, i) => a + (i.uni === 'unidad' || !i.uni ? Number(i.cant) : 1), 0);
   const icoMedio = { efectivo: 'billete', debito: 'tarjeta', credito: 'tarjeta', transferencia: 'transfer', fiado: 'cuaderno' };
   ventana('<h2>Cobrar</h2><div class="cobro-tot"><span>Total a cobrar · ' + num(arts) + (arts === 1 ? ' artículo' : ' artículos') + '</span>' +
-    '<div class="grande" id="cTot">' + plata(sub) + '</div>' + (prAh ? '<span class="cobro-promo" id="cPromo">Incluye promociones: −' + plata(prAh) + '</span>' : '') + '<div class="subtot oculto" id="cSub"></div></div>' +
+    '<div class="grande" id="cTot">' + plata(sub) + '</div><span class="cobro-red oculto" id="cRed"></span>' + (prAh ? '<span class="cobro-promo" id="cPromo">Incluye promociones: −' + plata(prAh) + '</span>' : '') + '<div class="subtot oculto" id="cSub"></div></div>' +
     '<div class="titulo">Forma de pago</div>' +
     '<div class="medios cobro-medios">' + Object.keys(MEDIOS).filter(m => m !== 'otro').map(m => '<button data-m="' + m + '">' + ico(icoMedio[m] || 'billete') + '<span>' + MEDIOS[m] + '</span>' + (TECLA_DE[m] ? '<kbd class="tecla">' + TECLA_DE[m] + '</kbd>' : '') + '</button>').join('') + '</div>' +
     '<div id="zEfectivo"><label for="cRec">Recibido</label><input id="cRec" class="cobro-rec" inputmode="numeric" autocomplete="off" placeholder="Monto que entrega el cliente">' +
@@ -2183,9 +2188,19 @@ function abrirCobro(medioIni) {
     '<button type="button" class="pri" id="cAutOk" style="flex:none">Autorizar</button></div></div>' +
     '<div class="aviso" id="cAviso"></div>' +
     '<div class="botones cobro-bot"><button onclick="cerrarVentana()">Volver</button><button class="pri" id="cOk">Confirmar ' + plata(sub) + '</button></div>', 'cobro-v');
+  // Lo que se paga: en efectivo con el redondeo
+  const paga = () => medio === 'efectivo' ? tot + redondeoEfectivo(tot) : tot;
+  const pintarPago = () => {
+    const r = medio === 'efectivo' ? redondeoEfectivo(tot) : 0;
+    $('cRed').classList.toggle('oculto', !r);
+    $('cRed').textContent = r ? 'En efectivo se paga ' + plata(tot + r) + ' (redondeo ' + signoPlata(r) + ')' : '';
+    $('cOk').textContent = 'Confirmar ' + plata(paga());
+    billetes();
+  };
   const billetes = () => {
-    const bs = [...new Set([1000, 2000, 5000, 10000, 20000].map(b => Math.ceil(tot / b) * b).filter(x => x > tot))].sort((a, b) => a - b).slice(0, 4);
-    $('cBilletes').innerHTML = '<button data-b="' + tot + '">Exacto</button>' + bs.map(b => '<button data-b="' + b + '">' + plata(b) + '</button>').join('');
+    const pg = paga();
+    const bs = [...new Set([1000, 2000, 5000, 10000, 20000].map(b => Math.ceil(pg / b) * b).filter(x => x > pg))].sort((a, b) => a - b).slice(0, 4);
+    $('cBilletes').innerHTML = '<button data-b="' + pg + '">Exacto</button>' + bs.map(b => '<button data-b="' + b + '">' + plata(b) + '</button>').join('');
     $('cBilletes').querySelectorAll('[data-b]').forEach(b => b.onclick = () => { $('cRec').value = b.dataset.b; calc(); });
   };
   const totales = () => {
@@ -2198,14 +2213,13 @@ function abrirCobro(medioIni) {
     $('cTot').textContent = plata(tot);
     $('cSub').classList.toggle('oculto', !desc);
     $('cSub').textContent = 'Subtotal ' + plata(sub) + ' − descuento ' + plata(desc) + (tipoDesc === '%' && desc ? ' (' + num(x) + '%)' : '');
-    $('cOk').textContent = 'Confirmar ' + plata(tot);
     $('cAviso').textContent = descMal;
     if (aut && aut.desc !== desc) aut = null;
     if (aut && aut.fcli && (medio !== 'fiado' || !fcli || aut.fcli !== fcli.id || aut.ftot !== tot)) aut = null;
     $('cAutListo').classList.toggle('oculto', !(aut && (desc || aut.fcli)));
     $('cAutListo').textContent = aut ? '✓ ' + (desc && aut.fcli ? 'Descuento y fiado autorizados' : desc ? 'Descuento autorizado' : 'Fiado autorizado') + ' por ' + aut.nom : '';
     if (!necesitaAut()) $('zAut').classList.add('oculto');
-    billetes(); calc(); pintarFiado();
+    pintarPago(); calc(); pintarFiado();
   };
   // Fiado: buscar o crear el cliente; muestra lo que debe y si pasa su tope
   const pintarFiado = () => {
@@ -2263,12 +2277,12 @@ function abrirCobro(medioIni) {
     $('zFiado').classList.toggle('oculto', medio !== 'fiado');
     if (medio === 'fiado') { cargarFiado().then(() => { if ($('zFiado')) pintarFiado(); }).catch(() => {}); pintarFiado(); }
     if (!necesitaAut()) $('zAut').classList.add('oculto');
-    calc();
+    pintarPago(); calc();
   };
   const calc = () => {
-    const r = leerNum($('cRec').value);
-    $('cVuelto').innerHTML = medio === 'efectivo' && r != null ? (r >= tot ? '<div class="vu bien"><span>Vuelto</span> <b>' + plata(r - tot) + '</b></div>'
-      : '<div class="vu mal"><span>Faltan</span> <b>' + plata(tot - r) + '</b></div>') : '';
+    const r = leerNum($('cRec').value), pg = paga();
+    $('cVuelto').innerHTML = medio === 'efectivo' && r != null ? (r >= pg ? '<div class="vu bien"><span>Vuelto</span> <b>' + plata(r - pg) + '</b></div>'
+      : '<div class="vu mal"><span>Faltan</span> <b>' + plata(pg - r) + '</b></div>') : '';
   };
   // Con teclado: efectivo → al monto recibido; otro medio → al botón Cobrar (Enter cobra)
   const enfocarCobro = () => { if (!matchMedia('(pointer:fine)').matches) return; if (medio === 'efectivo') $('cRec').focus(); else $('cOk').focus(); };
@@ -2282,11 +2296,11 @@ function abrirCobro(medioIni) {
   $('cDesc').oninput = totales;
   $('cRec').oninput = calc;
   ['cRec', 'cDesc', 'cNota'].forEach(id => $(id).onkeydown = e => { if (e.key === 'Enter') $('cOk').click(); });
-  billetes(); marcar(); enfocarCobro();
+  marcar(); enfocarCobro();
   $('cOk').onclick = () => {
     if (descMal) return $('cAviso').textContent = descMal;
     const rec = medio === 'efectivo' ? leerNum($('cRec').value) : null;
-    if (rec != null && rec < tot) return $('cAviso').textContent = 'El monto recibido es menor que el total';
+    if (rec != null && rec < paga()) return $('cAviso').textContent = 'El monto recibido es menor que el total' + (paga() !== tot ? ' (' + plata(paga()) + ' en efectivo)' : '');
     if (medio === 'fiado' && !fcli) { $('cAviso').textContent = 'Elige o escribe el cliente que se lo lleva al fiado'; return $('fiQ').focus(); }
     if (medio === 'fiado' && fcli.nuevo && !fcli.nom) return $('cAviso').textContent = 'Escribe el nombre del cliente';
     if (necesitaAut()) {
@@ -2319,6 +2333,7 @@ function cobrar(medio, recibido, descuento, nota, aut, fiado) {
   if (nota) venta.nota = nota;
   if (medio === 'fiado') { venta.fiado = fiado; venta.recibido = null; }
   const reg = { venta, estado: 'pendiente', res: null, err: null, t: Date.now(), total: totalCarro() - descuento, uni: carro.map(i => i.uni) };
+  if (medio === 'efectivo') venta.redondeo = redondeoEfectivo(reg.total);   // la base lo vuelve a calcular
   if (fiado) fiadoAnotar(fiado, reg.total);
   if (siiActivo()) reg.sii = 1;            // lleva boleta electrónica: se emite cuando la venta queda registrada
   const ai = ajustesImp();
@@ -2644,7 +2659,8 @@ function datosDeReg(reg) {
   const r = reg.res || {}, prm = (reg.venta.promos || []).reduce((a, x) => a + Number(x.ahorro || 0), 0);
   const desc = r.descuento != null ? Number(r.descuento) : (Number(reg.venta.descuento) || 0) + prm;
   return { numero: r.numero, t: reg.t, items: reg.venta.items, total: r.total != null ? r.total : reg.total, descuento: desc, nota: reg.venta.nota, medio: reg.venta.medio,
-           recibido: reg.venta.recibido, vuelto: r.vuelto != null ? r.vuelto : (reg.venta.recibido != null ? reg.venta.recibido - reg.total : null), us_nom: reg.venta.us_nom,
+           redondeo: r.redondeo != null ? Number(r.redondeo) : Number(reg.venta.redondeo || 0),
+           recibido: reg.venta.recibido, vuelto: r.vuelto != null ? r.vuelto : (reg.venta.recibido != null ? reg.venta.recibido - reg.total - Number(reg.venta.redondeo || 0) : null), us_nom: reg.venta.us_nom,
            exento: r.exento, promo: r.promo != null ? Number(r.promo) : prm, promos: reg.venta.promos || null, bol: reg.bol || null, siiPend: !!(reg.sii && !reg.bol && reg.estado !== 'rechazada'),
            fiado_nom: reg.venta.fiado ? reg.venta.fiado.nom : null, fiado_saldo: r.fiado ? r.fiado.saldo : null };
 }
@@ -2664,6 +2680,7 @@ function verComprobante(reg) {
       '<div><h2>' + (ok ? 'Venta registrada' : mal ? 'Venta no registrada' : 'Venta guardada') + '</h2><small>' +
       (v.numero ? 'N° ' + String(v.numero).padStart(6, '0') + ' · ' : '') + esc(MEDIOS[v.medio] || v.medio || '') + (v.fiado_nom ? ': ' + esc(v.fiado_nom) : '') + '</small></div></div>' +
     '<div class="comp-montos"><div><span>Total</span><b>' + plata(v.total) + '</b></div>' +
+      (Number(v.redondeo) && !mal ? '<div class="comp-red"><span>En efectivo (redondeo ' + signoPlata(Number(v.redondeo)) + ')</span><b>' + plata(Number(v.total) + Number(v.redondeo)) + '</b></div>' : '') +
       (vuelto ? '<div class="vuelto"><span>Vuelto</span><b>' + plata(v.vuelto) + '</b></div>' : '') + '</div>' +
     est + estBol +
     (ok ? avisoStockHTML(stockPendiente().filter(p => v.items.some(i => i.pid === p.id)), 'Recuerda ingresar el stock en la app de inventario:') : '') +
@@ -2909,6 +2926,7 @@ function ticketFilas(v) {
     if (desc - prm > 0) l('Descuento', '−' + plata(desc - prm));
   }
   F.push({ k: 'box', a: 'TOTAL', b: plata(v.total) });
+  if (Number(v.redondeo)) { l('Redondeo efectivo', signoPlata(Number(v.redondeo))); l('Total pagado', plata(Number(v.total) + Number(v.redondeo)), 1); }
   l(MEDIOS[v.medio] || v.medio || '', v.recibido != null ? plata(v.recibido) : '');
   if (v.vuelto != null) l('Vuelto', plata(v.vuelto));
   if (v.medio === 'fiado' && v.fiado_nom) { l('Cliente', v.fiado_nom); if (v.fiado_saldo != null && v.estado !== 'anulada') l('Total que debe', plata(v.fiado_saldo), 1); }
@@ -3889,7 +3907,7 @@ async function abrirVentas(dia) {
     const [a, m, d] = dia.split('-').map(Number), ini = new Date(a, m - 1, d), fin = new Date(a, m - 1, d + 1);
     const [res, ventas] = await Promise.all([
       rpc('pos_resumen', { p_desde: dia }),
-      api('ventas?select=id,numero,t,total,descuento,promo,promos,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,us_nom,estado,anul_mot,devuelto,venta_items(n,pid,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom,devuelto)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
+      api('ventas?select=id,numero,t,total,descuento,promo,promos,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,redondeo,us_nom,estado,anul_mot,devuelto,venta_items(n,pid,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom,devuelto)&t=gte.' + ini.toISOString() + '&t=lt.' + fin.toISOString() + '&order=numero.desc')
     ]);
     if (!$('dDia') || $('dDia').value !== dia) return;   // se cerró la ventana o se cambió el día
     if (sii && ventas.length) {   // boletas electrónicas de esas ventas (el timbre para reimprimir)
@@ -4906,7 +4924,7 @@ async function verCajaTurno(d) {
   $('tcVolver').onclick = () => abrirTodasCajas();
   $('tcCierres').onclick = () => abrirCierres(d.caja === cajaAct().id ? undefined : d.caja);
   try {
-    const l = await api('ventas?select=id,numero,t,total,descuento,promo,promos,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,us_nom,estado,anul_mot,devuelto,venta_items(n,pid,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom,devuelto)' +
+    const l = await api('ventas?select=id,numero,t,total,descuento,promo,promos,exento,desc_aut_nom,nota,medio,fiado_nom,recibido,vuelto,redondeo,us_nom,estado,anul_mot,devuelto,venta_items(n,pid,nom,cant,pre,subtotal,exento,pre_orig,pre_aut_nom,devuelto)' +
       '&caja=eq.' + encodeURIComponent(d.caja) + '&cierre_id=is.null&order=numero.desc&limit=200');
     if (!$('tcVentas')) return;
     $('tcVentas').className = l.length ? 'lista-ventas lv' : 'vacio';
@@ -5180,7 +5198,7 @@ function abrirMov(tipo, motivo) {
 // equipo (ventas en efectivo e ingresos/egresos en cola).
 async function efectivoEnCaja() {
   const cja = cajaAct().id, cj = await rpc('pos_caja', { p_caja: cja });
-  const ventas = cola.filter(r => r.estado === 'pendiente' && (r.venta.caja || 'principal') === cja && r.venta.medio === 'efectivo').reduce((a, r) => a + Number(r.total || 0), 0);
+  const ventas = cola.filter(r => r.estado === 'pendiente' && (r.venta.caja || 'principal') === cja && r.venta.medio === 'efectivo').reduce((a, r) => a + Number(r.total || 0) + Number(r.venta.redondeo || 0), 0);
   const movs = movCola.filter(m => (m.p.caja || 'principal') === cja).reduce((a, m) => a + (m.p.tipo === 'ingreso' ? 1 : -1) * m.p.monto, 0);
   return Number(cj.en_caja != null ? cj.en_caja : 0) + ventas + movs;
 }

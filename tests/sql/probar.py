@@ -169,6 +169,13 @@ def promos(base):
     return resultados(psql(base, "-f", os.path.join(AQUI, "promos.sql")).stderr)
 
 
+def redondeo(base):
+    for _ in range(2):  # dos veces: el script se puede repetir sin daño
+        for f in ("nucleo.sql", "seguridad.sql", "pos.sql"):
+            archivo(base, os.path.join(SQL, f))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "redondeo.sql")).stderr)
+
+
 def devoluciones(base):
     for _ in range(2):  # dos veces: el script se puede repetir sin daño
         for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "informe.sql"):
@@ -220,6 +227,7 @@ if __name__ == "__main__":
     ok &= escenario("cajas", cajas)
     ok &= escenario("promos", promos)
     ok &= escenario("devoluciones", devoluciones)
+    ok &= escenario("redondeo", redondeo)
     ok &= escenario("estricta", estricta)
     ok &= escenario("sii", sii)
     ok &= escenario("versiones", versiones)

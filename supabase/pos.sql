@@ -156,6 +156,11 @@ grant select, insert, update on public.pos_promos to authenticated;    -- no del
 -- y el detalle [{ id, nom, veces, ahorro }]
 alter table public.ventas add column if not exists promo numeric(14, 2) not null default 0;
 alter table public.ventas add column if not exists promos jsonb;
+-- Redondeo del pago en efectivo (Ley 20.956, Caja 1.50): el total se paga al múltiplo de $10 más cercano (1 a 5 baja, 6 a 9 sube).
+-- La venta y la boleta quedan con el total exacto; redondeo = lo que se pagó de más (+) o de menos (−) en efectivo (de −5 a +4).
+alter table public.ventas add column if not exists redondeo numeric(14, 0) not null default 0;
+create or replace function public.pos_redondeo(p_total numeric) returns numeric
+language sql immutable set search_path = public as $$ select floor((p_total + 4) / 10) * 10 - p_total $$;
 
 -- ---------------------------------------------------------------------
 -- 2. Seguridad: el teléfono solo LEE ventas de su negocio.
@@ -257,6 +262,7 @@ declare
   v_pu      public.usuarios;
   v_rec     numeric := nullif(p->>'recibido', '')::numeric;
   v_vuelto  numeric;
+  v_red     numeric := 0;                  -- redondeo del efectivo (solo si la app lo pide: las versiones antiguas no lo envían)
   v_num     bigint;
   v_inv     boolean;
   v_p_id    text;
@@ -298,7 +304,7 @@ begin
       raise exception 'Id de venta inválido.' using errcode = '22023';
     end if;
     return jsonb_build_object('id', v_ex.id, 'numero', v_ex.numero, 'total', v_ex.total, 'descuento', v_ex.descuento, 'promo', v_ex.promo,
-                              'vuelto', v_ex.vuelto, 't', v_ex.t, 'inv', v_ex.inv, 'exento', v_ex.exento,
+                              'vuelto', v_ex.vuelto, 'redondeo', v_ex.redondeo, 't', v_ex.t, 'inv', v_ex.inv, 'exento', v_ex.exento,
                               'repetida', true, 'alertas', '[]'::jsonb,
                               'fiado', case when v_ex.fiado is null then null
                                             else jsonb_build_object('cliente', v_ex.fiado, 'nom', v_ex.fiado_nom,
@@ -400,11 +406,12 @@ begin
     end if;
   end if;
 
+  if v_medio = 'efectivo' and p ? 'redondeo' then v_red := public.pos_redondeo(v_total); end if;
   if v_medio = 'efectivo' and v_rec is not null then
-    if v_rec < v_total then
-      raise exception 'El monto recibido (%) es menor que el total (%).', v_rec, v_total using errcode = '22023';
+    if v_rec < v_total + v_red then
+      raise exception 'El monto recibido (%) es menor que el total (%).', v_rec, v_total + v_red using errcode = '22023';
     end if;
-    v_vuelto := v_rec - v_total;
+    v_vuelto := v_rec - v_total - v_red;
   end if;
 
   v_inv := public.tiene_modulo('inventario');
@@ -416,6 +423,7 @@ begin
           p->>'us', p->>'us_nom', v_nota, v_inv, public.ahora_ms(),
           left(coalesce(nullif(trim(p->>'caja'), ''), 'principal'), 40), v_fcli, v_fnom);
   if v_promo > 0 then update public.ventas set promo = v_promo, promos = v_promos where id = v_id; end if;
+  if v_red <> 0 then update public.ventas set redondeo = v_red where id = v_id; end if;
   if v_fcli is not null and v_total > 0 then
     insert into public.fiado_movs (id, negocio_id, cliente, tipo, monto, venta_id, venta_num, caja, us, us_nom, aut, aut_nom, t, srv)
     values ('v:' || v_id, v_neg, v_fcli, 'cargo', v_total, v_id, v_num,
@@ -496,7 +504,7 @@ begin
     v_exento := case when v_total + v_desc + v_promo > 0 then round(v_exsub * v_total / (v_total + v_desc + v_promo)) else 0 end;
     update public.ventas set exento = v_exento where id = v_id;
   end if;
-  return jsonb_build_object('id', v_id, 'numero', v_num, 'total', v_total, 'descuento', v_desc + v_promo, 'promo', v_promo, 'desc_aut_nom', v_aut_nom, 'vuelto', v_vuelto,
+  return jsonb_build_object('id', v_id, 'numero', v_num, 'total', v_total, 'descuento', v_desc + v_promo, 'promo', v_promo, 'desc_aut_nom', v_aut_nom, 'vuelto', v_vuelto, 'redondeo', v_red,
                             't', v_t, 'inv', v_inv, 'repetida', false, 'alertas', v_alertas, 'exento', v_exento,
                             'fiado', case when v_fcli is null then null
                                           else jsonb_build_object('cliente', v_fcli, 'nom', v_fnom, 'saldo', v_fsaldo,
@@ -793,14 +801,15 @@ language sql stable security definer set search_path = public as $$
     'ventas',        (select count(*) from ok),
     'total',         (select coalesce(sum(total), 0) from ok),
     'exento',        (select coalesce(sum(exento), 0) from ok),
-    'efectivo',      (select coalesce(sum(total), 0) from ok where medio = 'efectivo'),
+    'efectivo',      (select coalesce(sum(total + redondeo), 0) from ok where medio = 'efectivo'),   -- lo que entró de verdad (con el redondeo)
+    'redondeo',      (select coalesce(sum(redondeo), 0) from ok where medio = 'efectivo'),
     'anuladas',      (select count(*) from v where estado = 'anulada'),
     'anulado_total', (select coalesce(sum(total), 0) from v where estado = 'anulada'),
     'por_medio',     coalesce((select jsonb_object_agg(medio, jsonb_build_object('ventas', c, 'total', s))
                                  from (select medio, count(*) c, sum(total) s from ok group by medio) x), '{}'::jsonb),
     'devoluciones',          (select count(*) from dev) + (select count(*) from dp),
     'devoluciones_total',    (select coalesce(sum(total), 0) from dev) + (select coalesce(sum(monto), 0) from dp),
-    'devoluciones_efectivo', (select coalesce(sum(total), 0) from dev where medio = 'efectivo') + (select coalesce(sum(efectivo), 0) from dp),
+    'devoluciones_efectivo', (select coalesce(sum(total + redondeo), 0) from dev where medio = 'efectivo') + (select coalesce(sum(efectivo), 0) from dp),
     'parciales',     (select count(*) from dp),
     'parciales_total', (select coalesce(sum(monto), 0) from dp),
     'parciales_efectivo', (select coalesce(sum(efectivo), 0) from dp),

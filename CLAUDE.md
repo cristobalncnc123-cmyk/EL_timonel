@@ -309,6 +309,11 @@ Guardar sigue revisando. Inventario: `eCodRevisar` / `#eCodAv` / `#eCodAbrir` (m
 Productos por kilo o litro (Caja 1.49, pedido del usuario, 2026-12-23: "agregar el precio que aparece al pesarlo"): `pedirCantidad` con precio conocido muestra `#aModo`
 "Por precio" (`[data-md=pre]`, por defecto: `#aMonto` = lo que marca la pesa → `kgDesdeMonto(monto, pre)` busca los kilos con 3 decimales que dan justo ese monto, o el más cercano)
 / "Por peso" (`[data-md=kg]`, `#aCant` como antes); se recuerda en `pos.kgmodo.v1`. `#aSub` muestra "0,166 kg · $1.494". Prueba: en `pruebaPC` (tests/pos).
+Redondeo del efectivo (Caja 1.50, Ley 20.956, pedido del usuario, 2026-12-23: "¿cómo doy el vuelto de 1 peso?"): en efectivo se paga al múltiplo de $10 más cercano
+(1 a 5 baja, 6 a 9 sube); débito, crédito, transferencia y fiado exactos. La venta y la boleta quedan con el total exacto. `redondeoEfectivo(t)` (= `pos_redondeo` en pos.sql);
+el cobro muestra `#cRed` "En efectivo se paga $X (redondeo ±$N)", Exacto/billetes/vuelto/Confirmar usan `paga()`; la venta lleva `redondeo` (la base lo vuelve a calcular y lo guarda
+en `ventas.redondeo`, −5..+4; sin la clave = app antigua, 0). `pos_caja_datos.efectivo` = sum(total + redondeo) (también las anuladas de otro turno) y da `redondeo`; `efectivoEnCaja`
+suma el de la cola. Ticket: "Redondeo efectivo" y "Total pagado"; comprobante `.comp-red`. Ejemplo en `demo_cargar`. Pruebas: `pruebaTicket` (tests/pos) y tests/sql escenario "redondeo".
 Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito, F3 crédito, F4 transferencia. En la venta o el Inicio
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas
