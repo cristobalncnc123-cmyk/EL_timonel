@@ -547,3 +547,7 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
 - No borres ni cambies los `debug.keystore`. No guardes secretos (contraseña del negocio, `service_role`).
 - Después de cualquier cambio: corre todas las suites de pruebas y agrega pruebas nuevas.
 - Entrega: commit y push (compila el APK); dile al usuario dónde descargarlo y si debe hacer algo en Supabase.
+- **Avance (`avance.json`, pedido del usuario, 2026-12-24)**: lo lee el widget "Avance El Timonel" de su celular desde main. En el mismo commit
+  de cada entrega: si terminaste un punto, pásalo de `pendientes` a `hechos` (mismo texto, sin borrarlo); si el usuario pide o acuerda algo que
+  queda para después, agrégalo a `pendientes` (lo más próximo primero); pon la fecha en `actualizado`. Textos de máximo 28 letras, sin repetir,
+  sin datos de clientes ni claves (el repositorio es público). Solo puntos grandes, no cada arreglo. Debe seguir siendo JSON válido.
