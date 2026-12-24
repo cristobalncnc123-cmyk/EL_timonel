@@ -1,10 +1,10 @@
 {
   "actualizado": "2026-12-24",
   "pendientes": [
-    "Certificado digital del SII",
-    "Certificación con el SII",
+    "Certificado digital",
+    "Certificar con el SII",
     "Nota de crédito parcial",
-    "Folios del SII automáticos",
+    "Pedir folios al SII",
     "Factura electrónica",
     "Guía electrónica"
   ],
@@ -14,9 +14,9 @@
     "App de Inventario",
     "Programas para Windows",
     "PIN y seguridad",
-    "Boleta SII programada",
+    "Boleta en la Caja",
     "Panel de clientes",
-    "Página de presentación",
+    "Sitio web",
     "Demo pública"
   ]
 }
