@@ -551,3 +551,12 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   de cada entrega: si terminaste un punto, pásalo de `pendientes` a `hechos` (mismo texto, sin borrarlo); si el usuario pide o acuerda algo que
   queda para después, agrégalo a `pendientes` (lo más próximo primero); pon la fecha en `actualizado`. Textos de máximo 28 letras (palabras de hasta 11), sin repetir,
   sin datos de clientes ni claves (el repositorio es público). Solo puntos grandes, no cada arreglo. Debe seguir siendo JSON válido.
+
+## Pendiente: Capi, ayudante en la app (acordado con el usuario, 2026-12-25; sin empezar)
+- Capi es la mascota de El Timonel: personaje original estilo anime chibi, pelo índigo, uniforme de marino y el timón con la T en la gorra.
+  Las imágenes las tiene el usuario (stickers PNG/WebP); pedirle las versiones sin texto antes de empezar.
+- Etapa 1 (sin IA, funciona sin internet): botón flotante que abre un panel con ayuda de cada pantalla y avisos según lo que pasa (ej. stock bajo).
+  Revisar antes la guía de primeros pasos que ya existe (`pos.guia.v1`) para no duplicarla.
+- Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
+- Reglas propuestas: en la pantalla de venta va chico y nunca tapa el total ni Cobrar; se puede silenciar en Ajustes; solo consulta
+  (no cambia precios ni stock) y respeta los permisos de cada usuario.
