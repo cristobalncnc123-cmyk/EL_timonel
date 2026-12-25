@@ -61,6 +61,7 @@ guias/sw.js          trabajador de Guías web: abre sin internet (igual que pos/
 herramientas/importar_guias_planilla.py  pasa la planilla antigua de guías a SQL (los datos NO van al repo)
 herramientas/iconos.py  dibuja los íconos (timón + nombre; Caja #4f46e5, Guías #0f766e, Inventario #c2410c):
                      python3 herramientas/iconos.py apps/pos/assets caja  (o apps/guias/assets guias)
+marca/capi/          Capi, la mascota (la dibuja `python3 herramientas/capi.py`; poses nuevas en su lista S). No editar los archivos a mano: cambiar el script
 tests/guias/         pruebas de Guías en Chromium con Supabase simulado (node tests/guias/probar.js)
 tests/sql/           pruebas del SQL en PostgreSQL local (python3 tests/sql/probar.py;
                      si PostgreSQL corre en otro puerto: PGUSER/PGHOST/PGPORT)
@@ -554,7 +555,9 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
 
 ## Pendiente: Capi, ayudante en la app (acordado con el usuario, 2026-12-25; sin empezar)
 - Capi es la mascota de El Timonel: personaje original estilo anime chibi, pelo índigo, uniforme de marino y el timón con la T en la gorra.
-  Las imágenes las tiene el usuario (stickers PNG/WebP); pedirle las versiones sin texto antes de empezar.
+  Imágenes en `marca/capi/` (ver `vista-previa.png`): `avatar.svg|webp` (cara en círculo, para el botón flotante), `sin-texto/` (10 poses, SVG sin borde
+  y WebP con borde blanco, para usar en las apps) y `stickers/` (con texto, para WhatsApp). Sugeridas: `hola-soy-capi` bienvenida, `revisando` pantallas vacías,
+  `resuelto` todo salió bien, `ayuda` ayuda. Las apps van sin internet y el APK solo copia su carpeta: copiar lo que se use dentro de pos/ y guias/.
 - Etapa 1 (sin IA, funciona sin internet): botón flotante que abre un panel con ayuda de cada pantalla y avisos según lo que pasa (ej. stock bajo).
   Revisar antes la guía de primeros pasos que ya existe (`pos.guia.v1`) para no duplicarla.
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
