@@ -91,6 +91,11 @@ async function sinDesborde(page, nombre) {
     ok(imgs.every((i) => i.w && i.h) && imgs.filter((i) => !i.hero).every((i) => i.alt && i.alt.length > 5), 'presentación: cada foto tiene tamaño y descripción');
     const zooms = await page.$$eval('[data-zoom]', (l) => l.map((b) => b.dataset.zoom));
     ok(zooms.length >= 16 && ['caja', 'guias', 'inv'].every((a) => zooms.some((z) => z.includes(a + '-'))) && zooms.every((z) => fs.existsSync(path.join(RAIZ, 'presentacion', z))), 'presentación: galería de las 3 apps');
+    // Capi en la presentación (pedido del usuario, 2026-12-26)
+    const capi = await page.evaluate(() => ({ nav: !!document.querySelector('nav a[href="#capi"]'), h2: (document.querySelector('#capi h2') || {}).textContent || '',
+      puntos: document.querySelectorAll('#capi .capi-hace .punto').length, zooms: [...document.querySelectorAll('#capi [data-zoom]')].map(b => b.dataset.zoom) }));
+    ok(capi.nav && capi.h2.includes('Capi') && capi.puntos === 6 && capi.zooms.length === 3 && capi.zooms.every(z => z.includes('capi-')) && fs.existsSync(path.join(RAIZ, 'presentacion', 'img', 'capi-hola.webp')),
+      'presentación: sección de Capi con su imagen, lo que hace y 3 fotos (' + capi.zooms.join(', ') + ')');
     await page.click('[data-zoom="img/guias-pdf.jpg"]');
     ok(await page.isVisible('#zoom') && (await page.getAttribute('#zoom img', 'src')) === 'img/guias-pdf.jpg' && /PDF/.test(await page.textContent('#zoom p')), 'presentación: tocar una foto la abre en grande');
     await page.click('#zoom'); ok(!(await page.isVisible('#zoom')), 'presentación: se cierra tocando');

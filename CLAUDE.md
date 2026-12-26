@@ -37,6 +37,8 @@ presentacion/        página pública para vender las apps (https://cristobalncn
                      por app, `[data-zoom]` abre la foto en grande en `#zoom`). Las fotos de presentacion/img/ las saca
                      `node herramientas/capturas/correr.js caja|guias|inventario [repo inventario]` (Supabase simulado de las pruebas + datos de
                      "Almacén Demo" en herramientas/capturas/<app>.js; JPEG, PC 1600 px, celular 780 px). Si cambias una pantalla, vuelve a sacarlas.
+                     Capi (pedido del usuario, 2026-12-26): sección `#capi` (nav "Capi", imagen `img/capi-hola.webp` = marca/capi/sin-texto/hola-soy-capi.webp, 6 `.punto` en `.capi-hace`
+                     y fotos capi-pc-datos, capi-cel-explica, capi-cel-consejo que saca `correr.js caja`). Si Capi aprende algo grande, súmalo ahí.
 descargar/           página corta para bajar e instalar el APK nuevo (?app=caja|guias); la abre el aviso de versión nueva
 ayuda/               instrucciones para clientes nuevos (16 pasos con índice). iPhone/iPad (#iphone): Caja y Guías desde Safari →
                      "Agregar a pantalla de inicio" (pos/ y guias/ tienen icono-180.png como apple-touch-icon); Inventario solo Android

@@ -26,11 +26,12 @@ function servidorDemo() {
     .forEach((v, i) => S.ventas.push(venta('v' + i, v[0], v[1], v[2], v[3])));
   return S;
 }
-async function entrar(browser, op) {
+async function entrar(browser, op, antes) {
   const S = servidorDemo();
   const ctx = await browser.newContext(op); const page = await ctx.newPage();
   page.on('pageerror', e => console.log('error en la página: ' + e.message));
   await conectar(page, S);
+  if (antes) await page.addInitScript(antes);
   await page.route(SB + '/rest/v1/rpc/pos_informe', route => {
     const p = JSON.parse(route.request().postData() || '{}').p || {};
     const d0 = new Date(p.desde + 'T12:00:00'), d1 = new Date(p.hasta + 'T12:00:00'), dias = Math.round((d1 - d0) / 864e5) + 1, pd = [];
@@ -93,6 +94,24 @@ async function carro(page) {
     const dev = await page.evaluate(() => { const m = document.getElementById('kCuadre').textContent.match(/debería haber \$([\d.]+)/); return m ? Number(m[1].replace(/\./g, '')) : 0; });
     await page.fill('#kCont', String(dev)); await page.fill('#kDeja', '30000'); await page.evaluate(() => document.getElementById('kCuadre').scrollIntoView({ block: 'center' }));
     await sacar(page, 'caja-cel-cierre');
+    await ctx.close();
+    // 4. Capi (pedido del usuario, 2026-12-26: "agregar a Capi en la presentación")
+    const capiPreg = async (pg, q) => { await pg.fill('#capiQ', q); await pg.press('#capiQ', 'Enter'); await pg.waitForSelector('#capiResp .capi-r');
+      await pg.waitForFunction(() => !document.querySelector('#capiResp .capi-pens'), null, { timeout: 8000 }).catch(() => {}); await pg.evaluate(() => { document.activeElement.blur(); document.getElementById('capiPanel').scrollTop = 0; }); };
+    ({ ctx, page } = await entrar(browser, PC, () => { localStorage.setItem('pos.capi.v1', JSON.stringify({ hola: 1 })); localStorage.setItem('pos.guia.v1', JSON.stringify({ oculto: 1 })); }));
+    await page.evaluate(() => { pantalla('pInicio'); pintarInicio(); });
+    await page.click('#capiBot'); await page.waitForSelector('#capiQ'); await capiPreg(page, '¿Cuánto vendí hoy?');
+    await page.evaluate(() => document.getElementById('capiResp').scrollIntoView({ block: 'start' }));
+    await sacar(page, 'capi-pc-datos');
+    await ctx.close();
+    ({ ctx, page } = await entrar(browser, CEL, () => { localStorage.setItem('pos.capi.v1', JSON.stringify({ hola: 1 })); localStorage.setItem('pos.guia.v1', JSON.stringify({ oculto: 1 })); }));
+    await page.evaluate(() => { pantalla('pInicio'); pintarInicio(); });
+    await page.click('#capiBot'); await page.waitForSelector('#capiQ'); await capiPreg(page, 'para ke sirben los botones rapidos');
+    await page.evaluate(() => document.getElementById('capiResp').scrollIntoView({ block: 'start' }));
+    await sacar(page, 'capi-cel-explica');
+    await page.evaluate(() => capiCerrar());
+    await page.evaluate(() => { window.__capiSinAvisos = 0; capiGuardar({ consD: '', cons: [] }); capiAvisoAlEntrar(''); capiAvisoMostrar([{ k: 'consejo', tx: CAPI_CONSEJOS[1].tx, consejo: CAPI_CONSEJOS[1] }]); });
+    await sacar(page, 'capi-cel-consejo');
     await ctx.close();
   } catch (e) { console.log('ERROR ' + (e.stack || e)); process.exitCode = 1; }
   await browser.close();

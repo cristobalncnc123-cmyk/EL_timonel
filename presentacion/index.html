@@ -112,6 +112,15 @@ figcaption{font-size:.88em;color:var(--suave);margin-top:8px;text-align:center}
 .hoja img{display:block;width:100%;height:auto}
 .datos-demo{font-size:.85em;color:var(--suave);margin:26px 0 0}
 
+/* Capi, el ayudante */
+#capi{background:linear-gradient(180deg,#eef0ff 0%,var(--fondo) 100%)}
+.capi-cab{display:grid;grid-template-columns:1fr;gap:20px;align-items:center;margin-bottom:30px}
+@media (min-width:760px){.capi-cab{grid-template-columns:200px 1fr}}
+.capi-cab img{width:200px;max-width:52vw;height:auto;justify-self:center;filter:drop-shadow(0 10px 22px rgba(20,33,61,.18))}
+.capi-cab .bajada{margin-bottom:0}
+.capi-hace{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin:0 0 34px}
+.capi-hace .punto{background:var(--papel);border:1px solid var(--linea);border-radius:14px;padding:16px}
+.capi-hace i{font-style:normal;color:var(--suave)}
 /* Foto en grande */
 #zoom{border:0;padding:0;background:transparent;max-width:min(96vw,1400px);max-height:94vh}
 #zoom::backdrop{background:rgba(10,15,30,.86)}
@@ -125,7 +134,7 @@ figcaption{font-size:.88em;color:var(--suave);margin-top:8px;text-align:center}
 <header class="barra">
   <div class="ancho">
     <a class="marca" href="#"><svg viewBox="0 0 64 64" aria-hidden="true"><g fill="none" stroke="#f2b134" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4.5"/><path d="M32 7v10M32 47v10M7 32h10M47 32h10M14.3 14.3l7.1 7.1M42.6 42.6l7.1 7.1M49.7 14.3l-7.1 7.1M21.4 42.6l-7.1 7.1"/></g></svg>El Timonel</a>
-    <nav><a class="op" href="#apps">Las apps</a><a class="op" href="#ver">Así se ven</a><a class="op" href="#demo">Demo</a><a class="op" href="#descargas">Descargas</a><a href="../ayuda/">Instrucciones</a><a href="#cotizar">Cotizar</a></nav>
+    <nav><a class="op" href="#apps">Las apps</a><a class="op" href="#ver">Así se ven</a><a class="op" href="#capi">Capi</a><a class="op" href="#demo">Demo</a><a class="op" href="#descargas">Descargas</a><a href="../ayuda/">Instrucciones</a><a href="#cotizar">Cotizar</a></nav>
   </div>
 </header>
 
@@ -137,7 +146,7 @@ figcaption{font-size:.88em;color:var(--suave);margin-top:8px;text-align:center}
       <a class="btn pri" href="#cotizar">Pide tu cotización</a>
       <a class="btn sec" href="#demo">▶ Probar la demo</a>
     </div>
-    <div class="chips"><span>📱 Android</span><span>🍎 iPhone (Safari)</span><span>💻 Windows</span><span>🌐 Navegador</span><span>📶 Funciona sin internet</span><span>👥 Varios usuarios con PIN</span></div>
+    <div class="chips"><span>📱 Android</span><span>🍎 iPhone (Safari)</span><span>💻 Windows</span><span>🌐 Navegador</span><span>📶 Funciona sin internet</span><span>👥 Varios usuarios con PIN</span><span>⚓ Con Capi, tu ayudante</span></div>
   </div>
     <div class="escena" aria-hidden="true">
       <div class="pc"><img src="img/caja-pc-venta.jpg" width="1600" height="1000" alt=""></div>
@@ -231,6 +240,30 @@ figcaption{font-size:.88em;color:var(--suave);margin-top:8px;text-align:center}
       </div>
     </div>
     <p class="datos-demo">Los nombres, precios y montos de las fotos son de un negocio de ejemplo.</p>
+  </div>
+</section>
+
+<section id="capi">
+  <div class="ancho">
+    <div class="capi-cab">
+      <img src="img/capi-hola.webp" width="512" height="512" loading="lazy" alt="Capi, el ayudante de El Timonel, saludando con su gorra de marino">
+      <div>
+        <h2>Conoce a Capi, tu ayudante</h2>
+        <p class="bajada">Capi viene en las tres apps. Te explica cada pantalla, responde tus preguntas y te avisa lo importante, para que cualquiera de tu equipo aprenda a usarlas sin llamar a nadie. Funciona también sin internet.</p>
+      </div>
+    </div>
+    <div class="capi-hace">
+      <div class="punto"><div class="ic">💬</div><div><h3>Responde tus preguntas</h3><p><i>«¿Cuánto cuesta la leche?»</i>, <i>«vuelto de 14.440 con 20.000»</i> o <i>«¿quién me debe?»</i>. Entiende aunque escribas con faltas.</p></div></div>
+      <div class="punto"><div class="ic">📊</div><div><h3>Te da los datos del día</h3><p>Cuánto vendiste hoy, si cuadró la caja, qué entró a bodega o qué falta pedir.</p></div></div>
+      <div class="punto"><div class="ic">🧭</div><div><h3>Te guía paso a paso</h3><p>Marca dónde tocar para hacer una venta, el cierre de caja, una guía o el ingreso de mercadería.</p></div></div>
+      <div class="punto"><div class="ic">❓</div><div><h3>Explica cada botón</h3><p>Pregúntale <i>«¿para qué sirven los botones rápidos?»</i> y te dice para qué es, cómo se usa y dónde está.</p></div></div>
+      <div class="punto"><div class="ic">🔔</div><div><h3>Te avisa lo importante</h3><p>Al entrar: un cierre que no cuadró, consignaciones atrasadas o productos por vencer. Y los días tranquilos, un consejo.</p></div></div>
+      <div class="punto"><div class="ic">🤝</div><div><h3>Te ofrece ayuda</h3><p>Si alguien se demora en una pantalla, Capi pregunta <i>«¿Te ayudo?»</i> sin interrumpir. Se puede silenciar cuando quieras.</p></div></div>
+    </div>
+    <div class="galeria">
+      <div class="grande"><figure><button type="button" data-zoom="img/capi-pc-datos.jpg" aria-label="Ver en grande: Capi responde cuánto se vendió hoy"><div class="marco"><img src="img/capi-pc-datos.jpg" width="1600" height="1000" loading="lazy" alt="Capi responde cuánto se vendió hoy, por forma de pago"></div></button><figcaption>«¿Cuánto vendí hoy?»: el total del día por forma de pago</figcaption></figure></div>
+      <div class="cels"><figure><button type="button" data-zoom="img/capi-cel-explica.jpg" aria-label="Ver en grande: Capi explica para qué sirven los botones rápidos"><div class="cel"><img src="img/capi-cel-explica.jpg" width="780" height="1688" loading="lazy" alt="Capi explica para qué sirven los botones rápidos, aunque la pregunta tenga faltas"></div></button><figcaption>Explica cada botón, aunque escribas con faltas</figcaption></figure><figure><button type="button" data-zoom="img/capi-cel-consejo.jpg" aria-label="Ver en grande: Consejo de Capi al entrar"><div class="cel"><img src="img/capi-cel-consejo.jpg" width="780" height="1688" loading="lazy" alt="Consejo de Capi al entrar a la app"></div></button><figcaption>Avisos y consejos al entrar, sin interrumpir</figcaption></figure></div>
+    </div>
   </div>
 </section>
 
