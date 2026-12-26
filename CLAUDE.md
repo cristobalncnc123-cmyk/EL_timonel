@@ -654,5 +654,10 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   `capiCallar()` (cerrar Capi, nueva respuesta, dejar la guía, app oculta). Mientras habla, `.capi-cara.hablando` y el botón `.capi-oir` dice "Callar". Nunca habla solo: botón "Escuchar"
   en cada respuesta y, si se activa, cada paso de las guías (`capiGuiaPaso`; parlante `[data-cg=voz]` en la tarjeta). Menú → Este equipo `#mCapiVoz` → `abrirCapiVoz` (`#cvGuia`,
   `#cvVel [data-v]` lenta/normal/rapida, `#cvVoz` si hay varias voces, `#cvProbar`). `pos.capi.v1.voz` = {guia, vel, voz}. Prueba: `pruebaCapiVoz` (voz simulada y complemento simulado;
-  fotos capi-16-voz, capi-17-ajustes, capi-18-guia-voz). La voz real no se puede oír aquí: la prueba el usuario. Para llevarlo a Guías / Inventario: agregar la app a `APPS_VIVO` y copiar el bloque.
+  fotos capi-16-voz, capi-17-ajustes, capi-18-guia-voz). La voz real no se puede oír aquí: la prueba el usuario.
+  Guías 1.34 e Inventario (pedido del usuario, 2026-12-26: "llévalo a Guías y al Inventario"): **bloque común idéntico en las tres** (desde "Capi habla (Caja 1.60, Guías 1.34 e Inventario"
+  hasta el fin de `abrirCapiVoz`; si cambias uno, cambia los otros). `APPS_VIVO` = pos, guias y ../inventario/www (o `INVENTARIO=/ruta`; si no está, se salta). Guías: Menú → Este equipo
+  `#mCapiVoz`, `guias.capi.v1.voz`, apps/guias/package.json y guias.yml con el complemento y `<queries>`. Inventario: Ajustes → tile `__capivoz`, ventana `#ovCapiVoz` (ahí `ventana`,
+  `cerrarVentana`, `ico` y `nativo` son adaptadores de pocas líneas antes del bloque), `inventario.capi.v1.voz`, su package.json y build.yml. Pruebas: `pruebaCapiVoz` en tests/guias
+  (foto capi-5-voz) y en el Inventario (fotos capi-8-voz, capi-9-ajustes-voz).
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).

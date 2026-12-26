@@ -118,12 +118,14 @@ def vivo():
     a = a.replace(ab, f'<g class="cv-oa">{ab}</g><g class="cv-oc">{ce}</g>', 1)
     a = a.replace(MO['sonrisa'], f'<g class="cv-bs">{MO["sonrisa"]}</g><g class="cv-bo">{MO["o"]}</g><g class="cv-bg" transform="translate(256 214) scale(.8) translate(-256 -214)">{MO["grande"]}</g>', 1)
     return suelto('vivo', f'<style>{VIVO_CSS}</style>' + a, '108 2 296 296').replace('id="cara"', 'id="cara-vivo"').replace('url(#cara)', 'url(#cara-vivo)').replace('<svg ', '<svg class="capi-vivo" ', 1)
-# lo guarda en marca/capi/vivo.svg y lo pone dentro de cada app (entre <!--capi-vivo--> y <!--/capi-vivo-->): así funciona sin internet y sin pedir otro archivo
-APPS_VIVO = ('pos/index.html',)
+# lo guarda en marca/capi/vivo.svg y lo pone dentro de cada app (el Inventario: su repositorio junto a este o INVENTARIO=/ruta) (entre <!--capi-vivo--> y <!--/capi-vivo-->): así funciona sin internet y sin pedir otro archivo
+APPS_VIVO = ('pos/index.html', 'guias/index.html', os.environ.get('INVENTARIO', '../inventario') + '/www/index.html')
 def poner_vivo():
     v = vivo(); open(f'{SALE}/vivo.svg', 'w').write(v)
     for a in APPS_VIVO:
-        r = os.path.join(SALE, '..', '..', a); h = open(r).read(); i, j = h.find('<!--capi-vivo-->'), h.find('<!--/capi-vivo-->')
+        r = os.path.join(SALE, '..', '..', a)
+        if not os.path.exists(r): print('No está', a, '(el Inventario es otro repositorio: INVENTARIO=/ruta)'); continue
+        h = open(r).read(); i, j = h.find('<!--capi-vivo-->'), h.find('<!--/capi-vivo-->')
         if i < 0 or j < i: raise SystemExit('Falta <!--capi-vivo--> en ' + a)
         open(r, 'w').write(h[:i] + '<!--capi-vivo--><template id="capiVivo">' + v + '</template>' + h[j:])
 if __name__ == '__main__' and os.environ.get('SOLO') == 'vivo':

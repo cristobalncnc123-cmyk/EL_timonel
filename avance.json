@@ -1,7 +1,6 @@
 {
   "actualizado": "2026-12-26",
   "pendientes": [
-    "Voz de Capi en Guías e Inv",
     "Certificado digital",
     "Certificar con el SII",
     "Nota de crédito parcial",
@@ -20,6 +19,7 @@
     "Sitio web",
     "Demo pública",
     "Capi, ayudante en la app",
-    "Lo habitual de cada cliente"
+    "Lo habitual de cada cliente",
+    "Capi con voz y animación"
   ]
 }

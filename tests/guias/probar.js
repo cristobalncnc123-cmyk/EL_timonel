@@ -1644,6 +1644,70 @@ async function pruebaHabituales(browser) {
   await ctx.close();
 }
 // Capi entiende las fechas: guías de otros días (pedido del usuario, 2026-12-26)
+async function pruebaCapiVoz(browser) {
+  // Voz del navegador simulada (igual que tests/pos): anota lo que dice y sigue "hablando" hasta __vozFin() o cancel()
+  const vozSim = () => { window.__dichos = []; let actual = null;
+    window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+    const voces = [{ name: 'Google español de Estados Unidos', lang: 'es-US' }, { name: 'Google español', lang: 'es-ES' }, { name: 'Samantha', lang: 'en-US' }];
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { getVoices: () => voces, addEventListener() {}, speak(u) { actual = u; window.__dichos.push({ text: u.text, rate: u.rate, voz: u.voice && u.voice.name }); },
+      cancel() { if (actual) { const u = actual; actual = null; u.onend && u.onend(); } } } });
+    window.__vozFin = () => { if (actual) { const u = actual; actual = null; u.onend(); } }; };
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { localStorage.setItem('guias.capi.v1', JSON.stringify({ hola: 1 })); });
+  await page.addInitScript(vozSim);
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.evaluate(() => irA('inicio'));
+  await page.waitForSelector('#capiBot .capi-cara svg.capi-vivo');
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector('#capiBot .cv-oa')).animationName === 'cvPa'), 'capi voz: Capi animado en el botón (parpadea)');
+  ok((await page.evaluate(() => capiTextoVoz('<b>Total:</b> $12.500 💵 · N° 15'))) === 'Total: 12.500 pesos número 15', 'capi voz: mismo texto para la voz que la Caja');
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  await page.fill('#capiQ', '¿qué es una consignación?'); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-oir');
+  ok((await page.evaluate(() => window.__dichos.length)) === 0 && await page.isVisible('#capiResp .capi-r .capi-cara'), 'capi voz: la respuesta con Capi animado y sin hablar sola');
+  await page.click('#capiResp .capi-oir');
+  const d1 = await page.evaluate(() => window.__dichos[0]);
+  ok(d1 && /consignaci/i.test(d1.text) && !/</.test(d1.text) && d1.voz === 'Google español de Estados Unidos', 'capi voz: "Escuchar" lee la respuesta en español (' + (d1 && d1.text.slice(0, 60)) + ')');
+  ok(await page.evaluate(() => document.querySelector('#capiResp .capi-cara').classList.contains('hablando') && document.querySelector('#capiResp .capi-oir span').textContent === 'Callar'), 'capi voz: mueve la boca y el botón dice Callar');
+  await foto(page, 'capi-5-voz');
+  await page.evaluate(() => window.__vozFin());
+  ok(await page.evaluate(() => !document.querySelector('.capi-cara.hablando')), 'capi voz: al terminar cierra la boca');
+  await page.keyboard.press('Escape');
+  // Ajustes
+  await page.click('#hMenu'); await page.click('#mCapiVoz'); await page.waitForSelector('#cvVel');
+  ok((await page.$$eval('#cvVoz option', o => o.length)) === 2, 'capi voz: Menú → Voz de Capi con las voces en español');
+  await page.click('#cvVel [data-v="rapida"]'); await page.check('#cvGuia'); await page.click('#cvProbar');
+  ok((await page.evaluate(() => window.__dichos.slice(-1)[0].rate)) === 1.25, 'capi voz: "Probar la voz" con la velocidad elegida');
+  const cfg = await page.evaluate(() => JSON.parse(localStorage.getItem('guias.capi.v1')));
+  ok(cfg.voz && cfg.voz.guia === true && cfg.voz.vel === 'rapida' && cfg.hola === 1, 'capi voz: se guarda en guias.capi.v1 sin perder lo demás');
+  await page.evaluate(() => cerrarVentana());
+  // Guía leída en voz alta
+  await page.evaluate(() => capiGuiaIniciar('guia'));
+  await page.waitForSelector('#capiGuia:not(.oculto) .capi-gvoz.on');
+  ok((await page.evaluate(() => window.__dichos.slice(-1)[0].text)).startsWith('¿Es despacho'), 'capi voz: lee el paso de la guía');
+  await page.click('#capiGuia [data-cg="voz"]');
+  ok(await page.evaluate(() => !capiHabla && !capiVozCfg().guia), 'capi voz: el parlante de la guía lo apaga');
+  await page.click('#capiGuia [data-cg="fin"]');
+  ok(errores.length === 0, 'capi voz: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+  await ctx.close();
+  // APK: voz de Android
+  const ctx2 = await browser.newContext({ viewport: { width: 400, height: 820 }, isMobile: true, hasTouch: true });
+  const p2 = await ctx2.newPage(); const err2 = [];
+  p2.on('pageerror', e => err2.push(e.message));
+  await p2.addInitScript(() => { localStorage.setItem('guias.capi.v1', JSON.stringify({ hola: 1 })); window.__tts = [];
+    window.Capacitor = { isNativePlatform: () => true, Plugins: { TextToSpeech: {
+      isLanguageSupported: ({ lang }) => Promise.resolve({ supported: lang === 'es-CL' }),
+      speak: o => { window.__tts.push(o); return Promise.resolve(); }, stop: () => Promise.resolve() } } }; });
+  await conectar(p2, S); await p2.goto(URL_APP); await ingresar(p2); await pin(p2, 'Cristobal', '1234');
+  await p2.evaluate(() => irA('inicio'));
+  await p2.click('#capiBot'); await p2.waitForSelector('#capiQ');
+  await p2.fill('#capiQ', '¿qué es una consignación?'); await p2.press('#capiQ', 'Enter'); await p2.waitForSelector('#capiResp .capi-oir');
+  await p2.click('#capiResp .capi-oir'); await p2.waitForFunction(() => window.__tts.length > 0);
+  ok((await p2.evaluate(() => window.__tts[0].lang)) === 'es-CL', 'capi voz APK: habla con la voz de Android (es-CL)');
+  ok(err2.length === 0, 'capi voz APK: sin errores' + (err2.length ? ' (' + err2.join(' | ') + ')' : ''));
+  await ctx2.close();
+}
 async function pruebaCapiFechas(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
@@ -1966,6 +2030,7 @@ async function pruebaVersion(browser) {
     await pruebaCapiAprende(browser);
     await pruebaHabituales(browser);
     await pruebaCapiFechas(browser);
+    await pruebaCapiVoz(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');

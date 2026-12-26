@@ -6460,11 +6460,11 @@ function capiChip(txt) {
 }
 
 // ---------- Guías paso a paso (Caja 1.53, pedido del usuario, 2026-12-26: "que nos siga el paso… y nos vaya ayudando paso a paso") ----------
-// ---------- Capi habla (Caja 1.60, prueba antes de llevarlo a Guías e Inventario) ----------
+// ---------- Capi habla (Caja 1.60, Guías 1.34 e Inventario; bloque común: si cambias uno, cambia los otros) ----------
 // Capi animado: <template id="capiVivo"> (lo pone herramientas/capi.py, no editarlo a mano; parpadea solo y mueve la boca con la clase "hablando").
 // capiCara() lo copia donde va; si no está, queda la imagen de siempre. Voz: en el APK el complemento TextToSpeech (voz de Android, sin internet);
 // en el navegador / Windows speechSynthesis. Habla solo cuando se toca "Escuchar" o, si se activó (Menú → Este equipo → Voz de Capi), en las guías paso a paso.
-// pos.capi.v1.voz = {guia, vel: lenta|normal|rapida, voz: nombre de la voz del navegador}.
+// *.capi.v1.voz = {guia, vel: lenta|normal|rapida, voz: nombre de la voz del navegador}.
 var capiVivo = '', capiVivoN = 0;
 function capiCargarVivo() {
   if (capiVivo) return;
@@ -6572,7 +6572,7 @@ function abrirCapiVoz() {
   if ($('cvVoz')) { $('cvVoz').value = (vs.filter(function (v) { return v.name === cfg.voz; })[0] || vs[0]).name; $('cvVoz').onchange = function () { capiVozGuardar({ voz: $('cvVoz').value }); }; }
   $('cvProbar').onclick = function () {
     if (capiHabla) return capiCallar();
-    capiHablar('¡Hola, capitán! Soy Capi. Así sueno cuando te ayudo. Por ejemplo: el total es $12.500 y el vuelto, $7.500.', null, null);
+    capiHablar('¡Hola, capitán! Soy Capi. Así sueno cuando te ayudo. Por ejemplo: el total es $12.500.', null, null);
   };
   pintar();
 }
