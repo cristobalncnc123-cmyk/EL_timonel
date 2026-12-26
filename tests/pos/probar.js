@@ -3498,6 +3498,63 @@ async function pruebaCapi(browser) {
 
 // Pregúntale a Capi (Caja 1.52): vuelto con billetes y redondeo, lo más vendido, precio y stock (también escaneando), etiquetas, temas de ayuda,
 // permisos, y que Enter en la pregunta no confirme el cobro.
+// Capi aprende lo que no sabe y da un consejo del día (Caja 1.58, pedido del usuario, 2026-12-26)
+async function pruebaCapiAprende(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { window.__capiConAvisos = 1; if (!localStorage.getItem('pos.capi.v1')) localStorage.setItem('pos.capi.v1', JSON.stringify({ hola: 1 })); });
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  const entrar = async (nom, clave) => { await page.click('#pinUsuarios button:has-text("' + nom + '")'); for (const d of clave) await page.click('#pinTeclas button[data-k="' + d + '"]');
+    await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)'); };
+  const salir = async () => page.evaluate(() => { capiCerrar(); capiAvisoCerrar(); usuario = null; localStorage.removeItem(K.usr); mostrarPin(); });
+  // un vendedor sin avisos: el consejo del día, en el globo y sin tomar el foco
+  await entrar('Ana', '5555');
+  await page.waitForSelector('#capiAviso:not(.oculto)', { timeout: 15000 }).catch(() => {});
+  let av = await texto(page, '#capiAviso');
+  ok(av.includes('Consejo de Capi') && await page.isVisible('#capiAviso button:has-text("No más consejos")'), 'capi consejo: sin avisos, al entrar da un consejo del día (' + av.slice(0, 90) + ')');
+  ok(!av.includes('botón rápido') && !av.includes('Promociones'), 'capi consejo: al vendedor no le da consejos de administrador');
+  await foto(page, 'capi-13-consejo');
+  const primero = await page.evaluate(() => capiEst().cons[0]);
+  await salir(); await entrar('Ana', '5555'); await page.waitForTimeout(2500);
+  ok(await page.isHidden('#capiAviso'), 'capi consejo: uno solo al día');
+  await page.evaluate(() => capiGuardar({ consD: '' })); await salir(); await entrar('Ana', '5555');
+  await page.waitForSelector('#capiAviso:not(.oculto)', { timeout: 15000 }).catch(() => {});
+  ok((await page.evaluate(() => capiEst().cons)).length === 2 && (await page.evaluate(() => capiEst().cons[1])) !== primero, 'capi consejo: al otro día, otro consejo distinto');
+  await page.click('#capiAviso button:has-text("No más consejos")');
+  ok(await page.evaluate(() => capiEst().sinCons === 1) && await page.isHidden('#capiAviso'), 'capi consejo: "No más consejos" los apaga');
+  await page.evaluate(() => capiGuardar({ consD: '' })); await salir(); await entrar('Ana', '5555'); await page.waitForTimeout(2500);
+  ok(await page.isHidden('#capiAviso'), 'capi consejo: apagados no salen al entrar');
+  const preguntar = async q => { await page.fill('#capiQ', q); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-r'); return texto(page, '#capiResp .capi-r'); };
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  let r = await preguntar('dame un consejo');
+  ok(r.includes('💡') && await page.isVisible('#capiResp button:has-text("Volver a darme consejos")'), 'capi consejo: "dame un consejo" da uno y ofrece volver a activarlos');
+  // lo que no sabe: lo anota
+  r = await preguntar('cuando llega el camion del gas');
+  ok(r.includes('Todavía no sé') && r.includes('La anoté'), 'capi aprende: lo que no sabe lo anota');
+  await preguntar('cuando llega el camion del gas'); await preguntar('se puede pagar con cheque'); await preguntar('quien gano el partido');
+  const nose = await page.evaluate(() => capiEst().nose);
+  ok(nose.length === 3 && nose.find(x => x.q.includes('camion')).n === 2, 'capi aprende: sin repetir, cuenta las veces');
+  r = await preguntar('que no sabes');
+  ok(r.includes('administrador') && !(await page.isVisible('#capiResp a[data-capi-nose]')), 'capi aprende: el vendedor no ve la lista');
+  // el administrador: aviso en el panel, la lista y WhatsApp a soporte
+  await salir(); await entrar('Cristobal', '1234');
+  ok(await page.evaluate(() => capiAvisos().some(a => a.tx.includes('3 preguntas</b> que no supe'))), 'capi aprende: el administrador ve el aviso de las preguntas sin respuesta');
+  await page.evaluate(() => capiAvisoCerrar()); await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  r = await preguntar('¿ke no sabes?');
+  const href = await page.getAttribute('#capiResp a[data-capi-nose]', 'href');
+  ok(r.includes('no supe responder') && r.includes('cheque') && r.includes('2 veces'), 'capi aprende: el administrador ve la lista (' + r.slice(0, 60) + ')');
+  ok(href.startsWith('https://wa.me/56932973931?text=') && decodeURIComponent(href).includes('se puede pagar con cheque') && decodeURIComponent(href).includes('Caja 1.'), 'capi aprende: "Mandar por WhatsApp" lleva las preguntas a soporte');
+  await foto(page, 'capi-14-no-se');
+  await page.evaluate(() => { document.querySelector('#capiResp a[data-capi-nose]').removeAttribute('href'); document.querySelector('#capiResp a[data-capi-nose]').click(); });
+  ok(await page.evaluate(() => capiNoSeNuevas().length === 0 && !capiAvisos().some(a => a.tx.includes('no supe'))), 'capi aprende: al mandarlas, el aviso se va');
+  await page.click('#capiResp button:has-text("Borrar la lista")');
+  ok(await page.evaluate(() => (capiEst().nose || []).length === 0), 'capi aprende: "Borrar la lista" la borra');
+  ok(errores.length === 0, 'capi aprende: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
 // Capi explica el programa (Caja 1.57, pedido del usuario: "que responda más preguntas del programa y su uso, por ejemplo para qué sirven los botones rápidos")
 async function pruebaCapiExplica(browser) {
   const S = nuevoServidor();
@@ -4686,7 +4743,8 @@ async function pruebaVersion(browser) {
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
         await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser);
-    await pruebaCapiExplica(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
+    await pruebaCapiExplica(browser);
+    await pruebaCapiAprende(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

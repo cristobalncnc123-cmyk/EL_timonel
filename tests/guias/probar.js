@@ -1586,6 +1586,34 @@ async function pruebaIngresoSoporte(browser) {
   await ctx.close();
 }
 
+// Capi aprende lo que no sabe y da un consejo del día (Guías 1.31)
+async function pruebaCapiAprende(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { window.__capiConAvisos = 1; if (!localStorage.getItem('guias.capi.v1')) localStorage.setItem('guias.capi.v1', JSON.stringify({ hola: 1 })); });
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Herbet', '5555');
+  await page.evaluate(() => irA('inicio'));
+  await page.waitForSelector('#capiAviso:not(.oculto)', { timeout: 15000 }).catch(() => {});
+  const av = await texto(page, '#capiAviso');
+  ok(av.includes('Consejo de Capi') && !av.includes('Datos de las guías'), 'capi consejo: al vendedor sin avisos le da un consejo (' + av.slice(0, 80) + ')');
+  const preguntar = async q => { await page.fill('#capiQ', q); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-r'); return texto(page, '#capiResp .capi-r'); };
+  await page.evaluate(() => capiAvisoCerrar()); await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  let r = await preguntar('donde compro las bolsas plasticas');
+  ok(r.includes('La anoté'), 'capi aprende: lo que no sabe lo anota');
+  r = await preguntar('dame un truco');
+  ok(r.includes('💡'), 'capi consejo: "dame un truco" da un consejo');
+  await page.evaluate(() => { capiCerrar(); usuario = null; mostrarPin(); });
+  await pin(page, 'Cristobal', '1234'); await page.evaluate(() => { irA('inicio'); capiAvisoCerrar(); });
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  r = await preguntar('que no sabes');
+  const href = await page.getAttribute('#capiResp a[data-capi-nose]', 'href');
+  ok(r.includes('bolsas plasticas') && decodeURIComponent(href).includes('Guías 1.') && href.includes('wa.me/56932973931'), 'capi aprende: el administrador ve la lista y la manda a soporte');
+  ok(errores.length === 0, 'capi aprende: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
 // Capi explica el programa (Guías 1.30, pedido del usuario: "que responda más preguntas del programa y su uso")
 async function pruebaCapiExplica(browser) {
   const S = nuevoServidor();
@@ -1845,6 +1873,7 @@ async function pruebaVersion(browser) {
     await pruebaCapi(browser);
     await pruebaCapiEntiende(browser);
     await pruebaCapiExplica(browser);
+    await pruebaCapiAprende(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');

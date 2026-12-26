@@ -618,4 +618,13 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   todas las partes como `.capi-chip [data-capi-q]`; al tocar una, Capi la explica). Cada app: `CAPI_FUNCIONES` = [{n, k, que, como?, donde, adm?, ir?, guia?}] (los nombres del Menú y el Inicio:
   si cambias un botón, cámbialo ahí) y `capiEsAdm()`. Orden en `capiResponder`: pregunta "¿para qué sirve…?" → temas → productos → nombre de una parte → lista. Pruebas: `pruebaCapiExplica`
   (tests/pos fotos capi-11-explica, capi-12-que-hay; tests/guias; Inventario foto capi-6-explica).
+- Capi aprende lo que no sabe y da un consejo del día (Caja 1.58, Guías 1.31 e Inventario, pedido del usuario, 2026-12-26). Bloque común "Capi aprende lo que no sabe" (idéntico en las tres)
+  y cambios en el bloque "Capi entiende más": una respuesta con `nada: 1` (no supo; también "¿para qué sirve…?" de algo que no existe) la anota `capiNoSeAnotar` en `*.capi.v1.nose`
+  = [{q, n, t}] (sin repetir, cuenta las veces, máx. 40, en este equipo) y dice "📝 La anoté para aprenderla". "¿Qué no sabes?" → `capiNoSe` (vendedor: lo revisa un administrador; admin:
+  la lista, `a.capi-wspb[data-capi-nose]` "Mandar por WhatsApp" a `SOPORTE.wsp` con `capiNoSeTexto` + `versionTxt()`, marca `noseEnv`; "Borrar la lista"). `capiAvisos()` (admin) avisa con 3 o más
+  sin mandar (`capiNoSeNuevas`). **Para enseñarle**: lo que llegue por WhatsApp se agrega a `CAPI_TEMAS` / `CAPI_FUNCIONES`.
+  Consejo del día: `CAPI_CONSEJOS` de cada app = [{tx, adm?, si?, b?, f?}] (cortos). En `capiAvisoAlEntrar`, si no hay avisos y `consD` no es hoy y no se apagaron (`sinCons`), el globo
+  `#capiAviso` muestra "💡 Consejo de Capi" (pose hola) con su botón y "No más consejos"; un globo por día (avisos o consejo: `consD`); rotan sin repetir hasta verlos todos (`cons`, claves
+  `capiConsejoK`). "Dame un consejo" / "un truco" → `capiConsejoResp` (con "Volver a darme consejos al entrar" si se apagaron). Pruebas: `pruebaCapiAprende` (tests/pos fotos capi-13-consejo,
+  capi-14-no-se; tests/guias; Inventario foto capi-7-consejo).
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
