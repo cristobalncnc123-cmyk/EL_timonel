@@ -590,5 +590,5 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   con `aqui` la guía empieza en la ventana ya abierta (`capiGuiaIniciar(id, desde, aqui)`, `capiGuiaContexto`) y no se pierde lo marcado o escrito. Venta: dos búsquedas seguidas sin
   resultado (`capiRevisarBusqueda`, 1,2 s después de escribir) solo hacen latir `#capiCab` (`.capi-pulso`); al abrirlo, `capiPistaHTML` "¿No encuentras un producto?". Prueba: `pruebaCapiLento`
   (foto capi-8-sugerencia).
-- Falta: lo mismo en Guías y en el Inventario (mismo diseño); `avance.json` pasa "Capi, ayudante en la app" a hechos recién con las tres.
+- Inventario (2026-12-26): Capi con pregunta, ayuda, avisos, guías (ingreso, producto, etiquetas) y "¿Te ayudo?" (ver el CLAUDE.md del repo inventario). Falta: lo mismo en Guías (mismo diseño); `avance.json` pasa "Capi, ayudante en la app" a hechos recién con las tres.
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
