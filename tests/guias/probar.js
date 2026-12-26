@@ -1586,6 +1586,37 @@ async function pruebaIngresoSoporte(browser) {
   await ctx.close();
 }
 
+// Capi explica el programa (Guías 1.30, pedido del usuario: "que responda más preguntas del programa y su uso")
+async function pruebaCapiExplica(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('guias.capi.v1', JSON.stringify({ hola: 1 })));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.evaluate(() => irA('inicio'));
+  const preguntar = async q => { await page.fill('#capiQ', q); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-r'); return texto(page, '#capiResp .capi-r'); };
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  let r = await preguntar('para que sirve la cobranza');
+  ok(r.includes('Cobranza') && r.includes('consignaciones que todavía no se pagan') && r.includes('Más de 30 días'), 'capi explica: para qué sirve la cobranza (' + r.slice(0, 60) + ')');
+  ok(await page.isVisible('#capiResp button:has-text("Abrir Cobranza")'), 'capi explica: con botón para abrirla');
+  r = await preguntar('que es el katalogo');
+  ok(r.includes('Catálogo') && r.includes('código QR'), 'capi explica: con faltas ("katalogo")');
+  r = await preguntar('donde esta la auditoria');
+  ok(r.includes('Auditoría') && r.includes('quién hizo qué'), 'capi explica: dónde está la auditoría');
+  r = await preguntar('que puedes hacer');
+  ok(r.includes('Te explico') && await page.locator('#capiResp [data-capi-q]').count() >= 20, 'capi explica: muestra todas las partes de Guías');
+  r = await preguntar('¿Quién me debe?');
+  ok(!r.includes('Te explico'), 'capi explica: las preguntas de datos siguen con datos');
+  await page.evaluate(() => { capiCerrar(); usuario = null; mostrarPin(); });
+  await pin(page, 'Herbet', '5555'); await page.evaluate(() => irA('inicio'));
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  r = await preguntar('para que sirve la auditoria');
+  ok(r.includes('lo usa un administrador') && !(await page.isVisible('#capiResp button:has-text("Abrir")')), 'capi explica: al vendedor, lo de administrador sin botón');
+  ok(errores.length === 0, 'capi explica: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
 // Capi entiende más y avisa al entrar (Guías 1.29): faltas de ortografía, datos del día (guías de hoy, quién debe) y "Capi te avisa"
 async function pruebaCapiEntiende(browser) {
   const S = nuevoServidor();
@@ -1813,6 +1844,7 @@ async function pruebaVersion(browser) {
     await pruebaRut(browser);
     await pruebaCapi(browser);
     await pruebaCapiEntiende(browser);
+    await pruebaCapiExplica(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');

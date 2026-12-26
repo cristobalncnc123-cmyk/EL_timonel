@@ -832,6 +832,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 .capi-r>img{width:2em;height:2em;border-radius:50%;flex:none}.capi-r>div{flex:1;min-width:0}
 .capi-aviso{z-index:24;width:min(19em,calc(100vw - 7em))}.capi-aviso b{display:inline;font-size:1em;margin:0}.capi-at{display:block;font-size:1.05em;margin-bottom:.1em}.capi-aviso img{width:4.2em;margin:-1.4em 0 -.2em -1em}
 .capi-mas{display:block;color:var(--mut);font-size:.84em;margin-top:.15em}.capi-pens{color:var(--mut);font-style:italic}
+.capi-donde{margin-top:.45em;color:var(--mut);font-size:.92em}.capi-fns{display:flex;flex-wrap:wrap;gap:.3em;margin-top:.45em}
 .capi-lis{margin:.3em 0 0;padding-left:1.2em}.capi-lis li{margin-bottom:.15em}
 .capi-sub{margin-top:.4em;font-weight:600}.capi-gr{font-size:1.25em;color:var(--ok)}.capi-mal{color:var(--mal)}
 .capi-rb{display:flex;flex-wrap:wrap;gap:.4em;margin-top:.5em}
@@ -1016,7 +1017,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.56';
+const VERSION = '1.57';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -5910,14 +5911,15 @@ function capiEtiquetas() {
 }
 // Temas: claves (sin tildes, en minúscula, al comienzo de una palabra; con espacio al final = palabra completa; una frase cuenta doble) → respuesta
 const CAPI_TEMAS = [
-  { k: ['cuanto vendi', 'cuanto llevo', 'cuanto se vendio', 'cuanto vendimos', 'cuanto se ha vendido', 'ventas de hoy', 'vendido hoy', 'total del dia', 'total de hoy', 'como va el dia', 'como van las ventas'], r: capiVentasHoy },
-  { k: ['ultimo cierre', 'cuadro la caja', 'cuadro ', 'como cerro', 'cerro la caja', 'falto plata', 'falto dinero', 'falto ', 'sobro ', 'descuadre'], r: capiUltimoCierre },
-  { k: ['cuanto hay en la caja', 'cuanta plata hay', 'cuanto dinero hay', 'efectivo en la caja', 'efectivo en caja', 'cuanto efectivo', 'plata en la caja', 'dinero en la caja'], r: capiEfectivo },
-  { k: ['quien me debe', 'quien debe', 'quienes deben', 'cuanto me deben', 'cuanto debe', 'cuanto nos deben', 'deudores', 'mas debe'], r: capiDeudores },
-  { k: ['vuelto', 'paga con', 'pago con', 'me pasa', 'me paso', 'me dio', 'me entrega', 'cuanto le doy', 'dar el cambio', 'el cambio', 'vuelta'], r: capiVuelto },
-  { k: ['mas vendid', 'mas se vende', 'se vende mas', 'lo que mas', 'mas venden', 'top ', 'populares', 'estrella'], r: capiMasVendidos },
+  { k: ['que puedes hacer', 'que puedes explicar', 'que sabes', 'que botones hay', 'que hay en el menu', 'que hace el programa', 'para que sirve cada', 'todos los botones', 'funciones del programa', 'partes del programa'], r: () => capiQueHay() },
+  { dato: 1, k: ['cuanto vendi', 'cuanto llevo', 'cuanto se vendio', 'cuanto vendimos', 'cuanto se ha vendido', 'ventas de hoy', 'vendido hoy', 'total del dia', 'total de hoy', 'como va el dia', 'como van las ventas'], r: capiVentasHoy },
+  { dato: 1, k: ['ultimo cierre', 'cuadro la caja', 'cuadro ', 'como cerro', 'cerro la caja', 'falto plata', 'falto dinero', 'falto ', 'sobro ', 'descuadre'], r: capiUltimoCierre },
+  { dato: 1, k: ['cuanto hay en la caja', 'cuanta plata hay', 'cuanto dinero hay', 'efectivo en la caja', 'efectivo en caja', 'cuanto efectivo', 'plata en la caja', 'dinero en la caja'], r: capiEfectivo },
+  { dato: 1, k: ['quien me debe', 'quien debe', 'quienes deben', 'cuanto me deben', 'cuanto debe', 'cuanto nos deben', 'deudores', 'mas debe'], r: capiDeudores },
+  { dato: 1, k: ['vuelto', 'paga con', 'pago con', 'me pasa', 'me paso', 'me dio', 'me entrega', 'cuanto le doy', 'dar el cambio', 'el cambio', 'vuelta'], r: capiVuelto },
+  { dato: 1, k: ['mas vendid', 'mas se vende', 'se vende mas', 'lo que mas', 'mas venden', 'top ', 'populares', 'estrella'], r: capiMasVendidos },
   { k: ['etiqueta', 'gondola', 'cartel', 'imprimir precio', 'precio impreso', 'flejes', 'fleje'], r: capiEtiquetas },
-  { k: ['cuanto cuesta', 'cuanto vale', 'precio de', 'precio del', 'valor de', 'stock de', 'cuantos quedan', 'cuantas quedan', 'quedan', 'hay de', 'cuesta', 'vale el', 'vale la'], r: capiProducto },
+  { dato: 1, k: ['cuanto cuesta', 'cuanto vale', 'precio de', 'precio del', 'valor de', 'stock de', 'cuantos quedan', 'cuantas quedan', 'quedan', 'hay de', 'cuesta', 'vale el', 'vale la'], r: capiProducto },
   { k: ['cierre', 'cierro', 'cerrar', 'cerrar caja', 'cerrar la caja', 'cuadrar', 'cuadre', 'cuadra', 'fin del turno', 'terminar el turno', 'terminar turno'], r: () => ({ html: 'Al terminar tu turno:<ol class="capi-lis"><li>Abre <b>Cierre de caja</b>.</li><li>Cuenta el efectivo y escribe el total.</li><li>Te digo si cuadra, sobra o falta.</li><li>Escribe cuánto dejas para el turno siguiente y confirma.</li></ol>', bot: [['Guíame paso a paso', () => capiGuiaIniciar('cierre')], ['Ir al cierre', abrirCierre]] }) },
   { k: ['vender', 'vendo', 'hacer una venta', 'primera venta', 'cobrar', 'cobro', 'atender'], r: () => ({ html: 'Para vender:<ol class="capi-lis"><li>Escanea o busca el producto.</li><li>Toca <b>Cobrar</b>.</li><li>Elige cómo paga (si es efectivo, escribe cuánto te entrega).</li><li>Toca <b>Confirmar</b>.</li></ol>', bot: [['Guíame paso a paso', () => capiGuiaIniciar('vender')]] }) },
   { k: ['guiame', 'guia ', 'paso a paso', 'ensename', 'tutorial'], r: () => ({ html: '¿Con qué te guío paso a paso?', bot: Object.keys(CAPI_GUIAS).filter(capiGuiaPuede).map(id => [CAPI_GUIAS[id].tit, () => capiGuiaIniciar(id)]) }) },
@@ -5946,11 +5948,14 @@ function capiResponder(q) {
   if (!t.trim()) return null;
   // solo un código de barras (la pistola en la caja de preguntas): ese producto
   if (/^\s*\d{6,14}\s*$/.test(t)) return capiProducto(q);
+  const fn = capiPideFuncion(q); if (fn) return capiExplicar(fn);   // "¿para qué sirve…?" (Capi explica el programa)
   const mejor = capiTema(q, CAPI_TEMAS);   // entiende faltas de ortografía (bloque común)
   if (mejor) return mejor.r(q);
   // ¿es el nombre de un producto (o se le parece)?
   const txt = capiQuitar(q, CAPI_RELLENO), lista = buscarProductos(txt).filter(p => !p.del);
   if ((lista.length && lista.length <= 20) || capiParecidos(capiProdsVivos(), p => p.nom + ' ' + (p.marca || ''), txt, 1).length) return capiProducto(q);
+  const fn2 = capiFuncion(q); if (fn2) return capiExplicar(fn2);
+  if (capiPideExplicar(q)) return capiQueHay('No sé cuál es esa parte del programa.');
   return { html: 'Todavía no sé responder eso 😅, pero estoy aprendiendo. Prueba con una de estas preguntas o habla con soporte.', nada: 1 };
 }
 // ---------- Datos del día (Caja 1.56, pedido del usuario, 2026-12-26: "respuestas con datos del día") ----------
@@ -6087,6 +6092,7 @@ function capiMostrar(q, r) {
   el.innerHTML = '<div class="capi-yo">' + esc(q) + '</div><div class="capi-r"><img src="capi/avatar.webp" alt=""><div>' + r.html +
     (capiRespBot.length ? '<div class="capi-rb">' + capiRespBot.map(function (b, i) { return '<button type="button" data-capi-rb="' + i + '">' + esc(b[0]) + '</button>'; }).join('') + '</div>' : '') + '</div></div>';
   el.querySelectorAll('[data-capi-rb]').forEach(function (b) { b.onclick = function () { var x = capiRespBot[+b.dataset.capiRb]; capiCerrar(); if (x) x[1](); }; });
+  el.querySelectorAll('[data-capi-q]').forEach(function (b) { b.onmousedown = function (e) { e.preventDefault(); }; b.onclick = function () { capiPreguntar(b.dataset.capiQ); }; });   // "¿qué puedes hacer?"
   el.scrollIntoView({ block: 'nearest' });
 }
 function capiPreguntar(q) {
@@ -6138,18 +6144,114 @@ function capiAvisoMostrar(l) {
   clearTimeout(capiAvisoT); capiAvisoT = setTimeout(capiAvisoCerrar, 25000);
 }
 function capiAvisoCerrar() { clearTimeout(capiAvisoT); capiOc($('capiAviso'), true); }
+// Las partes de la Caja que Capi explica ("¿para qué sirven los botones rápidos?"). Los nombres son los del Menú y el Inicio: si cambian, cámbialos aquí.
+const capiEsAdm = () => esAdmin();
+const capiMenu = (x) => 'Menú ☰ → <b>' + x + '</b>';
+const CAPI_FUNCIONES = [
+  { n: 'Botones rápidos', k: ['botones rapidos', 'boton rapido', 'rapidos'], adm: 1, ir: () => abrirBotones(), donde: capiMenu('Botones rápidos'),
+    que: 'botones en la pantalla de venta para lo que <b>no tiene código de barras</b> (pan, bolsas, hielo…). Un toque y queda en el carro, sin buscarlo.',
+    como: '<ol class="capi-lis"><li>Toca <b>＋ Nuevo botón</b>.</li><li>Escribe el nombre, si se vende por unidad, kilo o litro, y el precio (vacío = lo escribes al vender).</li><li>Elige un color y, si quieres, el producto del que descuenta stock.</li><li>Sale en <b>Vender</b> en todos los equipos.</li></ol>' },
+  { n: 'Vender', k: ['vender', 'pantalla de venta', 'carro', 'carrito'], ir: () => { cerrarVentana(); pantalla('pVenta'); }, guia: 'vender', donde: 'En el Inicio, el botón grande <b>Vender</b>',
+    que: 'la pantalla para cobrar: agregas productos con la pistola, la cámara 📷, el buscador, las familias o un botón rápido, y quedan en el carro.',
+    como: 'Agrega los productos → <b>Cobrar</b> → elige cómo paga → sale el comprobante. En el PC: F1 efectivo, F2 débito, F3 crédito, F4 transferencia.' },
+  { n: 'Cobrar', k: ['cobrar', 'medio de pago', 'medios de pago', 'forma de pago', 'debito', 'credito', 'transferencia'], donde: 'En <b>Vender</b>, el botón <b>Cobrar</b> bajo el carro',
+    que: 'termina la venta: eliges efectivo, débito, crédito, transferencia o fiado. En efectivo escribes con cuánto paga y te calcula el vuelto.',
+    como: 'Ahí mismo está <b>＋ Descuento o nota</b>. Al confirmar sale el comprobante para imprimir o compartir.' },
+  { n: 'En espera', k: ['en espera', 'venta en espera', 'espera '], donde: 'En <b>Vender</b>, el botón <b>En espera</b> del carro',
+    que: 'guarda la venta a medias si el cliente fue a buscar algo, para atender al siguiente.', como: 'Para seguirla, tócala en "En espera". Queda en este equipo hasta que la cobres o la quites.' },
+  { n: 'Más vendidos', k: ['mas vendidos', 'lo mas vendido'], donde: 'En <b>Vender</b>, al ver todas las familias, arriba',
+    que: 'los productos que más se vendieron en los últimos 30 días, a mano para venderlos más rápido. Salen solos.' },
+  { n: 'Ventas del día', k: ['ventas del dia', 'comprobantes', 'comprobante'], ir: () => abrirVentas(), donde: capiMenu('Ventas del día') + ' (también en el Inicio)',
+    que: 'cada venta del turno con su comprobante, para volver a imprimirlo o compartirlo.', como: 'Toca una venta para verla, <b>anularla</b> (administrador) o <b>Devolver productos</b>. Arriba ves si quedan ventas "por enviar".' },
+  { n: 'Ingreso de efectivo', k: ['ingreso de efectivo', 'ingreso '], ir: () => abrirMov('ingreso'), donde: capiMenu('Ingreso de efectivo'),
+    que: 'anota la plata que entra a la caja sin ser venta: el sencillo del día, un aporte. Se suma en el cierre.' },
+  { n: 'Egreso de efectivo', k: ['egreso de efectivo', 'egreso ', 'retiro '], ir: () => abrirMov('egreso'), donde: capiMenu('Egreso de efectivo'),
+    que: 'anota la plata que sale de la caja: un pago a proveedor (con su nombre) o un retiro. Se resta en el cierre.', como: 'El retiro de un vendedor lo autoriza un administrador. No se puede sacar más de lo que hay.' },
+  { n: 'Cierre de caja', k: ['cierre de caja', 'cierre ', 'cerrar caja'], ir: () => abrirCierre(), guia: 'cierre', donde: capiMenu('Cierre de caja') + ' (también en el Inicio)',
+    que: 'termina el turno: muestra lo vendido por forma de pago, ingresos, egresos y el efectivo que debería haber.', como: 'Cuenta la plata, escribe cuánto hay y cuánto dejas para el próximo turno, y confirma. Sale su comprobante y puedes mandar el resumen por WhatsApp.' },
+  { n: 'Fiado', k: ['fiado', 'cuenta de clientes', 'cuaderno'], ir: () => abrirFiado(), donde: capiMenu('Fiado') + ' (también en el Inicio)',
+    que: 'el cuaderno de los clientes que pagan después: cuánto debe cada uno, sus abonos y su tope.', como: 'Para fiar, en el cobro elige <b>Fiado</b> y el cliente. En la ventana Fiado anotas los abonos y le mandas su estado por WhatsApp. Necesita internet.' },
+  { n: 'Productos', k: ['productos', 'agregar producto'], adm: 1, ir: () => abrirProductos(), guia: 'producto', donde: capiMenu('Productos') + ' (también en el Inicio)',
+    que: 'la lista de lo que vendes: agregar, editar o borrar productos, con su código, precio, familia, mínimo y proveedor.' },
+  { n: 'Familias', k: ['familias', 'familia '], adm: 1, ir: () => abrirProductos(), donde: 'En la ficha de cada producto (<b>Productos</b>)',
+    que: 'separan los productos en botones en la pantalla de venta (bebidas, abarrotes…), para encontrarlos rápido sin código.' },
+  { n: 'Promociones', k: ['promociones', 'promocion', 'promo '], adm: 1, ir: () => abrirPromos(), donde: capiMenu('Promociones'),
+    que: 'ofertas que la Caja aplica sola: 3 por $5.000, lleva 3 paga 2 o un combo. Se ven en el carro y en el comprobante.', como: 'Elige el tipo, los productos y el precio. Desmarca <b>Activa</b> para pausarla.' },
+  { n: 'Etiquetas de precio', k: ['etiquetas de precio', 'etiquetas ', 'etiqueta '], adm: 1, ir: () => abrirEtiquetas(), guia: 'etiquetas', donde: capiMenu('Etiquetas de precio'),
+    que: 'un PDF tamaño carta con nombre, precio y código de barras para imprimir y recortar (24 chicas u 8 grandes por hoja).', como: 'La próxima vez te muestra solos los que cambiaron de precio.' },
+  { n: 'Stock', k: ['stock ', 'inventario '], adm: 1, ir: () => abrirInvStock(), donde: capiMenu('Stock') + ' (también en el Inicio)',
+    que: 'el stock de cada producto: ahí ingresas mercadería o corriges el stock después de contar (la diferencia queda anotada con su motivo).' },
+  { n: 'Stock por completar', k: ['stock por completar', 'sin stock'], ir: () => abrirStockPendiente(), donde: 'En el Inicio, cuando hay productos creados sin stock',
+    que: 'los productos nuevos que todavía no tienen stock ("📦 sin stock"). Salen solos de la lista cuando les ingresas mercadería.' },
+  { n: 'Hacer el pedido', k: ['hacer el pedido', 'pedido '], adm: 1, ir: () => abrirPedido(), donde: 'En el Inicio, <b>Hacer el pedido</b>',
+    que: 'la lista de lo que conviene pedir según el mínimo y lo que vendes, con un botón de WhatsApp para mandársela a cada proveedor.' },
+  { n: 'Proveedores', k: ['proveedores', 'proveedor '], adm: 1, ir: () => abrirProveedores(), donde: capiMenu('Proveedores'),
+    que: 'tus proveedores con su WhatsApp y los días en que se les pide. En la ficha de cada producto eliges su proveedor.' },
+  { n: 'Informe de ventas', k: ['informe de ventas', 'informe ', 'estadisticas'], adm: 1, ir: () => abrirInforme(), donde: capiMenu('Informe de ventas') + ' (también en el Inicio)',
+    que: 'lo vendido hoy, ayer, 7 o 30 días o tus fechas: por día, hora, forma de pago, vendedor y los productos más vendidos. Se baja como planilla. Necesita internet.' },
+  { n: 'Todas las cajas', k: ['todas las cajas'], adm: 1, ir: () => abrirTodasCajas(), donde: capiMenu('Todas las cajas'),
+    que: 'mira desde cualquier equipo el turno abierto de cada caja (ventas, efectivo, ingresos y egresos) y sus cierres. Solo se mira: cada caja se cierra en su equipo.' },
+  { n: 'Cajas', k: ['cajas ', 'varias cajas', 'otra caja', 'segunda caja'], adm: 1, ir: () => abrirCajas(), donde: capiMenu('Cajas'),
+    que: 'si tienes más de un punto de cobro, cada equipo es una caja con su propio turno y cierre.', como: 'Agrega la caja (por ejemplo "Caja 2") y toca <b>Usar en este equipo</b>.' },
+  { n: 'Usuarios', k: ['usuarios', 'vendedores', 'pin '], adm: 1, ir: () => abrirUsuarios(), donde: capiMenu('Usuarios'),
+    que: 'las personas que usan las apps, cada una con su nombre, su PIN de 4 números y su rol (administrador o vendedor). Son los mismos en todas las apps.' },
+  { n: 'Respaldo de datos', k: ['respaldo de datos', 'respaldo ', 'copia de seguridad'], adm: 1, ir: () => abrirRespaldo(), donde: capiMenu('Respaldo de datos'),
+    que: 'baja una planilla Excel con todos los datos del negocio (sin los PIN). Guárdala en un pendrive, tu correo o Google Drive.' },
+  { n: 'Datos del comprobante', k: ['datos del comprobante', 'logo', 'rut del negocio', 'encabezado', 'mensaje de temporada', 'color de la marca'], adm: 1, ir: () => abrirNegocio(), donde: capiMenu('Datos del comprobante'),
+    que: 'el nombre, RUT, giro, dirección, teléfono, logo y mensaje al pie del comprobante; también el color de tu marca, el mensaje de temporada y el WhatsApp para el resumen del cierre.' },
+  { n: 'Integración SII', k: ['integracion sii', 'sii ', 'boleta electronica'], adm: 1, ir: () => abrirSii(), donde: capiMenu('Integración SII'),
+    que: 'conecta la Caja con el SII para emitir boleta electrónica con su timbre.' },
+  { n: 'Impresora y cajón', k: ['impresora', 'cajon '], adm: 1, ir: () => escritorio() ? abrirImpresora() : toast('Está en el programa de Windows'), donde: capiMenu('Impresora y cajón') + ' (programa de Windows)',
+    que: 'elige la impresora térmica, si imprime al cobrar y si abre el cajón. Desde ahí pruebas la impresión y abres el cajón.' },
+  { n: 'Primeros pasos', k: ['primeros pasos'], adm: 1, donde: capiMenu('Primeros pasos'),
+    que: 'la lista de lo necesario para empezar (productos, usuarios, datos del comprobante…) en el Inicio, con lo que ya está listo tachado.' },
+  { n: 'Actualizar productos', k: ['actualizar productos'], donde: capiMenu('Actualizar productos'),
+    que: 'trae de la nube los productos y precios más nuevos a este equipo (lo hace solo, pero así no esperas).' },
+  { n: 'Buscar actualizaciones', k: ['buscar actualizaciones', 'version nueva', 'actualizar la app', 'actualizacion '], ir: () => buscarActualizaciones(), donde: capiMenu('Buscar actualizaciones'),
+    que: 'revisa si hay una versión nueva de la Caja. También te avisa sola con "Hay una versión nueva".' },
+  { n: 'Tema', k: ['tema ', 'modo oscuro', 'oscuro'], ir: () => abrirTema(), donde: capiMenu('Tema'), que: 'elige Automático (como el equipo), Claro u Oscuro. Se guarda en cada equipo.' },
+  { n: 'Tamaño de letra', k: ['tamano de letra', 'letra ', 'letra mas grande'], ir: () => abrirLetra(), donde: capiMenu('Tamaño de letra'), que: 'agranda todo: Normal, Grande o Muy grande. Se guarda en cada equipo.' },
+  { n: 'Cambiar de usuario', k: ['cambiar de usuario', 'cambiar usuario', 'otro usuario'], donde: 'Menú ☰ o el Inicio → <b>Cambiar de usuario</b>',
+    que: 'vuelve a la pantalla del PIN para que entre otra persona. La venta a medias queda guardada.' },
+  { n: 'Cerrar sesión en todos los equipos', k: ['cerrar sesion en todos', 'cerrar sesion'], adm: 1, ir: () => cerrarTodos(), donde: 'Menú ☰ → Cuenta',
+    que: 'saca la cuenta del negocio de todos los equipos (por ejemplo si perdiste un teléfono). Para volver a entrar se pide el correo y la contraseña.' },
+  { n: 'Capi', k: ['capi', 'ayudante'], donde: 'La carita abajo a la derecha (o junto a tu nombre al vender); se silencia en ' + capiMenu('Capi'),
+    que: 'soy yo, tu ayudante: te explico cada pantalla, te guío paso a paso, respondo con los datos del día y te aviso lo importante al entrar.' }
+];
+// ---------- Capi explica el programa (pedido del usuario, 2026-12-26: "que responda más preguntas del programa y su uso, por ejemplo para qué sirven
+// los botones rápidos"). MISMO BLOQUE en las tres apps. Lo propio de cada app: CAPI_FUNCIONES = [{n: nombre como sale en pantalla, k: [claves],
+// que: para qué sirve, como: cómo se usa, donde: dónde está, adm: solo administrador, ir: lo abre, guia: id en CAPI_GUIAS}] y capiEsAdm().
+var CAPI_PIDE = ['para que sirve', 'para que sirven', 'para que es', 'para que son', 'para que ocupo', 'que es', 'que son', 'que significa', 'que hace', 'que hacen',
+  'como funciona', 'como funcionan', 'como se usa', 'como se usan', 'como uso', 'como ocupo', 'como se ocupa', 'donde esta', 'donde estan', 'donde encuentro',
+  'donde veo', 'donde queda', 'donde se', 'explicame', 'explica', 'que pasa si'].map(capiFon);
+function capiPideExplicar(q) { var f = ' ' + capiFon(q) + ' '; return CAPI_PIDE.some(function (x) { return f.indexOf(' ' + x + ' ') >= 0; }); }
+function capiFuncion(q) { return capiTema(q, CAPI_FUNCIONES); }
+// "¿qué es lo más vendido?" pide un dato, no una explicación: los temas con dato: 1 ganan
+function capiPideFuncion(q) { if (!capiPideExplicar(q)) return null; var fn = capiFuncion(q), t = capiTema(q, CAPI_TEMAS); return fn && !(t && t.dato) ? fn : null; }
+function capiExplicar(fn) {
+  var no = fn.adm && !capiEsAdm(), g = !no && fn.guia && CAPI_GUIAS[fn.guia];
+  return { html: '<b>' + fn.n + '</b>: ' + fn.que + (fn.como ? '<div class="capi-sub">Cómo se usa</div>' + fn.como : '') +
+      '<div class="capi-donde">📍 ' + fn.donde + (no ? ' · lo usa un administrador.' : '') + '</div>',
+    bot: no ? [] : (fn.ir ? [['Abrir ' + fn.n, fn.ir]] : []).concat(g ? [['Guíame paso a paso', function () { capiGuiaIniciar(fn.guia); }]] : []) };
+}
+// "¿qué puedes hacer?": todas las partes del programa como botones; al tocar una, Capi la explica
+function capiQueHay(txt) {
+  var adm = capiEsAdm(), l = CAPI_FUNCIONES.filter(function (f) { return !f.adm || adm; });
+  return { html: (txt || 'Te explico cualquier parte del programa.') + ' Toca una o pregúntame <i>«¿para qué sirve…?»</i>:<div class="capi-fns">' +
+    l.map(function (f) { return '<button type="button" class="capi-chip" data-capi-q="' + esc('¿Para qué sirve ' + f.n + '?') + '">' + esc(f.n) + '</button>'; }).join('') + '</div>' };
+}
 function capiSugerencias(ctx) {
   const s = ctx === 'venta' || ctx === 'cobro' ? ['Calcular el vuelto', '¿Cuánto cuesta…?', 'Lo más vendido', '¿Cómo hago un descuento?']
     : ctx === 'productos' || ctx === 'stock' ? ['¿Cuánto cuesta…?', 'Etiquetas de precio', 'Lo más vendido', '¿Cómo hago el pedido?']
     : ctx === 'cierre' ? ['¿Cómo cierro la caja?', 'Calcular el vuelto', 'Ingreso o egreso']
-    : ['¿Cuánto vendí hoy?', 'Lo más vendido', 'Calcular el vuelto', '¿Quién me debe?', '¿Cuánto cuesta…?'];
+    : ['¿Cuánto vendí hoy?', 'Lo más vendido', 'Calcular el vuelto', '¿Quién me debe?', '¿Cuánto cuesta…?', '¿Para qué sirve…?'];
   return s.map(x => '<button type="button" class="capi-chip" data-capi-q="' + esc(x) + '">' + esc(x) + '</button>').join('');
 }
 function capiChip(txt) {
   const q = $('capiQ'); if (!q) return;
   if (txt === '¿Cuánto cuesta…?') { q.value = 'precio de '; q.focus(); return; }
   if (txt === 'Calcular el vuelto' && !capiTotalActual()) { q.value = 'vuelto de '; q.focus(); return; }
-  const m = { 'Calcular el vuelto': 'vuelto', 'Lo más vendido': 'lo más vendido', 'Etiquetas de precio': 'etiquetas', 'Ingreso o egreso': 'ingreso egreso', '¿Cómo hago el pedido?': 'pedido' };
+  const m = { '¿Para qué sirve…?': '¿Qué puedes explicarme?', 'Calcular el vuelto': 'vuelto', 'Lo más vendido': 'lo más vendido', 'Etiquetas de precio': 'etiquetas', 'Ingreso o egreso': 'ingreso egreso', '¿Cómo hago el pedido?': 'pedido' };
   q.value = txt; capiPreguntar(m[txt] || txt);
 }
 

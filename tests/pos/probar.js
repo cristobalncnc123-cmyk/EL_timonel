@@ -3498,6 +3498,57 @@ async function pruebaCapi(browser) {
 
 // Pregúntale a Capi (Caja 1.52): vuelto con billetes y redondeo, lo más vendido, precio y stock (también escaneando), etiquetas, temas de ayuda,
 // permisos, y que Enter en la pregunta no confirme el cobro.
+// Capi explica el programa (Caja 1.57, pedido del usuario: "que responda más preguntas del programa y su uso, por ejemplo para qué sirven los botones rápidos")
+async function pruebaCapiExplica(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('pos.capi.v1', JSON.stringify({ hola: 1 })));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  const entrar = async (nom, clave) => { await page.click('#pinUsuarios button:has-text("' + nom + '")'); for (const d of clave) await page.click('#pinTeclas button[data-k="' + d + '"]');
+    await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)'); };
+  await entrar('Cristobal', '1234');
+  const preguntar = async q => { await page.fill('#capiQ', q); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-r'); return texto(page, '#capiResp .capi-r'); };
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  let r = await preguntar('¿para qué sirven los botones rápidos?');
+  ok(r.includes('Botones rápidos') && r.includes('no tiene código de barras') && r.includes('Nuevo botón') && r.includes('Menú ☰'), 'capi explica: para qué sirven los botones rápidos, cómo se usan y dónde están (' + r.slice(0, 70) + ')');
+  await foto(page, 'capi-11-explica');
+  await page.click('#capiResp button:has-text("Abrir Botones rápidos")');
+  await page.waitForFunction(() => document.querySelector('#ventana:not(.oculto)') && document.querySelector('#ventana').textContent.includes('Nuevo botón'));
+  ok(await page.isHidden('#capiPanel'), 'capi explica: "Abrir Botones rápidos" abre esa ventana');
+  await page.evaluate(() => cerrarVentana());
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  r = await preguntar('para ke sirbe el fiado');
+  ok(r.includes('Fiado') && r.includes('pagan después') && await page.isVisible('#capiResp button:has-text("Abrir Fiado")'), 'capi explica: entiende con faltas ("para ke sirbe el fiado")');
+  r = await preguntar('donde esta el cierre de caja');
+  ok(r.includes('Cierre de caja') && r.includes('Menú ☰') && await page.isVisible('#capiResp button:has-text("Guíame paso a paso")'), 'capi explica: dónde está el cierre, con "Guíame paso a paso"');
+  r = await preguntar('que es la venta en espera');
+  ok(r.includes('En espera') && r.includes('cliente fue a buscar'), 'capi explica: qué es la venta en espera');
+  r = await preguntar('modo oscuro');
+  ok(r.includes('Tema') && r.includes('Oscuro'), 'capi explica: solo el nombre ("modo oscuro") también lo explica');
+  r = await preguntar('¿Cuánto vendí hoy?');
+  ok(!r.includes('Informe de ventas</b>:') && !r.includes('para qué sirve'), 'capi explica: las preguntas de datos siguen respondiendo datos');
+  r = await preguntar('que puedes hacer');
+  const n = await page.locator('#capiResp [data-capi-q]').count();
+  ok(r.includes('Te explico cualquier parte') && n > 25, 'capi explica: "¿qué puedes hacer?" muestra todas las partes del programa (' + n + ')');
+  await foto(page, 'capi-12-que-hay');
+  await page.click('#capiResp [data-capi-q]:has-text("Promociones")'); await page.waitForFunction(() => document.querySelector('#capiResp .capi-r').textContent.includes('3 por $5.000'));
+  ok(await page.evaluate(() => document.activeElement.id) !== 'capiResp' && (await texto(page, '#capiResp .capi-yo')).includes('Promociones'), 'capi explica: al tocar una parte la explica');
+  r = await preguntar('para que sirve el boton fantasma');
+  ok(r.includes('No sé cuál es esa parte') && await page.locator('#capiResp [data-capi-q]').count() > 25, 'capi explica: si no sabe qué botón es, muestra la lista');
+  // un vendedor: le explica, pero lo de administrador no se abre
+  await page.evaluate(() => { capiCerrar(); usuario = null; localStorage.removeItem(K.usr); mostrarPin(); });
+  await entrar('Ana', '5555');
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  r = await preguntar('para que sirven los botones rapidos');
+  ok(r.includes('lo usa un administrador') && !(await page.isVisible('#capiResp button:has-text("Abrir")')), 'capi explica: al vendedor le dice que es de administrador, sin botón para abrir');
+  r = await preguntar('que puedes hacer');
+  ok(!r.includes('Integración SII') && r.includes('Cierre de caja'), 'capi explica: al vendedor solo le muestra lo suyo');
+  ok(errores.length === 0, 'capi explica: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
 // Capi entiende más y avisa al entrar (Caja 1.56): faltas de ortografía, datos del día (ventas, cierre, efectivo, fiado) y el globo "Capi te avisa"
 async function pruebaCapiEntiende(browser) {
   const S = nuevoServidor(); S.masVendidos = ['p2', 'p1'];
@@ -4634,7 +4685,8 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser);
+    await pruebaCapiExplica(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

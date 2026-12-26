@@ -360,6 +360,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 .capi-r>img{width:2em;height:2em;border-radius:50%;flex:none}.capi-r>div{flex:1;min-width:0}
 .capi-aviso{z-index:24;width:min(19em,calc(100vw - 7em))}.capi-aviso b{display:inline;font-size:1em;margin:0}.capi-at{display:block;font-size:1.05em;margin-bottom:.1em}.capi-aviso img{width:4.2em;margin:-1.4em 0 -.2em -1em}
 .capi-mas{display:block;color:var(--mut);font-size:.84em;margin-top:.15em}.capi-pens{color:var(--mut);font-style:italic}
+.capi-donde{margin-top:.45em;color:var(--mut);font-size:.92em}.capi-fns{display:flex;flex-wrap:wrap;gap:.3em;margin-top:.45em}
 .capi-lis{margin:.3em 0 0;padding-left:1.2em}.capi-lis li{margin-bottom:.15em}
 .capi-sub{margin-top:.4em;font-weight:600}.capi-gr{font-size:1.25em;color:var(--ok)}.capi-mal{color:var(--mal)}
 .capi-rb{display:flex;flex-wrap:wrap;gap:.4em;margin-top:.5em}
@@ -510,7 +511,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.29';
+const VERSION = '1.30';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -2896,8 +2897,9 @@ function capiCliente(q) {
     bot: uno ? [['Hacer una guía para este cliente', () => { usarCliente(uno); irA('nueva'); }]] : [] };
 }
 const CAPI_TEMAS = [
-  { k: ['cuanto cuesta', 'cuanto vale', 'precio de', 'precio del', 'valor de', 'stock de', 'cuesta', 'vale el', 'vale la'], r: capiPrecio },
-  { k: ['rut de', 'datos del cliente', 'datos de', 'telefono de', 'direccion de', 'cliente '], r: capiCliente },
+  { k: ['que puedes hacer', 'que puedes explicar', 'que sabes', 'que botones hay', 'que hay en el menu', 'que hace el programa', 'para que sirve cada', 'todos los botones', 'funciones del programa', 'partes del programa'], r: () => capiQueHay() },
+  { dato: 1, k: ['cuanto cuesta', 'cuanto vale', 'precio de', 'precio del', 'valor de', 'stock de', 'cuesta', 'vale el', 'vale la'], r: capiPrecio },
+  { dato: 1, k: ['rut de', 'datos del cliente', 'datos de', 'telefono de', 'direccion de', 'cliente '], r: capiCliente },
   { k: ['nueva guia', 'hacer una guia', 'hago una guia', 'crear guia', 'primera guia', 'despachar', 'guia de despacho', 'como hago'], r: () => ({ html: 'Para hacer una guía:<ol class="capi-lis"><li>Abre <b>Nueva guía</b> y elige despacho o consignación.</li><li>Elige Factura o Boleta y el cliente.</li><li>Busca los productos y escribe las cantidades.</li><li>Toca <b>Guardar guía</b>.</li></ol>', bot: [['Guíame paso a paso', () => capiGuiaIniciar('guia')]] }) },
   { k: ['consignacion', 'consigna', 'despacho', 'diferencia'], r: () => ({ html: '<b>Despacho</b>: el cliente compra lo que llevas. <b>Consignación</b>: lo deja en su local y te paga lo que vende; esas guías quedan en <b>Cobranza</b> hasta que las marques como pagadas. En la consignación puedes anotar un <b>abono</b>.' }) },
   { k: ['factura', 'boleta', 'iva', 'neto'], r: () => ({ html: 'Elige <b>Factura</b> si el cliente te pide factura: la guía muestra Neto, IVA 19 % y Exento. Con <b>Boleta</b> sale solo el total. Los precios van siempre con IVA incluido.' }) },
@@ -2905,8 +2907,8 @@ const CAPI_TEMAS = [
   { k: ['editar', 'corregir', 'me equivoque', 'cambiar una guia', 'anular', 'borrar guia'], r: () => ({ html: 'Abre la guía desde el <b>Historial</b>: ahí están <b>Editar</b> y <b>Anular</b>. Un vendedor puede editar las suyas solo por un rato después de hacerlas; después lo hace un administrador.', bot: [['Ir al historial', () => irA('historial')]] }) },
   { k: ['whatsapp', 'wsp', 'mandar', 'enviar', 'compartir'], r: () => ({ html: 'Abre la guía y toca <b>WhatsApp</b>. En el celular se comparte el PDF con el mensaje; en el PC se abre el chat del cliente y se baja el PDF para arrastrarlo.' }) },
   { k: ['imprimir', 'pdf', 'impresora', 'papel'], r: () => ({ html: 'Abre la guía y toca <b>PDF</b> (para guardarla) o <b>Imprimir</b>. Es hoja carta.' }) },
-  { k: ['quien me debe', 'quien debe', 'quienes deben', 'cuanto me deben', 'cuanto nos deben', 'mas debe', 'deudores', 'me deben'], r: capiDeben },
-  { k: ['guias de hoy', 'guias hice', 'cuantas guias', 'hice hoy', 'despache hoy', 'salio hoy', 'cuanto sali', 'como va el dia', 'total de hoy'], r: capiGuiasHoy },
+  { dato: 1, k: ['quien me debe', 'quien debe', 'quienes deben', 'cuanto me deben', 'cuanto nos deben', 'mas debe', 'deudores', 'me deben'], r: capiDeben },
+  { dato: 1, k: ['guias de hoy', 'guias hice', 'cuantas guias', 'hice hoy', 'despache hoy', 'salio hoy', 'cuanto sali', 'como va el dia', 'total de hoy'], r: capiGuiasHoy },
   { k: ['cobranza', 'cobrar', 'deuda', 'pagada', 'por pagar'], r: () => ({ html: 'En <b>Cobranza</b> ves las consignaciones por pagar, por cliente, con el total que te deben. Desde ahí mandas el estado de cuenta por WhatsApp.', bot: [['Abrir cobranza', () => abrirCobranza()]] }) },
   { k: ['catalogo', 'qr', 'enlace'], r: () => ({ html: 'El <b>Catálogo</b> es el enlace para tus clientes. Va como código QR al pie de cada guía.', bot: [['Ver el catálogo', abrirCatalogo]] }) },
   { k: ['cambiar precio', 'cambiar el precio', 'subir precio', 'subir el precio', 'producto nuevo', 'agregar producto', 'nuevo precio', 'agregar precio', 'lista de precio', 'listas'], r: () => esAdmin() ? { html: 'En <b>Precios</b> toca un producto para cambiarlo, o <b>＋ Producto</b> para agregarlo a una lista.', bot: [['Guíame paso a paso', () => capiGuiaIniciar('precio')], ['Ir a Precios', () => irA('precios')]] } : { html: 'Los precios los cambia un <b>administrador</b>.' } },
@@ -2926,11 +2928,14 @@ const CAPI_TEMAS = [
 function capiResponder(q) {
   const t = ' ' + norm(q).replace(/[¿?¡!.,:;]/g, ' ').replace(/\s+/g, ' ') + ' ';
   if (!t.trim()) return null;
+  const fn = capiPideFuncion(q); if (fn) return capiExplicar(fn);   // "¿para qué sirve…?" (Capi explica el programa)
   const mejor = capiTema(q, CAPI_TEMAS);   // entiende faltas de ortografía (bloque común)
   if (mejor) return mejor.r(q);
   const x = capiQuitar(q, CAPI_RELLENO);
   if (x && (buscarPrecios(x, Object.keys(LISTAS)).length || capiParecidos(capiPreciosVivos(), p => p.nom, x, 1).length)) return capiPrecio(q);
   if (x && ((buscarClientes(x).length && buscarClientes(x).length <= 10) || capiParecidos(capiClientesVivos(), c => c.nom, x, 1).length)) return capiCliente(q);
+  const fn2 = capiFuncion(q); if (fn2) return capiExplicar(fn2);
+  if (capiPideExplicar(q)) return capiQueHay('No sé cuál es esa parte del programa.');
   return { html: 'Todavía no sé responder eso 😅, pero estoy aprendiendo. Prueba con una de estas preguntas o habla con soporte.' };
 }
 // ---------- Datos del día (Guías 1.29, pedido del usuario, 2026-12-26: "respuestas con datos del día") ----------
@@ -3046,6 +3051,7 @@ function capiMostrar(q, r) {
   el.innerHTML = '<div class="capi-yo">' + esc(q) + '</div><div class="capi-r"><img src="capi/avatar.webp" alt=""><div>' + r.html +
     (capiRespBot.length ? '<div class="capi-rb">' + capiRespBot.map(function (b, i) { return '<button type="button" data-capi-rb="' + i + '">' + esc(b[0]) + '</button>'; }).join('') + '</div>' : '') + '</div></div>';
   el.querySelectorAll('[data-capi-rb]').forEach(function (b) { b.onclick = function () { var x = capiRespBot[+b.dataset.capiRb]; capiCerrar(); if (x) x[1](); }; });
+  el.querySelectorAll('[data-capi-q]').forEach(function (b) { b.onmousedown = function (e) { e.preventDefault(); }; b.onclick = function () { capiPreguntar(b.dataset.capiQ); }; });   // "¿qué puedes hacer?"
   el.scrollIntoView({ block: 'nearest' });
 }
 function capiPreguntar(q) {
@@ -3097,18 +3103,88 @@ function capiAvisoMostrar(l) {
   clearTimeout(capiAvisoT); capiAvisoT = setTimeout(capiAvisoCerrar, 25000);
 }
 function capiAvisoCerrar() { clearTimeout(capiAvisoT); capiOc($('capiAviso'), true); }
+// Las partes de Guías que Capi explica ("¿para qué sirve la cobranza?"). Los nombres son los del Inicio y el Menú: si cambian, cámbialos aquí.
+const capiEsAdm = () => esAdmin();
+const capiIni = (x) => 'En el Inicio, <b>' + x + '</b>';
+const CAPI_FUNCIONES = [
+  { n: 'Nueva guía', k: ['nueva guia', 'hacer una guia', 'guia nueva'], ir: () => { cerrarVentana(); irA('nueva'); }, guia: 'guia', donde: capiIni('Nueva guía') + ' (el botón grande)',
+    que: 'arma una guía para un cliente: de <b>despacho</b> (se le vende) o de <b>consignación</b> (se le deja mercadería y paga después).',
+    como: 'Elige el tipo, Factura o Boleta, el cliente y los productos (búscalos por lista de precios). Al guardar sale el PDF para imprimir o enviar.' },
+  { n: 'Despacho y consignación', k: ['despacho', 'consignacion', 'tipo de guia'], donde: 'Al hacer una <b>Nueva guía</b>, arriba',
+    que: '<b>Despacho</b>: la mercadería se le vende al cliente. <b>Consignación</b>: se le deja y paga después; queda en <b>Cobranza</b> hasta que se marca Pagada.' },
+  { n: 'Factura o Boleta', k: ['factura', 'boleta', 'neto', 'iva '], donde: 'Al hacer una <b>Nueva guía</b>, en "Para"',
+    que: 'dice para qué documento es la guía. Para Factura muestra el neto, el IVA y lo exento (los exentos llevan (E)); los precios van siempre con IVA incluido.' },
+  { n: 'Historial', k: ['historial', 'guias anteriores', 'buscar una guia'], ir: () => { cerrarVentana(); irA('historial'); }, donde: capiIni('Historial'),
+    que: 'todas las guías' + ' (el vendedor ve las suyas) con filtros por tipo, estado y fechas.', como: 'Toca una guía para el PDF, imprimirla, mandarla por WhatsApp, <b>Editar</b>, <b>Anular</b> o marcarla <b>Pagada</b>.' },
+  { n: 'Clientes', k: ['clientes', 'cliente ', 'locales'], ir: () => { cerrarVentana(); irA('clientes'); }, guia: 'cliente', donde: capiIni('Clientes'),
+    que: 'tus clientes con su RUT, dirección y teléfono, para elegirlos rápido en cada guía. Al escribir un RUT conocido, los datos se llenan solos.' },
+  { n: 'Precios', k: ['precios', 'lista de precios', 'listas', 'mayorista', 'oferta ', 'retorno'], ir: () => { cerrarVentana(); irA('precios'); }, guia: 'precio', donde: capiIni('Precios'),
+    que: 'los productos con su precio unitario y por pack, en las listas <b>Mayorista</b>, <b>Oferta</b>, <b>Consignación</b> y <b>Retorno</b>. Van con IVA incluido.',
+    como: 'Los administradores los agregan y cambian; los vendedores los consultan. Si tienes Inventario, enlaza cada precio con su producto.' },
+  { n: 'Catálogo', k: ['catalogo'], ir: () => abrirCatalogo(), donde: capiIni('Catálogo') + ' o el Menú ☰',
+    que: 'el enlace de tu catálogo para mandarlo a los clientes. Sale como código QR en las guías y en el mensaje de WhatsApp.', como: 'El enlace se escribe en <b>Datos de las guías</b>.' },
+  { n: 'Informe de salidas', k: ['informe de salidas', 'informe ', 'salidas'], ir: () => { cerrarVentana(); irA('informe'); }, donde: capiIni('Informe de salidas'),
+    que: 'lo que salió en guías hoy, en 7 o en 30 días, para descargar como planilla.' },
+  { n: 'Cobranza', k: ['cobranza', 'por pagar', 'pagada'], ir: () => abrirCobranza(), donde: capiIni('Cobranza'),
+    que: 'las consignaciones que todavía no se pagan, por cliente, con cuánto debe cada uno y hace cuántos días.', como: 'El filtro <b>Más de 30 días</b> muestra lo atrasado. Al tocar un cliente le mandas su estado por WhatsApp y un administrador las marca <b>Pagada</b>.' },
+  { n: 'Enviar por WhatsApp', k: ['whatsapp', 'enviar la guia', 'mandar la guia'], donde: 'En cada guía (al guardarla o desde el <b>Historial</b>), el botón verde',
+    que: 'prepara un mensaje para el cliente con el N°, la fecha, el total y el enlace del catálogo, junto con el PDF de la guía.' },
+  { n: 'Anular una guía', k: ['anular', 'anulada'], donde: 'En el <b>Historial</b>, toca la guía → <b>Anular</b>',
+    que: 'deja la guía sin efecto, con su motivo; queda en el historial marcada como anulada.' },
+  { n: 'Usuarios', k: ['usuarios', 'vendedores', 'pin '], adm: 1, ir: () => abrirUsuarios(), donde: capiIni('Usuarios') + ' o el Menú ☰',
+    que: 'las personas que usan las apps, con su PIN de 4 números y su rol (administrador o vendedor). Son los mismos en todas las apps.' },
+  { n: 'Datos de las guías', k: ['datos de las guias', 'encabezado', 'logo', 'mensaje de temporada', 'color de la marca'], adm: 1, ir: () => abrirAjustes(), donde: capiIni('Datos de las guías'),
+    que: 'el encabezado de las guías (nombre, RUT, dirección, logo), el enlace del catálogo, el color de tu marca y el mensaje de temporada.' },
+  { n: 'Auditoría', k: ['auditoria', 'quien hizo'], adm: 1, ir: () => abrirAuditoria(), donde: capiIni('Auditoría'),
+    que: 'quién hizo qué y cuándo: guías creadas, editadas, anuladas, pagos y cambios de precio.' },
+  { n: 'Respaldo de datos', k: ['respaldo de datos', 'respaldo ', 'copia de seguridad'], adm: 1, ir: () => abrirRespaldo(), donde: 'Menú ☰ → <b>Respaldo de datos</b>',
+    que: 'baja una planilla Excel con todos los datos del negocio (sin los PIN). Guárdala en un pendrive, tu correo o Google Drive.' },
+  { n: 'Primeros pasos', k: ['primeros pasos'], adm: 1, donde: 'Menú ☰ → <b>Primeros pasos</b>', que: 'la lista de lo necesario para empezar (precios, clientes, usuarios, datos de las guías) en el Inicio.' },
+  { n: 'Actualizar datos', k: ['actualizar datos'], donde: 'Menú ☰ → <b>Actualizar datos</b>', que: 'trae de la nube los precios, clientes y guías más nuevos a este equipo.' },
+  { n: 'Buscar actualizaciones', k: ['buscar actualizaciones', 'version nueva', 'actualizar la app', 'actualizacion '], ir: () => buscarActualizaciones(), donde: 'Menú ☰ → <b>Buscar actualizaciones</b>',
+    que: 'revisa si hay una versión nueva de Guías. También te avisa sola con "Hay una versión nueva".' },
+  { n: 'Tema', k: ['tema ', 'modo oscuro', 'oscuro'], ir: () => abrirTema(), donde: 'Menú ☰ → <b>Tema</b>', que: 'elige Automático (como el equipo), Claro u Oscuro. Se guarda en cada equipo.' },
+  { n: 'Cambiar de usuario', k: ['cambiar de usuario', 'cambiar usuario', 'otro usuario'], donde: capiIni('Cambiar de usuario') + ' o el Menú ☰',
+    que: 'vuelve a la pantalla del PIN para que entre otra persona. La guía a medias queda guardada.' },
+  { n: 'Cerrar sesión en todos los equipos', k: ['cerrar sesion en todos', 'cerrar sesion'], adm: 1, ir: () => cerrarTodos(), donde: 'Menú ☰ → Cuenta',
+    que: 'saca la cuenta del negocio de todos los equipos (por ejemplo si perdiste un teléfono). Para volver a entrar se pide el correo y la contraseña.' },
+  { n: 'Capi', k: ['capi', 'ayudante'], donde: 'La carita abajo a la derecha; se silencia en Menú ☰ → <b>Capi</b>',
+    que: 'soy yo, tu ayudante: te explico cada pantalla, te guío paso a paso, respondo con los datos del día y te aviso lo importante al entrar.' }
+];
+// ---------- Capi explica el programa (pedido del usuario, 2026-12-26: "que responda más preguntas del programa y su uso, por ejemplo para qué sirven
+// los botones rápidos"). MISMO BLOQUE en las tres apps. Lo propio de cada app: CAPI_FUNCIONES = [{n: nombre como sale en pantalla, k: [claves],
+// que: para qué sirve, como: cómo se usa, donde: dónde está, adm: solo administrador, ir: lo abre, guia: id en CAPI_GUIAS}] y capiEsAdm().
+var CAPI_PIDE = ['para que sirve', 'para que sirven', 'para que es', 'para que son', 'para que ocupo', 'que es', 'que son', 'que significa', 'que hace', 'que hacen',
+  'como funciona', 'como funcionan', 'como se usa', 'como se usan', 'como uso', 'como ocupo', 'como se ocupa', 'donde esta', 'donde estan', 'donde encuentro',
+  'donde veo', 'donde queda', 'donde se', 'explicame', 'explica', 'que pasa si'].map(capiFon);
+function capiPideExplicar(q) { var f = ' ' + capiFon(q) + ' '; return CAPI_PIDE.some(function (x) { return f.indexOf(' ' + x + ' ') >= 0; }); }
+function capiFuncion(q) { return capiTema(q, CAPI_FUNCIONES); }
+// "¿qué es lo más vendido?" pide un dato, no una explicación: los temas con dato: 1 ganan
+function capiPideFuncion(q) { if (!capiPideExplicar(q)) return null; var fn = capiFuncion(q), t = capiTema(q, CAPI_TEMAS); return fn && !(t && t.dato) ? fn : null; }
+function capiExplicar(fn) {
+  var no = fn.adm && !capiEsAdm(), g = !no && fn.guia && CAPI_GUIAS[fn.guia];
+  return { html: '<b>' + fn.n + '</b>: ' + fn.que + (fn.como ? '<div class="capi-sub">Cómo se usa</div>' + fn.como : '') +
+      '<div class="capi-donde">📍 ' + fn.donde + (no ? ' · lo usa un administrador.' : '') + '</div>',
+    bot: no ? [] : (fn.ir ? [['Abrir ' + fn.n, fn.ir]] : []).concat(g ? [['Guíame paso a paso', function () { capiGuiaIniciar(fn.guia); }]] : []) };
+}
+// "¿qué puedes hacer?": todas las partes del programa como botones; al tocar una, Capi la explica
+function capiQueHay(txt) {
+  var adm = capiEsAdm(), l = CAPI_FUNCIONES.filter(function (f) { return !f.adm || adm; });
+  return { html: (txt || 'Te explico cualquier parte del programa.') + ' Toca una o pregúntame <i>«¿para qué sirve…?»</i>:<div class="capi-fns">' +
+    l.map(function (f) { return '<button type="button" class="capi-chip" data-capi-q="' + esc('¿Para qué sirve ' + f.n + '?') + '">' + esc(f.n) + '</button>'; }).join('') + '</div>' };
+}
 function capiSugerencias(ctx) {
   const s = ctx === 'nueva' || ctx === 'cantidad' ? ['¿Cuánto cuesta…?', 'Consignación o despacho', 'Factura o boleta']
     : ctx === 'clientes' || ctx === 'cliente' || ctx === 'clienteForm' ? ['Datos de un cliente…', '¿Cómo agrego un cliente?', 'Cobranza']
     : ctx === 'guia' || ctx === 'historial' ? ['Mandar por WhatsApp', '¿Cómo edito una guía?', 'Cobranza']
-    : ['Guías de hoy', '¿Quién me debe?', '¿Cómo hago una guía?', '¿Cuánto cuesta…?', 'Consignación o despacho'];
+    : ['Guías de hoy', '¿Quién me debe?', '¿Cómo hago una guía?', '¿Cuánto cuesta…?', 'Consignación o despacho', '¿Para qué sirve…?'];
   return s.map(x => '<button type="button" class="capi-chip" data-capi-q="' + esc(x) + '">' + esc(x) + '</button>').join('');
 }
 function capiChip(txt) {
   const q = $('capiQ'); if (!q) return;
   if (txt === '¿Cuánto cuesta…?') { q.value = 'precio de '; q.focus(); return; }
   if (txt === 'Datos de un cliente…') { q.value = 'datos de '; q.focus(); return; }
-  const m = { '¿Cómo hago una guía?': 'como hago una guia', 'Consignación o despacho': 'consignacion despacho', 'Factura o boleta': 'factura boleta', 'Cobranza': 'cobranza', '¿Cómo agrego un cliente?': 'cliente nuevo', 'Mandar por WhatsApp': 'whatsapp', '¿Cómo edito una guía?': 'editar' };
+  const m = { '¿Para qué sirve…?': '¿Qué puedes explicarme?', '¿Cómo hago una guía?': 'como hago una guia', 'Consignación o despacho': 'consignacion despacho', 'Factura o boleta': 'factura boleta', 'Cobranza': 'cobranza', '¿Cómo agrego un cliente?': 'cliente nuevo', 'Mandar por WhatsApp': 'whatsapp', '¿Cómo edito una guía?': 'editar' };
   q.value = txt; capiPreguntar(m[txt] || txt);
 }
 // ---------- Guías paso a paso (como la Caja 1.53) ----------

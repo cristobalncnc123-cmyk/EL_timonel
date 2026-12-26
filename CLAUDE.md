@@ -611,4 +611,11 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   `capiDeudores` (fiado local, el que más debe primero, o una persona con faltas); avisos: cierre que no cuadró (admin, una vez), por enviar, en espera, bajo el mínimo, respaldo, ventas de ayer
   (admin). Guías: `capiDeben` (cobranza por cliente), `capiGuiasHoy` (guías de hoy por tipo; vendedor las suyas); avisos: consignaciones de más de 30 días ("Ver cobranza" con `cobrMas30`),
   guía a medias, respaldo. Inventario: ver su CLAUDE.md. Pruebas: `pruebaCapiEntiende` (tests/pos fotos capi-9-aviso, capi-10-datos; tests/guias foto capi-3-datos; Inventario).
+- Capi explica el programa (Caja 1.57, Guías 1.30 e Inventario, pedido del usuario, 2026-12-26: "que responda más preguntas del programa y su uso, por ejemplo para qué sirven los
+  botones rápidos"). Bloque común "Capi explica el programa" (idéntico en las tres): `CAPI_PIDE` ("para qué sirve", "qué es", "cómo funciona", "dónde está"… con faltas), `capiPideFuncion(q)`
+  (si un tema con `dato: 1` gana —ventas de hoy, lo más vendido, quién debe, precio…— responde el dato, no la explicación), `capiExplicar(fn)` (para qué sirve, "Cómo se usa", 📍 dónde está;
+  botones "Abrir <nombre>" y "Guíame paso a paso"; lo de administrador a un vendedor: "lo usa un administrador", sin botones) y `capiQueHay()` ("¿qué puedes hacer?" y el chip "¿Para qué sirve…?":
+  todas las partes como `.capi-chip [data-capi-q]`; al tocar una, Capi la explica). Cada app: `CAPI_FUNCIONES` = [{n, k, que, como?, donde, adm?, ir?, guia?}] (los nombres del Menú y el Inicio:
+  si cambias un botón, cámbialo ahí) y `capiEsAdm()`. Orden en `capiResponder`: pregunta "¿para qué sirve…?" → temas → productos → nombre de una parte → lista. Pruebas: `pruebaCapiExplica`
+  (tests/pos fotos capi-11-explica, capi-12-que-hay; tests/guias; Inventario foto capi-6-explica).
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
