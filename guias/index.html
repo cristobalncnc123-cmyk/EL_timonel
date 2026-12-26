@@ -392,6 +392,10 @@ label.tarjeta-check:has(input:checked){border-color:var(--acc);background:var(--
 .capi-sub{margin-top:.4em;font-weight:600}.capi-gr{font-size:1.25em;color:var(--ok)}.capi-mal{color:var(--mal)}
 .capi-rb{display:flex;flex-wrap:wrap;gap:.4em;margin-top:.5em}
 .capi-rb button{width:auto;margin:0;border:0;border-radius:10px;background:var(--acc);color:var(--acc-tx);font-weight:700;padding:.45em .7em;font-size:.88em}
+.rt-l{display:flex;align-items:center;gap:.6em;padding:.55em .7em;border:1px solid var(--bd);border-radius:12px;margin-bottom:.45em}.rt-l .rt-d{flex:1;min-width:0}.rt-l small{display:block;color:var(--mut)}
+.rt-l .rt-q{display:flex;align-items:center;gap:.3em}.rt-l .rt-q button{width:2.2em;height:2.2em;padding:0;border-radius:50%}.rt-l .rt-q input{width:4.2em;text-align:center;font-weight:700}
+.rt-l .mal,.rt-tot .mal{color:var(--mal)}.rt-tot{display:flex;justify-content:space-between;font-weight:700;margin:.4em .2em}.rt-hist{margin-top:.8em}.rt-hist summary{cursor:pointer;font-weight:700;padding:.4em 0}
+.rt-papel{background:var(--bd);border-radius:12px;padding:10px;margin:.6em 0;max-height:60vh;overflow:auto}.rt-papel img{display:block;width:100%;max-width:360px;margin:0 auto;background:#fff;border-radius:6px}
 </style>
 </head>
 <body>
@@ -401,6 +405,7 @@ label.tarjeta-check:has(input:checked){border-color:var(--acc);background:var(--
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
   <symbol id="i-voz" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+  <symbol id="i-camion" viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 9h4l3 3.5V16h-7M6.5 19a2 2 0 1 0 0-.01M17.5 19a2 2 0 1 0 0-.01"/></symbol>
   <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10.5 8v8M14 8v8M17 8v8"/></symbol>
   <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-carro" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3h2.8l2.4 11.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 1.9-1.4L21 8H6.2"/></symbol>
@@ -540,7 +545,7 @@ label.tarjeta-check:has(input:checked){border-color:var(--acc);background:var(--
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.34';
+const VERSION = '1.35';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -948,6 +953,7 @@ function cargarDatos() {
       clientes = await todas('clientes?select=id,cod,rut,nom,dir,tel,pago&del=eq.false&order=cod.asc');
       guardar(K.cli, clientes);
       cfg = (await api('guia_config?select=*'))[0] || null; guardar(K.cfg, cfg);
+      await enviarRetiros();
       prods = {};
       if (tieneInv()) for (const p of await todas('productos?select=id,cod,nom,stock,min,uni,exento&del=eq.false&order=nom.asc')) prods[p.id] = p;
       guardar(K.prod, prods);
@@ -1166,6 +1172,7 @@ function verInicio() {
     b('iPrecios', 'etiqueta', 'Precios', adm ? 'Ver y cambiar' : 'Consultar', 't-ambar') +
     b('iInforme', 'grafico', 'Informe de salidas', 'Hoy, 7 y 30 días', 't-azul') +
     b('iCobranza', 'billete', 'Cobranza', 'Consignaciones por pagar', 't-rojo') +
+    b('iRetiro', 'camion', 'Retiro de bodega', retCola.length ? 'Stock por descontar' : 'Comprobante con códigos, sin precios', 't-gris') +
     (adm ? b('iUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + b('iAjustes', 'ajustes', 'Datos de las guías', 'Encabezado y logo', 't-gris') + b('iAuditoria', 'ojo', 'Auditoría', 'Quién hizo qué', 't-gris') : '') +
     (adm && respToca() && !respaldando ? b('iRespaldo', 'respaldo', respToca() === 'nuevo' ? 'Hacer un respaldo' : 'Respaldo pendiente', respToca() === 'nuevo' ? 'Planilla con todos los datos' : 'Último: ' + respCorto(respInfo().t), 'aviso-i t-verde') : '') +
     b('iUsuario', 'usuario', 'Cambiar de usuario', usuario ? usuario.nom : '', 't-gris') + '</div>';
@@ -1176,6 +1183,7 @@ function verInicio() {
   $('iPrecios').onclick = () => irA('precios');
   $('iInforme').onclick = () => irA('informe');
   $('iCobranza').onclick = () => abrirCobranza();
+  $('iRetiro').onclick = () => abrirRetiro();
   $('iCatalogo').onclick = () => abrirCatalogo();
   if ($('iAjustes')) $('iAjustes').onclick = () => abrirAjustes();
   if ($('iUsuarios')) $('iUsuarios').onclick = () => abrirUsuarios();
@@ -2257,6 +2265,200 @@ async function compartirBlob(hacer, nombre, titulo, boton, texto, soloBajar) {
   }
 }
 
+// ---------- retiro de bodega (Guías 1.35, pedido del usuario, 2026-12-26; igual que la Caja 1.61 y el Inventario) ----------
+// Para cualquier usuario: se anota lo que sale de bodega y sale un comprobante SIN precios con el código de barras de cada producto
+// (por si se cobra en otro sistema de caja). Productos: los del inventario si hay licencia (y entonces descuenta el stock: una "salida"
+// por producto en movimientos, motivo "Retiro de bodega", por la cola `retCola` = guias.retcola.v1 que se reenvía sin duplicar);
+// sin Inventario, los de la lista de precios (sin Retorno), solo comprobante. Lo que se arma: guias.retiro.v1; últimos 30: guias.retiros.v1.
+// retCanvas es el mismo del Inventario; el núcleo etq* de los códigos de barras es el de las etiquetas de la Caja (si cambias uno, cambia los otros).
+var ETQ_C128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
+var ETQ_L = '0001101 0011001 0010011 0111101 0100011 0110001 0101111 0111011 0110111 0001011'.split(' ');
+var ETQ_PAR = 'LLLLLL LLGLGG LLGGLG LLGGGL LGLLGG LGGLLG LGGGLL LGLGLG LGLGGL LGGLGL'.split(' ');
+function etqDigitoOk(c) {   // dígito verificador EAN/UPC
+  var s = 0, n = c.length;
+  for (var i = 0; i < n - 1; i++) s += Number(c[n - 2 - i]) * (i % 2 ? 1 : 3);
+  return (10 - s % 10) % 10 === Number(c[n - 1]);
+}
+// Barras como texto de módulos ('1' = negro). { m, txt, tipo } o null si no hay código.
+function etqBarras(cod) {
+  cod = String(cod || '').trim();
+  if (!cod) return null;
+  var inv = function (s) { return s.replace(/./g, function (b) { return b === '1' ? '0' : '1'; }); };
+  var R = ETQ_L.map(inv), G = R.map(function (s) { return s.split('').reverse().join(''); });
+  if (/^\d{12}$/.test(cod) && etqDigitoOk(cod)) cod = '0' + cod;            // UPC-A = EAN-13 con 0 adelante
+  if (/^\d{13}$/.test(cod) && etqDigitoOk(cod)) {
+    var p = ETQ_PAR[Number(cod[0])], m = '101';
+    for (var i = 1; i <= 6; i++) m += (p[i - 1] === 'L' ? ETQ_L : G)[Number(cod[i])];
+    m += '01010';
+    for (i = 7; i <= 12; i++) m += R[Number(cod[i])];
+    return { m: m + '101', txt: cod, tipo: 'EAN-13' };
+  }
+  if (/^\d{8}$/.test(cod) && etqDigitoOk(cod)) {
+    var e = '101';
+    for (i = 0; i < 4; i++) e += ETQ_L[Number(cod[i])];
+    e += '01010';
+    for (i = 4; i < 8; i++) e += R[Number(cod[i])];
+    return { m: e + '101', txt: cod, tipo: 'EAN-8' };
+  }
+  // Code 128: set C si son solo números (cantidad par), si no set B (ASCII 32..126)
+  var vals;
+  if (/^(\d\d)+$/.test(cod)) { vals = [105]; for (i = 0; i < cod.length; i += 2) vals.push(Number(cod.substr(i, 2))); }
+  else { vals = [104]; for (i = 0; i < cod.length; i++) { var k = cod.charCodeAt(i); vals.push(k >= 32 && k <= 126 ? k - 32 : 31); } }
+  var suma = vals[0]; for (i = 1; i < vals.length; i++) suma += vals[i] * i;
+  vals.push(suma % 103); vals.push(106);
+  var b = '';
+  vals.forEach(function (v) { ETQ_C128[v].split('').forEach(function (w, j) { b += (j % 2 ? '0' : '1').repeat(Number(w)); }); });
+  return { m: b, txt: cod, tipo: 'Code 128' };
+}
+// Comprobante: canvas de 360 px de ancho (como el ticket de 80 mm de la Caja), letra negra sobre blanco
+function retCanvas(r,esc0){
+  esc0=esc0||3;var W=360,P=20,A=W-2*P,F="system-ui,-apple-system,Roboto,Arial,sans-serif",ops=[],y=P;
+  var cv=document.createElement("canvas"),cx=cv.getContext("2d");
+  var partir=function(t,f,w){cx.font=f;var out=[],l="";String(t).split(/\s+/).filter(Boolean).forEach(function(p){var x=l?l+" "+p:p;if(cx.measureText(x).width<=w||!l)l=x;else{out.push(l);l=p}});if(l||!out.length)out.push(l);return out};
+  var linea=function(t,tam,neg,al,col){var f=(neg?"bold ":"")+tam+"px "+F;partir(t,f,A).forEach(function(x){ops.push({t:x,f:f,y:y,al:al||"center",col:col||"#111"});y+=tam*1.45})};
+  var hr=function(){ops.push({hr:1,y:y+5});y+=11};
+  linea((negocio&&negocio.negocio&&negocio.negocio.nombre)||"El Timonel",17,1);hr();linea("RETIRO DE BODEGA",16,1);linea("N° "+retNum(r.n),15);
+  linea(new Date(r.t).toLocaleString("es-CL",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+(r.us?" · Retiró: "+r.us:""),13);
+  if(r.nota)linea(r.nota,15,1);hr();
+  r.items.forEach(function(i){
+    var f="bold 15px "+F,q="× "+i.cant;cx.font=f;var qw=cx.measureText(q).width;
+    partir(i.nom,f,A-qw-10).forEach(function(x,k){ops.push({t:x,f:f,y:y,al:"left"});if(!k)ops.push({t:q,f:f,y:y,al:"right"});y+=15*1.45});
+    var b=i.cod&&etqBarras(i.cod);
+    if(b){var mod=Math.max(1,Math.floor(Math.min(A,280)*esc0/(b.m.length+20))),w=(b.m.length+20)*mod/esc0,h=46;ops.push({bar:b.m,x:(W-w)/2,y:y,mod:mod,h:h});y+=h+2;linea(b.txt,13)}
+    else linea(i.cod?"Código "+i.cod:"Sin código de barras",12,0,"center","#555");
+    y+=6;
+  });
+  hr();var art=r.items.reduce(function(a,i){return a+i.cant},0);
+  ops.push({t:"Productos",f:"15px "+F,y:y,al:"left"});ops.push({t:String(r.items.length),f:"15px "+F,y:y,al:"right"});y+=15*1.45;
+  ops.push({t:"Artículos",f:"15px "+F,y:y,al:"left"});ops.push({t:String(art),f:"15px "+F,y:y,al:"right"});y+=15*1.45;
+  linea("Sin precios: se cobra en caja escaneando cada código.",12,0,"center","#555");y+=14;
+  linea("______________________",15);linea("Recibí conforme",15);
+  var H=Math.ceil(y+P);esc0=Math.max(1,Math.min(esc0,14000/H));
+  cv.width=Math.round(W*esc0);cv.height=Math.round(H*esc0);cx.scale(esc0,esc0);cx.fillStyle="#fff";cx.fillRect(0,0,W,H);cx.textBaseline="top";
+  ops.forEach(function(o){
+    if(o.hr){cx.strokeStyle="#999";cx.lineWidth=1;cx.setLineDash([4,3]);cx.beginPath();cx.moveTo(P,o.y);cx.lineTo(W-P,o.y);cx.stroke();return}
+    if(o.bar){cx.save();cx.setTransform(1,0,0,1,0,0);cx.fillStyle="#000";var x0=Math.round(o.x*esc0)+10*o.mod,y0=Math.round(o.y*esc0),hh=Math.round(o.h*esc0);
+      for(var k=0;k<o.bar.length;k++)if(o.bar[k]==="1")cx.fillRect(x0+k*o.mod,y0,o.mod,hh);cx.restore();return}
+    cx.fillStyle=o.col||"#111";cx.font=o.f;cx.textAlign=o.al;cx.fillText(o.t,o.al==="left"?P:o.al==="right"?W-P:W/2,o.y);
+  });
+  return cv;
+}
+const K_RET = 'guias.retiro.v1', K_RETS = 'guias.retiros.v1', K_RETCOLA = 'guias.retcola.v1', RET_MOT = 'Retiro de bodega';
+const retNum = n => String(n).padStart(4, '0');
+const cantTxt = q => String(Math.round(Number(q) * 1000) / 1000).replace('.', ',');
+let retCola = leer(K_RETCOLA, []);
+// Lo que se puede retirar: { id, cod, nom, stock, uni, inv }
+function retCatalogo() {
+  if (tieneInv() && Object.keys(prods).length) return Object.values(prods).map(p => ({ id: p.id, cod: p.cod || '', nom: p.nom, stock: Number(p.stock) || 0, uni: p.uni || 'unidad', inv: 1 }));
+  const m = new Map();
+  precios.filter(p => p.lista !== 'retorno').sort((a, b) => (a.pack || 1) - (b.pack || 1)).forEach(p => {
+    const k = p.cod ? 'c:' + p.cod : 'n:' + norm(p.nom);
+    if (!m.has(k)) m.set(k, { id: 'g:' + (p.cod || norm(p.nom)), cod: p.cod || '', nom: p.nom, stock: null, uni: 'unidad' });
+  });
+  return [...m.values()];
+}
+function abrirRetiro() {
+  if (!usuario) return;
+  const cat = retCatalogo(), porId = {}; cat.forEach(p => { porId[p.id] = p; });
+  const conStock = cat.some(p => p.inv);
+  const st = leer(K_RET, { l: [], nota: '' }); st.l = (st.l || []).filter(x => porId[x.pid]);
+  const guardarSt = () => guardar(K_RET, st);
+  const hist = leer(K_RETS, { n: 0, l: [] }).l || [];
+  ventana('<div class="v-cab"><h2>' + ico('camion') + ' Retiro de bodega</h2></div>' +
+    '<p class="mut v-intro">Escanea o busca lo que sale de bodega. Sale un comprobante <b>sin precios</b> con el <b>código de barras</b> de cada producto, para cobrarlo en caja' +
+    (conStock ? ' y se descuenta del stock.' : '. Sin la licencia de Inventario solo sale el comprobante (no se descuenta stock).') + '</p>' +
+    '<input id="rtQ" type="search" autocomplete="off" placeholder="Escanear código o buscar producto…"><div id="rtRes"></div>' +
+    '<div id="rtLista"></div><div class="rt-tot oculto" id="rtTot"></div>' +
+    '<label for="rtNota">Para quién o nota (opcional)</label><input id="rtNota" maxlength="120" autocomplete="off" placeholder="Ej.: Almacén Don Pepe, pedido 15" value="' + esc(st.nota || '') + '">' +
+    '<p class="aviso" id="rtAv"></p>' +
+    (hist.length ? '<details class="rt-hist" id="rtHist"><summary>Retiros anteriores en este equipo (' + hist.length + ')</summary><div class="lista">' +
+      hist.map((r, i) => '<button class="item" data-rh="' + i + '"><span><b>N° ' + retNum(r.n) + (r.nota ? ' · ' + esc(r.nota) : '') + '</b><small>' + fechaHora(r.t) + ' · ' + r.items.length + ' productos' + (r.us ? ' · ' + esc(r.us) : '') + '</small></span></button>').join('') + '</div></details>' : '') +
+    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button id="rtVaciar">Vaciar</button><button class="pri" id="rtOk">Registrar retiro</button></div>', 'ancha');
+  const buscarCod = c => cat.find(p => p.cod && p.cod === c) || null;
+  const agregar = (p, c) => {
+    const x = st.l.find(y => y.pid === p.id);
+    if (x) x.cant = Math.round((x.cant + c) * 1000) / 1000; else st.l.unshift({ pid: p.id, cant: c });
+    guardarSt(); $('rtQ').value = ''; $('rtRes').innerHTML = ''; $('rtAv').textContent = ''; pintar(); $('rtQ').focus();
+  };
+  const pintar = () => {
+    $('rtLista').innerHTML = st.l.length ? st.l.map((x, i) => { const p = porId[x.pid], queda = p.stock == null ? null : Math.round((p.stock - x.cant) * 1000) / 1000;
+      return '<div class="rt-l"><span class="rt-d"><b>' + esc(p.nom) + '</b><small>' + (p.cod ? 'Código ' + esc(p.cod) : '<span class="mal">Sin código de barras</span>') +
+        (queda != null ? ' · stock ' + num(p.stock) + (queda < 0 ? ' · <span class="mal">quedaría en ' + num(queda) + '</span>' : '') : '') + '</small></span>' +
+        '<span class="rt-q"><button data-rm="' + i + '" aria-label="Menos">−</button><input data-rc="' + i + '" inputmode="decimal" value="' + cantTxt(x.cant) + '" aria-label="Cantidad"><button data-rp="' + i + '" aria-label="Más">＋</button></span></div>'; }).join('')
+      : '<div class="vacio">' + vacioX('scan', 'Aún no hay productos', 'Escanea el código con la pistola o escribe el nombre arriba.') + '</div>';
+    const art = st.l.reduce((a, x) => a + x.cant, 0);
+    $('rtTot').innerHTML = '<span>' + st.l.length + (st.l.length === 1 ? ' producto' : ' productos') + '</span><span>' + cantTxt(art) + ' en total</span>';
+    $('rtTot').classList.toggle('oculto', !st.l.length);
+    $('rtLista').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const x = st.l[+b.dataset.rm]; x.cant = Math.round((x.cant - 1) * 1000) / 1000; if (x.cant <= 0) st.l.splice(+b.dataset.rm, 1); guardarSt(); pintar(); });
+    $('rtLista').querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { st.l[+b.dataset.rp].cant += 1; guardarSt(); pintar(); });
+    $('rtLista').querySelectorAll('[data-rc]').forEach(inp => inp.onchange = () => { const v = leerNum(inp.value), i = +inp.dataset.rc;
+      if (v == null || v <= 0) st.l.splice(i, 1); else st.l[i].cant = Math.round(v * 1000) / 1000; guardarSt(); pintar(); });
+  };
+  const buscar = () => {
+    const t = norm($('rtQ').value.trim());
+    if (!t) { $('rtRes').innerHTML = ''; return; }
+    const l = cat.filter(p => t.split(/\s+/).every(w => norm(p.nom + ' ' + p.cod).includes(w))).slice(0, 8);
+    $('rtRes').innerHTML = '<div class="lista">' + (l.length ? l.map(p => '<button class="item" data-ra="' + esc(p.id) + '"><span><b>' + esc(p.nom) + '</b><small>' +
+      (p.cod ? 'Código ' + esc(p.cod) : 'Sin código') + (p.stock != null ? ' · stock ' + num(p.stock) : '') + '</small></span></button>').join('') : '<p class="mut">No hay productos con "' + esc($('rtQ').value.trim()) + '".</p>') + '</div>';
+    $('rtRes').querySelectorAll('[data-ra]').forEach(b => b.onclick = () => agregar(porId[b.dataset.ra], 1));
+  };
+  $('rtQ').oninput = buscar;
+  $('rtQ').onkeydown = ev => {
+    if (ev.key !== 'Enter') return; ev.preventDefault();
+    const c = $('rtQ').value.trim(); if (!c) return;
+    const p = buscarCod(c); if (p) return agregar(p, 1);
+    const bs = $('rtRes').querySelectorAll('[data-ra]'); if (bs.length === 1) return bs[0].click();
+    $('rtAv').textContent = 'No encontré el código ' + c + '. Búscalo por nombre.';
+  };
+  $('rtNota').oninput = () => { st.nota = $('rtNota').value; guardarSt(); };
+  $('rtVaciar').onclick = () => { if (!st.l.length) return; confirmar('Se quitan todos los productos del retiro que estás armando.', 'Vaciar', () => { localStorage.removeItem(K_RET); abrirRetiro(); }); };
+  $('rtOk').onclick = () => {
+    if (!st.l.length) { $('rtAv').textContent = 'Agrega al menos un producto.'; return $('rtQ').focus(); }
+    const H = leer(K_RETS, { n: 0, l: [] }), r = { id: uuid(), n: (H.n || 0) + 1, t: Date.now(), us: usuario.nom, nota: (st.nota || '').trim(),
+      items: st.l.map(x => { const p = porId[x.pid]; return { pid: p.inv ? p.id : '', nom: p.nom, cod: p.cod, cant: x.cant }; }) };
+    H.n = r.n; H.l = [r].concat(H.l || []).slice(0, 30); guardar(K_RETS, H);
+    if (conStock) {
+      r.items.forEach((i, k) => { const p = prods[i.pid]; if (!p) return;
+        p.stock = Math.round(((Number(p.stock) || 0) - i.cant) * 1000) / 1000;
+        retCola.push({ id: r.id + '-' + k, t: r.t, pid: i.pid, nom: i.nom, cod: i.cod, pre: 0, tipo: 'salida', cant: i.cant, mot: RET_MOT,
+          nota: ('Retiro N° ' + retNum(r.n) + ' · Guías' + (r.nota ? ' · ' + r.nota : '')).slice(0, 200), us: usuario.nom }); });
+      guardar(K_RETCOLA, retCola); guardar(K.prod, prods); enviarRetiros();
+    }
+    localStorage.removeItem(K_RET);
+    verRetiro(r, true);
+  };
+  if ($('rtHist')) $('rtHist').querySelectorAll('[data-rh]').forEach(b => b.onclick = () => verRetiro(hist[+b.dataset.rh]));
+  pintar();
+  setTimeout(() => { if ($('rtQ')) $('rtQ').focus(); }, 50);
+}
+function verRetiro(r, recien) {
+  const base = 'Retiro-' + retNum(r.n), pend = retCola.some(m => m.id.startsWith(r.id + '-'));
+  ventana('<div class="v-cab"><h2>' + ico('camion') + ' Retiro N° ' + retNum(r.n) + (recien ? ' registrado' : '') + '</h2></div>' +
+    '<p class="mut v-intro">' + fechaHora(r.t) + ' · ' + r.items.length + (r.items.length === 1 ? ' producto' : ' productos') + '</p>' +
+    (pend ? '<p class="aviso" id="rtPend">El stock se descontará cuando vuelva internet.</p>' : '') +
+    '<div class="rt-papel"><img id="rtImg" alt="Comprobante del retiro" src="' + retCanvas(r, 2).toDataURL('image/png') + '"></div>' +
+    '<div class="botones"><button id="rtImagen">' + ico('imagen') + ' Imagen</button><button id="rtPDF">' + ico('pdf') + ' PDF</button><button class="pri" id="rtNuevo">Nuevo retiro</button></div>', 'ancha');
+  const hacer = async tipo => {
+    const cv = retCanvas(r, 3);
+    if (tipo === 'png') return canvasBlob(cv, 'image/png');
+    const jb = await canvasBlob(cv, 'image/jpeg', 0.95);
+    return new Blob([pdfPaginas([{ jpg: new Uint8Array(await jb.arrayBuffer()), px: cv.width, py: cv.height }], 227, Math.round(227 * cv.height / cv.width))], { type: 'application/pdf' });
+  };
+  $('rtImagen').onclick = e => compartirBlob(() => hacer('png'), base + '.png', 'Retiro de bodega', e.currentTarget);
+  $('rtPDF').onclick = e => compartirBlob(() => hacer('pdf'), base + '.pdf', 'Retiro de bodega', e.currentTarget);
+  $('rtNuevo').onclick = () => abrirRetiro();
+}
+let enviandoRet = false;
+async function enviarRetiros() {
+  if (enviandoRet || !retCola.length || !ses) return; enviandoRet = true;
+  try {
+    const l = retCola.slice();
+    await api('movimientos?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: l });
+    const ids = new Set(l.map(m => m.id)); retCola = retCola.filter(m => !ids.has(m.id)); guardar(K_RETCOLA, retCola);
+    if ($('rtPend')) $('rtPend').remove();
+  } catch (e) { /* sin internet: se reintenta al volver */ } finally { enviandoRet = false; }
+}
+
 // ---------- respaldo de datos (planilla Excel; Guías 1.12, pedido del usuario; igual que la Caja 1.26) ----------
 // Menú → Respaldo de datos (admin): baja TODO lo del negocio desde Supabase (por partes de 1000 filas) y arma una planilla .xlsx
 // (una hoja por tabla, sin dependencias). Nunca incluye PIN, pases, certificado ni folios. Automático (`guias.resp.v1` = {cada, t, filas}):
@@ -3332,6 +3534,9 @@ function capiAvisoCerrar() { clearTimeout(capiAvisoT); capiOc($('capiAviso'), tr
 const capiEsAdm = () => esAdmin();
 const capiIni = (x) => 'En el Inicio, <b>' + x + '</b>';
 const CAPI_FUNCIONES = [
+  { n: 'Retiro de bodega', k: ['retiro de bodega', 'bodega', 'bodeguero', 'sacar de bodega', 'otro pos', 'otra caja'], ir: () => abrirRetiro(), donde: capiIni('Retiro de bodega'),
+    que: 'anotar lo que sale de bodega y dar un comprobante <b>sin precios</b>, con el <b>código de barras</b> de cada producto, para cobrarlo en caja (también en otro sistema de caja).',
+    como: 'Escanea o busca cada producto, ajusta la cantidad y toca <b>Registrar retiro</b>. Sale el comprobante como imagen o PDF; con la licencia de Inventario descuenta el stock (sin internet, al volver).' },
   { n: 'Nueva guía', k: ['nueva guia', 'hacer una guia', 'guia nueva'], ir: () => { cerrarVentana(); irA('nueva'); }, guia: 'guia', donde: capiIni('Nueva guía') + ' (el botón grande)',
     que: 'arma una guía para un cliente: de <b>despacho</b> (se le vende) o de <b>consignación</b> (se le deja mercadería y paga después).',
     como: 'Elige el tipo, Factura o Boleta, el cliente y los productos (búscalos por lista de precios). Al guardar sale el PDF para imprimir o enviar.' },

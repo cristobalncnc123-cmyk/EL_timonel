@@ -333,6 +333,11 @@ el stock: una `salida` por producto en `movimientos` (mot "Retiro de bodega", no
 ignore-duplicates; también al final de `enviarCola`; sin internet `#rtPend`). Sin Inventario solo el comprobante. Capi: `CAPI_FUNCIONES` "Retiro de bodega". Sin cambios en la base.
 Prueba: `pruebaRetiroBodega` (lee los códigos con ZXing en imagen y térmica; foto retiro-bodega).
 Inventario (pedido del usuario, 2026-12-26): Inicio → `__ret`, la pantalla del ingreso por lista en modo retiro, salidas "Retiro de bodega" y comprobante propio `retCanvas` (imagen o PDF); ver su CLAUDE.md.
+Guías 1.35 (pedido del usuario, 2026-12-26): Inicio `#iRetiro` → `abrirRetiro` (mismo diseño y ids que la Caja: `#rtQ`, `#rtRes`, `#rtLista`, `#rtNota`, `#rtOk`, `#rtHist`) → `verRetiro`
+(vista previa `#rtImg` + `#rtImagen`/`#rtPDF` con `compartirBlob`; PDF de 80 mm con `pdfPaginas`). Productos de `retCatalogo()`: los del inventario (`prods`) con la licencia de Inventario
+(descuenta stock por `retCola` = `guias.retcola.v1` y `enviarRetiros()`, también al empezar `cargarDatos`), si no los de la lista de precios sin Retorno (uno por código; solo comprobante).
+`retCanvas` copiado del Inventario y el núcleo `etq*` de los códigos de barras copiado de la Caja (si cambias uno, cambia los otros). `guias.retiro.v1`, `guias.retiros.v1`.
+Capi: `CAPI_FUNCIONES` "Retiro de bodega". Prueba: `pruebaRetiroBodega` (tests/guias; foto retiro-bodega).
 Productos (1.23): lista `abrirProductos` en ventana ancha (`.lista-ventas.lp`: inicial, nombre + pastilla "Exento de IVA", código · marca · familia,
 stock `.lp-s` solo con inventario, precio); "＋ Nuevo producto" (`#gpNuevo`) arriba junto al título. Editor `editarProducto` (`ancha ed-v`) en
 secciones `.ed-sec` (Producto; Orden y tributación; Otros códigos), cámara con ícono (`.ib-cam`), exento como tarjeta (`label.tarjeta-check`).

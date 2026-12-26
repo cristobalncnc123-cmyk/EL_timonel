@@ -217,6 +217,15 @@ async function conectar(page, S) {
     }
     if (ruta === '/rest/v1/guia_precios') return json(S.precios.filter(x => !x.del).map(({ del, ...x }) => x));
     if (ruta === '/rest/v1/clientes') return json(S.clientes.filter(x => !x.del));
+    if (ruta === '/rest/v1/movimientos' && m === 'POST') {   // como el trigger inv_mov_stock; on_conflict=id + ignore-duplicates
+      if (S.sinRedMovs) return route.abort('internetdisconnected');
+      for (const mv of [].concat(JSON.parse(req.postData() || '[]'))) {
+        if ((S.movs || []).some(x => x.id === mv.id)) continue;
+        S.movs = (S.movs || []).concat([mv]); const p = S.productos.find(x => x.id === mv.pid);
+        if (p) p.stock = Math.round(((Number(p.stock) || 0) + (mv.tipo === 'entrada' ? 1 : -1) * mv.cant) * 1000) / 1000;
+      }
+      return json(null, 201);
+    }
     if (ruta === '/rest/v1/productos') { S.pidioProductos = true; return json(S.productos.filter(x => !x.del)); }
     if (ruta === '/rest/v1/negocios' && m === 'PATCH') { S.patchesNegocio = (S.patchesNegocio || 0) + 1; Object.assign(S.negocio, JSON.parse(req.postData() || '{}')); return json([S.negocio]); }
     if (ruta === '/rest/v1/guia_config' && m === 'GET') return json(S.config ? [S.config] : []);
@@ -307,7 +316,7 @@ async function prueba(browser) {
   ok(await visible(page, '.inicio') && (await texto(page, '.hola')).includes('Hola, Cristobal'), 'al entrar muestra el Inicio con saludo');
   const botonesAdm = await page.locator('.inicio button:not(#iRespaldo)').count();   // + "Hacer un respaldo" mientras no haya uno
   ok(!(await visible(page, '#tabs')), 'en Inicio no se repite la barra de pestañas');
-  ok(botonesAdm === 11 && await visible(page, '#iAjustes') && await visible(page, '#iAuditoria') && await visible(page, '#iUsuarios'), 'admin: 11 botones (con Cobranza, Usuarios, Datos de las guías y Auditoría)');
+  ok(botonesAdm === 12 && await visible(page, '#iRetiro') && await visible(page, '#iAjustes') && await visible(page, '#iAuditoria') && await visible(page, '#iUsuarios'), 'admin: 12 botones (con Cobranza, Retiro de bodega, Usuarios, Datos de las guías y Auditoría)');
   await page.click('#iCatalogo');
   ok((await texto(page, '#toast')).includes('Datos de las guías'), 'Catálogo sin enlace avisa dónde agregarlo');
   await page.click('#iClientes'); ok(await visible(page, '#tabs button.sel[data-t="clientes"]'), 'botón Clientes abre Clientes');
@@ -652,8 +661,8 @@ async function prueba(browser) {
   await page.click('#hMenu'); await page.click('#mUsuario');
   await pin(page, 'Herbet', '5555');
   await page.waitForSelector('#pApp:not(.oculto)');
-  ok((await page.locator('.inicio button').count()) === 8 && await visible(page, '#iCobranza') && !(await visible(page, '#iAjustes')) && !(await visible(page, '#iUsuarios')) && (await texto(page, '#iHistorial')).includes('Tus guías'),
-     'vendedor: Inicio con Cobranza y sin Usuarios, Datos de las guías ni Auditoría');
+  ok((await page.locator('.inicio button').count()) === 9 && await visible(page, '#iCobranza') && await visible(page, '#iRetiro') && !(await visible(page, '#iAjustes')) && !(await visible(page, '#iUsuarios')) && (await texto(page, '#iHistorial')).includes('Tus guías'),
+     'vendedor: Inicio con Cobranza y Retiro de bodega, sin Usuarios, Datos de las guías ni Auditoría');
   await page.click('#iNueva');
   await page.click('#nDoc button[data-v="Factura"]');
   await page.click('#nElegir'); await page.click('#ecLista button >> nth=1');
@@ -1644,6 +1653,69 @@ async function pruebaHabituales(browser) {
   await ctx.close();
 }
 // Capi entiende las fechas: guías de otros días (pedido del usuario, 2026-12-26)
+async function pruebaRetiroBodega(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Herbet', '5555');   // vendedor: para cualquier usuario
+  await page.evaluate(() => irA('inicio'));
+  await page.waitForSelector('#iRetiro');
+  await page.click('#iRetiro'); await page.waitForSelector('#rtQ');
+  ok((await page.textContent('.v-intro')).includes('se descuenta del stock'), 'retiro: con Inventario usa sus productos y descuenta stock');
+  await page.fill('#rtQ', '780001'); await page.press('#rtQ', 'Enter');
+  await page.fill('#rtQ', '780001'); await page.press('#rtQ', 'Enter');
+  await page.fill('#rtQ', 'fanta'); await page.click('#rtRes [data-ra="pf"]');
+  await page.fill('[data-rc="0"]', '15'); await page.dispatchEvent('[data-rc="0"]', 'change');
+  ok(await page.inputValue('[data-rc="1"]') === '2' && (await page.textContent('#rtLista')).includes('quedaría en -3'), 'retiro: escanear suma, la cantidad se cambia y avisa si el stock queda negativo');
+  await page.fill('#rtNota', 'Almacén Don Pepe');
+  await page.evaluate(() => cerrarVentana()); await page.click('#iRetiro'); await page.waitForSelector('#rtQ');
+  ok(await page.locator('#rtLista .rt-l').count() === 2 && await page.inputValue('#rtNota') === 'Almacén Don Pepe', 'retiro: al cerrar y volver sigue lo que estabas armando');
+  await page.click('#rtOk'); await page.waitForSelector('#rtImg');
+  ok((await page.textContent('#ventanaIn h2')).includes('Retiro N° 0001 registrado'), 'retiro: queda registrado con su número');
+  await page.waitForTimeout(400);
+  const st = id => S.productos.find(p => p.id === id).stock;
+  const mv = (S.movs || []).filter(m => m.mot === 'Retiro de bodega');
+  ok(st('pc') === 58 && st('pf') === -3 && mv.length === 2 && mv.every(m => m.tipo === 'salida' && m.us === 'Herbet' && m.nota.startsWith('Retiro N° 0001 · Guías · Almacén Don Pepe')),
+     'retiro: una salida por producto en la nube (60 → 58, 12 → −3) con quién y la nota');
+  const r = await page.evaluate(() => JSON.parse(localStorage.getItem('guias.retiros.v1')).l[0]);
+  ok(!JSON.stringify(r).includes('9000') && r.items.length === 2, 'retiro: el comprobante no lleva precios');
+  await page.addScriptTag({ path: path.join(RAIZ, 'pos', 'zxing.min.js') });
+  const leidos = await page.evaluate(() => { const r = JSON.parse(localStorage.getItem('guias.retiros.v1')).l[0];
+    return r.items.map(i => { const c = retCanvas({ n: 1, t: Date.now(), items: [i] }, 3);
+      try { return new ZXing.MultiFormatReader().decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(c)))).getText(); } catch (e) { return 'ERROR'; } }).sort(); });
+  ok(leidos.join() === '780001,780002', 'retiro: los códigos de barras del comprobante se leen con un lector (' + leidos.join(', ') + ')');
+  await foto(page, 'retiro-bodega');
+  // Sin internet: sale igual y se descuenta al volver, una sola vez
+  S.sinRedMovs = true;
+  await page.click('#rtNuevo'); await page.waitForSelector('#rtQ');
+  ok(await page.locator('#rtLista .rt-l').count() === 0, 'retiro: el nuevo retiro parte vacío');
+  await page.fill('#rtQ', '780002'); await page.press('#rtQ', 'Enter'); await page.click('#rtOk');
+  await page.waitForSelector('#rtPend');
+  ok(st('pf') === -3, 'retiro sin internet: sale el comprobante y el stock queda por descontar');
+  S.sinRedMovs = false;
+  await page.evaluate(() => enviarRetiros()); await page.waitForTimeout(300);
+  await page.evaluate(() => enviarRetiros()); await page.waitForTimeout(300);
+  ok(st('pf') === -4 && (S.movs || []).filter(m => m.mot === 'Retiro de bodega').length === 3 && await page.evaluate(() => retCola.length === 0), 'retiro: al volver internet se descuenta una sola vez');
+  await page.click('#rtNuevo'); await page.waitForSelector('#rtHist');
+  await page.click('#rtHist summary'); await page.click('[data-rh="1"]');
+  ok((await page.textContent('#ventanaIn h2')).includes('N° 0001'), 'retiro: se puede volver a ver un retiro anterior');
+  ok((await page.evaluate(() => { const x = capiResponder('¿para qué sirve el retiro de bodega?'); return x && x.html; })).includes('sin precios'), 'retiro: Capi explica para qué sirve');
+  ok(errores.length === 0, 'retiro: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+  // Sin la licencia de Inventario: productos de la lista de precios, solo comprobante
+  const S2 = nuevoServidor(); S2.modulos = ['guias'];
+  const c2 = await browser.newContext({ viewport: { width: 1280, height: 900 } }); const p2 = await c2.newPage();
+  await conectar(p2, S2); await p2.goto(URL_APP); await ingresar(p2); await pin(p2, 'Cristobal', '1234');
+  await p2.evaluate(() => irA('inicio')); await p2.click('#iRetiro'); await p2.waitForSelector('#rtQ');
+  ok((await p2.textContent('.v-intro')).includes('solo sale el comprobante'), 'retiro sin Inventario: avisa que solo sale el comprobante');
+  await p2.fill('#rtQ', 'coca'); 
+  const op = await p2.locator('#rtRes [data-ra]').allTextContents();
+  ok(!op.some(x => x.includes('Envase')) && op.length === 2, 'retiro sin Inventario: busca en la lista de precios (sin Retorno, sin repetir el código)');
+  await p2.fill('#rtQ', '101'); await p2.press('#rtQ', 'Enter'); await p2.click('#rtOk'); await p2.waitForSelector('#rtImg'); await p2.waitForTimeout(300);
+  ok(!(S2.movs || []).length && await p2.evaluate(() => retCola.length === 0), 'retiro sin Inventario: no manda movimientos de stock');
+  await c2.close();
+}
 async function pruebaCapiVoz(browser) {
   // Voz del navegador simulada (igual que tests/pos): anota lo que dice y sigue "hablando" hasta __vozFin() o cancel()
   const vozSim = () => { window.__dichos = []; let actual = null;
@@ -2031,6 +2103,7 @@ async function pruebaVersion(browser) {
     await pruebaHabituales(browser);
     await pruebaCapiFechas(browser);
     await pruebaCapiVoz(browser);
+    await pruebaRetiroBodega(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');
