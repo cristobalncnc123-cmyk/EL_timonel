@@ -332,6 +332,7 @@ caja, quién retiró, nota, por producto nombre × cantidad y fila `{k:'bar', co
 el stock: una `salida` por producto en `movimientos` (mot "Retiro de bodega", nota "Retiro N° …", id `<retiro>-<n>`) vía `retCola` (`pos.retcola.v1`) y `enviarRetiros()` (on_conflict=id,
 ignore-duplicates; también al final de `enviarCola`; sin internet `#rtPend`). Sin Inventario solo el comprobante. Capi: `CAPI_FUNCIONES` "Retiro de bodega". Sin cambios en la base.
 Prueba: `pruebaRetiroBodega` (lee los códigos con ZXing en imagen y térmica; foto retiro-bodega).
+Inventario (pedido del usuario, 2026-12-26): Inicio → `__ret`, la pantalla del ingreso por lista en modo retiro, salidas "Retiro de bodega" y comprobante propio `retCanvas` (imagen o PDF); ver su CLAUDE.md.
 Productos (1.23): lista `abrirProductos` en ventana ancha (`.lista-ventas.lp`: inicial, nombre + pastilla "Exento de IVA", código · marca · familia,
 stock `.lp-s` solo con inventario, precio); "＋ Nuevo producto" (`#gpNuevo`) arriba junto al título. Editor `editarProducto` (`ancha ed-v`) en
 secciones `.ed-sec` (Producto; Orden y tributación; Otros códigos), cámara con ícono (`.ib-cam`), exento como tarjeta (`label.tarjeta-check`).
