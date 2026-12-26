@@ -583,5 +583,12 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   Si lo marcado no aparece en ~8 s (se cerró la ventana) la guía se deja con aviso; al terminar `.capi-guia.fin` "¡Muy bien, capitán!" (pose `capi/resuelto.webp`).
   Se ofrecen con "Guíame paso a paso" en el panel (`.capi-guiame`, `CAPI_GUIA_DE[ctx]`), en las respuestas (etiquetas, cierre, producto nuevo, vender) y con la pregunta "guíame".
   Contexto nuevo `etiquetas` (`#etFil`). Solo muestra y espera: no toca nada por el usuario. Prueba: `pruebaCapiGuias` (fotos capi-6-guia, capi-7-guia-cel).
+- Ayuda si alguien se demora (Caja 1.55, pedido del usuario: "si quedan mucho tiempo haciendo algo y no puedan hacerlo sugerir ayuda"): `capiLentoTick` (cada 5 s) mira la ventana
+  (`capiVentana`; contexto nuevo `producto` = el editor `#gGuardar`, con su `CAPI_AYUDA`). Si lleva más de `CAPI_LENTO[ctx]` segundos (× `capiEscala`, las pruebas la achican) y hubo 3 o más
+  toques/teclas dentro de `#ventana` (`capiL.act`), sale `#capiSug` "¿Te ayudo?" (Guíame paso a paso / Ver ayuda / No, gracias), una vez por ventana abierta; 3 "No, gracias" en una pantalla
+  la apagan ahí (`pos.capi.v1.nos`). Nunca en el cobro, con Capi silenciado, con una guía o el panel abiertos; no toma el foco; en el celular va arriba. `CAPI_GUIA_DE[ctx]` = {g, desde, aqui}:
+  con `aqui` la guía empieza en la ventana ya abierta (`capiGuiaIniciar(id, desde, aqui)`, `capiGuiaContexto`) y no se pierde lo marcado o escrito. Venta: dos búsquedas seguidas sin
+  resultado (`capiRevisarBusqueda`, 1,2 s después de escribir) solo hacen latir `#capiCab` (`.capi-pulso`); al abrirlo, `capiPistaHTML` "¿No encuentras un producto?". Prueba: `pruebaCapiLento`
+  (foto capi-8-sugerencia).
 - Falta: lo mismo en Guías y en el Inventario (mismo diseño); `avance.json` pasa "Capi, ayudante en la app" a hechos recién con las tres.
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
