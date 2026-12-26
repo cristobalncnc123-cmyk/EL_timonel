@@ -553,13 +553,19 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   queda para después, agrégalo a `pendientes` (lo más próximo primero); pon la fecha en `actualizado`. Textos de máximo 28 letras (palabras de hasta 11), sin repetir,
   sin datos de clientes ni claves (el repositorio es público). Solo puntos grandes, no cada arreglo. Debe seguir siendo JSON válido.
 
-## Pendiente: Capi, ayudante en la app (acordado con el usuario, 2026-12-25; sin empezar)
+## Capi, ayudante en la app (etapa 1 hecha en la Caja 1.51, 2026-12-26; faltan Guías e Inventario)
 - Capi es la mascota de El Timonel: personaje original estilo anime chibi, pelo índigo, uniforme de marino y el timón con la T en la gorra.
-  Imágenes en `marca/capi/` (ver `vista-previa.png`): `avatar.svg|webp` (cara en círculo, para el botón flotante), `sin-texto/` (10 poses, SVG sin borde
-  y WebP con borde blanco, para usar en las apps) y `stickers/` (con texto, para WhatsApp). Sugeridas: `hola-soy-capi` bienvenida, `revisando` pantallas vacías,
-  `resuelto` todo salió bien, `ayuda` ayuda. Las apps van sin internet y el APK solo copia su carpeta: copiar lo que se use dentro de pos/ y guias/.
-- Etapa 1 (sin IA, funciona sin internet): botón flotante que abre un panel con ayuda de cada pantalla y avisos según lo que pasa (ej. stock bajo).
-  Revisar antes la guía de primeros pasos que ya existe (`pos.guia.v1`) para no duplicarla.
+  Imágenes en `marca/capi/` (ver `vista-previa.png`): `avatar.svg|webp`, `sin-texto/` (10 poses, SVG sin borde y WebP con borde blanco) y `stickers/` (con texto,
+  para WhatsApp). Las apps van sin internet y el APK solo copia su carpeta: lo que se usa va copiado en `pos/capi/` (avatar, hola, ayuda; también en pos/sw.js).
+- Caja 1.51 (pedido del usuario: "a medida que vayamos avanzando tendremos que ir mejorando a Capi"; sin IA, sin internet): después del PIN `#capiBot` flota abajo a la
+  derecha en el Inicio (`.ini-cuerpo` deja espacio abajo); en la venta va chico en la cabecera (`#capiCab`, antes de `#hUsuario`: nunca tapa el total, el carro ni Cobrar);
+  en las ventanas que conoce (`CAPI_VENTANAS`: cobro `#cTot`, ventas `#dDia`, cierre `#kCuerpo`, productos `#gpNuevo`, stock `#sbQ`) un botón `.capi-mini` en su `.v-cab`
+  o `h2` (`.en-h2`). El número rojo `.capi-n` = `capiAvisos().length`. Panel `#capiPanel` (`capiAbrir(ctx, arriba)`): pasos de `CAPI_AYUDA[ctx]` (inicio, venta, cobro,
+  ventas, cierre, productos, stock), en el Inicio de un admin con `#iGuia` remite a los Primeros pasos (no los repite), "Avisos para ti" (`capiAvisos()`: bajo el mínimo
+  solo con `puedeStock()`, sin stock con Inventario, en espera, por enviar, respaldo solo admin; cada uno con botón que lleva al lugar) e Instrucciones / soporte.
+  Saludo `#capiBurb` una vez por equipo. Nunca se abre solo; los botones no toman el foco (`mousedown` preventDefault), así la pistola sigue leyendo (una tecla
+  fuera del panel lo cierra); Escape cierra solo a Capi (capture en window); tocar afuera lo cierra; cambiar de pantalla lo cierra. Solo informa y navega.
+  Menú → Este equipo `#mCapi` silencia / activa. `pos.capi.v1` = {silencio, hola}. **Para mejorarlo**: textos en `CAPI_AYUDA`, avisos en `capiAvisos()`,
+  pantallas nuevas en `CAPI_VENTANAS`. Prueba: `pruebaCapi` (fotos capi-1-inicio, capi-2-venta, capi-3-cobro, capi-cel-oscuro).
+- Falta: lo mismo en Guías y en el Inventario (mismo diseño); `avance.json` pasa "Capi, ayudante en la app" a hechos recién con las tres.
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
-- Reglas propuestas: en la pantalla de venta va chico y nunca tapa el total ni Cobrar; se puede silenciar en Ajustes; solo consulta
-  (no cambia precios ni stock) y respeta los permisos de cada usuario.

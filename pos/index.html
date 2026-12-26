@@ -769,6 +769,40 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 .cod-av{display:flex;align-items:center;flex-wrap:wrap;gap:.5em;margin:.45em 0 .2em;padding:.55em .75em;border-radius:10px;font-size:.92em;line-height:1.35}.cod-av>.ico{flex:none}.cod-av span{flex:1;min-width:12em}.cod-av button{width:auto;margin:0;padding:.4em .9em;min-height:38px}.cod-av.mal{background:rgba(217,58,58,.1);color:var(--mal);border:1px solid var(--mal)}.cod-av.ojo{background:#fdf0dc;color:#b45309}[data-tema=oscuro] .cod-av.ojo{background:#3a2a12;color:#f2b45f}.cod-av.bien{background:rgba(15,157,107,.1);color:var(--ok)}
 .kg-modo{display:flex;gap:.5em;margin:.2em 0 .6em}.kg-modo button{flex:1;margin:0}.kg-modo button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
 .cobro-red{display:block;font-weight:700;margin-top:.2em}
+
+/* Capi, el ayudante (Caja 1.51) */
+.capi-bot{position:fixed;right:calc(1em + env(safe-area-inset-right));bottom:calc(1em + env(safe-area-inset-bottom));width:3.9em;height:3.9em;border-radius:50%;border:3px solid var(--card);background:var(--acc);padding:0;
+  box-shadow:0 6px 18px rgba(20,24,40,.25);z-index:15;cursor:pointer}
+.capi-bot img,.capi-cab-bot img,.capi-mini img{width:100%;height:100%;border-radius:50%;display:block;pointer-events:none}
+.capi-n{position:absolute;top:-.3em;right:-.3em;min-width:1.4em;height:1.4em;padding:0 .3em;border-radius:.7em;background:var(--mal);color:#fff;font-weight:700;font-size:.8em;line-height:1.4em;text-align:center;border:2px solid var(--card);box-sizing:content-box}
+.capi-cab-bot{width:2.6em;height:2.6em;border-radius:50%;padding:0;border:2px solid var(--bd);background:var(--card);flex:none;position:relative;cursor:pointer}
+.capi-cab-bot .capi-n{font-size:.68em}
+.capi-mini{width:2.4em;height:2.4em;border-radius:50%;padding:0;border:2px solid var(--bd);background:var(--card);flex:none;cursor:pointer;margin-left:auto}
+.capi-mini.en-h2{float:right;width:2em;height:2em;margin:-.15em 0 0 .4em;font-size:1rem;position:relative}
+.ventana h2:has(.capi-mini){display:flow-root}
+.capi-burb{position:fixed;right:calc(5.6em + env(safe-area-inset-right));bottom:calc(1.6em + env(safe-area-inset-bottom));width:min(17.5em,calc(100vw - 7em));display:flex;gap:.4em;align-items:center;background:var(--card);color:var(--tx);
+  border:1px solid var(--bd);border-radius:16px 16px 4px 16px;padding:.75em .9em;box-shadow:0 8px 24px rgba(20,24,40,.18);z-index:15;line-height:1.35}
+.capi-burb b{display:block;margin-bottom:.1em;font-size:1.05em}
+.capi-burb .x{position:absolute;top:.3em;right:.4em;border:0;background:none;color:var(--mut);padding:.2em;width:auto;font-size:1em}
+.capi-burb img{width:5.2em;flex:none;margin:-1.9em 0 -.4em -1.3em}.capi-burb>div{padding-right:.9em}
+.capi-panel{position:fixed;right:calc(1em + env(safe-area-inset-right));bottom:calc(5.8em + env(safe-area-inset-bottom));width:min(24em,calc(100vw - 1.5em));max-height:calc(100vh - 7.5em);overflow:auto;background:var(--card);color:var(--tx);
+  border:1px solid var(--bd);border-radius:20px;box-shadow:0 14px 40px rgba(20,24,40,.3);z-index:25}
+.capi-panel.arriba{bottom:auto;top:calc(4.4em + env(safe-area-inset-top));max-height:calc(100vh - 5.5em)}
+.capi-pcab{display:flex;gap:.6em;align-items:flex-end;padding:.9em 1em .6em;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--acc-tx);border-radius:19px 19px 0 0;position:relative}
+.capi-pcab img{width:4.6em;margin:-.5em -.2em -.6em -.4em;filter:drop-shadow(0 2px 4px rgba(0,0,0,.25))}
+.capi-pcab h3{margin:0;font-size:1.08em}.capi-pcab small{opacity:.9;display:block;font-size:.85em}
+.capi-pcab .x{position:absolute;top:.5em;right:.6em;border:0;background:rgba(127,127,127,.25);color:inherit;width:1.9em;height:1.9em;padding:0;border-radius:50%;font-size:1em}
+.capi-cuerpo{padding:.8em 1em .9em}
+.capi-tx{margin:0 0 .6em;line-height:1.4}
+.capi-pasos{margin:0 0 .6em;padding-left:1.3em;line-height:1.45}.capi-pasos li{margin-bottom:.25em}
+.capi-sec{font-size:.78em;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:.9em 0 .45em}
+.capi-av{display:flex;align-items:center;gap:.6em;padding:.6em .75em;border-radius:14px;background:var(--card2);margin-bottom:.5em}
+.capi-av i{width:.6em;height:.6em;border-radius:50%;flex:none;background:var(--acc)}.capi-av i.r{background:var(--mal)}.capi-av i.a{background:#f59e0b}
+.capi-av span{flex:1;line-height:1.3}.capi-av button{width:auto;flex:none;border:0;border-radius:10px;background:var(--acc);color:var(--acc-tx);font-weight:700;padding:.5em .7em;font-size:.9em;white-space:nowrap;margin:0}
+.capi-nada{color:var(--mut);margin:0}
+.capi-pie{display:flex;justify-content:space-between;gap:.5em;flex-wrap:wrap;padding:.6em 1em .9em;border-top:1px solid var(--bd);font-size:.88em}
+.capi-pie a{color:var(--acc);font-weight:600;text-decoration:none}
+.ini-cuerpo{padding-bottom:5.5em}
 </style>
 </head>
 <body>
@@ -888,6 +922,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
     <h1 id="hNeg">El Timonel · Caja</h1>
     <span id="hNube" class="mut" title="Estado de la conexión"></span>
     <button id="hStock" class="oculto" title="Productos que necesitan stock en el inventario"></button>
+    <button id="capiCab" class="capi-cab-bot oculto" aria-label="Capi, tu ayudante" title="Capi, tu ayudante"><img src="capi/avatar.webp" alt=""><span class="capi-n oculto"></span></button>
     <button id="hUsuario" class="us-chip" title="Cambiar de usuario y más opciones"></button>
     <button id="hMenu" class="ib" aria-label="Menú" title="Menú"><svg class="ico"><use href="#i-menu"/></svg></button>
   </header>
@@ -921,6 +956,9 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 </section>
 
 <div id="ventana" class="fondo oculto"><div class="ventana" id="ventanaIn"></div></div>
+<button id="capiBot" class="capi-bot oculto" aria-label="Capi, tu ayudante" title="Capi, tu ayudante"><img src="capi/avatar.webp" alt=""><span class="capi-n oculto"></span></button>
+<div id="capiBurb" class="capi-burb oculto" role="status"></div>
+<div id="capiPanel" class="capi-panel oculto" role="dialog" aria-label="Capi, tu ayudante"></div>
 <div id="escaner" class="oculto">
   <video id="vid" playsinline muted></video>
   <div class="marco"></div>
@@ -941,7 +979,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.50';
+const VERSION = '1.51';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1171,6 +1209,7 @@ function pantalla(id) {
   for (const p of ['pLogin', 'pNueva', 'pPin', 'pBloqueo', 'pInicio', 'pVenta']) $(p).classList.toggle('oculto', p !== id);
   if (id === 'pVenta') { pintarTodo(); enfocar(); }
   if (id === 'pInicio') pintarInicio();
+  capiCerrar(); capiPintar();
 }
 function enfocar() { if (matchMedia('(pointer:fine)').matches && !$('ventana').offsetParent) $('q').focus(); }
 
@@ -5690,12 +5729,122 @@ function pintarInicio() {
   si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iPedido', () => abrirPedido()); si('iTodas', () => abrirTodasCajas()); si('iRespaldo', abrirRespaldo); si('iInv', () => { if (stockBajo().length) invFiltro = 'bajo'; abrirInvStock(); });
   $('iIngreso').onclick = () => abrirMov('ingreso'); $('iEgreso').onclick = () => abrirMov('egreso');
   $('iUsuario').onclick = () => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
+  capiPintar();
 }
 $('iMenu').onclick = () => $('hMenu').onclick();
 $('hInicio').onclick = () => { $('carro').classList.remove('abierto'); pantalla('pInicio'); };
 // Al cerrar una ventana abierta desde el Inicio (cajas, productos…), el Inicio se vuelve a pintar con lo nuevo.
 new MutationObserver(() => { if ($('ventana').classList.contains('oculto') && !$('pInicio').classList.contains('oculto')) pintarInicio(); })
   .observe($('ventana'), { attributes: true, attributeFilter: ['class'] });
+
+// ---------- Capi, el ayudante (Caja 1.51, pedido del usuario, 2026-12-26; etapa 1: sin IA y sin internet) ----------
+// Botón flotante en el Inicio y chico en la cabecera de la venta (nunca tapa el total ni Cobrar); en Cobro, Ventas del día, Cierre, Productos y Stock
+// un botón chico en la cabecera de la ventana. Solo informa y lleva al lugar: no cambia precios, stock ni ventas. Para mejorarlo: textos en CAPI_AYUDA
+// y avisos en capiAvisos(). pos.capi.v1 = {silencio, hola}.
+const K_CAPI = 'pos.capi.v1';
+const capiEst = () => { try { return JSON.parse(localStorage.getItem(K_CAPI)) || {}; } catch (e) { return {}; } };
+const capiGuardar = c => localStorage.setItem(K_CAPI, JSON.stringify(Object.assign(capiEst(), c)));
+const capiSilencio = () => !!capiEst().silencio;
+function capiSilenciar(si) { capiGuardar({ silencio: !!si, hola: 1 }); capiCerrar(); capiPintar(); }
+const CAPI_AYUDA = {
+  inicio: { tit: 'Estás en el Inicio', tx: 'Desde aquí empiezas el día. Lo más usado:', pasos: [
+    '<b>Vender</b>: atiende a un cliente.', '<b>Ingreso / Egreso</b>: si entra o sale plata de la caja (sencillo, pago a un proveedor).',
+    '<b>Cierre de caja</b>: al terminar tu turno, cuenta el efectivo y yo te digo si cuadra.'] },
+  venta: { tit: 'Estás vendiendo', tx: 'Agrega los productos y cobra:', pasos: [
+    'Escanea el producto o búscalo por nombre.', '¿No tiene código? Usa los botones rápidos o la venta rápida.',
+    'Para cambiar la cantidad o el precio, toca el producto en el carro.', 'Los de kilo: escribe el precio que marca la pesa.', 'Cuando el cliente termine, toca <b>Cobrar</b>.'] },
+  cobro: { tit: 'Estás cobrando', tx: 'Elige cómo paga el cliente:', pasos: [
+    'En efectivo, escribe cuánto te entregó y te digo el vuelto.', 'Si el total termina en 1 a 9, en efectivo se redondea a la decena.',
+    'Con débito, crédito o transferencia se cobra exacto.', 'Toca <b>Confirmar</b> y listo.'] },
+  ventas: { tit: 'Ventas del día', tx: 'Aquí están los comprobantes del día:', pasos: [
+    'Toca una venta para verla, reimprimirla o compartirla.', 'Para ver otro día, cambia la fecha de arriba.',
+    'Las que dicen "por enviar" se mandan solas cuando vuelve internet.'] },
+  cierre: { tit: 'Cierre de caja', tx: 'Al terminar tu turno:', pasos: [
+    'Cuenta el efectivo de la caja y escribe el total.', 'Yo te muestro si cuadra, si sobra o si falta.',
+    'Escribe cuánto dejas para el turno siguiente.', 'Si no cuadra, anota qué pasó.'] },
+  productos: { tit: 'Productos', tx: 'Aquí agregas y cambias tus productos:', pasos: [
+    'Toca <b>＋ Nuevo producto</b> y escanea su código.', 'Toca un producto para cambiar su precio o su nombre.',
+    'Los que se venden por kilo o litro: elige esa unidad.'] },
+  stock: { tit: 'Stock', tx: 'Aquí ves y corriges el stock:', pasos: [
+    'Escanea o busca el producto.', '<b>Ingresar mercadería</b>: cuando llega un pedido.',
+    '<b>Corregir (conteo)</b>: si contaste y el número es otro.', '<b>Hacer el pedido</b>: arma la lista para cada proveedor.'] }
+};
+// Ventana abierta → de qué se trata (por un elemento que solo tiene esa ventana)
+const CAPI_VENTANAS = [['cobro', '#cTot'], ['ventas', '#dDia'], ['cierre', '#kCuerpo'], ['productos', '#gpNuevo'], ['stock', '#sbQ']];
+function capiVentana() {
+  if ($('ventana').classList.contains('oculto')) return '';
+  const v = CAPI_VENTANAS.find(([, sel]) => $('ventanaIn').querySelector(sel));
+  return v ? v[0] : '';
+}
+function capiContexto() { return capiVentana() || (!$('pVenta').classList.contains('oculto') ? 'venta' : 'inicio'); }
+// Avisos con lo que la app ya sabe; cada uno lleva al lugar. Los de stock y respaldo solo para quien puede usarlos.
+function capiAvisos() {
+  const a = [], plural = (n, u, v) => n + ' ' + (n === 1 ? u : v);
+  if (puedeStock()) { const n = stockBajo().length; if (n) a.push({ c: 'r', tx: 'Hay <b>' + plural(n, 'producto', 'productos') + '</b> bajo el mínimo', b: 'Ver stock', f: () => { invFiltro = 'bajo'; abrirInvStock(); } }); }
+  if (tieneInventario()) { const n = stockPendiente().length; if (n) a.push({ c: 'a', tx: '<b>' + plural(n, 'producto', 'productos') + '</b> sin stock en el inventario', b: 'Ver', f: abrirStockPendiente }); }
+  if (enEspera.length) a.push({ c: 'a', tx: '<b>' + plural(enEspera.length, 'venta', 'ventas') + '</b> en espera', b: 'Retomar', f: () => pantalla('pVenta') });
+  const pend = cola.filter(v => v.estado !== 'ok').length;
+  if (pend) a.push({ c: 'a', tx: '<b>' + plural(pend, 'venta', 'ventas') + '</b> por enviar: se mandan solas al volver internet', b: 'Ver', f: () => abrirVentas() });
+  if (esAdmin() && respToca() && !respaldando) a.push({ c: '', tx: respToca() === 'nuevo' ? 'Haz tu primer <b>respaldo</b> de los datos' : 'Toca hacer el <b>respaldo</b> de los datos', b: 'Hacer', f: abrirRespaldo });
+  return a;
+}
+let capiAvisosAct = [], capiDe = '';
+function capiPintar() {
+  const dentro = !!usuario && (!$('pInicio').classList.contains('oculto') || !$('pVenta').classList.contains('oculto'));
+  const on = dentro && !capiSilencio(), n = on ? capiAvisos().length : 0;
+  $('capiBot').classList.toggle('oculto', !on || $('pInicio').classList.contains('oculto') || !$('ventana').classList.contains('oculto'));
+  $('capiCab').classList.toggle('oculto', !on);
+  document.querySelectorAll('#capiBot .capi-n, #capiCab .capi-n').forEach(e => { e.textContent = n; e.classList.toggle('oculto', !n); });
+  // botón chico en la cabecera de las ventanas que Capi conoce
+  const vc = on ? capiVentana() : '', cab = $('ventanaIn').querySelector('.v-cab') || $('ventanaIn').querySelector(':scope > h2');
+  if (vc && cab && !cab.querySelector('.capi-mini')) {
+    const b = document.createElement('button'); b.className = 'capi-mini'; b.type = 'button'; b.title = 'Capi, tu ayudante'; b.setAttribute('aria-label', 'Capi, tu ayudante');
+    if (cab.tagName === 'H2') b.classList.add('en-h2');
+    b.innerHTML = '<img src="capi/avatar.webp" alt="">'; b.onmousedown = e => e.preventDefault(); b.onclick = () => capiAbrir(vc, true); cab.appendChild(b);
+  }
+  // saludo, una sola vez por equipo, en el Inicio
+  const hola = on && !capiEst().hola && !$('pInicio').classList.contains('oculto') && $('ventana').classList.contains('oculto') && $('capiPanel').classList.contains('oculto');
+  if (hola && $('capiBurb').classList.contains('oculto')) {
+    $('capiBurb').innerHTML = '<button class="x" aria-label="Cerrar">✕</button><img src="capi/hola.webp" alt=""><div><b>¡Hola, soy Capi!</b>Si te pierdes, tócame y te ayudo.</div>';
+    $('capiBurb').querySelector('.x').onclick = () => { capiGuardar({ hola: 1 }); $('capiBurb').classList.add('oculto'); };
+  }
+  $('capiBurb').classList.toggle('oculto', !hola);
+}
+function capiAbrir(ctx, arriba) {
+  capiGuardar({ hola: 1 }); $('capiBurb').classList.add('oculto');
+  ctx = ctx || capiContexto(); capiDe = ctx;
+  const h = CAPI_AYUDA[ctx] || CAPI_AYUDA.inicio, av = capiAvisos(); capiAvisosAct = av;
+  const guia = ctx === 'inicio' && esAdmin() && $('iGuia').innerHTML.trim();
+  const msg = encodeURIComponent('Hola, necesito ayuda con la Caja de El Timonel (' + versionTxt() + ').');
+  const p = $('capiPanel');
+  p.innerHTML = '<div class="capi-pcab"><img src="capi/ayuda.webp" alt=""><div><h3>¿En qué te ayudo?</h3><small>' + h.tit + '</small></div><button class="x" aria-label="Cerrar">✕</button></div>' +
+    '<div class="capi-cuerpo"><p class="capi-tx">' + h.tx + '</p><ol class="capi-pasos">' + h.pasos.map(x => '<li>' + x + '</li>').join('') + '</ol>' +
+    (guia ? '<p class="capi-tx">Arriba tienes los <b>Primeros pasos</b>: síguelos y la Caja queda lista.</p>' : '') +
+    (av.length ? '<div class="capi-sec">Avisos para ti</div>' + av.map((x, i) => '<div class="capi-av"><i class="' + x.c + '"></i><span>' + x.tx + '</span><button data-capi-av="' + i + '">' + x.b + '</button></div>').join('')
+      : '<div class="capi-sec">Avisos</div><p class="capi-nada">Todo en orden por ahora.</p>') + '</div>' +
+    '<div class="capi-pie"><a href="' + SOPORTE.ayuda + '" target="_blank" rel="noopener">Instrucciones completas</a><a href="https://wa.me/' + SOPORTE.wsp + '?text=' + msg + '" target="_blank" rel="noopener">Hablar con soporte</a></div>';
+  p.classList.toggle('arriba', !!arriba || ctx !== 'inicio');
+  p.classList.remove('oculto');
+  p.querySelector('.x').onclick = () => capiCerrar(true);
+  p.querySelectorAll('[data-capi-av]').forEach(b => b.onclick = () => { const x = capiAvisosAct[+b.dataset.capiAv]; capiCerrar(); if (x) x.f(); });
+}
+function capiCerrar(enfoque) {
+  if (!$('capiPanel').classList.contains('oculto')) { $('capiPanel').classList.add('oculto'); $('capiPanel').innerHTML = ''; if (enfoque && capiDe === 'venta') enfocar(); }
+}
+const capiAbierto = () => !$('capiPanel').classList.contains('oculto');
+['capiBot', 'capiCab'].forEach(id => { $(id).onmousedown = e => e.preventDefault(); $(id).onclick = () => capiAbierto() ? capiCerrar(true) : capiAbrir(null, id === 'capiCab'); });
+// Escape cierra Capi (y no la ventana de atrás); tocar afuera lo cierra; la pistola sigue leyendo (el foco no se mueve) y cierra el panel.
+window.addEventListener('keydown', ev => {
+  if (!capiAbierto()) return;
+  if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); capiCerrar(true); }
+  else if (!$('capiPanel').contains(ev.target) && (ev.key.length === 1 || ev.key === 'Enter')) capiCerrar();
+}, true);
+document.addEventListener('click', ev => {
+  if (capiAbierto() && !ev.target.closest('#capiPanel, #capiBot, #capiCab, .capi-mini')) capiCerrar();
+}, true);
+new MutationObserver(() => { capiPintar(); if (capiAbierto() && capiDe !== 'inicio' && capiDe !== 'venta' && capiVentana() !== capiDe) capiCerrar(); })
+  .observe($('ventana'), { attributes: true, attributeFilter: ['class'] });
+new MutationObserver(() => capiPintar()).observe($('ventanaIn'), { childList: true });
 
 // ---------- menú ----------
 $('hMenu').onclick = () => {
@@ -5716,7 +5865,7 @@ $('hMenu').onclick = () => {
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mPromos', 'etiqueta', 'Promociones', promosAct().length ? promosAct().length + (promosAct().length === 1 ? ' activa' : ' activas') : '3 por $5.000, lleva 3 paga 2…', 't-verde') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
       (esDemo() ? '' : it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris')) + it('mGuia', 'check', 'Primeros pasos', 'Lo necesario para empezar', 't-verde') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
-    it('mTema', TEMA_ICO[temaAct()], 'Tema', TEMAS[temaAct()], 't-gris') + it('mBuscarAct', 'actualizar', 'Buscar actualizaciones', 'Versión ' + VERSION, 't-azul') + it('mLetra', 'letra', 'Tamaño de letra', LETRAS[letraAct()], 't-gris') + it('mUsuario', 'usuario', 'Cambiar usuario', '', 't-gris') + '</div>' +
+    it('mTema', TEMA_ICO[temaAct()], 'Tema', TEMAS[temaAct()], 't-gris') + it('mBuscarAct', 'actualizar', 'Buscar actualizaciones', 'Versión ' + VERSION, 't-azul') + it('mLetra', 'letra', 'Tamaño de letra', LETRAS[letraAct()], 't-gris') + it('mCapi', 'usuario', 'Capi', capiSilencio() ? 'Silenciado · tócalo para activarlo' : 'Tu ayudante · tócalo para silenciarlo', 't-azul') + it('mUsuario', 'usuario', 'Cambiar usuario', '', 't-gris') + '</div>' +
     (esDemo() ? '<div class="titulo">Demostración</div><div class="menu-lista">' + it('mSalir', 'salir', 'Salir de la demostración', 'Te ' + (demoQuedan() === 1 ? 'queda 1 día' : 'quedan ' + demoQuedan() + ' días') + ' en este equipo', 't-rojo peligro') + '</div>'
      : adm ? '<div class="titulo">Cuenta</div><div class="menu-lista">' + it('mTodos', 'escudo', 'Cerrar sesión en todos los equipos', '', 't-rojo peligro') +
       it('mSalir', 'salir', 'Cerrar sesión de la cuenta', 'Solo en este equipo', 't-rojo peligro') + '</div>' : '') +
@@ -5745,6 +5894,7 @@ $('hMenu').onclick = () => {
   if ($('mSii')) $('mSii').onclick = abrirSii;
   $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); cargarDatos(true).then(() => toast('Productos al día')).catch(e => toast(e.message)); };
   $('mLetra').onclick = () => abrirLetra();
+  $('mCapi').onclick = () => { capiSilenciar(!capiSilencio()); toast(capiSilencio() ? 'Capi silenciado. Lo vuelves a activar aquí mismo.' : '¡Capi está de vuelta!'); $('hMenu').onclick(); };
   $('mTema').onclick = () => abrirTema();
   $('mBuscarAct').onclick = () => buscarActualizaciones();
   $('mUsuario').onclick = () => { cerrarVentana(); usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };

@@ -3390,6 +3390,110 @@ async function pruebaEnlacesWindows(browser) {
   ok(!errores.length, 'enlaces: sin errores' + (errores.length ? ': ' + errores.join(' | ') : ''));
   await ctx.close();
 }
+// Capi, el ayudante (Caja 1.51): saludo una vez, panel por pantalla con avisos que llevan al lugar, chico en la venta sin tapar el total ni Cobrar,
+// no le quita el foco al buscador (la pistola sigue leyendo), Escape solo lo cierra a él, permisos y silenciar en Menú → Este equipo.
+async function pruebaCapi(browser) {
+  const S = nuevoServidor();
+  S.productos.find(p => p.id === 'p2').min = 5;   // Galletas: 4 de stock con mínimo 5 → bajo el mínimo
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  const entrar = async (nombre, clave) => {
+    await page.click('#pinUsuarios button:has-text("' + nombre + '")');
+    for (const d of clave) await page.click('#pinTeclas button[data-k="' + d + '"]');
+    await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)');
+  };
+  const vis = sel => page.isVisible(sel);
+  ok(!(await vis('#capiBot')) && !(await vis('#capiBurb')), 'capi: no aparece antes del PIN');
+  await entrar('Cristobal', '1234');
+  ok(await vis('#capiBot') && (await texto(page, '#capiBurb')).includes('Hola, soy Capi'), 'capi: después del PIN, botón flotante y saludo la primera vez');
+  await page.click('#capiBurb .x');
+  ok(!(await vis('#capiBurb')) && (await page.evaluate(() => JSON.parse(localStorage.getItem('pos.capi.v1')).hola)) === 1, 'capi: el saludo se cierra y queda guardado');
+  // Panel del Inicio con avisos (admin con Inventario: stock bajo y primer respaldo)
+  await page.click('#capiBot'); await page.waitForSelector('#capiPanel:not(.oculto)');
+  let tx = await texto(page, '#capiPanel');
+  await foto(page, 'capi-1-inicio');
+  ok(tx.includes('Estás en el Inicio') && tx.includes('Vender') && tx.includes('Cierre de caja'), 'capi: el panel explica el Inicio en pasos');
+  ok(tx.includes('1 producto') && tx.includes('bajo el mínimo') && tx.includes('respaldo'), 'capi: avisos de stock bajo y respaldo para el admin');
+  const n = await texto(page, '#capiBot .capi-n');
+  ok(Number(n) === await page.evaluate(() => capiAvisos().length) && Number(n) >= 2, 'capi: el número rojo cuenta los avisos (' + n + ')');
+  await page.click('#capiPanel button:has-text("Ver stock")');
+  await page.waitForSelector('#sbQ');
+  ok(!(await vis('#capiPanel')) && (await page.evaluate(() => invFiltro)) === 'bajo', 'capi: "Ver stock" lleva al Stock filtrado en bajo el mínimo');
+  ok(await page.isVisible('#ventanaIn .capi-mini') && !(await vis('#capiBot')), 'capi: en una ventana, botón chico en su cabecera (el flotante se esconde)');
+  await page.click('#ventanaIn .capi-mini'); await page.waitForSelector('#capiPanel:not(.oculto)');
+  ok((await texto(page, '#capiPanel')).includes('Ingresar mercadería'), 'capi: en Stock explica el Stock');
+  await page.keyboard.press('Escape');
+  ok(!(await vis('#capiPanel')) && await vis('#ventana'), 'capi: Escape cierra solo a Capi, no la ventana de atrás');
+  await page.evaluate(() => cerrarVentana());
+  // Venta: chico en la cabecera, no tapa el total ni Cobrar, no roba el foco y la pistola sigue leyendo
+  await page.click('#iVender'); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(!(await vis('#capiBot')) && await vis('#capiCab'), 'capi: en la venta va chico en la cabecera');
+  const caja = async s => page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, s);
+  const cruza = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const cab = await caja('#capiCab');
+  ok(!cruza(cab, await caja('#bCobrar')) && !cruza(cab, await caja('#cTotal')), 'capi: no tapa el total ni Cobrar');
+  await page.focus('#q');
+  await page.click('#capiCab'); await page.waitForSelector('#capiPanel:not(.oculto)');
+  await foto(page, 'capi-2-venta');
+  ok((await texto(page, '#capiPanel')).includes('Estás vendiendo') && (await page.evaluate(() => document.activeElement.id)) === 'q', 'capi: abrirlo no le quita el foco al buscador');
+  await page.keyboard.type('7801234567890'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => carro.length === 1);
+  ok(!(await vis('#capiPanel')), 'capi: la pistola sigue leyendo con Capi abierto (y lo cierra)');
+  // Cobro: no se abre solo; botón chico; Escape cierra solo a Capi
+  await page.click('#bCobrar'); await page.waitForSelector('#cTot');
+  ok(!(await vis('#capiPanel')) && await vis('#ventanaIn .capi-mini'), 'capi: en el cobro no se abre solo y tiene su botón chico');
+  await page.click('#ventanaIn .capi-mini');
+  await foto(page, 'capi-3-cobro');
+  ok((await texto(page, '#capiPanel')).includes('Estás cobrando'), 'capi: en el cobro explica el cobro');
+  await page.keyboard.press('Escape');
+  ok(!(await vis('#capiPanel')) && await vis('#cTot'), 'capi: Escape en el cobro cierra a Capi y el cobro sigue abierto');
+  await page.evaluate(() => cerrarVentana());
+  // Venta en espera → aviso con "Retomar"
+  await page.evaluate(() => { enEspera.push({ id: 'e1', t: Date.now(), nom: '', us: 'Cristobal', items: [] }); });
+  await page.click('#hInicio'); await page.waitForSelector('#pInicio:not(.oculto)');
+  await page.click('#capiBot');
+  ok((await texto(page, '#capiPanel')).includes('1 venta en espera'), 'capi: avisa la venta en espera');
+  await page.click('#capiPanel button:has-text("Retomar")'); await page.waitForSelector('#pVenta:not(.oculto)');
+  ok(true, 'capi: "Retomar" lleva a la venta');
+  await page.evaluate(() => { enEspera.length = 0; });
+  // Tocar afuera lo cierra
+  await page.click('#hInicio'); await page.click('#capiBot'); await page.click('#iHola');
+  ok(!(await vis('#capiPanel')), 'capi: tocar afuera lo cierra');
+  // Vendedor: sin avisos de stock ni respaldo
+  await page.evaluate(() => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); });
+  await entrar('Ana', '5555');
+  if (await vis('#pVenta')) await page.click('#hInicio');
+  await page.click('#capiBot'); tx = await texto(page, '#capiPanel');
+  ok(!tx.includes('bajo el mínimo') && !tx.includes('respaldo') && tx.includes('Todo en orden'), 'capi: un vendedor no ve avisos de stock ni respaldo');
+  ok(!(await vis('#capiBurb')), 'capi: el saludo no se repite (una vez por equipo)');
+  await page.click('#capiPanel .x');
+  // Silenciar en Menú → Este equipo; queda guardado al recargar; se vuelve a activar ahí mismo
+  await page.click('#iMenu'); await page.click('#mCapi');
+  ok(!(await vis('#capiBot')) && !(await vis('#capiCab')) && (await texto(page, '#mCapi')).includes('Silenciado'), 'capi: Menú → Capi lo silencia');
+  await page.evaluate(() => cerrarVentana());
+  await page.reload(); await page.waitForSelector('#pPin:not(.oculto)'); await entrar('Ana', '5555');
+  if (await vis('#pVenta')) await page.click('#hInicio');
+  ok(!(await vis('#capiBot')), 'capi: silenciado sigue así al volver a abrir');
+  await page.click('#iMenu'); await page.click('#mCapi'); await page.evaluate(() => cerrarVentana());
+  ok(await vis('#capiBot'), 'capi: se vuelve a activar desde el Menú');
+  await ctx.close();
+  // Celular con letra muy grande y modo oscuro: el panel cabe en la pantalla
+  const c2 = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, colorScheme: 'dark' });
+  const p2 = await c2.newPage(); p2.on('pageerror', e => errores.push(e.message));
+  await conectar(p2, nuevoServidor()); await p2.addInitScript(() => localStorage.setItem('pos.letra.v1', 'muy'));
+  await p2.goto(URL_APP); await ingresar(p2);
+  await p2.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await p2.click('#pinTeclas button[data-k="' + d + '"]');
+  await p2.click('#pinOk'); await p2.waitForSelector('#pInicio:not(.oculto)');
+  await p2.tap('#capiBot'); await p2.waitForSelector('#capiPanel:not(.oculto)');
+  const r = await p2.evaluate(() => { const b = document.getElementById('capiPanel').getBoundingClientRect(); return [b.left, b.right, b.top, innerWidth, document.documentElement.dataset.tema]; });
+  ok(r[0] >= 0 && r[1] <= r[3] && r[2] >= 0 && r[4] === 'oscuro', 'capi: en el celular con letra muy grande y oscuro el panel cabe');
+  await p2.waitForFunction(() => [...document.querySelectorAll('#capiPanel img')].every(i => i.complete)); await foto(p2, 'capi-cel-oscuro');
+  await c2.close();
+  ok(errores.length === 0, 'capi: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+}
+
 async function pruebaLetra(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -4223,7 +4327,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));
