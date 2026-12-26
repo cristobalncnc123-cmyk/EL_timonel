@@ -1584,6 +1584,95 @@ async function pruebaIngresoSoporte(browser) {
   await ctx.close();
 }
 
+// Capi, el ayudante (Guías 1.28): botón, preguntas, guía paso a paso de una guía, "¿Te ayudo?", latido al no encontrar y silenciar
+async function pruebaCapi(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  ok(await page.isHidden('#capiBot') && await page.isHidden('#capiCab'), 'capi: no aparece antes del PIN');
+  await pin(page, 'Cristobal', '1234');
+  await page.evaluate(() => irA('inicio'));
+  ok(await page.isVisible('#capiBot') && await page.isHidden('#capiCab'), 'capi: en el Inicio flota abajo a la derecha');
+  ok(await page.isVisible('#capiBurb') && (await texto(page, '#capiBurb')).includes('soy Capi'), 'capi: saluda una vez');
+  await page.click('#capiBot');
+  ok((await texto(page, '#capiPanel')).includes('Estás en el Inicio'), 'capi: explica el Inicio');
+  const preg = async q => { await page.fill('#capiQ', q); await page.press('#capiQ', 'Enter'); return texto(page, '#capiResp'); };
+  let r = await preg('¿cuánto cuesta la coca cola?');
+  ok(r.includes('Coca Cola 1,5 L x6') && r.includes('$9.000') && r.includes('stock 60'), 'capi: responde el precio por lista y el stock');
+  ok(await page.inputValue('#capiQ') === '', 'capi: la pregunta se borra al enviarla');
+  r = await preg('datos de don pepe');
+  ok(r.includes('Almacén Don Pepe') && r.includes('Los Aromos 123'), 'capi: responde los datos de un cliente');
+  r = await preg('diferencia entre consignación y despacho');
+  ok(r.includes('Cobranza'), 'capi: explica consignación y despacho');
+  r = await preg('xyzzy qwerty');
+  ok(r.includes('Todavía no sé'), 'capi: si no entiende, lo dice');
+  await foto(page, 'capi-1-pregunta');
+  // Guía paso a paso: hacer una guía
+  await page.click('#capiPanel .capi-guiame');
+  await page.waitForSelector('#capiFoco:not(.oculto)');
+  ok(await page.evaluate(() => tab === 'nueva') && (await texto(page, '#capiGuia')).includes('paso 1 de'), 'capi guía: abre Nueva guía y marca el primer paso');
+  ok(await page.isVisible('#capiCab') && await page.isHidden('#capiBot'), 'capi: fuera del Inicio va chico en la cabecera (no tapa "Guardar guía")');
+  await page.click('#capiGuia [data-cg="sig"]');
+  await page.click('#nDoc button[data-v="Factura"]');
+  await page.waitForFunction(() => capiG && capiG.i === 2, null, { timeout: 3000 }).catch(() => {});
+  ok(await page.evaluate(() => capiG && capiG.i === 2), 'capi guía: al elegir Factura pasa al cliente');
+  await page.click('#nElegir'); await page.waitForSelector('#ecQ'); await page.waitForTimeout(400);
+  ok(await page.isHidden('#capiGuia'), 'capi guía: mientras eliges el cliente no estorba');
+  await page.click('#ecLista button:has-text("Don Pepe")');
+  await page.waitForFunction(() => capiG && capiG.i === 3, null, { timeout: 3000 }).catch(() => {});
+  ok(await page.evaluate(() => capiG && capiG.i === 3) && await page.isVisible('#capiGuia'), 'capi guía: con el cliente elegido pasa a los productos');
+  await agregar(page, '102', 1);
+  await page.waitForFunction(() => capiG && capiG.i === 4, null, { timeout: 3000 }).catch(() => {});
+  ok(await page.evaluate(() => capiG && capiG.i === 4), 'capi guía: con un producto agregado muestra la lista');
+  await page.click('#capiGuia [data-cg="sig"]');
+  ok(await page.evaluate(() => capiG && capiG.i === 6), 'capi guía: en un despacho se salta el abono y llega a "Guardar guía"');
+  await page.click('#nGuardar');
+  await page.waitForFunction(() => !capiG, null, { timeout: 4000 }).catch(() => {});
+  ok(S.guias.length === 1 && (await texto(page, '#capiGuia')).includes('Muy bien'), 'capi guía: la guía quedó guardada y dice "¡Muy bien, capitán!"');
+  await page.waitForSelector('#gPdf');
+  ok(await page.isVisible('#ventanaIn .capi-mini'), 'capi: en la guía abierta va chico en el título');
+  await page.evaluate(() => cerrarVentana());
+  // "¿Te ayudo?" en la ficha del cliente
+  await page.evaluate(() => { capiEscala = 0.0001; irA('clientes'); }); await page.click('#clNuevo'); await page.waitForSelector('#fcNom');
+  await page.evaluate(() => capiLentoTick());
+  ok(await page.isHidden('#capiSug'), 'capi demora: si no está haciendo nada, no interrumpe');
+  await page.click('#fcRut'); await page.keyboard.type('1'); await page.click('#fcNom');
+  await page.evaluate(() => capiLentoTick());
+  ok(await page.isVisible('#capiSug') && (await texto(page, '#capiSug')).includes('ficha del cliente'), 'capi demora: después de un rato intentando, ofrece ayuda');
+  await page.click('#capiSug [data-cs="g"]');
+  ok(await page.evaluate(() => capiG && capiG.id === 'cliente' && capiG.i === 1) && await page.inputValue('#fcRut') === '1', '"Guíame" sigue en la misma ficha sin borrar lo escrito');
+  await page.evaluate(() => { capiGuiaFin(true); cerrarVentana(); });
+  // Buscar sin encontrar dos veces: late a Capi sin quitar el cursor
+  await page.evaluate(() => irA('nueva'));
+  await page.fill('#nQ', 'zzqq'); await page.waitForTimeout(1500); await page.fill('#nQ', 'xxyy'); await page.waitForTimeout(1500);
+  ok(await page.evaluate(() => document.getElementById('capiCab').classList.contains('capi-pulso') && document.activeElement.id === 'nQ') && await page.isHidden('#capiPanel'),
+    'capi: dos búsquedas sin resultado lo hacen latir, sin abrirse ni quitar el cursor');
+  await page.click('#capiCab');
+  ok((await texto(page, '#capiPanel')).includes('¿No encuentras un producto?'), 'capi: al tocarlo ayuda a encontrar el producto');
+  await page.keyboard.press('Escape');
+  ok(await page.isHidden('#capiPanel'), 'capi: Escape lo cierra');
+  // Silenciar en el Menú
+  await page.click('#hMenu'); await page.click('#mCapi');
+  ok(await page.evaluate(() => capiSilencio()) && await page.isHidden('#capiCab'), 'capi: en el Menú se silencia');
+  await page.click('#mCapi'); await page.evaluate(() => cerrarVentana());
+  ok(await page.evaluate(() => !capiSilencio()) && await page.isVisible('#capiCab'), 'capi: y se vuelve a activar');
+  ok(await page.evaluate(() => { const u = usuario; usuario = Object.assign({}, u, { rol: 'empleado' }); const r = !capiGuiaPuede('precio') && capiGuiaPuede('guia') && capiGuiaPuede('cliente'); usuario = u; return r; }), 'capi: la guía de precios solo para el administrador');
+  await ctx.close();
+  // Celular
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p2 = await c2.newPage(); p2.on('pageerror', e => errores.push(e.message));
+  await conectar(p2, nuevoServidor()); await p2.goto(URL_APP); await ingresar(p2); await pin(p2, 'Cristobal', '1234');
+  await p2.evaluate(() => irA('inicio')); await p2.waitForTimeout(300);
+  await foto(p2, 'capi-2-cel-inicio');
+  await p2.evaluate(() => irA('nueva'));
+  const tapa = await p2.evaluate(() => { const a = document.getElementById('capiCab').getBoundingClientRect(), b = document.getElementById('nGuardar').getBoundingClientRect(); return a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right; });
+  ok(!tapa && await p2.isHidden('#capiBot'), 'capi celular: en Nueva guía no tapa "Guardar guía"');
+  await c2.close();
+  ok(errores.length === 0, 'capi: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+}
+
 async function pruebaVersion(browser) {
   // Web / programa de Windows: si la página publicada cambia, avisa para actualizar
   let S = nuevoServidor(), pagina = '<html>caja v1</html>', pedidas = 0;
@@ -1644,7 +1733,7 @@ async function pruebaVersion(browser) {
   notas = 'Última versión (compilación 40).';
   await page.evaluate(() => buscarActualizaciones());
   await page.waitForFunction(() => document.getElementById('baTx') && !/Buscando/.test(document.getElementById('baTx').textContent));
-  ok((await texto(page, '#baTx')).includes('Tienes la última versión') && (await texto(page, '#baTx')).includes('1.27') && await page.isHidden('#avisoVer') && await page.isHidden('#baOtra'),
+  ok((await texto(page, '#baTx')).includes('Tienes la última versión') && (await texto(page, '#baTx')).includes(VER_GUIAS) && await page.isHidden('#avisoVer') && await page.isHidden('#baOtra'),
      'buscar actualizaciones: al día dice "Tienes la última versión" con el número de versión');
   await page.unroute('https://api.github.com/**');
   await page.route('https://api.github.com/**', r => r.abort());
@@ -1675,6 +1764,7 @@ async function pruebaVersion(browser) {
     await pruebaVolverPin(browser);
     await pruebaEnlacesWindows(browser);
     await pruebaRut(browser);
+    await pruebaCapi(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');

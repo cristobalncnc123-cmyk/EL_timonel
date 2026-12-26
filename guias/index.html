@@ -298,6 +298,70 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 .mc-pres button{min-height:0;padding:.35em .8em;border-radius:999px;font-size:.85em}
 .fuera-v .fu-fila{display:flex;align-items:center;justify-content:space-between;gap:.8em}.fuera-v .fu-fila b{display:block;font-size:1.15em;word-break:break-all}.fuera-v .fu-msg{width:100%;box-sizing:border-box;font:inherit;margin:.3em 0}.fuera-v .fu-ayuda{width:100%;height:min(65vh,640px);border:1px solid var(--borde,#ccc);border-radius:10px;background:#fff}.fuera-v .fu-nota{font-size:.88em}
 .rut-sug{display:flex;align-items:center;flex-wrap:wrap;gap:.5em;margin:.45em 0 .2em;padding:.55em .7em;border-radius:10px;background:var(--acc-suave);font-size:.92em}.rut-sug>.ico{flex:none;color:var(--acc)}.rut-sug span{flex:1;min-width:12em}.rut-sug button{width:auto;margin:0;padding:.4em .9em;min-height:38px}
+/* Capi, el ayudante (Guías 1.28; mismo bloque que la Caja) */
+.capi-bot{position:fixed;right:calc(1em + env(safe-area-inset-right));bottom:calc(1em + env(safe-area-inset-bottom));width:3.9em;height:3.9em;border-radius:50%;border:3px solid var(--card);background:var(--acc);padding:0;
+  box-shadow:0 6px 18px rgba(20,24,40,.25);z-index:15;cursor:pointer}
+.capi-bot img,.capi-cab-bot img,.capi-mini img{width:100%;height:100%;border-radius:50%;display:block;pointer-events:none}
+.capi-n{position:absolute;top:-.3em;right:-.3em;min-width:1.4em;height:1.4em;padding:0 .3em;border-radius:.7em;background:var(--mal);color:#fff;font-weight:700;font-size:.8em;line-height:1.4em;text-align:center;border:2px solid var(--card);box-sizing:content-box}
+.capi-cab-bot{width:2.6em;height:2.6em;border-radius:50%;padding:0;border:2px solid var(--bd);background:var(--card);flex:none;position:relative;cursor:pointer}
+.capi-cab-bot .capi-n{font-size:.68em}
+.capi-mini{width:2.4em;height:2.4em;border-radius:50%;padding:0;border:2px solid var(--bd);background:var(--card);flex:none;cursor:pointer;margin-left:auto}
+.capi-mini.en-h2{float:right;width:2em;height:2em;margin:-.15em 0 0 .4em;font-size:1rem;position:relative}
+.ventana h2:has(.capi-mini){display:flow-root}
+.capi-burb{position:fixed;right:calc(5.6em + env(safe-area-inset-right));bottom:calc(1.6em + env(safe-area-inset-bottom));width:min(17.5em,calc(100vw - 7em));display:flex;gap:.4em;align-items:center;background:var(--card);color:var(--tx);
+  border:1px solid var(--bd);border-radius:16px 16px 4px 16px;padding:.75em .9em;box-shadow:0 8px 24px rgba(20,24,40,.18);z-index:15;line-height:1.35}
+.capi-burb b{display:block;margin-bottom:.1em;font-size:1.05em}
+.capi-burb .x{position:absolute;top:.3em;right:.4em;border:0;background:none;color:var(--mut);padding:.2em;width:auto;font-size:1em}
+.capi-burb img{width:5.2em;flex:none;margin:-1.9em 0 -.4em -1.3em}.capi-burb>div{padding-right:.9em}
+.capi-panel{position:fixed;right:calc(1em + env(safe-area-inset-right));bottom:calc(5.8em + env(safe-area-inset-bottom));width:min(24em,calc(100vw - 1.5em));max-height:calc(100vh - 7.5em);overflow:auto;background:var(--card);color:var(--tx);
+  border:1px solid var(--bd);border-radius:20px;box-shadow:0 14px 40px rgba(20,24,40,.3);z-index:25}
+.capi-panel.arriba{bottom:auto;top:calc(4.4em + env(safe-area-inset-top));max-height:calc(100vh - 5.5em)}
+.capi-pcab{display:flex;gap:.6em;align-items:flex-end;padding:.9em 1em .6em;background:linear-gradient(135deg,var(--acc),var(--acc2));color:var(--acc-tx);border-radius:19px 19px 0 0;position:relative}
+.capi-pcab img{width:4.6em;margin:-.5em -.2em -.6em -.4em;filter:drop-shadow(0 2px 4px rgba(0,0,0,.25))}
+.capi-pcab h3{margin:0;font-size:1.08em}.capi-pcab small{opacity:.9;display:block;font-size:.85em}
+.capi-pcab .x{position:absolute;top:.5em;right:.6em;border:0;background:rgba(127,127,127,.25);color:inherit;width:1.9em;height:1.9em;padding:0;border-radius:50%;font-size:1em}
+.capi-cuerpo{padding:.8em 1em .9em}
+.capi-tx{margin:0 0 .6em;line-height:1.4}
+.capi-pasos{margin:0 0 .6em;padding-left:1.3em;line-height:1.45}.capi-pasos li{margin-bottom:.25em}
+.capi-sec{font-size:.78em;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:.9em 0 .45em}
+.capi-av{display:flex;align-items:center;gap:.6em;padding:.6em .75em;border-radius:14px;background:var(--card2);margin-bottom:.5em}
+.capi-av i{width:.6em;height:.6em;border-radius:50%;flex:none;background:var(--acc)}.capi-av i.r{background:var(--mal)}.capi-av i.a{background:#f59e0b}
+.capi-av span{flex:1;line-height:1.3}.capi-av button{width:auto;flex:none;border:0;border-radius:10px;background:var(--acc);color:var(--acc-tx);font-weight:700;padding:.5em .7em;font-size:.9em;white-space:nowrap;margin:0}
+.capi-nada{color:var(--mut);margin:0}
+.capi-pie{display:flex;justify-content:space-between;gap:.5em;flex-wrap:wrap;padding:.6em 1em .9em;border-top:1px solid var(--bd);font-size:.88em}
+.capi-pie a{color:var(--acc);font-weight:600;text-decoration:none}
+#pApp.en-inicio #vista{padding-bottom:5.5em}
+.capi-sug{position:fixed;right:calc(1em + env(safe-area-inset-right));bottom:calc(1em + env(safe-area-inset-bottom));z-index:26;width:min(21em,calc(100vw - 2em));display:flex;gap:.5em;align-items:flex-start;
+  background:var(--card);color:var(--tx);border:2px solid var(--acc);border-radius:16px;padding:.7em .8em;box-shadow:0 12px 34px rgba(20,24,40,.3);line-height:1.4;animation:sube .2s ease-out}
+.capi-sug>img{width:3.6em;flex:none;margin:-.8em -.2em 0 -.4em}.capi-sug b:first-child{display:block;font-size:1.05em}
+.capi-sbot{display:flex;flex-wrap:wrap;gap:.35em;margin-top:.5em}.capi-sbot button{width:auto;margin:0;padding:.42em .7em;font-size:.86em}
+@media (max-width:700px){.capi-sug{bottom:auto;top:calc(.6em + env(safe-area-inset-top));left:.6em;right:.6em;width:auto}}
+.capi-pulso{animation:capiLatir 1.4s ease-in-out infinite;border-color:var(--acc)}
+.capi-pista{border:1px dashed var(--acc)}
+.capi-guiame{display:flex;align-items:center;justify-content:center;gap:.4em;width:100%;margin:0 0 .8em;border:2px dashed var(--acc);background:var(--acc-suave);color:var(--acc);font-weight:700;border-radius:12px;padding:.6em}
+.capi-guiame svg{width:1.1em;height:1.1em}
+.capi-foco{position:fixed;z-index:26;pointer-events:none;border:3px solid var(--acc);border-radius:14px;box-shadow:0 0 0 4px rgba(var(--acc-rgb),.25),0 0 0 9999px rgba(5,7,15,.12);animation:capiLatir 1.4s ease-in-out infinite;transition:all .2s}
+@keyframes capiLatir{50%{box-shadow:0 0 0 9px rgba(var(--acc-rgb),.12),0 0 0 9999px rgba(5,7,15,.12)}}
+.capi-guia{position:fixed;z-index:27;width:min(21em,calc(100vw - 16px));display:flex;gap:.55em;align-items:flex-start;background:var(--card);color:var(--tx);border:2px solid var(--acc);border-radius:16px;padding:.7em .8em;box-shadow:0 12px 34px rgba(20,24,40,.3);line-height:1.4}
+.capi-guia>img{width:2.6em;height:2.6em;border-radius:50%;flex:none}.capi-guia>img.capi-gok{width:5em;height:auto;border-radius:0;margin:-1.2em -.3em -.3em -.5em}
+.capi-guia>div{flex:1;min-width:0;padding-right:1em}.capi-guia p{margin:.15em 0 .5em}
+.capi-guia .x{position:absolute;top:.35em;right:.45em;border:0;background:none;color:var(--mut);width:auto;padding:.2em;font-size:1em}
+.capi-gpaso{color:var(--acc);font-weight:700;font-size:.8em}
+.capi-gbot{display:flex;gap:.4em;justify-content:flex-end}.capi-gbot button{width:auto;margin:0;padding:.45em .8em;font-size:.9em}
+.capi-guia.fin{left:50%!important;top:auto!important;bottom:calc(1.2em + env(safe-area-inset-bottom));transform:translateX(-50%)}
+.capi-preg{display:flex;gap:.4em;margin:0 0 .5em}
+.capi-preg input{flex:1;margin:0;min-width:0;border-radius:12px}
+.capi-preg button{width:auto;flex:none;margin:0;padding:0 .8em;border-radius:12px;background:var(--acc);color:var(--acc-tx);border:0}
+.capi-preg button svg{width:1.1em;height:1.1em}
+.capi-chips{display:flex;flex-wrap:wrap;gap:.35em;margin-bottom:.7em}
+.capi-chip{width:auto;margin:0;padding:.35em .7em;border-radius:999px;border:1px solid var(--bd);background:var(--card2);color:var(--tx);font-size:.85em}
+.capi-yo{margin:0 0 .45em auto;width:fit-content;max-width:85%;background:var(--acc);color:var(--acc-tx);padding:.45em .75em;border-radius:14px 14px 4px 14px;font-size:.92em}
+.capi-r{display:flex;gap:.5em;align-items:flex-start;background:var(--card2);border-radius:4px 14px 14px 14px;padding:.6em .7em;margin-bottom:.8em;line-height:1.4}
+.capi-r>img{width:2em;height:2em;border-radius:50%;flex:none}.capi-r>div{flex:1;min-width:0}
+.capi-lis{margin:.3em 0 0;padding-left:1.2em}.capi-lis li{margin-bottom:.15em}
+.capi-sub{margin-top:.4em;font-weight:600}.capi-gr{font-size:1.25em;color:var(--ok)}.capi-mal{color:var(--mal)}
+.capi-rb{display:flex;flex-wrap:wrap;gap:.4em;margin-top:.5em}
+.capi-rb button{width:auto;margin:0;border:0;border-radius:10px;background:var(--acc);color:var(--acc-tx);font-weight:700;padding:.45em .7em;font-size:.88em}
 </style>
 </head>
 <body>
@@ -407,6 +471,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
     <svg class="timon"><use href="#wheel"/></svg>
     <h1 id="hNeg">El Timonel · Guías</h1>
     <span id="hNube" class="mut" title="Estado de la conexión"></span>
+    <button id="capiCab" class="capi-cab-bot oculto" type="button" title="Capi, tu ayudante" aria-label="Capi, tu ayudante"><img src="capi/avatar.webp" alt=""><span class="capi-n oculto"></span></button>
     <button id="hUsuario" class="us-chip" title="Cambiar de usuario y más opciones"></button>
     <button id="hMenu" class="ib" aria-label="Menú" title="Menú"><svg class="ico"><use href="#i-menu"/></svg></button>
   </header>
@@ -422,6 +487,12 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 </section>
 
 <div id="ventana" class="fondo oculto"><div class="ventana" id="ventanaIn"></div></div>
+<button id="capiBot" class="capi-bot oculto" type="button" title="Capi, tu ayudante" aria-label="Capi, tu ayudante"><img src="capi/avatar.webp" alt=""><span class="capi-n oculto"></span></button>
+<div id="capiBurb" class="capi-burb oculto" role="status"></div>
+<div id="capiPanel" class="capi-panel oculto" role="dialog" aria-label="Capi, tu ayudante"></div>
+<div id="capiFoco" class="capi-foco oculto"></div>
+<div id="capiGuia" class="capi-guia oculto" role="status"></div>
+<div id="capiSug" class="capi-sug oculto" role="status"></div>
 <div id="toast" class="oculto"></div>
 <div id="avisoVer" class="aviso-ver oculto" role="status"></div>
 <div id="impresion"></div>
@@ -436,7 +507,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.27';
+const VERSION = '1.28';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -650,6 +721,7 @@ const rpc = (fn, args) => {
 function pantalla(id) {
   for (const p of ['pLogin', 'pNueva', 'pPin', 'pBloqueo', 'pApp']) $(p).classList.toggle('oculto', p !== id);
   if (id === 'pApp') pintarApp();
+  if (typeof capiPintar === 'function') capiPintar();
 }
 
 async function iniciar() {
@@ -994,6 +1066,7 @@ function pintarVista() {
   $('tabs').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.t === tab));
   $('pApp').classList.toggle('en-inicio', tab === 'inicio');
   ({ inicio: verInicio, nueva: verNueva, historial: verHistorial, clientes: verClientes, precios: verPrecios, informe: verInforme })[tab]();
+  capiCerrar(); capiPintar();
 }
 // ---------- primeros pasos (Guías 1.16, pedido del usuario; igual que la Caja 1.37) ----------
 // Tarjeta en el Inicio (solo admin). Cada paso se marca solo con datos reales; guias.pasos.v1 = { oculto, fin, guia, salto: { vend } }.
@@ -2750,6 +2823,339 @@ async function accionUsuario(a, id) {
 }
 
 // ---------- menú ----------
+// ---------- Capi, el ayudante (Guías 1.28, 2026-12-26, pedido del usuario: "agrega Capi a Guías"; mismo diseño que la Caja 1.51-1.55, sin IA ni internet) ----------
+// Después del PIN: #capiBot flota en el Inicio; en las demás pestañas va chico en la cabecera (#capiCab: nunca tapa "Guardar guía"); en las ventanas que conoce un .capi-mini en su h2.
+// Panel: pregunta (CAPI_TEMAS), ayuda de la pantalla (CAPI_AYUDA), "Guíame paso a paso" (CAPI_GUIAS), avisos (capiAvisos). Nunca toma el foco. "¿Te ayudo?" (#capiSug) si alguien
+// lleva rato en una ventana intentando. Menú → Este equipo → Capi lo silencia (guias.capi.v1 = {silencio, hola, nos}).
+const K_CAPI = 'guias.capi.v1';
+const capiEst = () => { try { return JSON.parse(localStorage.getItem(K_CAPI)) || {}; } catch (e) { return {}; } };
+const capiGuardar = c => { try { localStorage.setItem(K_CAPI, JSON.stringify(Object.assign(capiEst(), c))); } catch (e) {} };
+const capiSilencio = () => !!capiEst().silencio;
+function capiSilenciar(si) { capiGuardar({ silencio: !!si, hola: 1 }); capiCerrar(); capiSugCerrar(); capiGuiaFin(true); capiPintar(); }
+const CAPI_AYUDA = {
+  inicio: { tit: 'Estás en el Inicio', tx: 'Lo más usado:', pasos: ['<b>Nueva guía</b>: despacho o consignación para un cliente.', '<b>Historial</b>: busca una guía, reimprímela o mándala por WhatsApp.',
+    '<b>Cobranza</b>: las consignaciones que faltan por pagar.', '<b>Precios</b> y <b>Clientes</b>: tus listas y tus locales.'] },
+  nueva: { tit: 'Nueva guía', tx: 'Para hacer una guía:', pasos: ['Elige <b>Despacho</b> o <b>Consignación</b>, y si es para <b>Factura</b> o <b>Boleta</b>.', 'Elige el cliente (o escríbelo sin guardar).',
+    'Busca cada producto por código o nombre y escribe la cantidad.', 'Toca <b>Guardar guía</b>: sale el PDF para imprimir o mandar por WhatsApp.'] },
+  historial: { tit: 'Historial', tx: 'Aquí están las guías hechas:', pasos: ['Busca por cliente, número o fecha, o usa los filtros.', 'Toca una guía para verla, imprimirla, mandarla por WhatsApp o editarla.',
+    'Un vendedor ve solo sus guías.'] },
+  clientes: { tit: 'Clientes', tx: 'Tus locales con sus datos:', pasos: ['Toca <b>＋ Cliente nuevo</b> y escribe primero el RUT: si ya estuvo en una guía, se llena solo.', 'Toca un cliente para cambiar sus datos.'] },
+  precios: { tit: 'Precios', tx: 'Tus listas de precios:', pasos: ['Cada producto va en una lista (mayorista, oferta, consignación…).', 'Toca un producto para cambiar su precio (un administrador).',
+    'Si tienes el Inventario, enlázalos para ver el stock en la guía.'] },
+  informe: { tit: 'Informe de salidas', tx: 'Lo que salió en guías:', pasos: ['Elige hoy, 7 o 30 días.', 'Puedes bajar la planilla o copiar la lista.'] },
+  cantidad: { tit: 'la cantidad', tx: 'Para agregar el producto:', pasos: ['Escribe cuántos van y toca <b>Agregar</b> (o Enter).', 'Si ya estaba en la guía, se suma.'] },
+  guia: { tit: 'la guía', tx: 'Con la guía lista:', pasos: ['<b>PDF</b> o <b>Imprimir</b> para la copia en papel.', '<b>WhatsApp</b>: se la mandas al cliente.', '<b>Editar</b> o <b>Anular</b> si te equivocaste.'] },
+  cliente: { tit: 'elegir el cliente', tx: 'Para elegir el cliente:', pasos: ['Busca por nombre, código o RUT.', '¿Es nuevo? Toca <b>＋ Cliente nuevo</b>.', '¿Es de una sola vez? <b>Escribir sin guardar</b>.'] },
+  clienteForm: { tit: 'la ficha del cliente', tx: 'Para guardar un cliente:', pasos: ['Escribe primero el <b>RUT</b>: si ya estuvo en una guía, te lleno el resto.', 'Nombre, dirección y teléfono (para WhatsApp).', 'Toca <b>Guardar</b>.'] },
+  precio: { tit: 'el precio', tx: 'Para guardar un producto en una lista:', pasos: ['Elige la lista y escribe el código y el nombre.', 'Unidades por pack y el precio (con IVA).', 'Toca <b>Guardar</b>.'] },
+  cobranza: { tit: 'Cobranza', tx: 'Las consignaciones por pagar:', pasos: ['Arriba el total que te deben; el que más debe va primero.', 'Toca un cliente para ver sus guías y mandarle el estado de cuenta por WhatsApp.',
+    'Cuando te paguen, marca la guía como <b>Pagada</b> (administrador).'] }
+};
+const CAPI_VENTANAS = [['cantidad', '#qCant'], ['guia', '#gPdf'], ['clienteForm', '#fcNom'], ['cliente', '#ecQ'], ['precio', '#fpPre'], ['cobranza', '#coTot, #coDebe']];
+function capiVentana() {
+  if ($('ventana').classList.contains('oculto')) return '';
+  const v = CAPI_VENTANAS.find(([, sel]) => $('ventanaIn').querySelector(sel));
+  return v ? v[0] : '';
+}
+const capiEnApp = () => !!usuario && !$('pApp').classList.contains('oculto');
+function capiContexto() { return capiVentana() || tab || 'inicio'; }
+const capiPl = (n, u, v) => n + ' ' + (n === 1 ? u : v);
+function capiAvisos() {
+  const a = [];
+  if (bor && bor.items && bor.items.length && tab !== 'nueva') a.push({ c: 'a', tx: (bor.editar ? 'Estás <b>editando</b> la guía N° ' + esc(bor.numero) : 'Tienes una <b>guía a medias</b> con ' + capiPl(bor.items.length, 'producto', 'productos')), b: 'Seguir', f: () => irA('nueva') });
+  if (esAdmin() && respToca() && !respaldando) a.push({ c: '', tx: respToca() === 'nuevo' ? 'Haz tu primer <b>respaldo</b> de los datos' : 'Toca hacer el <b>respaldo</b> de los datos', b: 'Hacer', f: abrirRespaldo });
+  return a;
+}
+// ---------- Pregúntale a Capi ----------
+const CAPI_RELLENO = /\b(cuanto|cuantos|cuesta|cuestan|vale|valen|valor|precio|precios|del|de|la|el|los|las|un|una|hay|queda|quedan|stock|sale|cual|es|que|me|por|favor|dime|en|al|tiene|cliente|datos|rut|telefono|direccion)\b/g;
+function capiPrecio(q) {
+  const raw = norm(q).replace(/[¿?¡!.,:;]/g, ' ');
+  const txt = raw.replace(CAPI_RELLENO, ' ').replace(/\s+/g, ' ').trim();
+  if (!txt) return { html: '¿De qué producto? Escribe por ejemplo <i>"precio de la bebida"</i> o su código.' };
+  const todas = Object.keys(LISTAS);
+  let l = buscarPrecios(txt, todas);
+  if (!l.length) l = buscarPrecios(txt.split(' ').filter(x => x.length > 2).slice(0, 1).join(' ') || txt, todas);
+  if (!l.length) return { html: 'No encontré ningún producto con <b>' + esc(txt) + '</b> en tus listas de precios.', bot: esAdmin() ? [['Ir a Precios', () => irA('precios')]] : [] };
+  return { html: (l.length > 1 ? 'Encontré ' + l.length + (l.length > 6 ? ' (te muestro 6)' : '') + ':' : '') + '<ul class="capi-lis">' + l.slice(0, 6).map(p => '<li><b>' + esc(p.nom) + '</b> · ' + esc(LISTAS[p.lista] || p.lista) +
+    (Number(p.pack) > 1 ? ' · pack ' + p.pack : '') + ' · <b>' + plata(p.pre) + '</b>' + (p.pid && prods[p.pid] ? ' · stock ' + num(Number(prods[p.pid].stock) || 0) : '') + '</li>').join('') + '</ul>',
+    bot: l.length === 1 ? [['Agregar a la guía', () => { irA('nueva'); pedirCantidad(l[0]); }]] : [] };
+}
+function capiCliente(q) {
+  const raw = norm(q).replace(/[¿?¡!.,:;]/g, ' '), txt = raw.replace(CAPI_RELLENO, ' ').replace(/\s+/g, ' ').trim();
+  const l = txt ? buscarClientes(txt) : [];
+  if (!l.length) return { html: txt ? 'No tengo ningún cliente con <b>' + esc(txt) + '</b>.' : '¿De qué cliente? Escribe su nombre, código o RUT.', bot: [['Ir a Clientes', () => irA('clientes')]] };
+  const uno = l.length === 1 ? l[0] : null;
+  return { html: '<ul class="capi-lis">' + l.slice(0, 5).map(c => '<li><b>' + esc(c.cod) + ' - ' + esc(c.nom) + '</b>' + (cliDet(c) ? '<br><small>' + cliDet(c) + '</small>' : '') + '</li>').join('') + '</ul>',
+    bot: uno ? [['Hacer una guía para este cliente', () => { usarCliente(uno); irA('nueva'); }]] : [] };
+}
+const CAPI_TEMAS = [
+  { k: ['cuanto cuesta', 'cuanto vale', 'precio de', 'precio del', 'valor de', 'stock de', 'cuesta', 'vale el', 'vale la'], r: capiPrecio },
+  { k: ['rut de', 'datos del cliente', 'datos de', 'telefono de', 'direccion de', 'cliente '], r: capiCliente },
+  { k: ['nueva guia', 'hacer una guia', 'hago una guia', 'crear guia', 'primera guia', 'despachar', 'guia de despacho', 'como hago'], r: () => ({ html: 'Para hacer una guía:<ol class="capi-lis"><li>Abre <b>Nueva guía</b> y elige despacho o consignación.</li><li>Elige Factura o Boleta y el cliente.</li><li>Busca los productos y escribe las cantidades.</li><li>Toca <b>Guardar guía</b>.</li></ol>', bot: [['Guíame paso a paso', () => capiGuiaIniciar('guia')]] }) },
+  { k: ['consignacion', 'consigna', 'despacho', 'diferencia'], r: () => ({ html: '<b>Despacho</b>: el cliente compra lo que llevas. <b>Consignación</b>: lo deja en su local y te paga lo que vende; esas guías quedan en <b>Cobranza</b> hasta que las marques como pagadas. En la consignación puedes anotar un <b>abono</b>.' }) },
+  { k: ['factura', 'boleta', 'iva', 'neto'], r: () => ({ html: 'Elige <b>Factura</b> si el cliente te pide factura: la guía muestra Neto, IVA 19 % y Exento. Con <b>Boleta</b> sale solo el total. Los precios van siempre con IVA incluido.' }) },
+  { k: ['abono', 'pago parcial', 'adelanto'], r: () => ({ html: 'En una <b>consignación</b> aparece el campo <b>Abono del cliente</b>: lo que te pagó al tiro. Se descuenta del total.' }) },
+  { k: ['editar', 'corregir', 'me equivoque', 'cambiar una guia', 'anular', 'borrar guia'], r: () => ({ html: 'Abre la guía desde el <b>Historial</b>: ahí están <b>Editar</b> y <b>Anular</b>. Un vendedor puede editar las suyas solo por un rato después de hacerlas; después lo hace un administrador.', bot: [['Ir al historial', () => irA('historial')]] }) },
+  { k: ['whatsapp', 'wsp', 'mandar', 'enviar', 'compartir'], r: () => ({ html: 'Abre la guía y toca <b>WhatsApp</b>. En el celular se comparte el PDF con el mensaje; en el PC se abre el chat del cliente y se baja el PDF para arrastrarlo.' }) },
+  { k: ['imprimir', 'pdf', 'impresora', 'papel'], r: () => ({ html: 'Abre la guía y toca <b>PDF</b> (para guardarla) o <b>Imprimir</b>. Es hoja carta.' }) },
+  { k: ['cobranza', 'cobrar', 'me deben', 'deuda', 'pagada', 'por pagar', 'quien debe'], r: () => ({ html: 'En <b>Cobranza</b> ves las consignaciones por pagar, por cliente, con el total que te deben. Desde ahí mandas el estado de cuenta por WhatsApp.', bot: [['Abrir cobranza', () => abrirCobranza()]] }) },
+  { k: ['catalogo', 'qr', 'enlace'], r: () => ({ html: 'El <b>Catálogo</b> es el enlace para tus clientes. Va como código QR al pie de cada guía.', bot: [['Ver el catálogo', abrirCatalogo]] }) },
+  { k: ['cambiar precio', 'cambiar el precio', 'subir precio', 'subir el precio', 'producto nuevo', 'agregar producto', 'nuevo precio', 'agregar precio', 'lista de precio', 'listas'], r: () => esAdmin() ? { html: 'En <b>Precios</b> toca un producto para cambiarlo, o <b>＋ Producto</b> para agregarlo a una lista.', bot: [['Guíame paso a paso', () => capiGuiaIniciar('precio')], ['Ir a Precios', () => irA('precios')]] } : { html: 'Los precios los cambia un <b>administrador</b>.' } },
+  { k: ['cliente nuevo', 'agregar cliente', 'nuevo cliente', 'crear cliente', 'guardar cliente'], r: () => ({ html: 'En <b>Clientes</b> toca <b>＋ Cliente nuevo</b> y escribe primero el RUT: si ya estuvo en una guía, te lleno el resto.', bot: [['Guíame paso a paso', () => capiGuiaIniciar('cliente')], ['Ir a Clientes', () => irA('clientes')]] }) },
+  { k: ['exento', 'sin iva'], r: () => ({ html: 'Un producto <b>exento de IVA</b> se marca en su precio (o en el producto del Inventario si está enlazado). En las guías para Factura sale con "(E)".' }) },
+  { k: ['stock', 'inventario', 'enlazar'], r: () => ({ html: tieneInv() ? 'Con el Inventario, cada precio enlazado a un producto muestra su <b>stock</b> y la guía lo descuenta. En Precios, un administrador los enlaza (o con "Enlazar automáticamente").' : 'El stock se ve si el negocio tiene también la app de <b>Inventario</b>.' }) },
+  { k: ['informe', 'cuanto sali', 'salidas', 'reporte'], r: () => ({ html: 'En <b>Informe</b> ves lo que salió en guías hoy, en 7 o en 30 días, y puedes bajar la planilla.', bot: [['Abrir el informe', () => irA('informe')]] }) },
+  { k: ['guiame', 'guia paso', 'paso a paso', 'ensename', 'tutorial'], r: () => ({ html: '¿Con qué te guío paso a paso?', bot: Object.keys(CAPI_GUIAS).filter(capiGuiaPuede).map(id => [CAPI_GUIAS[id].tit, () => capiGuiaIniciar(id)]) }) },
+  { k: ['usuario', 'vendedor', 'pin ', 'clave', 'contrasena'], r: () => ({ html: 'Cada persona entra con su nombre y su <b>PIN</b> de 4 números. Los usuarios los crea un administrador: Menú ☰ → <b>Usuarios</b>.', bot: esAdmin() ? [['Abrir usuarios', abrirUsuarios]] : [] }) },
+  { k: ['respaldo', 'copia de seguridad', 'excel', 'planilla'], r: () => esAdmin() ? { html: 'El <b>respaldo</b> baja una planilla Excel con todos tus datos.' + (respToca() ? ' <b>Ya te toca hacerlo.</b>' : ''), bot: [['Hacer el respaldo', abrirRespaldo]] } : { html: 'El respaldo lo hace un administrador.' } },
+  { k: ['internet', 'sin conexion', 'offline', 'wifi', 'sin senal'], r: () => ({ html: 'Para guardar una guía se necesita internet (el número lo da la base). Si se corta, la guía queda aquí y la guardas cuando vuelva, sin que se duplique.' }) },
+  { k: ['logo', 'encabezado', 'datos de las guias', 'mi rut', 'mi negocio'], r: () => esAdmin() ? { html: 'En Menú ☰ → <b>Datos de las guías</b> pones el nombre, RUT, dirección, logo y el catálogo.', bot: [['Abrir', abrirAjustes]] } : { html: 'Eso lo cambia un administrador.' } },
+  { k: ['silenciar', 'callar', 'ocultar a capi', 'quitar a capi', 'apagar capi'], r: () => ({ html: 'Si quieres que me quede callado: Menú ☰ → <b>Capi</b>. Ahí mismo me vuelves a activar. 🙂' }) },
+  { k: ['hola', 'buenas', 'buenos dias', 'buenas tardes'], r: () => ({ html: '¡Hola' + (usuario ? ', ' + esc(usuario.nom) : '') + '! Pregúntame un precio, los datos de un cliente o cómo hacer una guía.' }) },
+  { k: ['gracias', 'genial', 'excelente', 'buena capi'], r: () => ({ html: '¡De nada, capitán! Aquí estoy si me necesitas. ⚓' }) }
+];
+function capiResponder(q) {
+  const t = ' ' + norm(q).replace(/[¿?¡!.,:;]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  if (!t.trim()) return null;
+  let mejor = null, pts = 0;
+  for (const tema of CAPI_TEMAS) {
+    const p = tema.k.reduce((s, k) => s + (t.includes(' ' + k) ? (k.trim().includes(' ') ? 2 : 1) : 0), 0);
+    if (p > pts) { pts = p; mejor = tema; }
+  }
+  if (mejor) return mejor.r(q);
+  const x = norm(q).replace(/[¿?¡!.,:;]/g, ' ').replace(CAPI_RELLENO, ' ').trim();
+  if (x && buscarPrecios(x, Object.keys(LISTAS)).length) return capiPrecio(q);
+  if (x && buscarClientes(x).length && buscarClientes(x).length <= 10) return capiCliente(q);
+  return { html: 'Todavía no sé responder eso 😅, pero estoy aprendiendo. Prueba con una de estas preguntas o habla con soporte.' };
+}
+function capiSugerencias(ctx) {
+  const s = ctx === 'nueva' || ctx === 'cantidad' ? ['¿Cuánto cuesta…?', 'Consignación o despacho', 'Factura o boleta']
+    : ctx === 'clientes' || ctx === 'cliente' || ctx === 'clienteForm' ? ['Datos de un cliente…', '¿Cómo agrego un cliente?', 'Cobranza']
+    : ctx === 'guia' || ctx === 'historial' ? ['Mandar por WhatsApp', '¿Cómo edito una guía?', 'Cobranza']
+    : ['¿Cómo hago una guía?', '¿Cuánto cuesta…?', 'Cobranza', 'Consignación o despacho'];
+  return s.map(x => '<button type="button" class="capi-chip" data-capi-q="' + esc(x) + '">' + esc(x) + '</button>').join('');
+}
+let capiRespBot = [];
+function capiPreguntar(q) {
+  q = String(q || '').trim(); if (!q) return;
+  const r = capiResponder(q); if (!r) return;
+  capiRespBot = r.bot || [];
+  const el = $('capiResp'); if (!el) return;
+  el.innerHTML = '<div class="capi-yo">' + esc(q) + '</div><div class="capi-r"><img src="capi/avatar.webp" alt=""><div>' + r.html +
+    (capiRespBot.length ? '<div class="capi-rb">' + capiRespBot.map((b, i) => '<button type="button" data-capi-rb="' + i + '">' + esc(b[0]) + '</button>').join('') + '</div>' : '') + '</div></div>';
+  el.querySelectorAll('[data-capi-rb]').forEach(b => b.onclick = () => { const x = capiRespBot[+b.dataset.capiRb]; capiCerrar(); if (x) x[1](); });
+  el.scrollIntoView({ block: 'nearest' });
+  if ($('capiQ')) $('capiQ').value = '';
+}
+function capiChip(txt) {
+  const q = $('capiQ'); if (!q) return;
+  if (txt === '¿Cuánto cuesta…?') { q.value = 'precio de '; q.focus(); return; }
+  if (txt === 'Datos de un cliente…') { q.value = 'datos de '; q.focus(); return; }
+  const m = { '¿Cómo hago una guía?': 'como hago una guia', 'Consignación o despacho': 'consignacion despacho', 'Factura o boleta': 'factura boleta', 'Cobranza': 'cobranza', '¿Cómo agrego un cliente?': 'cliente nuevo', 'Mandar por WhatsApp': 'whatsapp', '¿Cómo edito una guía?': 'editar' };
+  q.value = txt; capiPreguntar(m[txt] || txt);
+}
+// ---------- Guías paso a paso (como la Caja 1.53) ----------
+const CAPI_GUIAS = {
+  guia: { tit: 'Hacer una guía', abrir: () => { cerrarVentana(); irA('nueva'); }, pasos: [
+    { sel: '#nTipo', si: () => !bor.editar, tx: '¿Es <b>despacho</b> (el cliente compra) o <b>consignación</b> (te paga lo que vende)? Elige uno.' },
+    { sel: '#nDoc', tx: '¿El cliente pide <b>Factura</b> o <b>Boleta</b>?', listo: () => !!bor.doc },
+    { sel: '#nCli', tx: 'Elige el <b>cliente</b> (búscalo por nombre, código o RUT).', listo: () => !!bor.cliente },
+    { sel: '#nQ', tx: 'Busca un <b>producto</b> por código o nombre, tócalo y escribe la cantidad. Repite con cada producto.', listo: () => bor.items.length > 0 && $('ventana').classList.contains('oculto') },
+    { sel: '#nItems', tx: 'Revisa la lista: con <b>−</b> y <b>＋</b> cambias la cantidad. ¿Falta algo? Búscalo arriba. Cuando esté lista toca <b>Siguiente</b>.' },
+    { sel: '#nAbono', si: () => bor.tipo === 'consignacion', tx: 'Si el cliente te dio un <b>abono</b>, escríbelo aquí (opcional).' },
+    { sel: '#nGuardar', tx: 'Toca <b>Guardar guía</b>. Sale el PDF para imprimir o mandar por WhatsApp.', listo: 'click' }] },
+  cliente: { tit: 'Agregar un cliente', abrir: () => { cerrarVentana(); irA('clientes'); }, pasos: [
+    { sel: '#clNuevo', tx: 'Toca <b>＋ Cliente nuevo</b>.', listo: 'click' },
+    { sel: '#fcRut', tx: 'Escribe primero el <b>RUT</b>: si ya estuvo en una guía, te lleno el resto.', listo: () => $('fcRut').value.trim().length > 6 && document.activeElement !== $('fcRut') },
+    { sel: '#fcNom', tx: 'Revisa el <b>nombre</b> o razón social.', listo: () => $('fcNom').value.trim().length > 1 && document.activeElement !== $('fcNom') },
+    { sel: '#fcDir', tx: 'La <b>dirección</b> del local (sale en la guía).' },
+    { sel: '#fcTel', tx: 'El <b>teléfono</b>: con él le mandas las guías por WhatsApp.' },
+    { sel: '#fcOk', tx: 'Toca <b>Guardar</b>.', listo: 'click' }] },
+  precio: { tit: 'Agregar un precio', admin: 1, abrir: () => { cerrarVentana(); irA('precios'); }, pasos: [
+    { sel: '#prNuevo', tx: 'Toca <b>＋ Producto</b>.', listo: 'click' },
+    { sel: '#fpLista', tx: 'Elige la <b>lista</b>: mayorista, oferta, consignación…' },
+    { sel: '#fpCod', tx: 'Escribe el <b>código</b> del producto.', listo: () => $('fpCod').value.trim().length > 0 && document.activeElement !== $('fpCod') },
+    { sel: '#fpNom', tx: 'Escribe el <b>nombre</b> como quieres que salga en la guía.', listo: () => $('fpNom').value.trim().length > 1 && document.activeElement !== $('fpNom') },
+    { sel: '#fpPack', tx: '¿Cuántas <b>unidades</b> trae el pack? (1 si se vende suelto)' },
+    { sel: '#fpPre', tx: 'El <b>precio</b> del pack, con IVA incluido.', listo: () => leerNum($('fpPre').value) > 0 && document.activeElement !== $('fpPre') },
+    { sel: '#fpOk', tx: 'Toca <b>Guardar</b>.', listo: 'click' }] }
+};
+const CAPI_GUIA_DE = { inicio: { g: 'guia' }, nueva: { g: 'guia', aqui: 1 }, clientes: { g: 'cliente' }, clienteForm: { g: 'cliente', desde: 1, aqui: 1 }, precios: { g: 'precio' }, precio: { g: 'precio', desde: 1, aqui: 1 } };
+let capiG = null;
+const capiGuiaPuede = id => { const g = CAPI_GUIAS[id]; return !!(g && usuario && (!g.admin || esAdmin())); };
+function capiGuiaContexto(ctx) { const d = CAPI_GUIA_DE[ctx]; if (d && capiGuiaPuede(d.g)) capiGuiaIniciar(d.g, d.desde || 0, !!d.aqui); }
+function capiVisible(sel) {
+  const l = String(sel).split(',').map(s => document.querySelector(s.trim())).filter(el => el && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+  const dentro = el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+  return l.find(dentro) || l[0] || null;
+}
+function capiFinQuitar() { const c = $('capiGuia'); if (c.classList.contains('fin')) { c.classList.add('oculto'); c.classList.remove('fin'); } }
+function capiGuiaIniciar(id, desde, aqui) {
+  if (!capiGuiaPuede(id)) return toast('Esta guía es para un administrador.');
+  capiCerrar(); capiGuiaFin(true); capiSugCerrar(); capiFinQuitar();
+  capiG = { id, i: 0, falta: 0 };
+  if (!aqui) CAPI_GUIAS[id].abrir();
+  capiGuiaPaso(desde || 0);
+  capiG.t = setInterval(capiGuiaTick, 300);
+}
+function capiGuiaPaso(i) {
+  const g = CAPI_GUIAS[capiG.id];
+  while (i < g.pasos.length && g.pasos[i].si && !g.pasos[i].si()) i++;
+  if (i >= g.pasos.length) return capiGuiaFin(false, true);
+  capiG.i = i; capiG.falta = 0; capiG.visto = null;
+  const p = g.pasos[i], total = g.pasos.length, c = $('capiGuia');
+  c.classList.remove('fin');
+  c.innerHTML = '<button class="x" data-cg="fin" aria-label="Dejar la guía">✕</button><img src="capi/avatar.webp" alt=""><div>' +
+    '<small class="capi-gpaso">' + esc(g.tit) + ' · paso ' + (i + 1) + ' de ' + total + '</small><p>' + p.tx + '</p><div class="capi-gbot">' +
+    (i ? '<button data-cg="ant">Anterior</button>' : '') + '<button class="pri" data-cg="sig">' + (i === total - 1 ? 'Terminar' : 'Siguiente') + '</button></div></div>';
+  c.querySelectorAll('[data-cg]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => {
+    const a = b.dataset.cg; if (a === 'fin') capiGuiaFin(); else if (a === 'ant') capiGuiaPaso(capiG.i - 1); else capiGuiaPaso(capiG.i + 1); }; });
+  c.classList.remove('oculto');
+  capiGuiaTick();
+}
+function capiGuiaTick() {
+  if (!capiG) return;
+  const p = CAPI_GUIAS[capiG.id].pasos[capiG.i], el = capiVisible(p.sel);
+  if (typeof p.listo === 'function' && (() => { try { return p.listo(); } catch (e) { return false; } })()) return capiGuiaPaso(capiG.i + 1);
+  // una ventana (elegir el cliente, la cantidad…) tapa lo marcado: Capi espera sin estorbar
+  const tapado = el && !$('ventana').classList.contains('oculto') && !$('ventanaIn').contains(el);
+  if (!el || tapado) {
+    $('capiFoco').classList.add('oculto'); $('capiGuia').classList.toggle('oculto', !!tapado || !el);
+    if (tapado) { capiG.falta = 0; return; }
+    if (p.si && !p.si()) return capiGuiaPaso(capiG.i + 1);
+    if (++capiG.falta > 26) capiGuiaFin(false, false, 'Dejé la guía porque se cerró la pantalla. Pídemela cuando quieras.');
+    return;
+  }
+  capiG.falta = 0; $('capiGuia').classList.remove('oculto');
+  if (capiG.visto !== el) { capiG.visto = el; const r0 = el.getBoundingClientRect(); if (r0.top < 0 || r0.bottom > innerHeight) el.scrollIntoView({ block: 'center' }); }
+  capiGuiaUbicar(el);
+}
+function capiGuiaUbicar(el) {
+  const r = el.getBoundingClientRect(), f = $('capiFoco'), c = $('capiGuia'), m = 6;
+  Object.assign(f.style, { left: (r.left - m) + 'px', top: (r.top - m) + 'px', width: (r.width + 2 * m) + 'px', height: (r.height + 2 * m) + 'px' });
+  f.classList.remove('oculto');
+  const ch = c.offsetHeight, cw = c.offsetWidth, abajo = innerHeight - r.bottom, arriba = r.top;
+  let top = abajo >= ch + 16 || abajo >= arriba ? r.bottom + 12 : r.top - ch - 12;
+  top = Math.max(8, Math.min(innerHeight - ch - 8, top));
+  const left = Math.max(8, Math.min(innerWidth - cw - 8, r.left + r.width / 2 - cw / 2));
+  if (top < r.bottom && top + ch > r.top) top = r.top > innerHeight / 2 ? 8 : innerHeight - ch - 8;
+  c.style.top = top + 'px'; c.style.left = left + 'px';
+}
+function capiGuiaFin(callado, bien, msg) {
+  if (!capiG) return;
+  clearInterval(capiG.t); const g = CAPI_GUIAS[capiG.id]; capiG = null;
+  $('capiFoco').classList.add('oculto');
+  const c = $('capiGuia');
+  if (callado || !bien) { c.classList.add('oculto'); if (msg) toast(msg, 5000); return; }
+  c.innerHTML = '<button class="x" data-cg="fin" aria-label="Cerrar">✕</button><img class="capi-gok" src="capi/resuelto.webp" alt=""><div><small class="capi-gpaso">' + esc(g.tit) + '</small><p><b>¡Muy bien, capitán!</b> Terminaste la guía. Cuando quieras otra, pregúntame.</p></div>';
+  c.querySelector('[data-cg]').onclick = () => c.classList.add('oculto');
+  Object.assign(c.style, { top: '', left: '' }); c.classList.add('fin'); c.classList.remove('oculto');
+  clearTimeout(capiGuiaFin.t); capiGuiaFin.t = setTimeout(capiFinQuitar, 6000);
+}
+document.addEventListener('click', ev => {
+  if (!capiG || ev.target.closest('#capiGuia')) return;
+  const p = CAPI_GUIAS[capiG.id].pasos[capiG.i], el = capiVisible(p.sel);
+  if (p.listo === 'click' && el && el.contains(ev.target)) { const i = capiG.i; setTimeout(() => { if (capiG && capiG.i === i) capiGuiaPaso(i + 1); }, 250); }
+}, true);
+addEventListener('resize', () => capiGuiaTick()); addEventListener('scroll', () => capiGuiaTick(), true);
+// ---------- "¿Te ayudo?" si alguien se demora (como la Caja 1.55) ----------
+const CAPI_LENTO = { clienteForm: 90, precio: 90, cliente: 90, cobranza: 150 };
+let capiEscala = 1, capiL = { ctx: '', t0: 0, act: 0, hecho: false }, capiSinRes = 0, capiPista = '';
+function capiLentoTick() {
+  const ctx = capiVentana();
+  if (ctx !== capiL.ctx) { capiL = { ctx, t0: Date.now(), act: 0, hecho: false }; capiSugCerrar(); }
+  if (!ctx || capiL.hecho || !(ctx in CAPI_LENTO) || capiSilencio() || !capiEnApp() || capiG || capiAbierto()) return;
+  if ((capiEst().nos || {})[ctx] >= 3) return;
+  if (Date.now() - capiL.t0 < CAPI_LENTO[ctx] * 1000 * capiEscala || capiL.act < 3) return;
+  capiL.hecho = true; capiFinQuitar();
+  const h = CAPI_AYUDA[ctx], gd = CAPI_GUIA_DE[ctx], g = gd && capiGuiaPuede(gd.g), s = $('capiSug');
+  s.innerHTML = '<img src="capi/ayuda.webp" alt=""><div><b>¿Te ayudo?</b>Llevas un rato en <b>' + esc(h ? h.tit : 'esta pantalla') + '</b>. Si algo no te resulta, te explico.' +
+    '<div class="capi-sbot">' + (g ? '<button class="pri" data-cs="g">Guíame paso a paso</button>' : '') + '<button data-cs="a">Ver ayuda</button><button data-cs="no">No, gracias</button></div></div>';
+  s.querySelectorAll('[data-cs]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => {
+    const a = b.dataset.cs; capiSugCerrar();
+    if (a === 'g') capiGuiaContexto(ctx); else if (a === 'a') capiAbrir(ctx, true);
+    else { const nos = capiEst().nos || {}; nos[ctx] = (nos[ctx] || 0) + 1; capiGuardar({ nos }); }
+  }; });
+  s.classList.remove('oculto');
+}
+function capiSugCerrar() { $('capiSug').classList.add('oculto'); }
+['click', 'keydown'].forEach(t => document.addEventListener(t, ev => {
+  if (capiL.ctx && ev.target.closest && !ev.target.closest('#capiPanel, #capiGuia, #capiSug, .capi-mini, #capiBot, #capiCab') && $('ventana').contains(ev.target)) capiL.act++;
+}, true));
+setInterval(capiLentoTick, 5000);
+// Nueva guía: dos búsquedas seguidas sin resultado → late el botón de Capi (sin abrirse ni quitar el cursor)
+let capiBusT = 0;
+document.addEventListener('input', ev => { if (ev.target && ev.target.id === 'nQ') { clearTimeout(capiBusT); capiBusT = setTimeout(capiRevisarBusqueda, 1200); } }, true);
+function capiRevisarBusqueda() {
+  const q = $('nQ'); if (!q || !q.value.trim()) return;
+  if ($('nRes') && $('nRes').querySelector('.vacio')) { if (++capiSinRes >= 2 && !capiSilencio()) { capiPista = 'buscar'; $('capiCab').classList.add('capi-pulso'); } }
+  else capiSinRes = 0;
+}
+function capiPistaHTML() {
+  if (capiPista !== 'buscar') return '';
+  return '<div class="capi-r capi-pista"><img src="capi/avatar.webp" alt=""><div><b>¿No encuentras un producto?</b><ul class="capi-lis"><li>Busca con una sola palabra o con el código.</li>' +
+    '<li>Revisa la lista elegida abajo del buscador (prueba con <b>Todas las listas</b>).</li><li>Cada tipo de guía usa sus listas: una consignación no muestra la mayorista.</li>' +
+    (esAdmin() ? '<li>Si no está, agrégalo en <b>Precios</b>.</li>' : '<li>Si no está, pídele a un administrador que lo agregue en Precios.</li>') + '</ul></div></div>';
+}
+// ---------- botones y panel ----------
+let capiAvisosAct = [], capiDe = '';
+function capiPintar() {
+  const on = capiEnApp() && !capiSilencio(), n = on ? capiAvisos().length : 0, sinV = $('ventana').classList.contains('oculto');
+  $('capiBot').classList.toggle('oculto', !on || tab !== 'inicio' || !sinV);
+  $('capiCab').classList.toggle('oculto', !on || tab === 'inicio');
+  document.querySelectorAll('#capiBot .capi-n, #capiCab .capi-n').forEach(e => { e.textContent = n; e.classList.toggle('oculto', !n); });
+  const vc = on ? capiVentana() : '', cab = $('ventanaIn').querySelector(':scope > h2');
+  if (vc && cab && !cab.querySelector('.capi-mini')) {
+    const b = document.createElement('button'); b.className = 'capi-mini en-h2'; b.type = 'button'; b.title = 'Capi, tu ayudante'; b.setAttribute('aria-label', 'Capi, tu ayudante');
+    b.innerHTML = '<img src="capi/avatar.webp" alt="">'; b.onmousedown = e => e.preventDefault(); b.onclick = () => capiAbierto() ? capiCerrar() : capiAbrir(capiVentana(), true); cab.appendChild(b);
+  }
+  const hola = on && !capiEst().hola && tab === 'inicio' && sinV && !capiAbierto();
+  if (hola && $('capiBurb').classList.contains('oculto')) {
+    $('capiBurb').innerHTML = '<button class="x" aria-label="Cerrar">✕</button><img src="capi/hola.webp" alt=""><div><b>¡Hola, soy Capi!</b>Si te pierdes, tócame y te ayudo.</div>';
+    $('capiBurb').querySelector('.x').onclick = () => { capiGuardar({ hola: 1 }); $('capiBurb').classList.add('oculto'); };
+  }
+  $('capiBurb').classList.toggle('oculto', !hola);
+  if (!capiEnApp()) { capiCerrar(); capiSugCerrar(); capiGuiaFin(true); }
+}
+function capiAbrir(ctx, arriba) {
+  capiGuardar({ hola: 1 }); $('capiBurb').classList.add('oculto'); capiSugCerrar();
+  ctx = ctx || capiContexto(); capiDe = ctx;
+  const h = CAPI_AYUDA[ctx] || CAPI_AYUDA.inicio, av = capiAvisos(), gd = CAPI_GUIA_DE[ctx]; capiAvisosAct = av;
+  const guia = ctx === 'inicio' && esAdmin() && $('iGuia') && $('iGuia').innerHTML.trim();
+  const msg = encodeURIComponent('Hola, necesito ayuda con Guías de El Timonel (' + versionTxt() + ').');
+  const p = $('capiPanel');
+  p.innerHTML = '<div class="capi-pcab"><img src="capi/ayuda.webp" alt=""><div><h3>¿En qué te ayudo?</h3><small>' + h.tit + '</small></div><button class="x" aria-label="Cerrar">✕</button></div>' +
+    '<div class="capi-cuerpo"><form class="capi-preg" id="capiForm" autocomplete="off"><input id="capiQ" type="text" placeholder="Pregúntale a Capi…" enterkeyhint="send" aria-label="Pregúntale a Capi">' +
+    '<button type="submit" aria-label="Preguntar">' + ico('buscar') + '</button></form>' + (ctx === 'nueva' ? capiPistaHTML() : '') + '<div class="capi-chips">' + capiSugerencias(ctx) + '</div><div id="capiResp"></div>' +
+    '<p class="capi-tx">' + h.tx + '</p><ol class="capi-pasos">' + h.pasos.map(x => '<li>' + x + '</li>').join('') + '</ol>' +
+    (gd && capiGuiaPuede(gd.g) ? '<button type="button" class="capi-guiame" data-capi-g="' + ctx + '">' + ico('rayo') + ' Guíame paso a paso</button>' : '') +
+    (guia ? '<p class="capi-tx">Arriba tienes los <b>Primeros pasos</b>: síguelos y Guías queda lista.</p>' : '') +
+    (av.length ? '<div class="capi-sec">Avisos para ti</div>' + av.map((x, i) => '<div class="capi-av"><i class="' + x.c + '"></i><span>' + x.tx + '</span><button data-capi-av="' + i + '">' + x.b + '</button></div>').join('')
+      : '<div class="capi-sec">Avisos</div><p class="capi-nada">Todo en orden por ahora.</p>') + '</div>' +
+    '<div class="capi-pie"><a href="' + SOPORTE.ayuda + '" target="_blank" rel="noopener">Instrucciones completas</a><a href="https://wa.me/' + SOPORTE.wsp + '?text=' + msg + '" target="_blank" rel="noopener">Hablar con soporte</a></div>';
+  p.classList.toggle('arriba', !!arriba || ctx !== 'inicio');
+  if (ctx === 'nueva') { capiPista = ''; capiSinRes = 0; $('capiCab').classList.remove('capi-pulso'); }
+  p.classList.remove('oculto');
+  p.querySelector('.x').onclick = () => capiCerrar();
+  $('capiForm').onsubmit = ev => { ev.preventDefault(); capiPreguntar($('capiQ').value); };
+  p.querySelectorAll('[data-capi-g]').forEach(b => b.onclick = () => capiGuiaContexto(b.dataset.capiG));
+  p.querySelectorAll('[data-capi-q]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => capiChip(b.dataset.capiQ); });
+  p.querySelectorAll('[data-capi-av]').forEach(b => b.onclick = () => { const x = capiAvisosAct[+b.dataset.capiAv]; capiCerrar(); if (x) x.f(); });
+}
+function capiCerrar() { if (!$('capiPanel').classList.contains('oculto')) { $('capiPanel').classList.add('oculto'); $('capiPanel').innerHTML = ''; } }
+const capiAbierto = () => !$('capiPanel').classList.contains('oculto');
+['capiBot', 'capiCab'].forEach(id => { $(id).onmousedown = e => e.preventDefault(); $(id).onclick = () => capiAbierto() ? capiCerrar() : capiAbrir(null, id === 'capiCab'); });
+window.addEventListener('keydown', ev => {
+  if (!capiAbierto()) return;
+  if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); capiCerrar(); }
+  else if ($('capiPanel').contains(ev.target)) { ev.stopPropagation(); if (ev.key === 'Enter' && ev.target.id === 'capiQ') { ev.preventDefault(); capiPreguntar(ev.target.value); } }
+  else if (ev.key.length === 1 || ev.key === 'Enter') capiCerrar();
+}, true);
+document.addEventListener('click', ev => { if (capiAbierto() && !ev.target.closest('#capiPanel, #capiBot, #capiCab, .capi-mini')) capiCerrar(); }, true);
+new MutationObserver(() => { capiPintar(); if (capiAbierto() && CAPI_VENTANAS.some(v => v[0] === capiDe) && capiVentana() !== capiDe) capiCerrar(); })
+  .observe($('ventana'), { attributes: true, attributeFilter: ['class'] });
+new MutationObserver(() => capiPintar()).observe($('ventanaIn'), { childList: true });
+
 $('hMenu').onclick = () => {
   const adm = esAdmin();
   // Mismo diseño que el Menú de la Caja. Los nombres los citan las instrucciones (ayuda/): si cambian, actualízalas.
@@ -2761,7 +3167,7 @@ $('hMenu').onclick = () => {
       it('mAjustes', 'ajustes', 'Datos de las guías', 'Encabezado y logo', 't-gris') + it('mAuditoria', 'ojo', 'Auditoría', 'Quién hizo qué', 't-gris') + it('mGuia', 'check', 'Primeros pasos', 'Lo necesario para empezar', 't-verde') +
       it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar datos', '', 't-gris') +
-    it('mTema', TEMA_ICO[temaAct()], 'Tema', TEMAS[temaAct()], 't-gris') + it('mBuscarAct', 'actualizar', 'Buscar actualizaciones', 'Versión ' + VERSION, 't-azul') + it('mUsuario', 'usuario', 'Cambiar de usuario', '', 't-gris') + '</div>' +
+    it('mTema', TEMA_ICO[temaAct()], 'Tema', TEMAS[temaAct()], 't-gris') + it('mCapi', 'usuario', 'Capi', capiSilencio() ? 'Silenciado · tócalo para activarlo' : 'Tu ayudante · tócalo para silenciarlo', 't-azul') + it('mBuscarAct', 'actualizar', 'Buscar actualizaciones', 'Versión ' + VERSION, 't-azul') + it('mUsuario', 'usuario', 'Cambiar de usuario', '', 't-gris') + '</div>' +
     (esDemo() ? '<div class="titulo">Demostración</div><div class="menu-lista">' + it('mSalir', 'salir', 'Salir de la demostración', 'Te ' + (demoQuedan() === 1 ? 'queda 1 día' : 'quedan ' + demoQuedan() + ' días') + ' en este equipo', 't-rojo peligro') + '</div>'
      : adm ? '<div class="titulo">Cuenta</div><div class="menu-lista">' + it('mTodos', 'escudo', 'Cerrar sesión en todos los equipos', '', 't-rojo peligro') +
       it('mSalir', 'salir', 'Cerrar sesión del negocio', 'Solo en este equipo', 't-rojo peligro') + '</div>' : '') +
@@ -2774,6 +3180,7 @@ $('hMenu').onclick = () => {
   if ($('mRespaldo')) $('mRespaldo').onclick = abrirRespaldo;
   $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); hist = null; cargarDatos().then(() => { toast('Datos al día'); pintarVista(); }).catch(e => toast(errTxt(e))); };
   $('mTema').onclick = () => abrirTema();
+  $('mCapi').onclick = () => { const si = !capiSilencio(); capiSilenciar(si); toast(si ? 'Capi quedó silenciado. Lo activas aquí mismo.' : '¡Capi está de vuelta!'); $('hMenu').onclick(); };
   $('mBuscarAct').onclick = () => buscarActualizaciones();
   $('mUsuario').onclick = () => { cerrarVentana(); usuario = null; hist = null; localStorage.removeItem(K.usr); mostrarPin(); };
   if ($('mTodos')) $('mTodos').onclick = cerrarTodos;

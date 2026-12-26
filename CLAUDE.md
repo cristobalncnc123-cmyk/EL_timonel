@@ -553,7 +553,7 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   queda para después, agrégalo a `pendientes` (lo más próximo primero); pon la fecha en `actualizado`. Textos de máximo 28 letras (palabras de hasta 11), sin repetir,
   sin datos de clientes ni claves (el repositorio es público). Solo puntos grandes, no cada arreglo. Debe seguir siendo JSON válido.
 
-## Capi, ayudante en la app (etapa 1 hecha en la Caja 1.51, 2026-12-26; faltan Guías e Inventario)
+## Capi, ayudante en la app (Caja 1.51-1.55, Inventario y Guías 1.28, 2026-12-26: en las tres apps)
 - Capi es la mascota de El Timonel: personaje original estilo anime chibi, pelo índigo, uniforme de marino y el timón con la T en la gorra.
   Imágenes en `marca/capi/` (ver `vista-previa.png`): `avatar.svg|webp`, `sin-texto/` (10 poses, SVG sin borde y WebP con borde blanco) y `stickers/` (con texto,
   para WhatsApp). Las apps van sin internet y el APK solo copia su carpeta: lo que se usa va copiado en `pos/capi/` (avatar, hola, ayuda, resuelto; también en pos/sw.js).
@@ -590,5 +590,12 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   con `aqui` la guía empieza en la ventana ya abierta (`capiGuiaIniciar(id, desde, aqui)`, `capiGuiaContexto`) y no se pierde lo marcado o escrito. Venta: dos búsquedas seguidas sin
   resultado (`capiRevisarBusqueda`, 1,2 s después de escribir) solo hacen latir `#capiCab` (`.capi-pulso`); al abrirlo, `capiPistaHTML` "¿No encuentras un producto?". Prueba: `pruebaCapiLento`
   (foto capi-8-sugerencia).
-- Inventario (2026-12-26): Capi con pregunta, ayuda, avisos, guías (ingreso, producto, etiquetas) y "¿Te ayudo?" (ver el CLAUDE.md del repo inventario). Falta: lo mismo en Guías (mismo diseño); `avance.json` pasa "Capi, ayudante en la app" a hechos recién con las tres.
+- Inventario (2026-12-26): Capi con pregunta, ayuda, avisos, guías (ingreso, producto, etiquetas) y "¿Te ayudo?" (ver el CLAUDE.md del repo inventario). Guías 1.28 (pedido del usuario: "agrega Capi a Guías"; mismo bloque que la Caja, `guias.capi.v1`, imágenes en `guias/capi/` y en guias/sw.js):
+  `#capiBot` flota solo en el Inicio; en las demás pestañas `#capiCab` en la cabecera (antes de `#hUsuario`: nunca tapa "Guardar guía"); `CAPI_VENTANAS` (cantidad `#qCant`,
+  guía `#gPdf`, ficha del cliente `#fcNom`, elegir cliente `#ecQ`, precio `#fpPre`, cobranza `#coTot`) con `.capi-mini` en su `h2`. `capiPintar` al final de `pintarVista` y `pantalla`.
+  Preguntas (`CAPI_TEMAS`): precio por lista y stock (`capiPrecio` con `buscarPrecios` en todas las listas, "Agregar a la guía"), datos de un cliente (`capiCliente`, "Hacer una guía
+  para este cliente"), consignación/despacho, factura/boleta, abono, editar/anular, WhatsApp, PDF, cobranza, catálogo, precios, cliente nuevo, exento, stock, informe… Guías paso a paso
+  (`CAPI_GUIAS`): guia (Nueva guía completa; mientras una ventana tapa lo marcado, la tarjeta se oculta y espera), cliente, precio (admin). "¿Te ayudo?" en ficha del cliente, precio,
+  elegir cliente y cobranza; dos búsquedas sin resultado en `#nQ` hacen latir `#capiCab` (`capiPistaHTML`). Menú → Este equipo `#mCapi` silencia. Prueba: `pruebaCapi` (tests/guias;
+  fotos capi-1-pregunta, capi-2-cel-inicio). Con las tres apps listas, `avance.json` ya lo tiene en hechos.
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
