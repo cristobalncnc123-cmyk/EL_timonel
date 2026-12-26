@@ -92,6 +92,8 @@ function guardarGuia(S, p) {
 }
 
 async function conectar(page, S) {
+  // Capi no avisa al entrar en las pruebas antiguas (su globo taparía botones); pruebaCapiAvisos pone __capiConAvisos antes
+  await page.addInitScript(() => { if (!window.__capiConAvisos) window.__capiSinAvisos = 1; });
   await page.route(SB + '/**', async route => {
     const req = route.request(), url = new URL(req.url()), ruta = url.pathname, m = req.method(), q = k => url.searchParams.get(k);
     const json = (d, st) => route.fulfill({ status: st || 200, contentType: 'application/json', body: d == null ? '' : JSON.stringify(d) });
@@ -1584,6 +1586,51 @@ async function pruebaIngresoSoporte(browser) {
   await ctx.close();
 }
 
+// Capi entiende más y avisa al entrar (Guías 1.29): faltas de ortografía, datos del día (guías de hoy, quién debe) y "Capi te avisa"
+async function pruebaCapiEntiende(browser) {
+  const S = nuevoServidor();
+  const hoy = new Date(), f = n => { const d = new Date(hoy); d.setDate(d.getDate() - n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const base = { estado: 'activa', t: new Date().toISOString(), doc: 'Factura', guia_items: [], subtotal: 0, abono: 0, exento: 0, us: 'adm1', us_nom: 'Cristobal' };
+  S.guias.push(Object.assign({}, base, { id: 'g1', numero: 1, tipo: 'consignacion', fecha: f(45), cli_id: 'c1', cli_nom: 'Almacén Don Pepe', total: 30000, pago: 'pendiente' }),
+    Object.assign({}, base, { id: 'g2', numero: 2, tipo: 'consignacion', fecha: f(3), cli_id: 'c2', cli_nom: 'Minimarket Sol', total: 12000, pago: 'pendiente' }),
+    Object.assign({}, base, { id: 'g3', numero: 1, tipo: 'despacho', fecha: f(0), cli_id: 'c1', cli_nom: 'Almacén Don Pepe', total: 9000, pago: null }),
+    Object.assign({}, base, { id: 'g4', numero: 3, tipo: 'consignacion', fecha: f(0), cli_id: 'c2', cli_nom: 'Minimarket Sol', total: 5000, pago: 'pagada' }));
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { window.__capiConAvisos = 1; localStorage.setItem('guias.capi.v1', JSON.stringify({ hola: 1 })); });
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.evaluate(() => irA('inicio'));
+  await page.waitForSelector('#capiAviso:not(.oculto)', { timeout: 15000 }).catch(() => {});
+  const av = await texto(page, '#capiAviso');
+  ok(av.includes('Capi te avisa') && av.includes('1 consignación de más de 30 días') && av.includes('$30.000') && av.includes('Don Pepe'), 'capi avisa: al entrar, las consignaciones de más de 30 días (' + av.slice(0, 90) + ')');
+  await page.click('#capiAviso button:has-text("Ver cobranza")'); await page.waitForSelector('#coLista');
+  ok(await page.evaluate(() => cobrMas30) && await page.isHidden('#capiAviso'), 'capi avisa: "Ver cobranza" abre la cobranza en "Más de 30 días"');
+  await page.evaluate(() => { cobrMas30 = false; cerrarVentana(); });
+  const preguntar = async q => { await page.fill('#capiQ', q); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-r');
+    await page.waitForFunction(() => !document.querySelector('#capiResp .capi-pens'), null, { timeout: 8000 }).catch(() => {}); return texto(page, '#capiResp .capi-r'); };
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  let r = await preguntar('kuanto bale la fanta');
+  ok(r.includes('Fanta 1,5 L x6') && r.includes('$8.400'), 'capi entiende: "kuanto bale la fanta" = precio de la Fanta (' + r.slice(0, 70) + ')');
+  r = await preguntar('precio de la cocacola');
+  ok(r.includes('Coca Cola 1,5 L x6'), 'capi entiende: "cocacola" junto = Coca Cola');
+  r = await preguntar('datos de almasen don pepe');
+  ok(r.includes('Almacén Don Pepe') && r.includes('Los Aromos 123'), 'capi entiende: "almasen" = Almacén (datos del cliente)');
+  r = await preguntar('diferensia entre consignasion y despacho');
+  ok(r.includes('Cobranza') && r.includes('Despacho'), 'capi entiende: consignación y despacho mal escritos');
+  r = await preguntar('quien me debe');
+  ok(r.includes('$42.000') && r.indexOf('Don Pepe') < r.indexOf('Minimarket') && r.includes('hace 45 días'), 'capi datos: quién debe por consignaciones, el que más debe primero (' + r.slice(0, 80) + ')');
+  r = await preguntar('cuantas guias hice hoy');
+  ok(r.includes('2 guías') && r.includes('$14.000') && r.includes('Despacho: 1') && r.includes('Consignación: 1'), 'capi datos: las guías de hoy por tipo (' + r.slice(0, 80) + ')');
+  await foto(page, 'capi-3-datos');
+  S.caido = true;
+  r = await preguntar('quien me debe');
+  ok(r.includes('Sin internet'), 'capi datos: sin internet lo dice');
+  S.caido = false;
+  ok(errores.length === 0, 'capi entiende: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
 // Capi, el ayudante (Guías 1.28): botón, preguntas, guía paso a paso de una guía, "¿Te ayudo?", latido al no encontrar y silenciar
 async function pruebaCapi(browser) {
   const S = nuevoServidor();
@@ -1765,6 +1812,7 @@ async function pruebaVersion(browser) {
     await pruebaEnlacesWindows(browser);
     await pruebaRut(browser);
     await pruebaCapi(browser);
+    await pruebaCapiEntiende(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');

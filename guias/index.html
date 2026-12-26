@@ -358,6 +358,8 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 .capi-yo{margin:0 0 .45em auto;width:fit-content;max-width:85%;background:var(--acc);color:var(--acc-tx);padding:.45em .75em;border-radius:14px 14px 4px 14px;font-size:.92em}
 .capi-r{display:flex;gap:.5em;align-items:flex-start;background:var(--card2);border-radius:4px 14px 14px 14px;padding:.6em .7em;margin-bottom:.8em;line-height:1.4}
 .capi-r>img{width:2em;height:2em;border-radius:50%;flex:none}.capi-r>div{flex:1;min-width:0}
+.capi-aviso{z-index:24;width:min(19em,calc(100vw - 7em))}.capi-aviso b{display:inline;font-size:1em;margin:0}.capi-at{display:block;font-size:1.05em;margin-bottom:.1em}.capi-aviso img{width:4.2em;margin:-1.4em 0 -.2em -1em}
+.capi-mas{display:block;color:var(--mut);font-size:.84em;margin-top:.15em}.capi-pens{color:var(--mut);font-style:italic}
 .capi-lis{margin:.3em 0 0;padding-left:1.2em}.capi-lis li{margin-bottom:.15em}
 .capi-sub{margin-top:.4em;font-weight:600}.capi-gr{font-size:1.25em;color:var(--ok)}.capi-mal{color:var(--mal)}
 .capi-rb{display:flex;flex-wrap:wrap;gap:.4em;margin-top:.5em}
@@ -489,6 +491,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 <div id="ventana" class="fondo oculto"><div class="ventana" id="ventanaIn"></div></div>
 <button id="capiBot" class="capi-bot oculto" type="button" title="Capi, tu ayudante" aria-label="Capi, tu ayudante"><img src="capi/avatar.webp" alt=""><span class="capi-n oculto"></span></button>
 <div id="capiBurb" class="capi-burb oculto" role="status"></div>
+<div id="capiAviso" class="capi-burb capi-aviso oculto" role="status"></div>
 <div id="capiPanel" class="capi-panel oculto" role="dialog" aria-label="Capi, tu ayudante"></div>
 <div id="capiFoco" class="capi-foco oculto"></div>
 <div id="capiGuia" class="capi-guia oculto" role="status"></div>
@@ -507,7 +510,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.28';
+const VERSION = '1.29';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -2869,20 +2872,24 @@ function capiAvisos() {
 // ---------- Pregúntale a Capi ----------
 const CAPI_RELLENO = /\b(cuanto|cuantos|cuesta|cuestan|vale|valen|valor|precio|precios|del|de|la|el|los|las|un|una|hay|queda|quedan|stock|sale|cual|es|que|me|por|favor|dime|en|al|tiene|cliente|datos|rut|telefono|direccion)\b/g;
 function capiPrecio(q) {
-  const raw = norm(q).replace(/[¿?¡!.,:;]/g, ' ');
-  const txt = raw.replace(CAPI_RELLENO, ' ').replace(/\s+/g, ' ').trim();
+  const txt = capiQuitar(q, CAPI_RELLENO);
+  let parecido = false;
   if (!txt) return { html: '¿De qué producto? Escribe por ejemplo <i>"precio de la bebida"</i> o su código.' };
   const todas = Object.keys(LISTAS);
   let l = buscarPrecios(txt, todas);
+  if (!l.length) { l = capiParecidos(capiPreciosVivos(), p => p.nom, txt, 6); parecido = l.length > 0; }
   if (!l.length) l = buscarPrecios(txt.split(' ').filter(x => x.length > 2).slice(0, 1).join(' ') || txt, todas);
   if (!l.length) return { html: 'No encontré ningún producto con <b>' + esc(txt) + '</b> en tus listas de precios.', bot: esAdmin() ? [['Ir a Precios', () => irA('precios')]] : [] };
-  return { html: (l.length > 1 ? 'Encontré ' + l.length + (l.length > 6 ? ' (te muestro 6)' : '') + ':' : '') + '<ul class="capi-lis">' + l.slice(0, 6).map(p => '<li><b>' + esc(p.nom) + '</b> · ' + esc(LISTAS[p.lista] || p.lista) +
+  return { html: (parecido ? 'No lo encontré tal cual. ¿' + (l.length === 1 ? 'Es este' : 'Es alguno de estos') + '?' : l.length > 1 ? 'Encontré ' + l.length + (l.length > 6 ? ' (te muestro 6)' : '') + ':' : '') + '<ul class="capi-lis">' + l.slice(0, 6).map(p => '<li><b>' + esc(p.nom) + '</b> · ' + esc(LISTAS[p.lista] || p.lista) +
     (Number(p.pack) > 1 ? ' · pack ' + p.pack : '') + ' · <b>' + plata(p.pre) + '</b>' + (p.pid && prods[p.pid] ? ' · stock ' + num(Number(prods[p.pid].stock) || 0) : '') + '</li>').join('') + '</ul>',
     bot: l.length === 1 ? [['Agregar a la guía', () => { irA('nueva'); pedirCantidad(l[0]); }]] : [] };
 }
+const capiPreciosVivos = () => precios.filter(p => !p.del);
+const capiClientesVivos = () => clientes.filter(c => !c.del);
 function capiCliente(q) {
-  const raw = norm(q).replace(/[¿?¡!.,:;]/g, ' '), txt = raw.replace(CAPI_RELLENO, ' ').replace(/\s+/g, ' ').trim();
-  const l = txt ? buscarClientes(txt) : [];
+  const txt = capiQuitar(q, CAPI_RELLENO);
+  let l = txt ? buscarClientes(txt) : [];
+  if (txt && !l.length) l = capiParecidos(capiClientesVivos(), c => c.nom + ' ' + (c.rut || ''), txt, 5);
   if (!l.length) return { html: txt ? 'No tengo ningún cliente con <b>' + esc(txt) + '</b>.' : '¿De qué cliente? Escribe su nombre, código o RUT.', bot: [['Ir a Clientes', () => irA('clientes')]] };
   const uno = l.length === 1 ? l[0] : null;
   return { html: '<ul class="capi-lis">' + l.slice(0, 5).map(c => '<li><b>' + esc(c.cod) + ' - ' + esc(c.nom) + '</b>' + (cliDet(c) ? '<br><small>' + cliDet(c) + '</small>' : '') + '</li>').join('') + '</ul>',
@@ -2898,13 +2905,15 @@ const CAPI_TEMAS = [
   { k: ['editar', 'corregir', 'me equivoque', 'cambiar una guia', 'anular', 'borrar guia'], r: () => ({ html: 'Abre la guía desde el <b>Historial</b>: ahí están <b>Editar</b> y <b>Anular</b>. Un vendedor puede editar las suyas solo por un rato después de hacerlas; después lo hace un administrador.', bot: [['Ir al historial', () => irA('historial')]] }) },
   { k: ['whatsapp', 'wsp', 'mandar', 'enviar', 'compartir'], r: () => ({ html: 'Abre la guía y toca <b>WhatsApp</b>. En el celular se comparte el PDF con el mensaje; en el PC se abre el chat del cliente y se baja el PDF para arrastrarlo.' }) },
   { k: ['imprimir', 'pdf', 'impresora', 'papel'], r: () => ({ html: 'Abre la guía y toca <b>PDF</b> (para guardarla) o <b>Imprimir</b>. Es hoja carta.' }) },
-  { k: ['cobranza', 'cobrar', 'me deben', 'deuda', 'pagada', 'por pagar', 'quien debe'], r: () => ({ html: 'En <b>Cobranza</b> ves las consignaciones por pagar, por cliente, con el total que te deben. Desde ahí mandas el estado de cuenta por WhatsApp.', bot: [['Abrir cobranza', () => abrirCobranza()]] }) },
+  { k: ['quien me debe', 'quien debe', 'quienes deben', 'cuanto me deben', 'cuanto nos deben', 'mas debe', 'deudores', 'me deben'], r: capiDeben },
+  { k: ['guias de hoy', 'guias hice', 'cuantas guias', 'hice hoy', 'despache hoy', 'salio hoy', 'cuanto sali', 'como va el dia', 'total de hoy'], r: capiGuiasHoy },
+  { k: ['cobranza', 'cobrar', 'deuda', 'pagada', 'por pagar'], r: () => ({ html: 'En <b>Cobranza</b> ves las consignaciones por pagar, por cliente, con el total que te deben. Desde ahí mandas el estado de cuenta por WhatsApp.', bot: [['Abrir cobranza', () => abrirCobranza()]] }) },
   { k: ['catalogo', 'qr', 'enlace'], r: () => ({ html: 'El <b>Catálogo</b> es el enlace para tus clientes. Va como código QR al pie de cada guía.', bot: [['Ver el catálogo', abrirCatalogo]] }) },
   { k: ['cambiar precio', 'cambiar el precio', 'subir precio', 'subir el precio', 'producto nuevo', 'agregar producto', 'nuevo precio', 'agregar precio', 'lista de precio', 'listas'], r: () => esAdmin() ? { html: 'En <b>Precios</b> toca un producto para cambiarlo, o <b>＋ Producto</b> para agregarlo a una lista.', bot: [['Guíame paso a paso', () => capiGuiaIniciar('precio')], ['Ir a Precios', () => irA('precios')]] } : { html: 'Los precios los cambia un <b>administrador</b>.' } },
   { k: ['cliente nuevo', 'agregar cliente', 'nuevo cliente', 'crear cliente', 'guardar cliente'], r: () => ({ html: 'En <b>Clientes</b> toca <b>＋ Cliente nuevo</b> y escribe primero el RUT: si ya estuvo en una guía, te lleno el resto.', bot: [['Guíame paso a paso', () => capiGuiaIniciar('cliente')], ['Ir a Clientes', () => irA('clientes')]] }) },
   { k: ['exento', 'sin iva'], r: () => ({ html: 'Un producto <b>exento de IVA</b> se marca en su precio (o en el producto del Inventario si está enlazado). En las guías para Factura sale con "(E)".' }) },
   { k: ['stock', 'inventario', 'enlazar'], r: () => ({ html: tieneInv() ? 'Con el Inventario, cada precio enlazado a un producto muestra su <b>stock</b> y la guía lo descuenta. En Precios, un administrador los enlaza (o con "Enlazar automáticamente").' : 'El stock se ve si el negocio tiene también la app de <b>Inventario</b>.' }) },
-  { k: ['informe', 'cuanto sali', 'salidas', 'reporte'], r: () => ({ html: 'En <b>Informe</b> ves lo que salió en guías hoy, en 7 o en 30 días, y puedes bajar la planilla.', bot: [['Abrir el informe', () => irA('informe')]] }) },
+  { k: ['informe', 'salidas', 'reporte'], r: () => ({ html: 'En <b>Informe</b> ves lo que salió en guías hoy, en 7 o en 30 días, y puedes bajar la planilla.', bot: [['Abrir el informe', () => irA('informe')]] }) },
   { k: ['guiame', 'guia paso', 'paso a paso', 'ensename', 'tutorial'], r: () => ({ html: '¿Con qué te guío paso a paso?', bot: Object.keys(CAPI_GUIAS).filter(capiGuiaPuede).map(id => [CAPI_GUIAS[id].tit, () => capiGuiaIniciar(id)]) }) },
   { k: ['usuario', 'vendedor', 'pin ', 'clave', 'contrasena'], r: () => ({ html: 'Cada persona entra con su nombre y su <b>PIN</b> de 4 números. Los usuarios los crea un administrador: Menú ☰ → <b>Usuarios</b>.', bot: esAdmin() ? [['Abrir usuarios', abrirUsuarios]] : [] }) },
   { k: ['respaldo', 'copia de seguridad', 'excel', 'planilla'], r: () => esAdmin() ? { html: 'El <b>respaldo</b> baja una planilla Excel con todos tus datos.' + (respToca() ? ' <b>Ya te toca hacerlo.</b>' : ''), bot: [['Hacer el respaldo', abrirRespaldo]] } : { html: 'El respaldo lo hace un administrador.' } },
@@ -2917,35 +2926,183 @@ const CAPI_TEMAS = [
 function capiResponder(q) {
   const t = ' ' + norm(q).replace(/[¿?¡!.,:;]/g, ' ').replace(/\s+/g, ' ') + ' ';
   if (!t.trim()) return null;
-  let mejor = null, pts = 0;
-  for (const tema of CAPI_TEMAS) {
-    const p = tema.k.reduce((s, k) => s + (t.includes(' ' + k) ? (k.trim().includes(' ') ? 2 : 1) : 0), 0);
-    if (p > pts) { pts = p; mejor = tema; }
-  }
+  const mejor = capiTema(q, CAPI_TEMAS);   // entiende faltas de ortografía (bloque común)
   if (mejor) return mejor.r(q);
-  const x = norm(q).replace(/[¿?¡!.,:;]/g, ' ').replace(CAPI_RELLENO, ' ').trim();
-  if (x && buscarPrecios(x, Object.keys(LISTAS)).length) return capiPrecio(q);
-  if (x && buscarClientes(x).length && buscarClientes(x).length <= 10) return capiCliente(q);
+  const x = capiQuitar(q, CAPI_RELLENO);
+  if (x && (buscarPrecios(x, Object.keys(LISTAS)).length || capiParecidos(capiPreciosVivos(), p => p.nom, x, 1).length)) return capiPrecio(q);
+  if (x && ((buscarClientes(x).length && buscarClientes(x).length <= 10) || capiParecidos(capiClientesVivos(), c => c.nom, x, 1).length)) return capiCliente(q);
   return { html: 'Todavía no sé responder eso 😅, pero estoy aprendiendo. Prueba con una de estas preguntas o habla con soporte.' };
 }
+// ---------- Datos del día (Guías 1.29, pedido del usuario, 2026-12-26: "respuestas con datos del día") ----------
+async function capiDeben() {
+  try { await cargarCobranza(); } catch (e) { return { html: 'Sin internet no puedo revisar la cobranza.' }; }
+  const gr = gruposCobranza(cobr || []), tot = gr.reduce((a, c) => a + c.total, 0), viejas = (cobr || []).filter(g => diasDesde(g.fecha) > 30).length;
+  if (!gr.length) return { html: 'No hay consignaciones por cobrar. 🎉' };
+  return { html: 'Por consignaciones te deben <b class="capi-mal">' + plata(tot) + '</b> entre ' + capiPl(gr.length, 'cliente', 'clientes') + '.' + (gr.length > 1 ? ' Los que más deben:' : '') +
+    '<ol class="capi-lis">' + gr.slice(0, 5).map(c => '<li><b>' + esc(c.nom) + '</b> · ' + plata(c.total) + ' · ' + capiPl(c.guias.length, 'guía', 'guías') + (c.dias > 30 ? ' · <span class="capi-mal">' + diasTxt(c.dias) + '</span>' : '') + '</li>').join('') + '</ol>' +
+    (viejas ? capiPl(viejas, 'consignación lleva', 'consignaciones llevan') + ' más de 30 días.' : ''), bot: [['Abrir cobranza', () => abrirCobranza()]] };
+}
+async function capiGuiasHoy() {
+  let l;
+  try { let q = 'guias?select=' + COLS_H + '&fecha=eq.' + hoyISO() + '&order=t.desc&limit=500'; if (!esAdmin()) q += '&us=eq.' + encodeURIComponent(usuario.id); l = await api(q); }
+  catch (e) { return { html: 'Sin internet no puedo revisar las guías de hoy.' }; }
+  l = (l || []).filter(g => g.estado !== 'anulada' && String(g.fecha || '').slice(0, 10) === hoyISO());
+  if (!l.length) return { html: 'Hoy todavía no hay guías' + (esAdmin() ? '' : ' tuyas') + '.', bot: [['Hacer una guía', () => irA('nueva')]] };
+  const tipo = t => l.filter(g => g.tipo === t), d = tipo('despacho'), c = tipo('consignacion'), suma = x => x.reduce((a, g) => a + (Number(g.total) || 0), 0);
+  return { html: 'Hoy ' + (esAdmin() ? 'van' : 'llevas') + ' <b>' + capiPl(l.length, 'guía', 'guías') + '</b> por <b class="capi-gr">' + plata(suma(l)) + '</b>:<ul class="capi-lis">' +
+    (d.length ? '<li>Despacho: ' + d.length + ' · ' + plata(suma(d)) + '</li>' : '') + (c.length ? '<li>Consignación: ' + c.length + ' · ' + plata(suma(c)) + '</li>' : '') + '</ul>',
+    bot: [['Ver el historial', () => irA('historial')]] };
+}
+// Avisos al entrar (lo propio de Guías; el resto está en el bloque común)
+async function capiAvisosEntrar() {
+  const l = [];
+  if (bor && bor.items && bor.items.length) l.push({ k: 'borrador', tx: 'Quedó una <b>guía a medias</b> con ' + capiPl(bor.items.length, 'producto', 'productos') + (bor.cliente ? ' para ' + esc(bor.cliente.nom || '') : '') + '.', b: 'Seguir', f: () => irA('nueva') });
+  if (esAdmin() && respToca() && !respaldando) l.push({ k: 'resp', tx: 'Toca hacer el <b>respaldo</b> de los datos.', b: 'Hacer', f: abrirRespaldo });
+  if (ses) {
+    try {
+      await cargarCobranza();
+      const v = (cobr || []).filter(g => diasDesde(g.fecha) > 30), cl = gruposCobranza(v);
+      if (v.length) l.unshift({ k: 'cob30', tx: 'Hay <b>' + capiPl(v.length, 'consignación', 'consignaciones') + ' de más de 30 días</b> sin pagar (' + plata(v.reduce((a, g) => a + (Number(g.total) || 0), 0)) + ')' +
+        (cl[0] ? ': ' + esc(cl[0].nom) + (cl.length > 1 ? ' y ' + capiPl(cl.length - 1, 'cliente más', 'clientes más') : '') : '') + '.', b: 'Ver cobranza', f: () => { cobrMas30 = true; abrirCobranza(); } });
+    } catch (e) { /* sin internet: solo lo del equipo */ }
+  }
+  return l;
+}
+const capiPuedeAvisar = () => capiEnApp() && !$('capiBot').classList.contains('oculto') && $('capiBurb').classList.contains('oculto') && !capiAbierto() && !capiG && $('capiSug').classList.contains('oculto');
+// ---------- Capi entiende más y avisa al entrar (pedido del usuario, 2026-12-26: "entiende más preguntas" y "avisos más útiles"; MISMO BLOQUE en la Caja,
+// Guías y el Inventario: si cambias uno, cambia los otros). Sin IA. Lo propio de cada app: CAPI_TEMAS, capiAvisosEntrar() y capiPuedeAvisar().
+// capiFon(texto) = cómo suena, para que "kuanto bale la koka" sea "cuanto vale la coca": sin tildes, c/k/qu, s/z/c, b/v, y/ll, j/g, h muda, sin letras repetidas.
+function capiFon(s) {
+  return norm(s).replace(/[¿?¡!.,:;"'()\/-]/g, ' ').replace(/ch/g, '§').replace(/h/g, '').replace(/c([ei])/g, 's$1').replace(/z/g, 's')
+    .replace(/qu([ei])/g, 'k$1').replace(/[cq]/g, 'k').replace(/v/g, 'b').replace(/ll/g, 'y').replace(/g([ei])/g, 'j$1')
+    .replace(/([a-z§])\1+/g, '$1').replace(/\s+/g, ' ').trim();
+}
+function capiTol(n) { return n >= 9 ? 2 : n >= 5 ? 1 : 0; }   // letras cambiadas que se perdonan
+function capiDist(a, b, max) {   // distancia de edición (con tope)
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  var prev = [], i, j;
+  for (j = 0; j <= b.length; j++) prev[j] = j;
+  for (i = 1; i <= a.length; i++) {
+    var cur = [i], min = i;
+    for (j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (cur[j] < min) min = cur[j]; }
+    if (min > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+// a = palabra buscada, w = palabra escrita; prefijo = a puede ser el comienzo de w ("vendid" → "vendidos"). 2 = igual, 1 = parecida, 0 = no
+function capiPalabra(a, w, prefijo) {
+  if (!a || !w) return 0;
+  if (w === a || (prefijo && w.indexOf(a) === 0)) return 2;
+  var t = capiTol(a.length); if (!t) return 0;
+  if (capiDist(a, w, t) <= t) return 1;
+  if (prefijo && w.length > a.length) for (var d = -1; d <= 1; d++) if (capiDist(a, w.slice(0, a.length + d), t) <= t) return 1;
+  return 0;
+}
+// clave de un tema (como antes: al comienzo de una palabra; con espacio al final = palabra completa) dentro de las palabras qw de la pregunta
+function capiCoincide(qw, k) {
+  var kw = capiFon(k).split(' ').filter(Boolean), entera = / $/.test(k), mejor = 0;
+  for (var i = 0; kw.length && i + kw.length <= qw.length && mejor < 2; i++) {
+    var ok = 2;
+    for (var j = 0; j < kw.length && ok; j++) ok = Math.min(ok, capiPalabra(kw[j], qw[i + j], j === kw.length - 1 && !entera));
+    if (ok > mejor) mejor = ok;
+  }
+  return mejor;
+}
+// el tema con más puntos: frase = 2, palabra = 1; parecida (con faltas) vale la mitad. Empate: el primero de la lista
+function capiTema(q, temas) {
+  var qw = capiFon(q).split(' ').filter(Boolean), mejor = null, pts = 0;
+  temas.forEach(function (tema) {
+    var p = tema.k.reduce(function (s, k) { var c = capiCoincide(qw, k); return s + (c ? (k.trim().indexOf(' ') > 0 ? 2 : 1) * (c === 2 ? 1 : 0.5) : 0); }, 0);
+    if (p > pts) { pts = p; mejor = tema; }
+  });
+  return mejor;
+}
+// los de la lista cuyo nombre se parece a txt: todas sus palabras (con faltas) o el nombre junto ("cocacola" = "Coca Cola")
+function capiParecidos(lista, nomDe, txt, max) {
+  var qw = capiFon(txt).split(' ').filter(function (w) { return w.length > 1; }), junto = qw.join(''), r = [];
+  if (!qw.length) return [];
+  lista.forEach(function (x) {
+    var nw = capiFon(nomDe(x)).split(' ').filter(Boolean), pts = 0, todas = true;
+    qw.forEach(function (w) { var b = 0; nw.forEach(function (n) { b = Math.max(b, capiPalabra(w, n, true)); }); pts += b; if (!b) todas = false; });
+    if (!todas && junto.length >= 4 && nw.join('').indexOf(junto) >= 0) { todas = true; pts = qw.length * 2; }
+    if (todas) r.push({ x: x, p: pts });
+  });
+  return r.sort(function (a, b) { return b.p - a.p; }).slice(0, max || 6).map(function (o) { return o.x; });
+}
+// quita las palabras de relleno (también mal escritas: "kuanto bale" = "cuanto vale"); re = /\b(palabra|otra|…)\b/g
+function capiQuitar(txt, re) {
+  var fon = {};
+  re.source.replace(/^\\b\(|\)\\b$/g, '').split('|').forEach(function (w) { fon[capiFon(w)] = 1; });
+  return norm(txt).replace(/[¿?¡!.,:;"'()]/g, ' ').split(/\s+/).filter(function (w) { return w && !fon[capiFon(w)]; }).join(' ');
+}
+function capiConTiempo(p, ms) { return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error('lento')); }, ms || 8000); })]); }
+function capiOc(el, si) { if (el) el.classList.toggle(typeof CAPI_OCULTA === 'string' ? CAPI_OCULTA : 'oculto', !!si); }
+// Respuesta = { html, bot: [[texto, función]] } o una promesa de eso (las que leen la nube: "Déjame revisar…" mientras llega)
+var capiRespBot = [], capiPregN = 0;
+function capiMostrar(q, r) {
+  var el = $('capiResp'); if (!el) return;
+  capiRespBot = r.bot || [];
+  el.innerHTML = '<div class="capi-yo">' + esc(q) + '</div><div class="capi-r"><img src="capi/avatar.webp" alt=""><div>' + r.html +
+    (capiRespBot.length ? '<div class="capi-rb">' + capiRespBot.map(function (b, i) { return '<button type="button" data-capi-rb="' + i + '">' + esc(b[0]) + '</button>'; }).join('') + '</div>' : '') + '</div></div>';
+  el.querySelectorAll('[data-capi-rb]').forEach(function (b) { b.onclick = function () { var x = capiRespBot[+b.dataset.capiRb]; capiCerrar(); if (x) x[1](); }; });
+  el.scrollIntoView({ block: 'nearest' });
+}
+function capiPreguntar(q) {
+  q = String(q || '').trim(); if (!q) return;
+  var r = capiResponder(q); if (!r) return;
+  var n = ++capiPregN, sigue = function () { return n === capiPregN && capiAbierto() && $('capiResp'); };
+  if (typeof r.then === 'function') {
+    capiMostrar(q, { html: '<span class="capi-pens">Déjame revisar…</span>' });
+    capiConTiempo(r, 10000).then(function (x) { if (sigue()) capiMostrar(q, x); },
+      function () { if (sigue()) capiMostrar(q, { html: 'No pude revisarlo: parece que no hay internet. Pregúntame de nuevo en un rato.' }); });
+  } else capiMostrar(q, r);
+  if ($('capiQ')) $('capiQ').value = '';   // como en un chat: la pregunta queda arriba en la burbuja y la caja se vacía
+}
+// ---------- Capi te avisa al entrar: lo importante del día, una vez al día cada aviso, en un globo junto a Capi (#capiAviso) ----------
+// capiAvisosEntrar() → [{k: clave del aviso, tx, b: botón, f}] o una promesa (lo más importante primero). Sale cuando Capi está a la vista y sin nada encima
+// (capiPuedeAvisar); nunca abre una ventana ni toma el foco; se va solo en 25 s. "Ver todos" abre el panel con los avisos.
+var capiAvisoDe = '', capiAvisoN = 0, capiAvisoT = 0;
+function capiHoy() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function capiAvisoAlEntrar(quien) {
+  if (!quien) { capiAvisoDe = ''; capiAvisoN++; return; }
+  if (capiAvisoDe === quien || window.__capiSinAvisos) return;   // __capiSinAvisos: lo ponen las pruebas antiguas
+  capiAvisoDe = quien;
+  var t0 = Date.now(), n = ++capiAvisoN;   // n: si sale y vuelve a entrar, lo de antes ya no vale
+  capiConTiempo(Promise.resolve().then(capiAvisosEntrar), 9000).then(function (l) {
+    var hoy = capiHoy(), vistos = capiEst().vistos || {}, v1 = capiEst().vistos1 || {};
+    l = (l || []).filter(function (a) { return a && (a.una ? !v1[a.k] : vistos[a.k] !== hoy); });
+    if (!l.length) return;
+    (function esperar() {
+      if (n !== capiAvisoN || capiSilencio()) return;
+      if (capiPuedeAvisar()) capiAvisoMostrar(l);
+      else if (Date.now() - t0 < 40000) setTimeout(esperar, 1000);
+    })();
+  }, function () {});
+}
+function capiAvisoMostrar(l) {
+  var a = l[0], c = $('capiAviso'), hoy = capiHoy(), vistos = {}, v1 = capiEst().vistos1 || {};
+  Object.keys(capiEst().vistos || {}).forEach(function (k) { if (capiEst().vistos[k] === hoy) vistos[k] = hoy; });   // solo quedan los de hoy
+  l.forEach(function (x) { if (x.una) v1[x.k] = 1; else vistos[x.k] = hoy; });   // una: solo una vez (p. ej. un cierre que no cuadró)
+  var k1 = Object.keys(v1); if (k1.length > 60) k1.slice(0, k1.length - 60).forEach(function (k) { delete v1[k]; });
+  capiGuardar({ vistos: vistos, vistos1: v1 });
+  c.innerHTML = '<button class="x" data-ca="x" aria-label="Cerrar">✕</button><img src="capi/ayuda.webp" alt=""><div><strong class="capi-at">Capi te avisa</strong>' + a.tx +
+    (l.length > 1 ? '<small class="capi-mas">y ' + (l.length - 1) + (l.length === 2 ? ' aviso más' : ' avisos más') + '</small>' : '') +
+    '<div class="capi-sbot">' + (a.b ? '<button class="pri" data-ca="ir">' + esc(a.b) + '</button>' : '') + (l.length > 1 ? '<button data-ca="mas">Ver todos</button>' : '') + '</div></div>';
+  c.querySelectorAll('[data-ca]').forEach(function (b) {
+    b.onmousedown = function (e) { e.preventDefault(); };
+    b.onclick = function () { var x = b.dataset.ca; capiAvisoCerrar(); if (x === 'ir' && a.f) a.f(); else if (x === 'mas') capiAbrir(); };
+  });
+  capiOc(c, false);
+  clearTimeout(capiAvisoT); capiAvisoT = setTimeout(capiAvisoCerrar, 25000);
+}
+function capiAvisoCerrar() { clearTimeout(capiAvisoT); capiOc($('capiAviso'), true); }
 function capiSugerencias(ctx) {
   const s = ctx === 'nueva' || ctx === 'cantidad' ? ['¿Cuánto cuesta…?', 'Consignación o despacho', 'Factura o boleta']
     : ctx === 'clientes' || ctx === 'cliente' || ctx === 'clienteForm' ? ['Datos de un cliente…', '¿Cómo agrego un cliente?', 'Cobranza']
     : ctx === 'guia' || ctx === 'historial' ? ['Mandar por WhatsApp', '¿Cómo edito una guía?', 'Cobranza']
-    : ['¿Cómo hago una guía?', '¿Cuánto cuesta…?', 'Cobranza', 'Consignación o despacho'];
+    : ['Guías de hoy', '¿Quién me debe?', '¿Cómo hago una guía?', '¿Cuánto cuesta…?', 'Consignación o despacho'];
   return s.map(x => '<button type="button" class="capi-chip" data-capi-q="' + esc(x) + '">' + esc(x) + '</button>').join('');
-}
-let capiRespBot = [];
-function capiPreguntar(q) {
-  q = String(q || '').trim(); if (!q) return;
-  const r = capiResponder(q); if (!r) return;
-  capiRespBot = r.bot || [];
-  const el = $('capiResp'); if (!el) return;
-  el.innerHTML = '<div class="capi-yo">' + esc(q) + '</div><div class="capi-r"><img src="capi/avatar.webp" alt=""><div>' + r.html +
-    (capiRespBot.length ? '<div class="capi-rb">' + capiRespBot.map((b, i) => '<button type="button" data-capi-rb="' + i + '">' + esc(b[0]) + '</button>').join('') + '</div>' : '') + '</div></div>';
-  el.querySelectorAll('[data-capi-rb]').forEach(b => b.onclick = () => { const x = capiRespBot[+b.dataset.capiRb]; capiCerrar(); if (x) x[1](); });
-  el.scrollIntoView({ block: 'nearest' });
-  if ($('capiQ')) $('capiQ').value = '';
 }
 function capiChip(txt) {
   const q = $('capiQ'); if (!q) return;
@@ -3115,10 +3272,12 @@ function capiPintar() {
     $('capiBurb').querySelector('.x').onclick = () => { capiGuardar({ hola: 1 }); $('capiBurb').classList.add('oculto'); };
   }
   $('capiBurb').classList.toggle('oculto', !hola);
+  if ($('capiBot').classList.contains('oculto')) capiAvisoCerrar();
+  capiAvisoAlEntrar(on ? usuario.id : '');
   if (!capiEnApp()) { capiCerrar(); capiSugCerrar(); capiGuiaFin(true); }
 }
 function capiAbrir(ctx, arriba) {
-  capiGuardar({ hola: 1 }); $('capiBurb').classList.add('oculto'); capiSugCerrar();
+  capiGuardar({ hola: 1 }); $('capiBurb').classList.add('oculto'); capiSugCerrar(); capiAvisoCerrar();
   ctx = ctx || capiContexto(); capiDe = ctx;
   const h = CAPI_AYUDA[ctx] || CAPI_AYUDA.inicio, av = capiAvisos(), gd = CAPI_GUIA_DE[ctx]; capiAvisosAct = av;
   const guia = ctx === 'inicio' && esAdmin() && $('iGuia') && $('iGuia').innerHTML.trim();

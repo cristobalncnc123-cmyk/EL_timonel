@@ -56,6 +56,8 @@ function turnoSimulado(vs) {
 }
 
 async function conectar(page, S) {
+  // Capi no avisa al entrar en las pruebas antiguas (su globo taparía botones); pruebaCapiAvisos pone __capiConAvisos antes
+  await page.addInitScript(() => { if (!window.__capiConAvisos) window.__capiSinAvisos = 1; });
   await page.route(SB + '/**', async route => {
     const req = route.request(), url = new URL(req.url()), ruta = url.pathname, m = req.method();
     const json = (d, st) => route.fulfill({ status: st || 200, contentType: 'application/json', body: d == null ? '' : JSON.stringify(d) });
@@ -3496,6 +3498,68 @@ async function pruebaCapi(browser) {
 
 // Pregúntale a Capi (Caja 1.52): vuelto con billetes y redondeo, lo más vendido, precio y stock (también escaneando), etiquetas, temas de ayuda,
 // permisos, y que Enter en la pregunta no confirme el cobro.
+// Capi entiende más y avisa al entrar (Caja 1.56): faltas de ortografía, datos del día (ventas, cierre, efectivo, fiado) y el globo "Capi te avisa"
+async function pruebaCapiEntiende(browser) {
+  const S = nuevoServidor(); S.masVendidos = ['p2', 'p1'];
+  const venta = (id, medio, total) => ({ id, p: { medio, items: [] }, res: { total, t: new Date(Date.now() - 3600e3).toISOString() }, estado: 'ok' });
+  S.ventas.push(venta('v1', 'efectivo', 3000), venta('v2', 'debito', 1990));
+  S.cierres.push({ id: 'c9', numero: 7, caja: 'principal', hasta: new Date(Date.now() - 86400e3).toISOString(), total: 9000, diferencia: -500, deja: 20000, us_nom: 'Ana', detalle: {}, rev_t: Date.now() - 80000e3, rev_us_nom: 'Ana', rev_esperado: 20000, rev_contado: 20000 });
+  S.fiadoCli = [{ id: 'f1', nom: 'Juan Pérez', tel: '', tope: 0, del: false }, { id: 'f2', nom: 'María Soto', tel: '', tope: 0, del: false }];
+  S.fiadoMovs = [{ id: 'm1', cliente: 'f1', tipo: 'cargo', monto: 5000 }, { id: 'm2', cliente: 'f2', tipo: 'cargo', monto: 2000 }];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { window.__capiConAvisos = 1; localStorage.setItem('pos.capi.v1', JSON.stringify({ hola: 1 })); });
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  await page.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  // Capi te avisa al entrar: lo más importante primero (el cierre que no cuadró), sin tomar el foco
+  await page.waitForSelector('#capiAviso:not(.oculto)', { timeout: 15000 }).catch(() => {});
+  let av = await texto(page, '#capiAviso');
+  ok(av.includes('Capi te avisa') && av.includes('N° 7') && av.includes('faltaron $500'), 'capi avisa: al entrar dice que el último cierre no cuadró (' + av.slice(0, 90) + ')');
+  ok(av.includes('aviso') && await page.isVisible('#capiAviso button:has-text("Ver todos")'), 'capi avisa: dice que hay más avisos (ayer, stock…)');
+  await foto(page, 'capi-9-aviso');
+  await page.click('#capiAviso button:has-text("Ver cierres")'); await page.waitForSelector('#kLista');
+  ok(await page.isHidden('#capiAviso'), 'capi avisa: el botón lleva a los cierres y el globo se va');
+  await page.evaluate(() => cerrarVentana());
+  // Volver a entrar el mismo día: no repite
+  await page.evaluate(() => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); });
+  await page.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)'); await page.waitForTimeout(2500);
+  ok(await page.isHidden('#capiAviso'), 'capi avisa: el mismo día no repite los avisos');
+  ok(await page.evaluate(() => { const e = JSON.parse(localStorage.getItem('pos.capi.v1')); return e.vistos1['cierre:c9'] === 1 && !!e.vistos.ayer; }), 'capi avisa: el cierre que no cuadró se avisa una sola vez; los otros una vez al día');
+  // Preguntas mal escritas y con datos del día
+  const preguntar = async q => { await page.fill('#capiQ', q); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-r');
+    await page.waitForFunction(() => !document.querySelector('#capiResp .capi-pens'), null, { timeout: 8000 }).catch(() => {}); return texto(page, '#capiResp .capi-r'); };
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  let r = await preguntar('kuanto bale la bevida');
+  ok(r.includes('Bebida Cola 1,5 L') && r.includes('$1.990'), 'capi entiende: "kuanto bale la bevida" = precio de la bebida (' + r.slice(0, 70) + ')');
+  r = await preguntar('precio galleta agaua');
+  ok(r.includes('Galletas Agua') && r.includes('$990'), 'capi entiende: una letra de más en el nombre del producto');
+  r = await preguntar('lo mas bendido');
+  ok(r.includes('últimos 30 días'), 'capi entiende: "lo mas bendido" = lo más vendido');
+  r = await preguntar('como sierro la caja');
+  ok(r.includes('Cuenta el efectivo'), 'capi entiende: "sierro" = cierro');
+  r = await preguntar('¿cuánto vendí hoy?');
+  ok(r.includes('$4.990') && r.includes('2 ventas') && r.includes('Débito'), 'capi datos: cuánto se vendió hoy, por medio de pago (' + r.slice(0, 80) + ')');
+  r = await preguntar('cuadró la caja?');
+  ok(r.includes('N° 7') && r.includes('Ana') && r.includes('faltaron $500'), 'capi datos: cómo quedó el último cierre');
+  r = await preguntar('cuanta plata hay en la caja');
+  ok(r.includes('debería haber') && /\$[\d.]+/.test(r), 'capi datos: el efectivo que debería haber en la caja');
+  r = await preguntar('quien me debe');
+  ok(r.includes('$7.000') && r.indexOf('Juan Pérez') < r.indexOf('María Soto') && r.includes('$5.000'), 'capi datos: quién debe en el fiado, el que más debe primero');
+  r = await preguntar('cuanto debe juan peres');
+  ok(r.includes('Juan Pérez') && r.includes('$5.000') && !r.includes('María') && await page.isVisible('#capiResp button:has-text("Ver su cuenta")'), 'capi datos: cuánto debe una persona (con faltas en el nombre)');
+  await foto(page, 'capi-10-datos');
+  // Sin internet: lo dice, sin quedarse pegado
+  S.caido = true;
+  r = await preguntar('cuanto vendi hoy');
+  ok(r.includes('Sin internet'), 'capi datos: sin internet avisa que no puede ver el total');
+  S.caido = false;
+  ok(errores.length === 0, 'capi entiende: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
 async function pruebaCapiPreguntas(browser) {
   const S = nuevoServidor(); S.masVendidos = ['p2', 'p1'];
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -4570,7 +4634,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

@@ -598,4 +598,17 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   (`CAPI_GUIAS`): guia (Nueva guía completa; mientras una ventana tapa lo marcado, la tarjeta se oculta y espera), cliente, precio (admin). "¿Te ayudo?" en ficha del cliente, precio,
   elegir cliente y cobranza; dos búsquedas sin resultado en `#nQ` hacen latir `#capiCab` (`capiPistaHTML`). Menú → Este equipo `#mCapi` silencia. Prueba: `pruebaCapi` (tests/guias;
   fotos capi-1-pregunta, capi-2-cel-inicio). Con las tres apps listas, `avance.json` ya lo tiene en hechos.
+- Capi entiende más y avisa al entrar (Caja 1.56, Guías 1.29 e Inventario, pedido del usuario, 2026-12-26: "entiende más preguntas" y "avisos más útiles"; sin IA). **Bloque común idéntico
+  en las tres apps** (desde el comentario "Capi entiende más y avisa al entrar"; si cambias uno, cambia los otros): `capiFon` (cómo suena: sin tildes, c/k/qu, s/z/c, b/v, y/ll, j/g, h muda,
+  sin letras repetidas, guion = espacio), `capiPalabra`/`capiCoincide` (una letra distinta en palabras de 5+, dos en 9+; la clave puede ser el comienzo), `capiTema(q, CAPI_TEMAS)` (como
+  antes, pero lo parecido vale la mitad: lo exacto gana), `capiQuitar(txt, CAPI_RELLENO)` (quita el relleno también mal escrito), `capiParecidos(lista, nomDe, txt)` (productos, precios,
+  clientes o fiado con faltas, o el nombre junto: "cocacola"), `capiPreguntar`/`capiMostrar` (una respuesta puede ser una promesa: "Déjame revisar…", 10 s; sin internet lo dice) y
+  "Capi te avisa" (`#capiAviso`, globo como el saludo): `capiAvisoAlEntrar(id)` desde `capiPintar` al entrar un usuario → `capiAvisosEntrar()` (de cada app; [{k, tx, b, f, una?}],
+  lo más importante primero) → cuando `capiPuedeAvisar()` (Capi flotando a la vista, sin saludo, panel, guía ni "¿Te ayudo?"; Inventario además sin el aviso `#toast`), muestra el primero
+  + "y N avisos más" / "Ver todos" (abre el panel); se va en 25 s; cada aviso una vez al día (`*.capi.v1.vistos`), los `una` una sola vez (`vistos1`). Las pruebas antiguas lo apagan
+  (`window.__capiSinAvisos` en `conectar`; las nuevas ponen `__capiConAvisos`).
+  Caja: preguntas `capiVentasHoy` (pos_resumen de hoy + por enviar), `capiUltimoCierre` (pos_cierres de esta caja: cuadró / faltaron / sobraron), `capiEfectivo` (`efectivoEnCaja`),
+  `capiDeudores` (fiado local, el que más debe primero, o una persona con faltas); avisos: cierre que no cuadró (admin, una vez), por enviar, en espera, bajo el mínimo, respaldo, ventas de ayer
+  (admin). Guías: `capiDeben` (cobranza por cliente), `capiGuiasHoy` (guías de hoy por tipo; vendedor las suyas); avisos: consignaciones de más de 30 días ("Ver cobranza" con `cobrMas30`),
+  guía a medias, respaldo. Inventario: ver su CLAUDE.md. Pruebas: `pruebaCapiEntiende` (tests/pos fotos capi-9-aviso, capi-10-datos; tests/guias foto capi-3-datos; Inventario).
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).

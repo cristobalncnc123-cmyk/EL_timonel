@@ -830,6 +830,8 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 .capi-yo{margin:0 0 .45em auto;width:fit-content;max-width:85%;background:var(--acc);color:var(--acc-tx);padding:.45em .75em;border-radius:14px 14px 4px 14px;font-size:.92em}
 .capi-r{display:flex;gap:.5em;align-items:flex-start;background:var(--card2);border-radius:4px 14px 14px 14px;padding:.6em .7em;margin-bottom:.8em;line-height:1.4}
 .capi-r>img{width:2em;height:2em;border-radius:50%;flex:none}.capi-r>div{flex:1;min-width:0}
+.capi-aviso{z-index:24;width:min(19em,calc(100vw - 7em))}.capi-aviso b{display:inline;font-size:1em;margin:0}.capi-at{display:block;font-size:1.05em;margin-bottom:.1em}.capi-aviso img{width:4.2em;margin:-1.4em 0 -.2em -1em}
+.capi-mas{display:block;color:var(--mut);font-size:.84em;margin-top:.15em}.capi-pens{color:var(--mut);font-style:italic}
 .capi-lis{margin:.3em 0 0;padding-left:1.2em}.capi-lis li{margin-bottom:.15em}
 .capi-sub{margin-top:.4em;font-weight:600}.capi-gr{font-size:1.25em;color:var(--ok)}.capi-mal{color:var(--mal)}
 .capi-rb{display:flex;flex-wrap:wrap;gap:.4em;margin-top:.5em}
@@ -989,6 +991,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 <div id="ventana" class="fondo oculto"><div class="ventana" id="ventanaIn"></div></div>
 <button id="capiBot" class="capi-bot oculto" aria-label="Capi, tu ayudante" title="Capi, tu ayudante"><img src="capi/avatar.webp" alt=""><span class="capi-n oculto"></span></button>
 <div id="capiBurb" class="capi-burb oculto" role="status"></div>
+<div id="capiAviso" class="capi-burb capi-aviso oculto" role="status"></div>
 <div id="capiPanel" class="capi-panel oculto" role="dialog" aria-label="Capi, tu ayudante"></div>
 <div id="capiFoco" class="capi-foco oculto"></div>
 <div id="capiSug" class="capi-sug oculto" role="status"></div>
@@ -1013,7 +1016,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.55';
+const VERSION = '1.56';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -5878,13 +5881,14 @@ const CAPI_RELLENO = /\b(cuanto|cuantos|cuantas|cuesta|cuestan|vale|valen|valor|
 function capiProducto(q) {
   const raw = norm(q).replace(/[¿?¡!.,:;]/g, ' ');
   const cod = (raw.match(/\b\d{6,14}\b/) || [])[0];
-  let lista = [];
+  let lista = [], parecido = false;
   if (cod) { const p = buscarCodigo(cod); if (p) lista = [p]; }
   if (!lista.length) {
-    const txt = raw.replace(CAPI_RELLENO, ' ').replace(/\s+/g, ' ').trim();
+    const txt = capiQuitar(raw, CAPI_RELLENO);
     if (!txt) return { html: '¿De qué producto? Escribe por ejemplo <i>"precio de la leche"</i> o escanea su código aquí.' };
     lista = buscarProductos(txt).filter(p => !p.del);
     if (!lista.length) lista = buscarProductos(txt.split(' ').filter(x => x.length > 2).slice(0, 1).join(' ') || txt).filter(p => !p.del);
+    if (!lista.length) { lista = capiParecidos(capiProdsVivos(), p => p.nom + ' ' + (p.marca || ''), txt, 5); parecido = lista.length > 0; }
     if (!lista.length) return { html: 'No encontré ningún producto con <b>' + esc(txt) + '</b>. Prueba con otra palabra o escanea el código aquí.' };
   }
   const inv = tieneInventario(), uno = lista.length === 1 ? lista[0] : null;
@@ -5893,8 +5897,10 @@ function capiProducto(q) {
   const bot = [];
   if (uno && usuario) bot.push(['Agregar a la venta', () => { pantalla('pVenta'); agregarProducto(uno); }]);
   if (uno && puedeStock()) bot.push(['Ver su stock', () => abrirInvStock(uno.nom)]);
-  return { html: (lista.length > 1 ? 'Encontré ' + lista.length + (lista.length > 5 ? ' (te muestro 5)' : '') + ':' : '') + '<ul class="capi-lis">' + lista.slice(0, 5).map(fila).join('') + '</ul>', bot };
+  return { html: (parecido ? 'No lo encontré tal cual. ¿' + (uno ? 'Es este' : 'Es alguno de estos') + '?' : lista.length > 1 ? 'Encontré ' + lista.length + (lista.length > 5 ? ' (te muestro 5)' : '') + ':' : '') +
+    '<ul class="capi-lis">' + lista.slice(0, 5).map(fila).join('') + '</ul>', bot };
 }
+const capiProdsVivos = () => Object.values(productos.p || {}).filter(p => !p.del);
 function capiEtiquetas() {
   if (!esAdmin()) return { html: 'Las etiquetas de precio las imprime un <b>administrador</b>: Menú ☰ → Administración → <b>Etiquetas de precio</b>.' };
   const imp = leer(K.etiq, {}), todos = Object.values(productos.p || {}).filter(p => !p.del), n = todos.filter(p => etqEstado(p, imp) === 'cambio').length;
@@ -5904,6 +5910,10 @@ function capiEtiquetas() {
 }
 // Temas: claves (sin tildes, en minúscula, al comienzo de una palabra; con espacio al final = palabra completa; una frase cuenta doble) → respuesta
 const CAPI_TEMAS = [
+  { k: ['cuanto vendi', 'cuanto llevo', 'cuanto se vendio', 'cuanto vendimos', 'cuanto se ha vendido', 'ventas de hoy', 'vendido hoy', 'total del dia', 'total de hoy', 'como va el dia', 'como van las ventas'], r: capiVentasHoy },
+  { k: ['ultimo cierre', 'cuadro la caja', 'cuadro ', 'como cerro', 'cerro la caja', 'falto plata', 'falto dinero', 'falto ', 'sobro ', 'descuadre'], r: capiUltimoCierre },
+  { k: ['cuanto hay en la caja', 'cuanta plata hay', 'cuanto dinero hay', 'efectivo en la caja', 'efectivo en caja', 'cuanto efectivo', 'plata en la caja', 'dinero en la caja'], r: capiEfectivo },
+  { k: ['quien me debe', 'quien debe', 'quienes deben', 'cuanto me deben', 'cuanto debe', 'cuanto nos deben', 'deudores', 'mas debe'], r: capiDeudores },
   { k: ['vuelto', 'paga con', 'pago con', 'me pasa', 'me paso', 'me dio', 'me entrega', 'cuanto le doy', 'dar el cambio', 'el cambio', 'vuelta'], r: capiVuelto },
   { k: ['mas vendid', 'mas se vende', 'se vende mas', 'lo que mas', 'mas venden', 'top ', 'populares', 'estrella'], r: capiMasVendidos },
   { k: ['etiqueta', 'gondola', 'cartel', 'imprimir precio', 'precio impreso', 'flejes', 'fleje'], r: capiEtiquetas },
@@ -5926,7 +5936,6 @@ const CAPI_TEMAS = [
   { k: ['usuario', 'vendedor', 'pin ', 'clave', 'contrasena'], r: () => ({ html: 'Cada persona entra con su nombre y su <b>PIN</b> de 4 números. Los usuarios los crea un administrador: Menú ☰ → Administración → <b>Usuarios</b>.', bot: esAdmin() ? [['Abrir usuarios', abrirUsuarios]] : [] }) },
   { k: ['promo', 'oferta', '2x1', '3x2', 'lleva'], r: () => ({ html: 'Las promociones (por ejemplo 3 por $2.000 o lleva 3 paga 2) se aplican solas en el carro. Las configura un administrador: Menú ☰ → Administración → <b>Promociones</b>.', bot: esAdmin() ? [['Abrir promociones', abrirPromos]] : [] }) },
   { k: ['internet', 'sin conexion', 'offline', 'wifi', 'por enviar', 'sin senal'], r: () => { const n = cola.filter(v => v.estado !== 'ok').length; return { html: 'Sin internet puedes seguir vendiendo: las ventas quedan guardadas y se envían solas cuando vuelve.' + (n ? ' Ahora hay <b>' + n + ' por enviar</b>.' : ' Ahora no hay nada pendiente.') }; } },
-  { k: ['cuanto vendi', 'cuanto llevo', 'ventas de hoy', 'vendido hoy', 'total del dia', 'cuanto se ha vendido'], r: () => ({ html: 'En <b>Ventas del día</b> ves el total, cuántas ventas y cuánto por cada medio de pago.', bot: [['Ver ventas del día', () => abrirVentas()]] }) },
   { k: ['informe', 'grafico', 'reporte', 'estadistica'], r: () => esAdmin() ? { html: 'El <b>Informe de ventas</b> muestra por día, hora, medio de pago, vendedor y productos.', bot: [['Abrir el informe', abrirInforme]] } : { html: 'El informe de ventas lo ve un administrador.' } },
   { k: ['silenciar', 'callar', 'ocultar a capi', 'quitar a capi', 'apagar capi'], r: () => ({ html: 'Si quieres que me quede callado: Menú ☰ → <b>Capi</b>. Ahí mismo me vuelves a activar. 🙂' }) },
   { k: ['hola', 'buenas', 'buenos dias', 'buenas tardes'], r: () => ({ html: '¡Hola' + (usuario ? ', ' + esc(usuario.nom) : '') + '! Pregúntame por el vuelto, un precio, lo más vendido o cómo hacer algo en la Caja.' }) },
@@ -5937,35 +5946,204 @@ function capiResponder(q) {
   if (!t.trim()) return null;
   // solo un código de barras (la pistola en la caja de preguntas): ese producto
   if (/^\s*\d{6,14}\s*$/.test(t)) return capiProducto(q);
-  let mejor = null, pts = 0;
-  for (const tema of CAPI_TEMAS) {
-    const p = tema.k.reduce((s, k) => s + (t.includes(' ' + k) ? (k.trim().includes(' ') ? 2 : 1) : 0), 0);   // al comienzo de una palabra
-    if (p > pts) { pts = p; mejor = tema; }
-  }
+  const mejor = capiTema(q, CAPI_TEMAS);   // entiende faltas de ortografía (bloque común)
   if (mejor) return mejor.r(q);
-  // ¿es el nombre de un producto?
-  const lista = buscarProductos(norm(q).replace(/[¿?¡!.,:;]/g, ' ').replace(CAPI_RELLENO, ' ').trim()).filter(p => !p.del);
-  if (lista.length && lista.length <= 20) return capiProducto(q);
+  // ¿es el nombre de un producto (o se le parece)?
+  const txt = capiQuitar(q, CAPI_RELLENO), lista = buscarProductos(txt).filter(p => !p.del);
+  if ((lista.length && lista.length <= 20) || capiParecidos(capiProdsVivos(), p => p.nom + ' ' + (p.marca || ''), txt, 1).length) return capiProducto(q);
   return { html: 'Todavía no sé responder eso 😅, pero estoy aprendiendo. Prueba con una de estas preguntas o habla con soporte.', nada: 1 };
 }
+// ---------- Datos del día (Caja 1.56, pedido del usuario, 2026-12-26: "respuestas con datos del día") ----------
+const capiPlu = (n, u, v) => num(n) + ' ' + (n === 1 ? u : v);
+async function capiVentasHoy() {
+  const pend = cola.filter(r => r.estado !== 'ok'), pt = pend.reduce((a, r) => a + (Number(r.total) || 0), 0);
+  const nota = pend.length ? '<br>Además hay <b>' + capiPlu(pend.length, 'venta', 'ventas') + ' por enviar</b> (' + plata(pt) + ').' : '';
+  let r;
+  try { r = await rpc('pos_resumen', { p_desde: hoyISO() }); } catch (e) { return { html: 'Sin internet no puedo ver el total de hoy.' + nota }; }
+  const n = Number(r.ventas) || 0, pm = r.por_medio || {};
+  const meds = Object.keys(pm).filter(k => pm[k] && Number(pm[k].total)).map(k => '<li>' + esc(MEDIOS[k] || k) + ': <b>' + plata(pm[k].total) + '</b></li>').join('');
+  return { html: n ? 'Hoy van <b class="capi-gr">' + plata(r.total) + '</b> en ' + capiPlu(n, 'venta', 'ventas') + '.' + (meds ? '<ul class="capi-lis">' + meds + '</ul>' : '') + nota : 'Hoy todavía no hay ventas registradas.' + nota,
+    bot: [['Ver ventas del día', () => abrirVentas()]] };
+}
+const capiUltimoCierreDe = caja => api('pos_cierres?select=id,numero,diferencia,us_nom,hasta,caja&caja=eq.' + encodeURIComponent(caja) + '&order=numero.desc&limit=1').then(l => (l || [])[0] || null);
+const capiDifTxt = d => !d ? '<b class="capi-gr">cuadró</b>' : d < 0 ? '<b class="capi-mal">faltaron ' + plata(-d) + '</b>' : '<b>sobraron ' + plata(d) + '</b>';
+async function capiUltimoCierre() {
+  const cj = cajaAct();
+  let c;
+  try { c = await capiUltimoCierreDe(cj.id); } catch (e) { return { html: 'Sin internet no puedo revisar los cierres.' }; }
+  if (!c) return { html: '<b>' + esc(cj.nom) + '</b> todavía no tiene cierres.', bot: [['Ir al cierre', abrirCierre]] };
+  return { html: 'El último cierre de <b>' + esc(cj.nom) + '</b> fue el N° ' + c.numero + (c.us_nom ? ', de ' + esc(c.us_nom) : '') + ', el ' + fechaHora(c.hasta) + ': ' +
+    capiDifTxt(Math.round(Number(c.diferencia) || 0)) + '.', bot: esAdmin() ? [['Ver cierres anteriores', () => abrirCierres()]] : [] };
+}
+async function capiEfectivo() {
+  const cj = cajaAct();
+  let n;
+  try { n = await efectivoEnCaja(); } catch (e) { return { html: 'Sin internet no puedo calcular el efectivo de la caja.' }; }
+  return { html: 'En <b>' + esc(cj.nom) + '</b> debería haber <b class="capi-gr">' + plata(n) + '</b> en efectivo: lo que se dejó en el último cierre, más las ventas en efectivo, más o menos los ingresos y egresos.',
+    bot: [['Ir al cierre', abrirCierre]] };
+}
+const CAPI_RELLENO_FIADO = /\b(cuanto|cuanta|me|nos|te|debe|deben|deuda|deudas|deudor|deudores|quien|quienes|que|el|la|los|las|de|del|al|fiado|fiados|fiao|tiene|lleva|esta|en|mas|clientes|cliente|todavia|aun|plata|dinero)\b/g;
+function capiDeudores(q) {
+  const todos = fiadoLista(), l = todos.filter(c => Number(c.saldo) > 0).sort((a, b) => b.saldo - a.saldo);
+  const fila = c => '<li><b>' + esc(c.nom) + '</b> · ' + (Number(c.saldo) > 0 ? 'debe <b>' + plata(c.saldo) + '</b>' : 'no debe nada') + '</li>';
+  const txt = capiQuitar(q, CAPI_RELLENO_FIADO);
+  const p = txt ? capiParecidos(todos, c => c.nom, txt, 3) : [];
+  if (p.length) return { html: '<ul class="capi-lis">' + p.map(fila).join('') + '</ul>', bot: p.length === 1 ? [['Ver su cuenta', () => verClienteFiado(p[0].id)]] : [['Abrir fiado', () => abrirFiado()]] };
+  if (!l.length) return { html: (txt ? 'No tengo a nadie llamado <b>' + esc(txt) + '</b> en el fiado. ' : '') + 'Nadie te debe: el fiado está al día. 🎉', bot: [['Abrir fiado', () => abrirFiado()]] };
+  const tot = l.reduce((a, c) => a + Number(c.saldo), 0);
+  return { html: (txt ? 'No tengo a nadie llamado <b>' + esc(txt) + '</b> en el fiado.<br>' : '') + 'Te deben <b class="capi-mal">' + plata(tot) + '</b> entre ' + capiPlu(l.length, 'cliente', 'clientes') + '.' +
+    (l.length > 1 ? ' Los que más deben:' : '') + '<ol class="capi-lis">' + l.slice(0, 5).map(fila).join('') + '</ol>', bot: [['Abrir fiado', () => abrirFiado()]] };
+}
+// Avisos al entrar (lo propio de la Caja; el resto está en el bloque común)
+async function capiAvisosEntrar() {
+  const l = [], pend = cola.filter(v => v.estado !== 'ok').length;
+  if (pend) l.push({ k: 'cola', tx: 'Hay <b>' + capiPlu(pend, 'venta', 'ventas') + ' por enviar</b>. Se mandan solas cuando vuelva internet.', b: 'Ver', f: () => abrirVentas() });
+  if (enEspera.length) l.push({ k: 'espera', tx: 'Quedó <b>' + capiPlu(enEspera.length, 'venta', 'ventas') + ' en espera</b> de antes.', b: 'Retomar', f: () => pantalla('pVenta') });
+  if (puedeStock()) { const b = stockBajo(); if (b.length) l.push({ k: 'bajo', tx: 'Hay <b>' + capiPlu(b.length, 'producto', 'productos') + ' bajo el mínimo</b>: ' + b.slice(0, 2).map(p => esc(p.nom)).join(', ') + (b.length > 2 ? '…' : '.'), b: 'Ver stock', f: () => { invFiltro = 'bajo'; abrirInvStock(); } }); }
+  if (esAdmin() && respToca() && !respaldando) l.push({ k: 'resp', tx: 'Toca hacer el <b>respaldo</b> de los datos.', b: 'Hacer', f: abrirRespaldo });
+  if (esAdmin() && ses) {
+    const [c, ay] = await Promise.all([capiUltimoCierreDe(cajaAct().id).catch(() => null), rpc('pos_resumen', { p_desde: hoyISO(new Date(Date.now() - 864e5)) }).catch(() => null)]);
+    const d = c ? Math.round(Number(c.diferencia) || 0) : 0;
+    if (c && d) l.unshift({ k: 'cierre:' + c.id, una: 1, tx: 'En el último cierre de ' + esc(cajaAct().nom) + ' (N° ' + c.numero + (c.us_nom ? ', de ' + esc(c.us_nom) : '') + ') ' + capiDifTxt(d) + '.', b: 'Ver cierres', f: () => abrirCierres() });
+    if (ay && Number(ay.ventas)) l.push({ k: 'ayer', tx: 'Ayer se vendieron <b>' + plata(ay.total) + '</b> en ' + capiPlu(Number(ay.ventas), 'venta', 'ventas') + '.', b: 'Ver el informe', f: abrirInforme });
+  }
+  return l;
+}
+const capiPuedeAvisar = () => !!usuario && !$('capiBot').classList.contains('oculto') && $('capiBurb').classList.contains('oculto') && !capiAbierto() && !capiG && $('capiSug').classList.contains('oculto');
+// ---------- Capi entiende más y avisa al entrar (pedido del usuario, 2026-12-26: "entiende más preguntas" y "avisos más útiles"; MISMO BLOQUE en la Caja,
+// Guías y el Inventario: si cambias uno, cambia los otros). Sin IA. Lo propio de cada app: CAPI_TEMAS, capiAvisosEntrar() y capiPuedeAvisar().
+// capiFon(texto) = cómo suena, para que "kuanto bale la koka" sea "cuanto vale la coca": sin tildes, c/k/qu, s/z/c, b/v, y/ll, j/g, h muda, sin letras repetidas.
+function capiFon(s) {
+  return norm(s).replace(/[¿?¡!.,:;"'()\/-]/g, ' ').replace(/ch/g, '§').replace(/h/g, '').replace(/c([ei])/g, 's$1').replace(/z/g, 's')
+    .replace(/qu([ei])/g, 'k$1').replace(/[cq]/g, 'k').replace(/v/g, 'b').replace(/ll/g, 'y').replace(/g([ei])/g, 'j$1')
+    .replace(/([a-z§])\1+/g, '$1').replace(/\s+/g, ' ').trim();
+}
+function capiTol(n) { return n >= 9 ? 2 : n >= 5 ? 1 : 0; }   // letras cambiadas que se perdonan
+function capiDist(a, b, max) {   // distancia de edición (con tope)
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  var prev = [], i, j;
+  for (j = 0; j <= b.length; j++) prev[j] = j;
+  for (i = 1; i <= a.length; i++) {
+    var cur = [i], min = i;
+    for (j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (cur[j] < min) min = cur[j]; }
+    if (min > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+// a = palabra buscada, w = palabra escrita; prefijo = a puede ser el comienzo de w ("vendid" → "vendidos"). 2 = igual, 1 = parecida, 0 = no
+function capiPalabra(a, w, prefijo) {
+  if (!a || !w) return 0;
+  if (w === a || (prefijo && w.indexOf(a) === 0)) return 2;
+  var t = capiTol(a.length); if (!t) return 0;
+  if (capiDist(a, w, t) <= t) return 1;
+  if (prefijo && w.length > a.length) for (var d = -1; d <= 1; d++) if (capiDist(a, w.slice(0, a.length + d), t) <= t) return 1;
+  return 0;
+}
+// clave de un tema (como antes: al comienzo de una palabra; con espacio al final = palabra completa) dentro de las palabras qw de la pregunta
+function capiCoincide(qw, k) {
+  var kw = capiFon(k).split(' ').filter(Boolean), entera = / $/.test(k), mejor = 0;
+  for (var i = 0; kw.length && i + kw.length <= qw.length && mejor < 2; i++) {
+    var ok = 2;
+    for (var j = 0; j < kw.length && ok; j++) ok = Math.min(ok, capiPalabra(kw[j], qw[i + j], j === kw.length - 1 && !entera));
+    if (ok > mejor) mejor = ok;
+  }
+  return mejor;
+}
+// el tema con más puntos: frase = 2, palabra = 1; parecida (con faltas) vale la mitad. Empate: el primero de la lista
+function capiTema(q, temas) {
+  var qw = capiFon(q).split(' ').filter(Boolean), mejor = null, pts = 0;
+  temas.forEach(function (tema) {
+    var p = tema.k.reduce(function (s, k) { var c = capiCoincide(qw, k); return s + (c ? (k.trim().indexOf(' ') > 0 ? 2 : 1) * (c === 2 ? 1 : 0.5) : 0); }, 0);
+    if (p > pts) { pts = p; mejor = tema; }
+  });
+  return mejor;
+}
+// los de la lista cuyo nombre se parece a txt: todas sus palabras (con faltas) o el nombre junto ("cocacola" = "Coca Cola")
+function capiParecidos(lista, nomDe, txt, max) {
+  var qw = capiFon(txt).split(' ').filter(function (w) { return w.length > 1; }), junto = qw.join(''), r = [];
+  if (!qw.length) return [];
+  lista.forEach(function (x) {
+    var nw = capiFon(nomDe(x)).split(' ').filter(Boolean), pts = 0, todas = true;
+    qw.forEach(function (w) { var b = 0; nw.forEach(function (n) { b = Math.max(b, capiPalabra(w, n, true)); }); pts += b; if (!b) todas = false; });
+    if (!todas && junto.length >= 4 && nw.join('').indexOf(junto) >= 0) { todas = true; pts = qw.length * 2; }
+    if (todas) r.push({ x: x, p: pts });
+  });
+  return r.sort(function (a, b) { return b.p - a.p; }).slice(0, max || 6).map(function (o) { return o.x; });
+}
+// quita las palabras de relleno (también mal escritas: "kuanto bale" = "cuanto vale"); re = /\b(palabra|otra|…)\b/g
+function capiQuitar(txt, re) {
+  var fon = {};
+  re.source.replace(/^\\b\(|\)\\b$/g, '').split('|').forEach(function (w) { fon[capiFon(w)] = 1; });
+  return norm(txt).replace(/[¿?¡!.,:;"'()]/g, ' ').split(/\s+/).filter(function (w) { return w && !fon[capiFon(w)]; }).join(' ');
+}
+function capiConTiempo(p, ms) { return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error('lento')); }, ms || 8000); })]); }
+function capiOc(el, si) { if (el) el.classList.toggle(typeof CAPI_OCULTA === 'string' ? CAPI_OCULTA : 'oculto', !!si); }
+// Respuesta = { html, bot: [[texto, función]] } o una promesa de eso (las que leen la nube: "Déjame revisar…" mientras llega)
+var capiRespBot = [], capiPregN = 0;
+function capiMostrar(q, r) {
+  var el = $('capiResp'); if (!el) return;
+  capiRespBot = r.bot || [];
+  el.innerHTML = '<div class="capi-yo">' + esc(q) + '</div><div class="capi-r"><img src="capi/avatar.webp" alt=""><div>' + r.html +
+    (capiRespBot.length ? '<div class="capi-rb">' + capiRespBot.map(function (b, i) { return '<button type="button" data-capi-rb="' + i + '">' + esc(b[0]) + '</button>'; }).join('') + '</div>' : '') + '</div></div>';
+  el.querySelectorAll('[data-capi-rb]').forEach(function (b) { b.onclick = function () { var x = capiRespBot[+b.dataset.capiRb]; capiCerrar(); if (x) x[1](); }; });
+  el.scrollIntoView({ block: 'nearest' });
+}
+function capiPreguntar(q) {
+  q = String(q || '').trim(); if (!q) return;
+  var r = capiResponder(q); if (!r) return;
+  var n = ++capiPregN, sigue = function () { return n === capiPregN && capiAbierto() && $('capiResp'); };
+  if (typeof r.then === 'function') {
+    capiMostrar(q, { html: '<span class="capi-pens">Déjame revisar…</span>' });
+    capiConTiempo(r, 10000).then(function (x) { if (sigue()) capiMostrar(q, x); },
+      function () { if (sigue()) capiMostrar(q, { html: 'No pude revisarlo: parece que no hay internet. Pregúntame de nuevo en un rato.' }); });
+  } else capiMostrar(q, r);
+  if ($('capiQ')) $('capiQ').value = '';   // como en un chat: la pregunta queda arriba en la burbuja y la caja se vacía
+}
+// ---------- Capi te avisa al entrar: lo importante del día, una vez al día cada aviso, en un globo junto a Capi (#capiAviso) ----------
+// capiAvisosEntrar() → [{k: clave del aviso, tx, b: botón, f}] o una promesa (lo más importante primero). Sale cuando Capi está a la vista y sin nada encima
+// (capiPuedeAvisar); nunca abre una ventana ni toma el foco; se va solo en 25 s. "Ver todos" abre el panel con los avisos.
+var capiAvisoDe = '', capiAvisoN = 0, capiAvisoT = 0;
+function capiHoy() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function capiAvisoAlEntrar(quien) {
+  if (!quien) { capiAvisoDe = ''; capiAvisoN++; return; }
+  if (capiAvisoDe === quien || window.__capiSinAvisos) return;   // __capiSinAvisos: lo ponen las pruebas antiguas
+  capiAvisoDe = quien;
+  var t0 = Date.now(), n = ++capiAvisoN;   // n: si sale y vuelve a entrar, lo de antes ya no vale
+  capiConTiempo(Promise.resolve().then(capiAvisosEntrar), 9000).then(function (l) {
+    var hoy = capiHoy(), vistos = capiEst().vistos || {}, v1 = capiEst().vistos1 || {};
+    l = (l || []).filter(function (a) { return a && (a.una ? !v1[a.k] : vistos[a.k] !== hoy); });
+    if (!l.length) return;
+    (function esperar() {
+      if (n !== capiAvisoN || capiSilencio()) return;
+      if (capiPuedeAvisar()) capiAvisoMostrar(l);
+      else if (Date.now() - t0 < 40000) setTimeout(esperar, 1000);
+    })();
+  }, function () {});
+}
+function capiAvisoMostrar(l) {
+  var a = l[0], c = $('capiAviso'), hoy = capiHoy(), vistos = {}, v1 = capiEst().vistos1 || {};
+  Object.keys(capiEst().vistos || {}).forEach(function (k) { if (capiEst().vistos[k] === hoy) vistos[k] = hoy; });   // solo quedan los de hoy
+  l.forEach(function (x) { if (x.una) v1[x.k] = 1; else vistos[x.k] = hoy; });   // una: solo una vez (p. ej. un cierre que no cuadró)
+  var k1 = Object.keys(v1); if (k1.length > 60) k1.slice(0, k1.length - 60).forEach(function (k) { delete v1[k]; });
+  capiGuardar({ vistos: vistos, vistos1: v1 });
+  c.innerHTML = '<button class="x" data-ca="x" aria-label="Cerrar">✕</button><img src="capi/ayuda.webp" alt=""><div><strong class="capi-at">Capi te avisa</strong>' + a.tx +
+    (l.length > 1 ? '<small class="capi-mas">y ' + (l.length - 1) + (l.length === 2 ? ' aviso más' : ' avisos más') + '</small>' : '') +
+    '<div class="capi-sbot">' + (a.b ? '<button class="pri" data-ca="ir">' + esc(a.b) + '</button>' : '') + (l.length > 1 ? '<button data-ca="mas">Ver todos</button>' : '') + '</div></div>';
+  c.querySelectorAll('[data-ca]').forEach(function (b) {
+    b.onmousedown = function (e) { e.preventDefault(); };
+    b.onclick = function () { var x = b.dataset.ca; capiAvisoCerrar(); if (x === 'ir' && a.f) a.f(); else if (x === 'mas') capiAbrir(); };
+  });
+  capiOc(c, false);
+  clearTimeout(capiAvisoT); capiAvisoT = setTimeout(capiAvisoCerrar, 25000);
+}
+function capiAvisoCerrar() { clearTimeout(capiAvisoT); capiOc($('capiAviso'), true); }
 function capiSugerencias(ctx) {
   const s = ctx === 'venta' || ctx === 'cobro' ? ['Calcular el vuelto', '¿Cuánto cuesta…?', 'Lo más vendido', '¿Cómo hago un descuento?']
     : ctx === 'productos' || ctx === 'stock' ? ['¿Cuánto cuesta…?', 'Etiquetas de precio', 'Lo más vendido', '¿Cómo hago el pedido?']
     : ctx === 'cierre' ? ['¿Cómo cierro la caja?', 'Calcular el vuelto', 'Ingreso o egreso']
-    : ['Lo más vendido', 'Calcular el vuelto', 'Etiquetas de precio', '¿Cuánto cuesta…?'];
+    : ['¿Cuánto vendí hoy?', 'Lo más vendido', 'Calcular el vuelto', '¿Quién me debe?', '¿Cuánto cuesta…?'];
   return s.map(x => '<button type="button" class="capi-chip" data-capi-q="' + esc(x) + '">' + esc(x) + '</button>').join('');
-}
-let capiRespBot = [];
-function capiPreguntar(q) {
-  q = String(q || '').trim(); if (!q) return;
-  const r = capiResponder(q); if (!r) return;
-  capiRespBot = r.bot || [];
-  const el = $('capiResp'); if (!el) return;
-  el.innerHTML = '<div class="capi-yo">' + esc(q) + '</div><div class="capi-r"><img src="capi/avatar.webp" alt=""><div>' + r.html +
-    (capiRespBot.length ? '<div class="capi-rb">' + capiRespBot.map((b, i) => '<button type="button" data-capi-rb="' + i + '">' + esc(b[0]) + '</button>').join('') + '</div>' : '') + '</div></div>';
-  el.querySelectorAll('[data-capi-rb]').forEach(b => b.onclick = () => { const x = capiRespBot[+b.dataset.capiRb]; capiCerrar(); if (x) x[1](); });
-  el.scrollIntoView({ block: 'nearest' });
-  if ($('capiQ')) $('capiQ').value = '';   // como en un chat: la pregunta queda arriba en la burbuja y la caja se vacía
 }
 function capiChip(txt) {
   const q = $('capiQ'); if (!q) return;
@@ -6152,9 +6330,11 @@ function capiPintar() {
     $('capiBurb').querySelector('.x').onclick = () => { capiGuardar({ hola: 1 }); $('capiBurb').classList.add('oculto'); };
   }
   $('capiBurb').classList.toggle('oculto', !hola);
+  if ($('capiBot').classList.contains('oculto')) capiAvisoCerrar();
+  capiAvisoAlEntrar(on ? usuario.id : '');
 }
 function capiAbrir(ctx, arriba) {
-  capiGuardar({ hola: 1 }); $('capiBurb').classList.add('oculto'); capiSugCerrar();
+  capiGuardar({ hola: 1 }); $('capiBurb').classList.add('oculto'); capiSugCerrar(); capiAvisoCerrar();
   ctx = ctx || capiContexto(); capiDe = ctx;
   const h = CAPI_AYUDA[ctx] || CAPI_AYUDA.inicio, av = capiAvisos(); capiAvisosAct = av;
   const guia = ctx === 'inicio' && esAdmin() && $('iGuia').innerHTML.trim();
