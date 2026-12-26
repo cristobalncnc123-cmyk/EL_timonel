@@ -324,6 +324,14 @@ Teclas de cobro (PC, pedido del usuario): `TECLA_MEDIO` F1 efectivo, F2 débito,
 (sin ventana abierta) abren `abrirCobro(medio)`; con el cobro abierto cambian el medio (`enfocarCobro`: efectivo → #cRec, otro → #cOk, Enter cobra).
 Se anula la acción del navegador (F1 ayuda, F3 buscar). Los medios muestran `kbd.tecla` y bajo Cobrar va `#teclasAyuda` (ocultos en pantallas
 táctiles o ≤900 px). Carro vacío → aviso.
+Retiro de bodega (Caja 1.61, pedido del usuario, 2026-12-26: "para el bodeguero… comprobante sin precios con su código de barras, por si el cliente usa otro POS"; cualquier usuario):
+Inicio `#iRetiro` y Menú `#mRetiro` → `abrirRetiro` (`#rtQ` pistola/buscador + Enter: código principal u otro código (suma su pack), `#rtRes [data-ra]`, lista `#rtLista .rt-l` con
+`[data-rm]`/`[data-rp]`/`[data-rc]`, `#rtNota`, `#rtVaciar`, `#rtOk`; lo que se arma queda en `pos.retiro.v1`) → `verRetiro(r, recien)` (comprobante `retFilas`: N° correlativo por equipo,
+caja, quién retiró, nota, por producto nombre × cantidad y fila `{k:'bar', cod}` = código de barras con `etqBarras` (EAN/UPC o Code 128) en `filasCanvas`/`filasHTML` (`barrasCanvas`, `barURL`),
+"Sin código de barras" si no tiene; firma "Recibí conforme"; Imagen/PDF/Imprimir como la devolución; últimos 30 en `pos.retiros.v1`, `#rtHist [data-rh]`). Con la licencia de Inventario descuenta
+el stock: una `salida` por producto en `movimientos` (mot "Retiro de bodega", nota "Retiro N° …", id `<retiro>-<n>`) vía `retCola` (`pos.retcola.v1`) y `enviarRetiros()` (on_conflict=id,
+ignore-duplicates; también al final de `enviarCola`; sin internet `#rtPend`). Sin Inventario solo el comprobante. Capi: `CAPI_FUNCIONES` "Retiro de bodega". Sin cambios en la base.
+Prueba: `pruebaRetiroBodega` (lee los códigos con ZXing en imagen y térmica; foto retiro-bodega).
 Productos (1.23): lista `abrirProductos` en ventana ancha (`.lista-ventas.lp`: inicial, nombre + pastilla "Exento de IVA", código · marca · familia,
 stock `.lp-s` solo con inventario, precio); "＋ Nuevo producto" (`#gpNuevo`) arriba junto al título. Editor `editarProducto` (`ancha ed-v`) en
 secciones `.ed-sec` (Producto; Orden y tributación; Otros códigos), cámara con ícono (`.ib-cam`), exento como tarjeta (`label.tarjeta-check`).

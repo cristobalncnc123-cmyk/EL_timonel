@@ -161,8 +161,12 @@ async function conectar(page, S) {
     }
     if (ruta === '/rest/v1/productos' && m === 'GET' && url.searchParams.get('id')) { const id = url.searchParams.get('id').replace('eq.', ''); return json(S.productos.filter(p => p.id === id).map(p => ({ stock: p.stock }))); }
     if (ruta === '/rest/v1/movimientos' && m === 'POST') {   // como el trigger inv_mov_stock: entrada suma, merma/salida resta (solo con Inventario)
-      S.movs = (S.movs || []).concat([cuerpo]); const p = S.productos.find(x => x.id === cuerpo.pid);
-      if (p && !S.sinInventario) { p.stock = Math.round(((Number(p.stock) || 0) + (cuerpo.tipo === 'entrada' ? 1 : -1) * cuerpo.cant) * 1000) / 1000; p.srv = (p.srv || 0) + 1000; p.u = (p.u || 0) + 1; }
+      if (S.sinRedMovs) return route.abort();
+      for (const mv of [].concat(cuerpo)) {
+        if ((S.movs || []).some(x => x.id === mv.id)) continue;   // on_conflict=id + ignore-duplicates
+        S.movs = (S.movs || []).concat([mv]); const p = S.productos.find(x => x.id === mv.pid);
+        if (p && !S.sinInventario) { p.stock = Math.round(((Number(p.stock) || 0) + (mv.tipo === 'entrada' ? 1 : -1) * mv.cant) * 1000) / 1000; p.srv = (p.srv || 0) + 1000; p.u = (p.u || 0) + 1; }
+      }
       return json(null, 201);
     }
     if (ruta === '/rest/v1/productos') { const desde = Number((url.searchParams.get('srv') || 'gt.0').slice(3)); return json(S.productos.filter(p => p.srv > desde)); }
@@ -3660,6 +3664,79 @@ async function pruebaCapiFechas(browser) {
   ok(errores.length === 0, 'capi fechas: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
   await ctx.close();
 }
+async function pruebaRetiroBodega(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Ana', '5555');   // vendedora: el retiro es para cualquier usuario
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.click('#hInicio'); await page.waitForSelector('#iRetiro');
+  ok(await page.isVisible('#iRetiro'), 'retiro: la vendedora ve "Retiro de bodega" en el Inicio');
+  await page.click('#iRetiro');
+  await page.waitForSelector('#rtQ');
+  await page.fill('#rtQ', '7801234567890'); await page.press('#rtQ', 'Enter');
+  await page.fill('#rtQ', '7801234567890'); await page.press('#rtQ', 'Enter');
+  ok(await page.inputValue('[data-rc="0"]') === '2', 'retiro: escanear dos veces el mismo código suma 2');
+  await page.fill('#rtQ', 'galletas'); await page.click('#rtRes [data-ra="p2"]');
+  await page.fill('#rtQ', 'queso'); await page.click('#rtRes [data-ra="p3"]');
+  await page.fill('[data-rc="0"]', '1,5'); await page.dispatchEvent('[data-rc="0"]', 'change');   // el queso (va primero) en kilos
+  ok(await page.locator('#rtLista .rt-l').count() === 3 && (await page.textContent('#rtLista')).includes('Sin código de barras'), 'retiro: tres productos; avisa el que no tiene código');
+  await page.fill('#rtNota', 'Almacén Don Pepe');
+  // Lo que se está armando no se pierde al cerrar
+  await page.evaluate(() => cerrarVentana()); await page.click('#iRetiro'); await page.waitForSelector('#rtQ');
+  ok(await page.locator('#rtLista .rt-l').count() === 3 && await page.inputValue('#rtNota') === 'Almacén Don Pepe', 'retiro: al cerrar y volver sigue lo que estabas armando');
+  await page.click('[data-rp="2"]');   // bebida: 2 → 3
+  await page.click('#rtOk');
+  await page.waitForSelector('.comp-papel .ticket');
+  const tk = await page.textContent('.comp-papel .ticket');
+  ok(tk.includes('RETIRO DE BODEGA') && tk.includes('N° 0001') && tk.includes('Almacén Don Pepe') && tk.includes('Retiró: Ana'), 'retiro: comprobante con N°, nota y quién retiró');
+  ok(!/\$/.test(tk), 'retiro: el comprobante no tiene precios');
+  ok(tk.includes('× 3') && tk.includes('× 1,5 kg') && await page.locator('.comp-papel .bar img').count() === 2, 'retiro: cantidades y un código de barras por producto con código');
+  await page.waitForTimeout(500);
+  const st = id => S.productos.find(p => p.id === id).stock;
+  ok(st('p1') === 7 && st('p2') === 3 && st('p3') === 0.5, 'retiro: descuenta el stock en la nube (10→7, 4→3, 2→0,5)');
+  const mv = S.movs.filter(m => m.mot === 'Retiro de bodega');
+  ok(mv.length === 3 && mv.every(m => m.tipo === 'salida' && m.us === 'Ana' && m.nota.includes('Retiro N° 0001') && m.nota.includes('Don Pepe')), 'retiro: una salida por producto con motivo, N° y quién');
+  // El código de barras del comprobante se lee con un lector (imagen para compartir y térmica)
+  await page.addScriptTag({ path: path.join(RAIZ, 'pos', 'zxing.min.js') });
+  const leido = await page.evaluate(() => {
+    const r = JSON.parse(localStorage.getItem('pos.retiros.v1')).l[0], lee = cv => { try { return new ZXing.MultiFormatReader().decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)))).getText(); } catch (e) { return 'ERROR'; } };
+    const bars = retFilas(r).filter(f => f.k === 'bar');
+    return bars.map(f => lee(filasCanvas([f], 3))).concat(bars.map(f => lee(filasCanvas([f], ANCHO_PUNTOS / 360, true)))).sort();
+  });
+  ok(leido.join() === '7801234567890,7801234567890,7809876543210,7809876543210', 'retiro: el código de barras del comprobante se lee (' + leido.join(', ') + ')');
+  await foto(page, 'retiro-bodega');
+  // Sin internet: el comprobante sale igual y el stock se descuenta al volver
+  S.sinRedMovs = true;
+  await page.click('#rtNuevo'); await page.waitForSelector('#rtQ');
+  ok(await page.locator('#rtLista .rt-l').count() === 0, 'retiro: el nuevo retiro parte vacío');
+  await page.fill('#rtQ', '7809876543210'); await page.press('#rtQ', 'Enter');
+  await page.click('#rtOk'); await page.waitForSelector('#rtPend');
+  ok((await page.textContent('.comp-papel .ticket')).includes('N° 0002') && st('p2') === 3, 'retiro sin internet: sale el comprobante N° 0002 y el stock queda por descontar');
+  S.sinRedMovs = false;
+  await page.evaluate(() => enviarRetiros()); await page.waitForTimeout(300);
+  await page.evaluate(() => enviarRetiros()); await page.waitForTimeout(300);   // reenviar no duplica
+  ok(st('p2') === 2 && S.movs.filter(m => m.mot === 'Retiro de bodega').length === 4 && await page.evaluate(() => retCola.length === 0), 'retiro: al volver internet se descuenta una sola vez');
+  // Volver a ver un retiro anterior
+  await page.click('#rtNuevo'); await page.waitForSelector('#rtHist');
+  await page.click('#rtHist summary'); await page.click('[data-rh="1"]');
+  ok((await page.textContent('.comp-papel .ticket')).includes('N° 0001'), 'retiro: se puede volver a ver e imprimir un retiro anterior');
+  ok(errores.length === 0, 'retiro: sin errores de JavaScript' + (errores.length ? ': ' + errores.join(' | ') : ''));
+  await ctx.close();
+  // Sin la licencia de Inventario: solo comprobante, no toca el stock
+  const S2 = nuevoServidor(); S2.sinInventario = true;
+  const c2 = await browser.newContext({ viewport: { width: 1280, height: 900 } }); const p2 = await c2.newPage();
+  await conectar(p2, S2); await p2.goto(URL_APP); await ingresar(p2); await pin(p2, 'Cristobal', '1234');
+  await p2.waitForSelector('#pVenta:not(.oculto)');
+  await p2.evaluate(() => abrirRetiro()); await p2.waitForSelector('#rtQ');
+  ok((await p2.textContent('.v-intro')).includes('solo sale el comprobante'), 'retiro sin Inventario: avisa que solo sale el comprobante');
+  await p2.fill('#rtQ', '7801234567890'); await p2.press('#rtQ', 'Enter'); await p2.click('#rtOk');
+  await p2.waitForSelector('.comp-papel .ticket'); await p2.waitForTimeout(300);
+  ok(!(S2.movs || []).length && await p2.evaluate(() => retCola.length === 0), 'retiro sin Inventario: no manda movimientos de stock');
+  await c2.close();
+}
 async function pruebaCapiVoz(browser) {
   // Voz del navegador simulada: anota lo que dice y sigue "hablando" hasta __vozFin() o cancel()
   const vozSim = () => { window.__dichos = []; let actual = null;
@@ -4890,7 +4967,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser);
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser);
     await pruebaCapiExplica(browser);
     await pruebaCapiAprende(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }

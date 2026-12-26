@@ -209,6 +209,10 @@ a.boton.pri{background:var(--acc);color:var(--acc-tx)}a.boton.wsp{background:#16
 .ticket .box{display:flex;justify-content:space-between;border:1.5px solid var(--tk,#111);border-radius:6px;padding:.35em .6em;margin:.5em 0;font-weight:700;font-size:1.3em;background:var(--tk-s,#f2f2f2)}
 .ticket .mk{color:var(--tk,inherit)}
 .ticket img.logo{max-width:62%;max-height:90px;margin-bottom:.3em}
+.ticket .bar img{width:100%;max-width:58mm;height:3.3em;image-rendering:pixelated;display:block;margin:.25em auto 0}.ticket .bar small{display:block;letter-spacing:.1em;font-size:.85em}
+.rt-l{display:flex;align-items:center;gap:.6em;padding:.55em .7em;border:1px solid var(--bd);border-radius:12px;background:var(--card);margin-bottom:.45em}.rt-l .lp-d{flex:1;min-width:0}
+.rt-l .rt-q{display:flex;align-items:center;gap:.3em}.rt-l .rt-q button{width:2.2em;height:2.2em;padding:0;border-radius:50%}.rt-l .rt-q input{width:4.2em;text-align:center;font-weight:700}
+.rt-l .mal{color:var(--mal)}.rt-tot{display:flex;justify-content:space-between;font-weight:700;margin:.4em .2em}
 .ticket img.ted{width:100%;max-width:62mm;image-rendering:pixelated;margin:.3em 0}
 .fila-check{display:flex;align-items:center;gap:.5em;margin:.8em 0;font-weight:600}
 .fila-check input{width:auto;margin:0}
@@ -1035,7 +1039,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.60';
+const VERSION = '1.61';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -2471,7 +2475,7 @@ async function enviarCola() {
     const ok = new Set(cola.filter(v => v.estado === 'ok').slice(-50));
     cola = cola.filter(v => v.estado !== 'ok' || ok.has(v) || esperaBoleta(v));
     guardar(K.cola, cola); enviando = false;
-    imprimirPendientes(); enviarMovs(); emitirBoletas();
+    imprimirPendientes(); enviarMovs(); enviarRetiros(); emitirBoletas();
     estadoNube(!cola.some(v => v.estado === 'pendiente' && v.err)); pintarAvisoStock();
     if (!$('pVenta').classList.contains('oculto')) pintarProductos();
     if (comprobanteAbierto) verComprobante(comprobanteAbierto);
@@ -3102,6 +3106,13 @@ function filasCanvas(filas, escala, bn) {   // bn = para la térmica (sin el col
       const cvt = pdf417Canvas(f.cod, mod), w = cvt.width / esc0, h = cvt.height / esc0;
       ops.push({ img: cvt, x: (W - w) / 2, y, w, h, nitido: true }); y += h + 4; return;
     }
+    if (f.k === 'bar') {   // código de barras (retiro de bodega): módulos de puntos enteros, como el timbre
+      const br = etqBarras(f.cod); if (!br) return;
+      const esc0 = escala || 3, mod = Math.max(1, Math.floor(Math.min(ANCHO, 280) * esc0 / (br.m.length + 20))), alto = Math.round(46 * esc0);
+      const cvb = barrasCanvas(br.m, mod, alto), w = cvb.width / esc0, h = cvb.height / esc0;
+      ops.push({ img: cvb, x: (W - w) / 2, y, w, h, nitido: true }); y += h + 2;
+      const fb = { g: 0.85 }; cx.font = fuente(fb); txt(br.txt, fb, y, W / 2, 'center'); y += BASE * 0.85 * INTER + 4; return;
+    }
     if (f.k === 'img') {
       if (!f.img) return;
       const k = Math.min(220 / f.img.naturalWidth, 90 / f.img.naturalHeight), w = f.img.naturalWidth * k, h = f.img.naturalHeight * k;
@@ -3204,6 +3215,19 @@ function tedURL(ted) {
   if (!tedCache.has(ted)) { try { tedCache.set(ted, pdf417Canvas(pdf417(ted), 2).toDataURL('image/png')); } catch (e) { tedCache.set(ted, ''); } }
   return tedCache.get(ted);
 }
+// Código de barras (EAN-13/EAN-8/UPC-A o Code 128, el mismo de las etiquetas) en un canvas: zona blanca de 10 módulos a cada lado
+function barrasCanvas(m, mod, alto) {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = (m.length + 20) * mod; c.height = alto;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+  for (let i = 0; i < m.length; i++) if (m[i] === '1') x.fillRect((i + 10) * mod, 0, mod, alto);
+  return c;
+}
+const barCache = new Map();
+function barURL(cod) {
+  if (!barCache.has(cod)) { const b = etqBarras(cod); barCache.set(cod, b ? barrasCanvas(b.m, 3, 120).toDataURL('image/png') : ''); }
+  return barCache.get(cod);
+}
 // Mismas filas en HTML (para ver en pantalla o imprimir)
 function filasHTML(F) {
   const tam = f => f.g ? ' style="font-size:' + f.g + 'em"' : '', b = (f, t) => f.neg ? '<b>' + t + '</b>' : t, m = f => f.m ? ' m' : '';
@@ -3212,6 +3236,7 @@ function filasHTML(F) {
     f.k === 'hr' ? '<hr>' :
     f.k === 'img' ? '<div class="c"><img class="logo" alt="" src="' + esc(f.src) + '"></div>' :
     f.k === 'ted' ? '<div class="c"><img class="ted" alt="Timbre electrónico" src="' + tedURL(f.ted) + '"></div>' :
+    f.k === 'bar' ? (barURL(f.cod) ? '<div class="c bar"><img alt="Código ' + esc(f.cod) + '" src="' + barURL(f.cod) + '"><small>' + esc(f.cod) + '</small></div>' : '') :
     f.k === 'box' ? '<div class="box"><span>' + esc(f.a) + '</span><span>' + esc(f.b) + '</span></div>' :
     f.k === 'i' ? '<div class="i' + (f.cab ? ' cab' : '') + '"><span>' + esc(f.q) + '</span><span>' + esc(f.s) + (f.d ? '<small>' + esc(f.d) + '</small>' : '') + '</span><span>' + esc(f.b) + '</span></div>' :
     f.k === 'c' ? '<div class="c' + m(f) + (f.mk ? ' mk' : '') + '"' + tam(f) + '>' + b(f, esc(f.s)) + '</div>' :
@@ -4284,6 +4309,140 @@ function verDevolucion(d, v, volver) {
     if (escritorio()) return imprimirDirecto(F, { boton: e.currentTarget });
     $('impresion').innerHTML = filasHTML(F); window.print();
   };
+}
+
+// ---------- retiro de bodega (Caja 1.61, pedido del usuario, 2026-12-26) ----------
+// Para el bodeguero (cualquier usuario): anota lo que sale de bodega y da un comprobante SIN precios, con el código de barras de cada
+// producto, por si el cliente cobra en otro sistema de caja (lo escanea allá). Con la licencia de Inventario descuenta el stock: una
+// "salida" por producto en movimientos (motivo "Retiro de bodega", nota con el N°), como la app de Inventario. Sin internet queda en
+// `retCola` (pos.retcola.v1) y se manda con la cola (`enviarRetiros`; id fijo, se reenvía sin duplicar). Lo que se está armando queda
+// en pos.retiro.v1 = {l: [{pid, cant}], nota}; los últimos 30 retiros de este equipo en pos.retiros.v1 = {n, l} para volver a imprimirlos.
+const K_RET = 'pos.retiro.v1', K_RETS = 'pos.retiros.v1', K_RETCOLA = 'pos.retcola.v1', RET_MOT = 'Retiro de bodega';
+const retLeer = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+let retCola = retLeer(K_RETCOLA, []);
+const retNum = n => String(n).padStart(4, '0');
+function retFilas(r) {
+  const n = (negocio && negocio.negocio) || {}, F = [];
+  F.push({ k: 'c', s: n.nombre || 'El Timonel', neg: 1, g: 1.15 }); if (n.rut) F.push({ k: 'c', s: 'RUT ' + n.rut });
+  F.push({ k: 'hr' }); F.push({ k: 'c', s: 'RETIRO DE BODEGA', neg: 1, g: 1.1 }); F.push({ k: 'c', s: 'N° ' + retNum(r.n) + ' · ' + (r.caja || cajaAct().nom) });
+  F.push({ k: 'c', s: fechaHora(r.t) + (r.us ? ' · Retiró: ' + r.us : ''), g: 0.9 });
+  if (r.nota) F.push({ k: 'c', s: r.nota, neg: 1 });
+  F.push({ k: 'hr' });
+  r.items.forEach(i => {
+    F.push({ k: 'l', a: i.nom, b: '× ' + cantTxt(i.cant) + (i.uni === 'kilo' ? ' kg' : i.uni === 'litro' ? ' L' : ''), neg: 1 });
+    if (i.cod && etqBarras(i.cod)) F.push({ k: 'bar', cod: i.cod }); else F.push({ k: 'c', s: i.cod ? 'Código ' + i.cod : 'Sin código de barras', m: 1, g: 0.85 });
+    F.push({ k: 't', s: ' ', g: 0.4 });
+  });
+  F.push({ k: 'hr' });
+  const art = r.items.reduce((a, i) => a + (Number.isInteger(Number(i.cant)) ? Number(i.cant) : 1), 0);
+  F.push({ k: 'l', a: 'Productos', b: String(r.items.length) }); F.push({ k: 'l', a: 'Artículos', b: String(art) });
+  F.push({ k: 'c', s: 'Sin precios: se cobra en caja escaneando cada código.', m: 1, g: 0.85 });
+  F.push({ k: 't', s: ' ' }); F.push({ k: 'c', s: '______________________' }); F.push({ k: 'c', s: 'Recibí conforme' });
+  return F;
+}
+function abrirRetiro() {
+  if (!usuario) return;
+  const st = retLeer(K_RET, { l: [], nota: '' }), conStock = tieneInventario();
+  st.l = (st.l || []).filter(x => productos.p[x.pid] && !productos.p[x.pid].del);
+  const guardarSt = () => localStorage.setItem(K_RET, JSON.stringify(st));
+  const hist = retLeer(K_RETS, { n: 0, l: [] }).l || [];
+  ventana('<div class="v-cab">' + ico('camion') + '<h2>Retiro de bodega</h2></div>' +
+    '<p class="mut v-intro">Escanea o busca lo que sale de bodega. Sale un comprobante <b>sin precios</b> con el <b>código de barras</b> de cada producto, para cobrarlo en caja' +
+    (conStock ? ' y se descuenta del stock.' : '. Este negocio no lleva el stock en la Caja: solo sale el comprobante.') + '</p>' +
+    '<input id="rtQ" type="search" autocomplete="off" placeholder="Escanear código o buscar producto…"><div id="rtRes"></div>' +
+    '<div id="rtLista"></div><div class="rt-tot oculto" id="rtTot"></div>' +
+    '<label for="rtNota">Para quién o nota (opcional)</label><input id="rtNota" maxlength="120" autocomplete="off" placeholder="Ej.: Almacén Don Pepe, pedido 15" value="' + esc(st.nota || '') + '">' +
+    '<div class="aviso" id="rtAv"></div>' +
+    (hist.length ? '<details class="ed-sec" id="rtHist"><summary>Retiros anteriores en este equipo (' + hist.length + ')</summary><div class="lista-ventas lv">' +
+      hist.map((r, i) => '<button data-rh="' + i + '"><span class="lp-d"><b>N° ' + retNum(r.n) + (r.nota ? ' · ' + esc(r.nota) : '') + '</b><small>' + fechaHora(r.t) + ' · ' + r.items.length + ' productos' + (r.us ? ' · ' + esc(r.us) : '') + '</small></span></button>').join('') + '</div></details>' : '') +
+    '<div class="botones"><button onclick="cerrarVentana()">Cerrar</button><button id="rtVaciar">Vaciar</button><button class="pri" id="rtOk">Registrar retiro</button></div>', 'ancha ed-v');
+  const agregar = (p, c) => {
+    const x = st.l.find(y => y.pid === p.id);
+    if (x) x.cant = Math.round((x.cant + c) * 1000) / 1000; else st.l.unshift({ pid: p.id, cant: c });
+    guardarSt(); $('rtQ').value = ''; $('rtRes').innerHTML = ''; pintar(); $('rtQ').focus();
+  };
+  const pintar = () => {
+    $('rtLista').innerHTML = st.l.length ? st.l.map((x, i) => { const p = productos.p[x.pid], s = Number(p.stock) || 0, queda = Math.round((s - x.cant) * 1000) / 1000;
+      return '<div class="rt-l"><span class="lp-d"><b>' + esc(p.nom) + '</b><small>' + (p.cod ? 'Código ' + esc(p.cod) : '<span class="mal">Sin código de barras</span>') +
+        (conStock ? ' · stock ' + num(s) + (queda < 0 ? ' · <span class="mal">quedaría en ' + num(queda) + '</span>' : '') : '') + '</small></span>' +
+        '<span class="rt-q"><button data-rm="' + i + '" aria-label="Menos">−</button><input data-rc="' + i + '" inputmode="decimal" value="' + cantTxt(x.cant) + '" aria-label="Cantidad"><button data-rp="' + i + '" aria-label="Más">＋</button></span></div>'; }).join('')
+      : '<div class="vacio">' + vacioX('scan', 'Aún no hay productos', 'Escanea el código con la pistola o la cámara, o escribe el nombre arriba.') + '</div>';
+    const art = st.l.reduce((a, x) => a + x.cant, 0);
+    $('rtTot').innerHTML = '<span>' + st.l.length + (st.l.length === 1 ? ' producto' : ' productos') + '</span><span>' + cantTxt(art) + ' en total</span>';
+    $('rtTot').classList.toggle('oculto', !st.l.length);
+    $('rtLista').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const x = st.l[+b.dataset.rm]; x.cant = Math.round((x.cant - 1) * 1000) / 1000; if (x.cant <= 0) st.l.splice(+b.dataset.rm, 1); guardarSt(); pintar(); });
+    $('rtLista').querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { st.l[+b.dataset.rp].cant += 1; guardarSt(); pintar(); });
+    $('rtLista').querySelectorAll('[data-rc]').forEach(inp => inp.onchange = () => { const v = leerNum(inp.value), i = +inp.dataset.rc;
+      if (v == null || v <= 0) st.l.splice(i, 1); else st.l[i].cant = Math.round(v * 1000) / 1000; guardarSt(); pintar(); });
+  };
+  const buscar = () => {
+    const t = norm($('rtQ').value.trim());
+    if (!t) { $('rtRes').innerHTML = ''; return; }
+    const l = Object.values(productos.p).filter(p => !p.del && t.split(/\s+/).every(w => norm(p.nom + ' ' + (p.cod || '') + ' ' + (p.marca || '')).includes(w))).slice(0, 8);
+    $('rtRes').innerHTML = '<div class="lista-ventas lp">' + (l.length ? l.map(p => '<button data-ra="' + esc(p.id) + '"><i class="ini">' + esc(inicial(p.nom)) + '</i><span class="lp-d"><b>' + esc(p.nom) + '</b><small>' +
+      (p.cod ? 'Código ' + esc(p.cod) : 'Sin código') + '</small></span>' + (conStock ? '<b class="lp-s">' + num(Number(p.stock) || 0) + '<small>stock</small></b>' : '') + '</button>').join('') : '<p class="mut">No hay productos con "' + esc($('rtQ').value.trim()) + '".</p>') + '</div>';
+    $('rtRes').querySelectorAll('[data-ra]').forEach(b => b.onclick = () => agregar(productos.p[b.dataset.ra], 1));
+  };
+  $('rtQ').oninput = buscar;
+  $('rtQ').onkeydown = ev => {
+    if (ev.key !== 'Enter') return; ev.preventDefault();
+    const c = $('rtQ').value.trim(); if (!c) return;
+    const p = buscarCodigo(c);
+    if (p) return agregar(p, 1);
+    const x = codigoExtra(c);   // otro código del mismo producto (pack): suma sus unidades
+    if (x && productos.p[x.pid]) return agregar(productos.p[x.pid], Number(x.pack) || 1);
+    const b = $('rtRes').querySelector('[data-ra]');
+    if (b && $('rtRes').querySelectorAll('[data-ra]').length === 1) return b.click();
+    $('rtAv').textContent = 'No encontré el código ' + c + '. Búscalo por nombre.';
+  };
+  $('rtNota').oninput = () => { st.nota = $('rtNota').value; guardarSt(); };
+  $('rtVaciar').onclick = () => { if (!st.l.length) return; confirmar('Se quitan todos los productos del retiro que estás armando.', 'Vaciar', () => { localStorage.removeItem(K_RET); abrirRetiro(); }); };
+  $('rtOk').onclick = () => {
+    if (!st.l.length) { $('rtAv').textContent = 'Agrega al menos un producto.'; return $('rtQ').focus(); }
+    const H = retLeer(K_RETS, { n: 0, l: [] }), r = { id: uuid(), n: (H.n || 0) + 1, t: Date.now(), us: usuario.nom, caja: cajaAct().nom, nota: (st.nota || '').trim(),
+      items: st.l.map(x => { const p = productos.p[x.pid]; return { pid: p.id, nom: p.nom, cod: p.cod || '', uni: p.uni || 'unidad', cant: x.cant }; }) };
+    H.n = r.n; H.l = [r].concat(H.l || []).slice(0, 30); localStorage.setItem(K_RETS, JSON.stringify(H));
+    if (conStock) {
+      r.items.forEach((i, k) => { const p = productos.p[i.pid]; if (p) p.stock = Math.round(((Number(p.stock) || 0) - i.cant) * 1000) / 1000;
+        retCola.push({ id: r.id + '-' + k, t: r.t, pid: i.pid, nom: i.nom, cod: i.cod, pre: Number(p && p.pre) || 0, tipo: 'salida', cant: i.cant, mot: RET_MOT,
+          nota: ('Retiro N° ' + retNum(r.n) + ' · ' + r.caja + (r.nota ? ' · ' + r.nota : '')).slice(0, 200), us: usuario.nom }); });
+      guardar(K_RETCOLA, retCola); guardar(K.prod, productos); enviarRetiros();
+    }
+    localStorage.removeItem(K_RET);
+    verRetiro(r, true);
+  };
+  $('rtHist') && $('rtHist').querySelectorAll('[data-rh]').forEach(b => b.onclick = () => verRetiro(hist[+b.dataset.rh]));
+  pintar();
+  setTimeout(() => { if ($('rtQ')) $('rtQ').focus(); }, 50);
+}
+function verRetiro(r, recien) {
+  const F = retFilas(r), base = 'Retiro-' + retNum(r.n);
+  const pend = retCola.some(m => m.id.startsWith(r.id + '-'));
+  ventana('<div class="comp"><div class="comp-lado">' +
+    '<div class="comp-est bien"><i class="i">' + ico('camion') + '</i><div><h2>Retiro N° ' + retNum(r.n) + (recien ? ' registrado' : '') + '</h2><small>' + fechaHora(r.t) + ' · ' + r.items.length + (r.items.length === 1 ? ' producto' : ' productos') + '</small></div></div>' +
+    (pend ? '<p class="aviso" id="rtPend">El stock se descontará cuando vuelva internet.</p>' : '') +
+    '<div class="botones comp-bot"><button class="pri" id="rtNuevo">Nuevo retiro</button>' +
+      '<div class="comp-acc"><button id="rtImagen">' + ico('imagen') + ' Imagen</button><button id="rtPDF">' + ico('pdf') + ' PDF</button>' +
+      (nativo() ? '' : '<button id="rtImprimir">' + ico('imprimir') + ' Imprimir</button>') + '</div></div>' +
+    '</div><div class="comp-papel">' + filasHTML(F) + '</div></div>', 'ancha comp-v');
+  $('rtNuevo').onclick = () => abrirRetiro();
+  $('rtImagen').onclick = e => compartirFilas(F, base, 'png', e.currentTarget);
+  $('rtPDF').onclick = e => compartirFilas(F, base, 'pdf', e.currentTarget);
+  if ($('rtImprimir')) $('rtImprimir').onclick = e => {
+    if (escritorio()) return imprimirDirecto(F, { boton: e.currentTarget });
+    $('impresion').innerHTML = filasHTML(F); window.print();
+  };
+}
+let enviandoRet = false;
+async function enviarRetiros() {
+  if (enviandoRet || !retCola.length || !ses) return; enviandoRet = true;
+  try {
+    const l = retCola.slice();
+    await api('movimientos?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' }, body: l });
+    const ids = new Set(l.map(m => m.id)); retCola = retCola.filter(m => !ids.has(m.id)); guardar(K_RETCOLA, retCola);
+    if ($('rtPend')) $('rtPend').remove();
+    cargarDatos().catch(() => {});
+  } catch (e) { /* sin internet: se reintenta con la cola */ } finally { enviandoRet = false; }
 }
 
 // ---------- botones rápidos (administrador) ----------
@@ -5771,6 +5930,7 @@ function pintarInicio() {
     b('iVentas', 'recibo', 'Ventas del día', pend ? pend + ' por enviar' : '', 't-azul') +
     b('iCierre', 'candado', 'Cierre de caja', cajaAct().nom, 't-gris') +
     b('iFiado', 'cuaderno', 'Fiado', fiadoResumen(), 't-ambar') +
+    b('iRetiro', 'camion', 'Retiro de bodega', retCola.length ? 'Stock por descontar' : 'Comprobante con códigos, sin precios', 't-gris') +
     (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + (tieneInventario() ? (nBajo => b('iInv', 'caja', 'Stock', nBajo ? nBajo + (nBajo === 1 ? ' producto' : ' productos') + ' bajo el mínimo' : 'Ingresar mercadería y contar', nBajo ? 'aviso-i t-ambar' : 't-verde'))(stockBajo().length) : '') +
       (tieneInventario() && provsVivos().length ? (h => b('iPedido', 'camion', 'Hacer el pedido', h.length ? 'Hoy se le pide a ' + h.map(x => x.nom).join(', ') : 'Por proveedor, por WhatsApp', h.length ? 'aviso-i t-azul' : 't-azul'))(provsHoy()) : '') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') +
       (listaCajas().length > 1 ? b('iTodas', 'monitor', 'Todas las cajas', listaCajas().length + ' cajas · turnos y cierres', 't-azul') : '') : '') +
@@ -5781,6 +5941,7 @@ function pintarInicio() {
   $('iVentas').onclick = () => abrirVentas();
   $('iCierre').onclick = () => abrirCierre();
   $('iFiado').onclick = () => abrirFiado();
+  $('iRetiro').onclick = () => abrirRetiro();
   const si = (id, f) => { if ($(id)) $(id).onclick = f; };
   si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iPedido', () => abrirPedido()); si('iTodas', () => abrirTodasCajas()); si('iRespaldo', abrirRespaldo); si('iInv', () => { if (stockBajo().length) invFiltro = 'bajo'; abrirInvStock(); });
   $('iIngreso').onclick = () => abrirMov('ingreso'); $('iEgreso').onclick = () => abrirMov('egreso');
@@ -6308,6 +6469,9 @@ const CAPI_FUNCIONES = [
     que: 'termina el turno: muestra lo vendido por forma de pago, ingresos, egresos y el efectivo que debería haber.', como: 'Cuenta la plata, escribe cuánto hay y cuánto dejas para el próximo turno, y confirma. Sale su comprobante y puedes mandar el resumen por WhatsApp.' },
   { n: 'Fiado', k: ['fiado', 'cuenta de clientes', 'cuaderno'], ir: () => abrirFiado(), donde: capiMenu('Fiado') + ' (también en el Inicio)',
     que: 'el cuaderno de los clientes que pagan después: cuánto debe cada uno, sus abonos y su tope.', como: 'Para fiar, en el cobro elige <b>Fiado</b> y el cliente. En la ventana Fiado anotas los abonos y le mandas su estado por WhatsApp. Necesita internet.' },
+  { n: 'Retiro de bodega', k: ['retiro de bodega', 'bodega', 'bodeguero', 'sacar de bodega', 'otro pos', 'otra caja'], ir: () => abrirRetiro(), donde: capiMenu('Retiro de bodega') + ' (también en el Inicio)',
+    que: 'anotar lo que sale de bodega y dar un comprobante <b>sin precios</b>, con el <b>código de barras</b> de cada producto, para cobrarlo en caja (también en otro sistema de caja).',
+    como: 'Escanea o busca cada producto, ajusta la cantidad y toca <b>Registrar retiro</b>. Sale el comprobante para imprimir o compartir; con Inventario descuenta el stock (sin internet, al volver).' },
   { n: 'Productos', k: ['productos', 'agregar producto'], adm: 1, ir: () => abrirProductos(), guia: 'producto', donde: capiMenu('Productos') + ' (también en el Inicio)',
     que: 'la lista de lo que vendes: agregar, editar o borrar productos, con su código, precio, familia, mínimo y proveedor.' },
   { n: 'Familias', k: ['familias', 'familia '], adm: 1, ir: () => abrirProductos(), donde: 'En la ficha de cada producto (<b>Productos</b>)',
@@ -6821,7 +6985,7 @@ $('hMenu').onclick = () => {
     (enInicio ? it('mVender', 'carro', 'Vender', 'Escanea o busca') : it('mInicio', 'home', 'Inicio', 'Botones grandes')) +
     it('mVentas', 'recibo', 'Ventas del día', 'Comprobantes', 't-azul') +
     it('mIngreso', 'entra', 'Ingreso de efectivo', 'Sencillo, aporte…', 't-verde') + it('mEgreso', 'sale', 'Egreso de efectivo', 'Proveedor o retiro', 't-rojo') +
-    it('mCierre', 'candado', 'Cierre de caja', cj, 't-gris') + it('mFiado', 'cuaderno', 'Fiado', esc(fiadoResumen()), 't-ambar') + '</div>' +
+    it('mCierre', 'candado', 'Cierre de caja', cj, 't-gris') + it('mFiado', 'cuaderno', 'Fiado', esc(fiadoResumen()), 't-ambar') + it('mRetiro', 'camion', 'Retiro de bodega', 'Sin precios', 't-gris') + '</div>' +
     (adm ? '<div class="titulo">Administración</div><div class="menu-lista">' + it('mInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') + it('mTodas', 'monitor', 'Todas las cajas', 'Turno abierto y cierres de cada caja', 't-azul') + it('mCajas', 'monitor', 'Cajas', 'Este equipo: ' + cj, 't-azul') +
       (escritorio() ? it('mImpresora', 'imprimir', 'Impresora y cajón', '', 't-gris') + it('mCajon', 'billete', 'Abrir cajón', '', 't-verde') : '') +
       it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + it('mEtiquetas', 'etiqueta', 'Etiquetas de precio', 'PDF para imprimir y recortar', 't-ambar') + it('mProv', 'camion', 'Proveedores', provsVivos().length ? provsVivos().length + (provsVivos().length === 1 ? ' proveedor' : ' proveedores') + ' · WhatsApp' : 'WhatsApp para el pedido', 't-azul') + (tieneInventario() ? it('mInv', 'caja', 'Stock', stockBajo().length ? stockBajo().length + ' bajo el mínimo' : 'Ingresar mercadería y contar', 't-verde') : '') +
@@ -6839,6 +7003,7 @@ $('hMenu').onclick = () => {
   $('mIngreso').onclick = () => abrirMov('ingreso'); $('mEgreso').onclick = () => abrirMov('egreso');
   $('mCierre').onclick = () => abrirCierre();
   $('mFiado').onclick = () => abrirFiado();
+  $('mRetiro').onclick = () => abrirRetiro();
   if ($('mCajas')) $('mCajas').onclick = abrirCajas;
   if ($('mInforme')) $('mInforme').onclick = abrirInforme;
   if ($('mTodas')) $('mTodas').onclick = () => abrirTodasCajas();
