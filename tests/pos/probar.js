@@ -3556,6 +3556,103 @@ async function pruebaCapiPreguntas(browser) {
   await ctx.close();
 }
 
+// Guías paso a paso de Capi (Caja 1.53): marca dónde tocar, avanza solo al hacer el paso, salta lo que no aplica, termina con "¡Muy bien!",
+// se deja sola si se cierra la pantalla, la tarjeta no tapa lo marcado y un vendedor no ve las guías de administrador.
+async function pruebaCapiGuias(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.addInitScript(() => localStorage.setItem('pos.capi.v1', JSON.stringify({ hola: 1 })));
+  await page.goto(URL_APP); await ingresar(page);
+  await page.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  const paso = () => page.evaluate(() => capiG ? capiG.i : -1);
+  const esperaPaso = n => page.waitForFunction(n => capiG && capiG.i === n, n, { timeout: 5000 });
+  const noTapa = async () => page.evaluate(() => { const a = document.getElementById('capiGuia').getBoundingClientRect(), b = document.getElementById('capiFoco').getBoundingClientRect();
+    return !(a.left < b.right - 6 && b.left + 6 < a.right && a.top < b.bottom - 6 && b.top + 6 < a.bottom); });
+  // Etiquetas desde una pregunta
+  await page.click('#capiBot'); await page.fill('#capiQ', 'necesito ayuda con las etiquetas'); await page.press('#capiQ', 'Enter');
+  await page.click('#capiResp button:has-text("Guíame paso a paso")');
+  await page.waitForSelector('#etFil'); await page.waitForSelector('#capiFoco:not(.oculto)');
+  ok((await texto(page, '#capiGuia')).includes('paso 1 de 4') && await noTapa(), 'capi guía: abre Etiquetas, marca el paso 1 y la tarjeta no lo tapa');
+  await foto(page, 'capi-6-guia');
+  await page.click('#etFil [data-v="todos"]'); await esperaPaso(1);
+  ok(true, 'capi guía: tocar lo marcado pasa al paso 2');
+  await page.click('#etLista input[type=checkbox] >> nth=0'); await esperaPaso(2);
+  ok(true, 'capi guía: marcar un producto pasa solo al paso 3');
+  await page.click('#etTam [data-v]'); await esperaPaso(3);
+  await page.click('#capiGuia [data-cg="ant"]'); await esperaPaso(2);
+  await page.click('#capiGuia [data-cg="sig"]'); await esperaPaso(3);
+  ok(true, 'capi guía: Anterior y Siguiente');
+  await page.click('#etOk'); await page.waitForSelector('#capiGuia.fin');
+  ok((await texto(page, '#capiGuia')).includes('Muy bien') && await page.evaluate(() => !capiG), 'capi guía: al terminar dice "¡Muy bien!"');
+  await page.evaluate(() => { document.getElementById('capiGuia').classList.add('oculto'); cerrarVentana(); });
+  // Cerrar la pantalla deja la guía
+  await page.evaluate(() => capiGuiaIniciar('producto')); await page.waitForSelector('#gpNuevo');
+  await page.evaluate(() => cerrarVentana());
+  await page.waitForFunction(() => !capiG, null, { timeout: 12000 });
+  ok(await page.isHidden('#capiGuia') && await page.isHidden('#capiFoco'), 'capi guía: si se cierra la pantalla, la guía se deja');
+  // Producto nuevo desde el panel de Productos
+  await page.evaluate(() => abrirProductos()); await page.waitForSelector('#gpNuevo');
+  await page.click('#ventanaIn .capi-mini'); await page.click('#capiPanel [data-capi-g="producto"]');
+  await page.waitForSelector('#gpNuevo'); await esperaPaso(0);
+  await page.click('#gpNuevo'); await esperaPaso(1);
+  await page.click('#capiGuia [data-cg="sig"]'); await esperaPaso(2);
+  await page.fill('#gNom', 'Pan amasado'); await page.click('#gMarca'); await esperaPaso(3);
+  await page.fill('#gPre', '1500'); await page.click('#gMarca'); await esperaPaso(4);
+  ok(true, 'capi guía: producto nuevo avanza solo al escribir nombre y precio');
+  await page.click('#capiGuia [data-cg="sig"]'); await esperaPaso(5);
+  await page.click('#gGuardar'); await page.waitForSelector('#capiGuia.fin');
+  ok(true, 'capi guía: producto nuevo hasta Guardar');
+  await page.evaluate(() => { document.getElementById('capiGuia').classList.add('oculto'); cerrarVentana(); pantalla('pInicio'); });
+  // Vender desde el panel del Inicio: con débito se salta "Recibido"
+  await page.click('#capiBot'); await page.click('#capiPanel [data-capi-g="vender"]');
+  await page.waitForSelector('#pVenta:not(.oculto)'); await esperaPaso(0);
+  await page.focus('#q'); await page.keyboard.type('7801234567890'); await page.keyboard.press('Enter'); await esperaPaso(1);
+  ok(await page.evaluate(() => document.activeElement.id) === 'q', 'capi guía: al escanear pasa a "Cobrar" y el buscador sigue con el cursor');
+  await page.click('#bCobrar'); await esperaPaso(2);
+  await page.click('.cobro-medios [data-m="debito"]'); await esperaPaso(4);
+  ok(true, 'capi guía: con débito se salta "cuánto te entrega"');
+  const n0 = S.ventas.length;
+  await page.click('#cOk'); await page.waitForSelector('#capiGuia.fin');
+  await page.waitForFunction(() => !cola.some(v => v.estado !== 'ok'));
+  ok(S.ventas.length === n0 + 1, 'capi guía: la venta se cobra de verdad y termina la guía');
+  await page.evaluate(() => { document.getElementById('capiGuia').classList.add('oculto'); cerrarVentana(); });
+  // Cierre: espera que cargue, avanza al escribir lo contado
+  await page.evaluate(() => capiGuiaIniciar('cierre')); await page.waitForSelector('#kCont'); await esperaPaso(0);
+  await page.fill('#kCont', '5000'); await page.click('#kNota'); await esperaPaso(1);
+  ok((await texto(page, '#capiGuia')).includes('cuadra'), 'capi guía: cierre avanza al escribir el efectivo contado y explica el cuadre');
+  await page.click('#capiGuia [data-cg="fin"]');
+  ok(await page.evaluate(() => !capiG) && await page.isHidden('#capiFoco'), 'capi guía: la ✕ deja la guía');
+  await page.evaluate(() => { document.getElementById('capiGuia').classList.add('oculto'); cerrarVentana(); });
+  // Vendedor: sin guías de administrador
+  await page.evaluate(() => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); });
+  await page.click('#pinUsuarios button:has-text("Ana")'); for (const d of '5555') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)');
+  await page.click(await page.isVisible('#capiBot') ? '#capiBot' : '#capiCab');
+  await page.fill('#capiQ', 'guíame paso a paso'); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-r');
+  const g = await texto(page, '#capiResp');
+  ok(g.includes('Hacer una venta') && g.includes('Cierre de caja') && !g.includes('Etiquetas') && !g.includes('Agregar un producto'), 'capi guía: un vendedor solo ve las guías que puede usar');
+  await ctx.close();
+  // Celular: la guía de venta cabe en la pantalla
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const p2 = await c2.newPage(); p2.on('pageerror', e => errores.push(e.message));
+  await conectar(p2, nuevoServidor()); await p2.addInitScript(() => localStorage.setItem('pos.capi.v1', JSON.stringify({ hola: 1 })));
+  await p2.goto(URL_APP); await ingresar(p2);
+  await p2.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await p2.click('#pinTeclas button[data-k="' + d + '"]');
+  await p2.click('#pinOk'); await p2.waitForSelector('#pInicio:not(.oculto)');
+  await p2.evaluate(() => capiGuiaIniciar('vender')); await p2.waitForSelector('#capiFoco:not(.oculto)');
+  await p2.click('#zProductos .prod >> nth=0'); await p2.waitForFunction(() => capiG && capiG.i === 1);
+  await p2.waitForTimeout(400);
+  const r = await p2.evaluate(() => { const a = document.getElementById('capiGuia').getBoundingClientRect(), b = document.getElementById('capiFoco').getBoundingClientRect();
+    return [a.left >= 0 && a.right <= innerWidth && a.top >= 0 && a.bottom <= innerHeight, !(a.top < b.bottom - 6 && b.top + 6 < a.bottom)]; });
+  ok(r[0] && r[1], 'capi guía: en el celular la tarjeta cabe y no tapa "Cobrar"');
+  await foto(p2, 'capi-7-guia-cel');
+  await c2.close();
+  ok(errores.length === 0, 'capi guía: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+}
+
 async function pruebaLetra(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -4389,7 +4486,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiGuias(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

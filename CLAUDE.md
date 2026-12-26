@@ -556,7 +556,7 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
 ## Capi, ayudante en la app (etapa 1 hecha en la Caja 1.51, 2026-12-26; faltan Guías e Inventario)
 - Capi es la mascota de El Timonel: personaje original estilo anime chibi, pelo índigo, uniforme de marino y el timón con la T en la gorra.
   Imágenes en `marca/capi/` (ver `vista-previa.png`): `avatar.svg|webp`, `sin-texto/` (10 poses, SVG sin borde y WebP con borde blanco) y `stickers/` (con texto,
-  para WhatsApp). Las apps van sin internet y el APK solo copia su carpeta: lo que se usa va copiado en `pos/capi/` (avatar, hola, ayuda; también en pos/sw.js).
+  para WhatsApp). Las apps van sin internet y el APK solo copia su carpeta: lo que se usa va copiado en `pos/capi/` (avatar, hola, ayuda, resuelto; también en pos/sw.js).
 - Caja 1.51 (pedido del usuario: "a medida que vayamos avanzando tendremos que ir mejorando a Capi"; sin IA, sin internet): después del PIN `#capiBot` flota abajo a la
   derecha en el Inicio (`.ini-cuerpo` deja espacio abajo); en la venta va chico en la cabecera (`#capiCab`, antes de `#hUsuario`: nunca tapa el total, el carro ni Cobrar);
   en las ventanas que conoce (`CAPI_VENTANAS`: cobro `#cTot`, ventas `#dDia`, cierre `#kCuerpo`, productos `#gpNuevo`, stock `#sbQ`) un botón `.capi-mini` en su `.v-cab`
@@ -576,5 +576,12 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   `capiProducto` (`CAPI_RELLENO` quita palabras de relleno; precio, stock con Inventario, "Agregar a la venta"), `capiEtiquetas` (cuántos cambiaron de precio; vendedor → admin).
   Las teclas dentro del panel no llegan a la venta ni al cobro (Enter en la pregunta no cobra). **Para enseñarle algo nuevo**: un tema más en `CAPI_TEMAS`.
   Prueba: `pruebaCapiPreguntas` (fotos capi-4-pregunta, capi-5-vuelto).
+- Guías paso a paso (Caja 1.53, pedido del usuario: "que nos siga el paso… y nos vaya ayudando paso a paso"): `CAPI_GUIAS` (etiquetas, cierre, producto, vender; `admin` = solo
+  administrador, `capiGuiaPuede`) → `capiGuiaIniciar(id)`: abre la pantalla (`abrir`), `#capiFoco` (anillo que late, sin capturar toques) marca `sel` (varios con coma = el primero visible
+  dentro de la pantalla, `capiVisible`) y `#capiGuia` (tarjeta "Título · paso N de M", Anterior / Siguiente / ✕; se ubica arriba o abajo sin tapar lo marcado, `capiGuiaUbicar`).
+  Avanza solo: `listo: 'click'` = tocar lo marcado; `listo: fn` = se revisa cada 300 ms (`capiGuiaTick`; en campos, cuando ya no tienen el cursor); `si: fn` salta el paso.
+  Si lo marcado no aparece en ~8 s (se cerró la ventana) la guía se deja con aviso; al terminar `.capi-guia.fin` "¡Muy bien, capitán!" (pose `capi/resuelto.webp`).
+  Se ofrecen con "Guíame paso a paso" en el panel (`.capi-guiame`, `CAPI_GUIA_DE[ctx]`), en las respuestas (etiquetas, cierre, producto nuevo, vender) y con la pregunta "guíame".
+  Contexto nuevo `etiquetas` (`#etFil`). Solo muestra y espera: no toca nada por el usuario. Prueba: `pruebaCapiGuias` (fotos capi-6-guia, capi-7-guia-cel).
 - Falta: lo mismo en Guías y en el Inventario (mismo diseño); `avance.json` pasa "Capi, ayudante en la app" a hechos recién con las tres.
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
