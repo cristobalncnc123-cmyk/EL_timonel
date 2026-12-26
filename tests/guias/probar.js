@@ -228,6 +228,8 @@ async function conectar(page, S) {
       S.consultasGuias = (S.consultasGuias || []).concat([url.search]);
       let r = S.guias.slice().reverse();
       if (q('id')) r = r.filter(g => g.id === q('id').slice(3));
+      if (q('cli_id')) r = r.filter(g => g.cli_id === q('cli_id').slice(3));
+      if (q('cli_nom')) r = r.filter(g => g.cli_nom === q('cli_nom').slice(3));
       if (q('us')) r = r.filter(g => g.us === q('us').slice(3));
       if (q('numero')) r = r.filter(g => String(g.numero) === q('numero').slice(3));
       for (const k of ['tipo', 'estado', 'pago']) if (q(k)) r = r.filter(g => g[k] === q(k).slice(3));
@@ -1587,6 +1589,58 @@ async function pruebaIngresoSoporte(browser) {
 }
 
 // Capi aprende lo que no sabe y da un consejo del día (Guías 1.31)
+// Lo que suele llevar cada cliente (pedido del usuario, 2026-12-26)
+async function pruebaHabituales(browser) {
+  const S = nuevoServidor();
+  const it = (n, lista, cod, nom, cant, pre) => ({ n, lista, cod, nom, cant, pre, total: cant * pre, pack: 6, pid: null, exento: false });
+  const g = (id, numero, fecha, estado, items) => ({ id, tipo: 'despacho', numero, fecha, t: fecha + 'T10:00:00Z', estado, doc: 'Factura', cli_id: 'c1', cli_nom: 'Almacén Don Pepe', total: 1, pago: 'pagada', us: 'adm1', us_nom: 'Cristobal', guia_items: items });
+  S.guias.push(g('h1', 1, '2026-12-01', 'activa', [it(1, 'mayorista', '101', 'Coca Cola 1,5 L x6', 2, 9000), it(2, 'mayorista', '102', 'Fanta 1,5 L x6', 1, 8400)]),
+    g('h2', 2, '2026-12-08', 'activa', [it(1, 'mayorista', '101', 'Coca Cola 1,5 L x6', 3, 9000), it(2, 'retorno', 'R1', 'Envase retornable', 4, -300)]),
+    g('h3', 3, '2026-12-15', 'activa', [it(1, 'mayorista', '101', 'Coca Cola 1,5 L x6', 2, 9000), it(2, 'mayorista', '102', 'Fanta 1,5 L x6', 2, 8400)]),
+    g('h4', 4, '2026-12-20', 'anulada', [it(1, 'mayorista', '102', 'Fanta 1,5 L x6', 50, 8400), it(2, 'mayorista', '999', 'Producto borrado', 9, 1)]));
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { localStorage.setItem('guias.capi.v1', JSON.stringify({ hola: 1 })); });
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.evaluate(() => { irA('nueva'); usarCliente(clientes.find(c => c.id === 'c1')); });
+  await page.waitForSelector('#nHab .habit', { timeout: 8000 });
+  let t = await texto(page, '#nHab');
+  ok(t.includes('Suele llevar') && t.includes('últimas 3 guías') && t.includes('Coca Cola') && t.includes('3 de 3') && t.includes('Fanta') && t.includes('2 de 3') && !t.includes('Envase') && !t.includes('50'),
+    'habituales: en Nueva guía muestra lo que repite en sus guías activas, sin contar las anuladas (' + t.replace(/\s+/g, ' ').slice(0, 120) + ')');
+  ok(t.indexOf('Coca Cola') < t.indexOf('Fanta') && t.includes('~2'), 'habituales: primero lo que lleva más veces, con su cantidad de siempre');
+  await foto(page, 'habit-1-nueva');
+  await page.click('#nHab button[data-h="1"]'); await page.waitForSelector('#qCant');
+  ok((await page.inputValue('#qCant')) === '2', 'habituales: al tocar uno pide la cantidad con la de siempre ya escrita');
+  await page.click('#qOk');
+  t = await texto(page, '#nHab');
+  ok(t.includes('✓ Fanta') && (await page.evaluate(() => bor.items.length)) === 1, 'habituales: el que ya está en la guía queda marcado');
+  ok(!(await page.$('#nHabTodo')), 'habituales: si falta uno solo no ofrece "agregar todos"');
+  await page.evaluate(() => { bor.items = []; guardarBorrador(); pintarItems(); });
+  await page.click('#nHabTodo');
+  const items = await page.evaluate(() => bor.items.map(i => i.cod + ':' + i.cant + ':' + i.pre).join(','));
+  ok(items === '101:2:9000,102:2:8400', 'habituales: "agregar todos" los pone con su cantidad y el precio de hoy (' + items + ')');
+  // Capi
+  await page.evaluate(() => irA('inicio'));
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  const preguntar = async q => { await page.fill('#capiQ', q); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-r');
+    await page.waitForFunction(() => !document.querySelector('#capiResp .capi-pens'), null, { timeout: 8000 }); return texto(page, '#capiResp .capi-r'); };
+  let r = await preguntar('¿Qué lleva Don Pepe?');
+  ok(r.includes('Almacén Don Pepe') && r.includes('suele llevar') && r.includes('Coca Cola') && r.includes('Fanta') && r.includes('15-12-2026'), 'capi habituales: "¿qué lleva Don Pepe?" dice lo que suele llevar y su última guía');
+  r = await preguntar('que suele pedir almasen don pepe');
+  ok(r.includes('Coca Cola'), 'capi habituales: entiende con faltas');
+  r = await preguntar('que compra minimarket sol');
+  ok(r.includes('todavía no tiene guías'), 'capi habituales: cliente sin guías');
+  await foto(page, 'habit-2-capi');
+  // Sin internet: usa lo último guardado
+  await page.evaluate(() => capiCerrar());
+  await page.route('**/rest/v1/guias?*', route => route.abort());
+  await page.evaluate(() => { irA('nueva'); habitMem = { k: '', d: null }; usarCliente(clientes.find(c => c.id === 'c2')); usarCliente(clientes.find(c => c.id === 'c1')); });
+  await page.waitForSelector('#nHab .habit', { timeout: 8000 });
+  ok((await texto(page, '#nHab')).includes('sin internet'), 'habituales: sin internet muestra lo último guardado');
+  ok(errores.length === 0, 'habituales: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+  await ctx.close();
+}
 async function pruebaCapiAprende(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
@@ -1874,6 +1928,7 @@ async function pruebaVersion(browser) {
     await pruebaCapiEntiende(browser);
     await pruebaCapiExplica(browser);
     await pruebaCapiAprende(browser);
+    await pruebaHabituales(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');

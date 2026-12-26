@@ -89,6 +89,13 @@ button.enlace{border:0;background:none;color:var(--acc);min-height:0;padding:.7e
 .lista .anulada{opacity:.6}
 .lista .anulada b{text-decoration:line-through}
 .resultados{margin-top:.5em;max-height:22em;overflow:auto}
+.habit{margin-top:.5em;padding:.6em .8em;border-color:#fcd34d;background:#fffbeb}
+.habit-cab{display:flex;flex-wrap:wrap;gap:.2em .6em;align-items:baseline;margin-bottom:.4em}.habit-cab small{color:var(--mut)}
+.habit-l{display:flex;flex-wrap:wrap;gap:.4em}
+.habit-l button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:.4em .7em;min-height:0;max-width:100%;background:var(--card)}
+.habit-l button b{font-size:.92em;overflow-wrap:anywhere}.habit-l button small{color:var(--mut);font-size:.78em}
+.habit-l button.ok{border-color:#16a34a;background:#f0fdf4}.habit-l button:disabled{opacity:.55}
+.habit-todo{margin-top:.5em;width:100%}
 .etq.ex{background:#fef3c7;color:#92400e}
 .etq{display:inline-block;font-size:.75em;padding:.05em .5em;border-radius:999px;background:var(--card2);color:var(--mut);margin-left:.3em;font-weight:600;vertical-align:middle}
 .etq.oferta{background:#fff1e6;color:#b45309}.etq.retorno{background:#fde8e8;color:#b91c1c}.etq.consignacion{background:#e8f0ff;color:#1d4ed8}
@@ -512,7 +519,7 @@ button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{b
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.31';
+const VERSION = '1.32';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1209,7 +1216,7 @@ function verNueva() {
       '<button data-v="' + t + '"' + (bor.tipo === t ? ' class="sel"' : '') + (tieneTipos ? '' : ' disabled') + '>' + esc(TIPOS[t]) + '</button>').join('') + '</div>' +
     '<div class="titulo">Para</div><div class="seg" id="nDoc">' + ['Factura', 'Boleta'].map(d =>
       '<button data-v="' + d + '"' + (bor.doc === d ? ' class="sel"' : '') + '>' + d + '</button>').join('') + '</div>' +
-    '<div class="titulo">Cliente</div><div id="nCli"></div>' +
+    '<div class="titulo">Cliente</div><div id="nCli"></div><div id="nHab"></div>' +
     '<div class="titulo">Productos</div>' +
     '<input id="nQ" placeholder="Código o nombre del producto…" autocomplete="off" enterkeyhint="search">' +
     '<div class="seg chico" id="nListas" style="margin-top:.5em"></div>' +
@@ -1248,10 +1255,11 @@ function cambiarTipo(t) {
 }
 function pintarCliente() {
   const c = bor.cliente;
-  if (!c) { $('nCli').innerHTML = '<button id="nElegir" style="width:100%">' + ico('usuario') + ' Elegir cliente</button>'; $('nElegir').onclick = () => elegirCliente(); return; }
+  if (!c) { if ($('nHab')) $('nHab').innerHTML = ''; $('nCli').innerHTML = '<button id="nElegir" style="width:100%">' + ico('usuario') + ' Elegir cliente</button>'; $('nElegir').onclick = () => elegirCliente(); return; }
   const det = [c.rut ? 'RUT ' + c.rut : '', c.dir, c.tel, c.pago].filter(Boolean).map(esc).join(' · ');
   $('nCli').innerHTML = '<div class="tarjeta cli"><div><b>' + (c.cod ? esc(c.cod) + ' - ' : '') + esc(c.nom) + (c.id ? '' : ' <span class="etq">sin guardar</span>') + '</b><span>' + (det || 'Sin más datos') + '</span></div><button id="nCambiarCli">Cambiar</button></div>';
   $('nCambiarCli').onclick = () => elegirCliente();
+  pintarHabituales();
 }
 function pintarListas() {
   const ls = LISTAS_DE[bor.tipo];
@@ -1286,6 +1294,7 @@ function pintarResultados() {
   $('nRes').querySelectorAll('button').forEach(b => b.onclick = () => pedirCantidad(r[b.dataset.i]));
 }
 function pintarItems() {
+  if ($('nHab') && habitMem.k) pintarHabituales(1);
   const t = totalesBorrador();
   $('nItems').innerHTML = bor.items.length ? bor.items.map((it, i) =>
     '<div class="item"><div class="nom" data-i="' + i + '"><b>' + esc(it.nom) + (exentoItem(it) ? ' <span class="etq ex">(E) Exento</span>' : '') + '</b><span>' + esc(it.cod) + ' ' + etq(it.lista) + ' · ' + plata(it.pre) + '</span></div>' +
@@ -1314,14 +1323,14 @@ function pintarTotales() {
   $('nbCant').textContent = t.lineas ? t.lineas + ' producto' + (t.lineas === 1 ? '' : 's') : 'Guía vacía';
   $('nbTot').textContent = plata(t.total);
 }
-function pedirCantidad(p, idx) {
+function pedirCantidad(p, idx, sug) {
   const it = idx != null ? bor.items[idx] : null;
   const ya = it || bor.items.find(i => i.lista === p.lista && i.cod === p.cod);
   const pre = ya ? ya.pre : Number(p.pre), pack = Number(p.pack) || 1, pr = p.pid && prods[p.pid];
   ventana('<h2>' + esc(p.nom) + '</h2><div class="mut">' + esc(p.cod) + ' ' + etq(p.lista) + (pack > 1 ? ' · pack de ' + pack + ' unidades' : '') + '</div>' +
     '<div class="resumen"><div><span class="mut">Precio</span><b>' + plata(pre) + '</b></div>' + (pr ? '<div><span class="mut">Stock</span><b>' + num(pr.stock) + ' u.</b></div>' : '') + '</div>' +
     (ya && !it ? '<p class="mut">Ya está en la guía con ' + num(ya.cant) + '. Lo que escribas se suma.</p>' : '') +
-    '<label for="qCant">Cantidad</label><input id="qCant" inputmode="decimal" autocomplete="off" value="' + (it ? num(it.cant) : '1') + '">' +
+    '<label for="qCant">Cantidad</label><input id="qCant" inputmode="decimal" autocomplete="off" value="' + (it ? num(it.cant) : sug ? num(sug) : '1') + '">' +
     '<div id="qAv" class="aviso"></div><div id="qSt"></div>' +
     '<div class="botones">' + (it ? '<button class="peligro" id="qQuitar">Quitar</button>' : '<button onclick="cerrarVentana()">Cancelar</button>') + '<button class="pri" id="qOk">' + (it ? 'Guardar' : 'Agregar') + '</button></div>');
   const c = $('qCant'); c.focus(); c.select();
@@ -1402,6 +1411,71 @@ function elegirCliente() {
   $('ecQ').onkeydown = ev => { if (ev.key !== 'Enter') return; const r = buscarClientes($('ecQ').value); if (r.length === 1) { usarCliente(r[0]); cerrarVentana(); } };   // RUT o código + Enter
   $('ecNuevo').onclick = () => formCliente(null, c => usarCliente(c), $('ecQ').value.trim());
   $('ecMano').onclick = clienteAMano;
+}
+// ---------- Lo que suele llevar cada cliente (pedido del usuario, 2026-12-26) ----------
+// Sale de sus últimas guías activas (hasta 25): cuántas veces llevó cada producto y cuánto en promedio. Queda guardado en
+// localStorage (guias.habit.v1, hasta 150 clientes) para verlo sin internet. Lo usan Nueva guía (#nHab) y Capi.
+const HABIT_K = 'guias.habit.v1', HABIT_GUIAS = 25;
+let habitMem = { k: '', d: null }, habitPide = 0;
+function habitClave(c) { return !c ? '' : c.id ? 'id:' + c.id : c.rut && rutClave(c.rut).length > 1 ? 'rut:' + rutClave(c.rut) : c.nom ? 'nom:' + norm(c.nom).trim() : ''; }
+function habitLeer() { try { return JSON.parse(localStorage.getItem(HABIT_K)) || {}; } catch (e) { return {}; } }
+function habitCalcular(gs) {
+  const m = {};
+  gs.forEach(g => {
+    const vistos = {};
+    (g.guia_items || []).forEach(it => {
+      const k = it.lista + '|' + it.cod; if (!it.cod) return;
+      const x = m[k] || (m[k] = { lista: it.lista, cod: it.cod, nom: it.nom, veces: 0, cant: 0, ult: '' });
+      x.cant += Number(it.cant) || 0; if (!vistos[k]) { vistos[k] = 1; x.veces++; }
+      if (String(g.fecha) >= x.ult) { x.ult = String(g.fecha || ''); x.nom = it.nom; }
+    });
+  });
+  return Object.values(m).map(x => Object.assign(x, { cant: x.cant / x.veces }))
+    .sort((a, b) => b.veces - a.veces || (b.ult > a.ult) - (b.ult < a.ult) || a.nom.localeCompare(b.nom)).slice(0, 12);
+}
+async function habitCargar(c) {
+  const k = habitClave(c); if (!k) return null;
+  try {
+    let f = c.id ? 'cli_id=eq.' + encodeURIComponent(c.id) : k.startsWith('rut:') ? 'cli_rut=in.(' + rutVariantes(c.rut).map(v => '"' + encodeURIComponent(v) + '"').join(',') + ')' : 'cli_nom=eq.' + encodeURIComponent(c.nom);
+    const gs = await api('guias?select=fecha,guia_items(lista,cod,nom,cant)&estado=eq.activa&' + f + '&order=t.desc&limit=' + HABIT_GUIAS);
+    const d = { n: (gs || []).length, ult: gs && gs[0] ? String(gs[0].fecha || '') : '', p: habitCalcular(gs || []), t: Date.now() };
+    const todo = habitLeer(); todo[k] = d;
+    const ks = Object.keys(todo); if (ks.length > 150) ks.sort((a, b) => todo[a].t - todo[b].t).slice(0, ks.length - 150).forEach(x => delete todo[x]);
+    try { localStorage.setItem(HABIT_K, JSON.stringify(todo)); } catch (e) {}
+    return d;
+  } catch (e) { const d = habitLeer()[k]; return d ? Object.assign({ sinRed: 1 }, d) : null; }   // sin internet: lo último guardado
+}
+// Los que de verdad "suele llevar": con 2 guías o más, los que llevó al menos 2 veces; con una sola guía, lo de esa guía
+function habitSuele(d) { if (!d || !d.n) return []; return d.n >= 2 ? d.p.filter(x => x.veces >= 2) : d.p; }
+function habitCant(x) { const c = x.cant; return c >= 1 ? Math.round(c) : Math.round(c * 10) / 10 || 1; }
+function habitPrecio(x) {   // el precio de hoy en una lista de este tipo de guía (la misma lista si se puede)
+  const ls = LISTAS_DE[bor.tipo];
+  return precios.find(p => p.lista === x.lista && p.cod === x.cod && ls.includes(p.lista)) || precios.find(p => p.cod === x.cod && ls.includes(p.lista)) || null;
+}
+function pintarHabituales(solo) {
+  const z = $('nHab'), c = bor.cliente, k = habitClave(c); if (!z) return;
+  if (!k) { z.innerHTML = ''; habitMem = { k: '', d: null }; return; }
+  if (habitMem.k === k && habitMem.d) { habitDibujar(habitMem.d); if (solo) return; }
+  else if (solo) return;
+  else z.innerHTML = '';
+  const n = ++habitPide;
+  habitCargar(c).then(d => { if (n !== habitPide || habitClave(bor.cliente) !== k || !$('nHab')) return; habitMem = { k, d }; habitDibujar(d); });
+}
+function habitDibujar(d) {
+  const z = $('nHab'), l = habitSuele(d).slice(0, 8); if (!z) return;
+  if (!l.length) { z.innerHTML = ''; return; }
+  const ya = x => bor.items.some(i => i.cod === x.cod), faltan = l.filter(x => !ya(x) && habitPrecio(x));
+  z.innerHTML = '<div class="tarjeta habit"><div class="habit-cab"><b>⭐ Suele llevar</b><small>' + (d.n >= 2 ? 'según sus últimas ' + d.n + ' guías' : 'en su última guía') +
+    (d.sinRed ? ' · sin internet' : '') + '</small></div><div class="habit-l">' +
+    l.map((x, i) => { const p = habitPrecio(x);
+      return '<button type="button" data-h="' + i + '"' + (p ? '' : ' disabled title="Ya no está en las listas de esta guía"') + (ya(x) ? ' class="ok"' : '') + '><b>' + (ya(x) ? '✓ ' : '') + esc(x.nom) + '</b><small>' +
+        (d.n >= 2 ? x.veces + ' de ' + d.n + ' guías · ' : '') + '~' + num(habitCant(x)) + (p ? '' : ' · ya no está') + '</small></button>'; }).join('') + '</div>' +
+    (faltan.length > 1 ? '<button type="button" class="habit-todo" id="nHabTodo">＋ Agregar los ' + faltan.length + ' con su cantidad de siempre</button>' : '') + '</div>';
+  z.querySelectorAll('button[data-h]').forEach(b => b.onclick = () => { const x = l[b.dataset.h], p = habitPrecio(x); if (p) pedirCantidad(p, null, habitCant(x)); });
+  if ($('nHabTodo')) $('nHabTodo').onclick = () => {
+    faltan.forEach(x => { const p = habitPrecio(x); bor.items.push({ lista: p.lista, cod: p.cod, nom: p.nom, cant: habitCant(x), pre: Number(p.pre), pid: p.pid || null, pack: Number(p.pack) || 1, exento: exentoPrecio(p) }); });
+    guardarBorrador(); pintarItems(); toast(faltan.length + ' productos agregados. Revisa las cantidades.');
+  };
 }
 function usarCliente(c) {
   bor.cliente = { id: c.id, cod: c.cod, nom: c.nom, rut: c.rut, dir: c.dir, tel: c.tel, pago: c.pago };
@@ -2890,6 +2964,24 @@ function capiPrecio(q) {
 }
 const capiPreciosVivos = () => precios.filter(p => !p.del);
 const capiClientesVivos = () => clientes.filter(c => !c.del);
+// "¿Qué lleva Sergio Acevedo?": lo que suele llevar un cliente según sus guías
+const CAPI_HABIT_RELLENO = /\b(que|lo|le|les|me|nos|suele|suelen|llevar|lleva|llevan|llevo|compra|compran|compro|comprar|pide|piden|pidio|pedir|despacho|despachar|siempre|productos?|habitual(es)?|normalmente|mas|del|de|la|el|los|las|al|cliente|para|a)\b/g;
+async function capiHabituales(q) {
+  const txt = capiQuitar(q, CAPI_HABIT_RELLENO);
+  if (!txt) return { html: '¿De qué cliente? Pregúntame, por ejemplo, <b>¿qué lleva Almacén Don Pepe?</b>' };
+  let l = buscarClientes(txt); if (!l.length) l = capiParecidos(capiClientesVivos(), c => c.nom + ' ' + (c.rut || ''), txt, 5);
+  if (!l.length) return { html: 'No tengo ningún cliente con <b>' + esc(txt) + '</b>.', bot: [['Ir a Clientes', () => irA('clientes')]] };
+  if (l.length > 1 && !l.some(c => norm(c.nom) === norm(txt))) return { html: '¿Cuál de estos clientes?<ul class="capi-lis">' + l.slice(0, 5).map(c => '<li><a href="#" data-capi-q="¿Qué lleva ' + esc(c.nom) + '?">' + esc(c.nom) + '</a></li>').join('') + '</ul>' };
+  const c = l.find(x => norm(x.nom) === norm(txt)) || l[0], d = await habitCargar(c), s = habitSuele(d);
+  const hacer = ['Hacer una guía para ' + c.nom, () => { usarCliente(c); irA('nueva'); }];
+  if (!d) return { html: 'Sin internet no puedo revisar las guías de <b>' + esc(c.nom) + '</b>.' };
+  if (!d.n) return { html: '<b>' + esc(c.nom) + '</b> todavía no tiene guías, así que no sé qué suele llevar.', bot: [hacer] };
+  if (!s.length) return { html: 'En sus últimas ' + d.n + ' guías, <b>' + esc(c.nom) + '</b> no repite ningún producto: cada vez lleva algo distinto.', bot: [hacer] };
+  return { html: '<b>' + esc(c.nom) + '</b> ' + (d.n >= 2 ? 'suele llevar (según sus últimas ' + d.n + ' guías)' : 'llevó en su última guía') + ':<ol class="capi-lis">' +
+    s.slice(0, 8).map(x => '<li><b>' + esc(x.nom) + '</b> · ~' + num(habitCant(x)) + (d.n >= 2 ? ' <span class="capi-mas">' + x.veces + ' de ' + d.n + ' guías</span>' : '') + '</li>').join('') + '</ol>' +
+    (d.ult ? '<p class="capi-donde">Última guía: ' + fechaTxt(d.ult) + (d.sinRed ? ' · sin internet, es lo último que guardé' : '') + '</p>' : '') +
+    '<p class="capi-donde">💡 Al elegirlo en <b>Nueva guía</b> te los muestro para agregarlos con un toque.</p>', bot: [hacer] };
+}
 function capiCliente(q) {
   const txt = capiQuitar(q, CAPI_RELLENO);
   let l = txt ? buscarClientes(txt) : [];
@@ -2904,6 +2996,7 @@ const CAPI_TEMAS = [
   { k: ['dame un consejo', 'un consejo', 'consejo del dia', 'consejos', 'un truco', 'dame un truco', 'trucos'], r: capiConsejoResp },
   { k: ['que puedes hacer', 'que puedes explicar', 'que sabes', 'que botones hay', 'que hay en el menu', 'que hace el programa', 'para que sirve cada', 'todos los botones', 'funciones del programa', 'partes del programa'], r: () => capiQueHay() },
   { dato: 1, k: ['cuanto cuesta', 'cuanto vale', 'precio de', 'precio del', 'valor de', 'stock de', 'cuesta', 'vale el', 'vale la'], r: capiPrecio },
+  { dato: 1, k: ['que lleva', 'que suele llevar', 'suele llevar', 'que compra', 'que suele comprar', 'que pide', 'que suele pedir', 'lleva siempre', 'pide siempre', 'compra siempre', 'productos de', 'productos habituales', 'lo que lleva', 'que le llevo', 'que le despacho'], r: capiHabituales },
   { dato: 1, k: ['rut de', 'datos del cliente', 'datos de', 'telefono de', 'direccion de', 'cliente '], r: capiCliente },
   { k: ['nueva guia', 'hacer una guia', 'hago una guia', 'crear guia', 'primera guia', 'despachar', 'guia de despacho', 'como hago'], r: () => ({ html: 'Para hacer una guía:<ol class="capi-lis"><li>Abre <b>Nueva guía</b> y elige despacho o consignación.</li><li>Elige Factura o Boleta y el cliente.</li><li>Busca los productos y escribe las cantidades.</li><li>Toca <b>Guardar guía</b>.</li></ol>', bot: [['Guíame paso a paso', () => capiGuiaIniciar('guia')]] }) },
   { k: ['consignacion', 'consigna', 'despacho', 'diferencia'], r: () => ({ html: '<b>Despacho</b>: el cliente compra lo que llevas. <b>Consignación</b>: lo deja en su local y te paga lo que vende; esas guías quedan en <b>Cobranza</b> hasta que las marques como pagadas. En la consignación puedes anotar un <b>abono</b>.' }) },

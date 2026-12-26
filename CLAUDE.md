@@ -629,4 +629,10 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   `#capiAviso` muestra "💡 Consejo de Capi" (pose hola) con su botón y "No más consejos"; un globo por día (avisos o consejo: `consD`); rotan sin repetir hasta verlos todos (`cons`, claves
   `capiConsejoK`). "Dame un consejo" / "un truco" → `capiConsejoResp` (con "Volver a darme consejos al entrar" si se apagaron). Pruebas: `pruebaCapiAprende` (tests/pos fotos capi-13-consejo,
   capi-14-no-se; tests/guias; Inventario foto capi-7-consejo).
+- Lo que suele llevar cada cliente (Guías 1.32, pedido del usuario, 2026-12-26: "que recuerde los productos más solicitados por cada cliente"): `habitCargar(c)` lee sus últimas
+  `HABIT_GUIAS` = 25 guías activas (`cli_id`, si no `cli_rut` con `rutVariantes`, si no `cli_nom`; con `guia_items`) y `habitCalcular` cuenta en cuántas guías va cada producto (lista + cod) y su
+  cantidad promedio; se guarda en `guias.habit.v1` (hasta 150 clientes) para verlo sin internet. `habitSuele(d)`: con 2+ guías los que se repiten, con una sola lo de esa guía. Nueva guía:
+  `#nHab` bajo el cliente (`pintarHabituales`, `habitDibujar`): "⭐ Suele llevar", `button[data-h]` → `pedirCantidad(p, null, habitCant(x))` con la cantidad de siempre escrita, ✓ si ya está,
+  "ya no está" si el precio no existe en las listas de ese tipo (`habitPrecio`, precio de hoy), `#nHabTodo` agrega los que faltan. Capi: "¿qué lleva / suele pedir / compra X?" → `capiHabituales`
+  (`CAPI_HABIT_RELLENO`). Sin cambios en la base. Prueba: `pruebaHabituales` (fotos habit-1-nueva, habit-2-capi).
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
