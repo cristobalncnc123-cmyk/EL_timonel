@@ -803,6 +803,19 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 .capi-pie{display:flex;justify-content:space-between;gap:.5em;flex-wrap:wrap;padding:.6em 1em .9em;border-top:1px solid var(--bd);font-size:.88em}
 .capi-pie a{color:var(--acc);font-weight:600;text-decoration:none}
 .ini-cuerpo{padding-bottom:5.5em}
+.capi-preg{display:flex;gap:.4em;margin:0 0 .5em}
+.capi-preg input{flex:1;margin:0;min-width:0;border-radius:12px}
+.capi-preg button{width:auto;flex:none;margin:0;padding:0 .8em;border-radius:12px;background:var(--acc);color:var(--acc-tx);border:0}
+.capi-preg button svg{width:1.1em;height:1.1em}
+.capi-chips{display:flex;flex-wrap:wrap;gap:.35em;margin-bottom:.7em}
+.capi-chip{width:auto;margin:0;padding:.35em .7em;border-radius:999px;border:1px solid var(--bd);background:var(--card2);color:var(--tx);font-size:.85em}
+.capi-yo{margin:0 0 .45em auto;width:fit-content;max-width:85%;background:var(--acc);color:var(--acc-tx);padding:.45em .75em;border-radius:14px 14px 4px 14px;font-size:.92em}
+.capi-r{display:flex;gap:.5em;align-items:flex-start;background:var(--card2);border-radius:4px 14px 14px 14px;padding:.6em .7em;margin-bottom:.8em;line-height:1.4}
+.capi-r>img{width:2em;height:2em;border-radius:50%;flex:none}.capi-r>div{flex:1;min-width:0}
+.capi-lis{margin:.3em 0 0;padding-left:1.2em}.capi-lis li{margin-bottom:.15em}
+.capi-sub{margin-top:.4em;font-weight:600}.capi-gr{font-size:1.25em;color:var(--ok)}.capi-mal{color:var(--mal)}
+.capi-rb{display:flex;flex-wrap:wrap;gap:.4em;margin-top:.5em}
+.capi-rb button{width:auto;margin:0;border:0;border-radius:10px;background:var(--acc);color:var(--acc-tx);font-weight:700;padding:.45em .7em;font-size:.88em}
 </style>
 </head>
 <body>
@@ -979,7 +992,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.51';
+const VERSION = '1.52';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1426,7 +1439,7 @@ async function cargarDatos(todo) {
     } catch (e) { /* base aún sin otros códigos */ }
     // Más vendidos (Caja 1.32): los muestra primero; se pide cada 30 minutos
     if (todo || Date.now() - (masVendidos.t || 0) > 30 * 60000) {
-      try { masVendidos = { t: Date.now(), l: (await rpc('pos_mas_vendidos', { p_dias: 30, p_n: 40 })).map(f => f.pid) }; guardar(K.masv, masVendidos); }
+      try { const f = await rpc('pos_mas_vendidos', { p_dias: 30, p_n: 40 }); masVendidos = { t: Date.now(), l: f.map(x => x.pid), n: Object.fromEntries(f.map(x => [x.pid, Number(x.n) || 0])) }; guardar(K.masv, masVendidos); }
       catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin más vendidos */ }
     }
     // Fiado (Caja 1.32): saldos de los clientes, para vender al fiado sin internet
@@ -5788,6 +5801,150 @@ function capiAvisos() {
   if (esAdmin() && respToca() && !respaldando) a.push({ c: '', tx: respToca() === 'nuevo' ? 'Haz tu primer <b>respaldo</b> de los datos' : 'Toca hacer el <b>respaldo</b> de los datos', b: 'Hacer', f: abrirRespaldo });
   return a;
 }
+// ---------- Pregúntale a Capi (Caja 1.52, pedido del usuario, 2026-12-26: "que pueda responder preguntas") ----------
+// Sin IA y sin internet: entiende palabras clave (sin tildes ni mayúsculas) y responde con los datos que la Caja ya tiene.
+// Respuesta = { html, bot: [[texto, función]] }. Para enseñarle algo nuevo: agrega un tema a CAPI_TEMAS (claves + respuesta).
+const CAPI_BILLETES = [20000, 10000, 5000, 2000, 1000, 500, 100, 50, 10];
+function capiNumTexto(t) {
+  return norm(t).replace(/(\d)[.\s](?=\d{3}\b)/g, '$1').replace(/(\d+(?:,\d+)?)\s*(mil|lucas?|luca)\b/g, (m, n) => String(Math.round(parseFloat(n.replace(',', '.')) * 1000)));
+}
+const capiNumeros = t => (capiNumTexto(t).match(/\d+/g) || []).map(Number).filter(n => n > 0);
+function capiDesglose(n) {
+  const r = [];
+  for (const b of CAPI_BILLETES) { const k = Math.floor(n / b); if (k) { r.push(k + ' × ' + plata(b) + (b >= 1000 ? ' (billete)' : ' (moneda)')); n -= k * b; } }
+  return r;
+}
+// Total que se está cobrando: el del cobro abierto (con descuento y promos) o el del carro
+function capiTotalActual() {
+  const c = $('ventanaIn').querySelector('#cTot');
+  if (c && !$('ventana').classList.contains('oculto')) return Number(c.textContent.replace(/\D/g, '')) || 0;
+  return carro.length ? totalCarro() : 0;
+}
+function capiVuelto(q) {
+  const ns = capiNumeros(q);
+  let total, paga;
+  // "con N" es lo que pagan; si no, el primero es el total y el segundo lo que pagan
+  const con = (capiNumTexto(q).match(/\bcon\s+\$?(\d+)/) || [])[1];
+  if (ns.length >= 2) { paga = con ? Number(con) : ns[1]; total = con ? ns.find(n => n !== paga) || ns[0] : ns[0]; }
+  else if (ns.length === 1 && capiTotalActual()) { total = capiTotalActual(); paga = ns[0]; }
+  else {
+    const t = capiTotalActual();
+    return { html: t ? 'La venta va en <b>' + plata(t) + '</b>' + (redondeoEfectivo(t) ? ' (en efectivo se paga <b>' + plata(t + redondeoEfectivo(t)) + '</b>)' : '') + '. ¿Con cuánto te paga? Escribe por ejemplo <i>"paga con 20.000"</i>.'
+      : 'Dime el total y con cuánto te pagan, por ejemplo: <i>"vuelto de 14.440 con 20.000"</i>.' };
+  }
+  const red = redondeoEfectivo(total), cobra = total + red, v = paga - cobra;
+  const rtx = red ? '<br><small class="mut">En efectivo ' + plata(total) + ' se redondea a ' + plata(cobra) + ' (' + (red > 0 ? '+' : '−') + plata(Math.abs(red)) + ', Ley 20.956).</small>' : '';
+  if (v < 0) return { html: 'Con ' + plata(paga) + ' no alcanza: faltan <b>' + plata(-v) + '</b> para ' + plata(cobra) + '.' + rtx };
+  if (v === 0) return { html: 'Te pagan justo: <b>no hay vuelto</b>.' + rtx };
+  const d = capiDesglose(v);
+  return { html: 'Total ' + plata(cobra) + ', te pagan ' + plata(paga) + ': el vuelto es <b class="capi-gr">' + plata(v) + '</b>' + rtx +
+    (d.length ? '<div class="capi-sub">Puedes entregar:</div><ul class="capi-lis">' + d.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '') };
+}
+function capiMasVendidos() {
+  const top = (masVendidos.l || []).map(pid => productos.p[pid]).filter(p => p && !p.del).slice(0, 5), nv = masVendidos.n || {};
+  if (!top.length) return { html: 'Todavía no tengo ventas suficientes para saber qué es lo más vendido. Vuelve a preguntarme después de unas ventas (se actualiza con internet).' };
+  return { html: 'Lo más vendido de los últimos 30 días:<ol class="capi-lis">' + top.map(p => '<li><b>' + esc(p.nom) + '</b> · ' + plata(p.pre) + (p.uni && p.uni !== 'unidad' ? ' / ' + esc(p.uni) : '') +
+      (nv[p.id] ? ' <small class="mut">(' + nv[p.id] + (nv[p.id] === 1 ? ' venta' : ' ventas') + ')</small>' : '') + '</li>').join('') + '</ol>',
+    bot: esAdmin() ? [['Ver el informe de ventas', abrirInforme]] : [] };
+}
+const CAPI_RELLENO = /\b(cuanto|cuantos|cuantas|cuesta|cuestan|vale|valen|valor|precio|precios|del|de|la|el|los|las|un|una|hay|queda|quedan|tenemos|tengo|stock|sale|cual|es|que|me|por|favor|dime|en|al)\b/g;
+function capiProducto(q) {
+  const raw = norm(q).replace(/[¿?¡!.,:;]/g, ' ');
+  const cod = (raw.match(/\b\d{6,14}\b/) || [])[0];
+  let lista = [];
+  if (cod) { const p = buscarCodigo(cod); if (p) lista = [p]; }
+  if (!lista.length) {
+    const txt = raw.replace(CAPI_RELLENO, ' ').replace(/\s+/g, ' ').trim();
+    if (!txt) return { html: '¿De qué producto? Escribe por ejemplo <i>"precio de la leche"</i> o escanea su código aquí.' };
+    lista = buscarProductos(txt).filter(p => !p.del);
+    if (!lista.length) lista = buscarProductos(txt.split(' ').filter(x => x.length > 2).slice(0, 1).join(' ') || txt).filter(p => !p.del);
+    if (!lista.length) return { html: 'No encontré ningún producto con <b>' + esc(txt) + '</b>. Prueba con otra palabra o escanea el código aquí.' };
+  }
+  const inv = tieneInventario(), uno = lista.length === 1 ? lista[0] : null;
+  const fila = p => '<li><b>' + esc(p.nom) + '</b> · ' + plata(p.pre) + (p.uni && p.uni !== 'unidad' ? ' / ' + esc(p.uni) : '') +
+    (inv ? ' · <span class="' + (bajoMinimo(p) ? 'capi-mal' : '') + '">stock ' + num(Number(p.stock) || 0) + '</span>' : '') + '</li>';
+  const bot = [];
+  if (uno && usuario) bot.push(['Agregar a la venta', () => { pantalla('pVenta'); agregarProducto(uno); }]);
+  if (uno && puedeStock()) bot.push(['Ver su stock', () => abrirInvStock(uno.nom)]);
+  return { html: (lista.length > 1 ? 'Encontré ' + lista.length + (lista.length > 5 ? ' (te muestro 5)' : '') + ':' : '') + '<ul class="capi-lis">' + lista.slice(0, 5).map(fila).join('') + '</ul>', bot };
+}
+function capiEtiquetas() {
+  if (!esAdmin()) return { html: 'Las etiquetas de precio las imprime un <b>administrador</b>: Menú ☰ → Administración → <b>Etiquetas de precio</b>.' };
+  const imp = leer(K.etiq, {}), todos = Object.values(productos.p || {}).filter(p => !p.del), n = todos.filter(p => etqEstado(p, imp) === 'cambio').length;
+  return { html: (n ? 'Tienes <b>' + n + (n === 1 ? ' producto que cambió' : ' productos que cambiaron') + ' de precio</b> desde la última vez que imprimiste.<br>' : '') +
+    'Así se hacen:<ol class="capi-lis"><li>Abre <b>Etiquetas de precio</b>.</li><li>Elige cuáles: las que cambiaron de precio, las nunca impresas o todas.</li>' +
+    '<li>Elige el tamaño (chica, mediana o grande).</li><li>Descarga el PDF e imprímelo en hoja carta. Corta por las líneas.</li></ol>', bot: [['Abrir etiquetas', abrirEtiquetas]] };
+}
+// Temas: claves (sin tildes, en minúscula, al comienzo de una palabra; con espacio al final = palabra completa; una frase cuenta doble) → respuesta
+const CAPI_TEMAS = [
+  { k: ['vuelto', 'paga con', 'pago con', 'me pasa', 'me paso', 'me dio', 'me entrega', 'cuanto le doy', 'dar el cambio', 'el cambio', 'vuelta'], r: capiVuelto },
+  { k: ['mas vendid', 'mas se vende', 'se vende mas', 'lo que mas', 'mas venden', 'top ', 'populares', 'estrella'], r: capiMasVendidos },
+  { k: ['etiqueta', 'gondola', 'cartel', 'imprimir precio', 'precio impreso', 'flejes', 'fleje'], r: capiEtiquetas },
+  { k: ['cuanto cuesta', 'cuanto vale', 'precio de', 'precio del', 'valor de', 'stock de', 'cuantos quedan', 'cuantas quedan', 'quedan', 'hay de', 'cuesta', 'vale el', 'vale la'], r: capiProducto },
+  { k: ['cierre', 'cierro', 'cerrar', 'cerrar caja', 'cerrar la caja', 'cuadrar', 'cuadre', 'cuadra', 'fin del turno', 'terminar el turno', 'terminar turno'], r: () => ({ html: 'Al terminar tu turno:<ol class="capi-lis"><li>Abre <b>Cierre de caja</b>.</li><li>Cuenta el efectivo y escribe el total.</li><li>Te digo si cuadra, sobra o falta.</li><li>Escribe cuánto dejas para el turno siguiente y confirma.</li></ol>', bot: [['Ir al cierre', abrirCierre]] }) },
+  { k: ['anular', 'anulo', 'borrar venta', 'borrar una venta', 'me equivoque', 'cobre mal'], r: () => ({ html: 'Para anular una venta: <b>Ventas del día</b> → toca la venta → <b>Anular</b>. Lo hace un administrador (con su PIN). El stock vuelve solo.' + (siiActivo() ? ' Si tenía boleta, se emite la nota de crédito.' : ''), bot: [['Ver ventas del día', () => abrirVentas()]] }) },
+  { k: ['devol', 'devuelve', 'devuelto', 'cambiar un producto'], r: () => ({ html: 'Devolución de una parte: <b>Ventas del día</b> → toca la venta → <b>Devolver</b>, elige los productos y la cantidad. Se devuelve siempre en efectivo y un vendedor necesita el PIN de un administrador.', bot: [['Ver ventas del día', () => abrirVentas()]] }) },
+  { k: ['fiado', 'fiar', 'deuda', 'debe ', 'cuaderno', 'abono', 'abonar', 'deben '], r: () => ({ html: 'Para fiar: en el cobro elige <b>Fiado</b> y el cliente (o crea uno nuevo). Para ver lo que deben o registrar un abono: <b>Fiado</b> en el Inicio.', bot: [['Abrir fiado', () => abrirFiado()]] }) },
+  { k: ['descuento', 'rebaja', 'descontar'], r: () => ({ html: 'En el cobro toca <b>＋ Descuento o nota</b> y escribe el descuento en $ o %. Si lo hace un vendedor, lo autoriza un administrador con su PIN.' }) },
+  { k: ['espera', 'pausa', 'dejar la venta', 'otro cliente', 'guardar la venta'], r: () => ({ html: 'Si el cliente se va a buscar algo: en el carro toca <b>En espera</b>. Atiendes al siguiente y después la retomas tocándola arriba del carro.' }) },
+  { k: ['kilo', 'pesa', 'balanza', 'gramo', 'granel', 'peso ', 'pesar'], r: () => ({ html: 'Los de kilo: tócalo y elige <b>Por precio</b>, escribe lo que marca la pesa (por ejemplo 1.500) y queda justo ese monto. Con <b>Por peso</b> escribes los kilos.' }) },
+  { k: ['cambiar precio', 'cambiar el precio', 'subir el precio', 'subir precio', 'modificar precio', 'nuevo precio'], r: () => esAdmin() ? { html: 'En <b>Productos</b> toca el producto y cambia el precio. Si es solo para esta venta, tócalo en el carro y cambia el precio ahí.', bot: [['Abrir productos', () => abrirProductos()]] } : { html: 'Para esta venta: toca el producto en el carro y cambia el precio (lo autoriza un administrador con su PIN).' } },
+  { k: ['producto nuevo', 'agregar producto', 'agregar un producto', 'crear producto', 'nuevo producto', 'ingresar producto'], r: () => esAdmin() ? { html: 'En <b>Productos</b> toca <b>＋ Nuevo producto</b>, escanea el código, escribe el nombre y el precio.', bot: [['Abrir productos', () => abrirProductos()]] } : { html: 'Los productos los agrega un <b>administrador</b>. Mientras tanto puedes usar la <b>venta rápida</b>.' } },
+  { k: ['ingreso', 'egreso', 'retiro', 'sacar plata', 'sacar dinero', 'pago a proveedor', 'pagar al proveedor', 'sencillo'], r: () => ({ html: '<b>Ingreso de efectivo</b>: cuando entra plata a la caja (sencillo, aporte). <b>Egreso</b>: pago a un proveedor o retiro. Los dos se ven en el cierre.', bot: [['Ingreso', () => abrirMov('ingreso')], ['Egreso', () => abrirMov('egreso')]] }) },
+  { k: ['pedido', 'pedir', 'reponer', 'proveedor', 'comprar mercaderia'], r: () => puedeStock() ? { html: 'En <b>Hacer el pedido</b> te armo la lista para cada proveedor y la mandas por WhatsApp.', bot: [['Hacer el pedido', () => abrirPedido()]] } : { html: 'El pedido a proveedores lo arma un administrador con la licencia de Inventario.' } },
+  { k: ['impresora', 'imprimir', 'ticket', 'no imprime', 'cajon'], r: () => ({ html: escritorio() ? 'En el programa de Windows: Menú ☰ → <b>Impresora y cajón</b> (administrador) para elegir la térmica y si imprime al cobrar.' : 'Desde el navegador se imprime con la ventana de imprimir. En el celular puedes compartir el comprobante como imagen o PDF.', bot: escritorio() && esAdmin() ? [['Impresora y cajón', abrirImpresora]] : [] }) },
+  { k: ['respaldo', 'copia de seguridad', 'excel', 'planilla'], r: () => esAdmin() ? { html: 'El <b>respaldo</b> baja una planilla Excel con todos tus datos.' + (respToca() ? ' <b>Ya te toca hacerlo.</b>' : ''), bot: [['Hacer el respaldo', abrirRespaldo]] } : { html: 'El respaldo lo hace un administrador.' } },
+  { k: ['usuario', 'vendedor', 'pin ', 'clave', 'contrasena'], r: () => ({ html: 'Cada persona entra con su nombre y su <b>PIN</b> de 4 números. Los usuarios los crea un administrador: Menú ☰ → Administración → <b>Usuarios</b>.', bot: esAdmin() ? [['Abrir usuarios', abrirUsuarios]] : [] }) },
+  { k: ['promo', 'oferta', '2x1', '3x2', 'lleva'], r: () => ({ html: 'Las promociones (por ejemplo 3 por $2.000 o lleva 3 paga 2) se aplican solas en el carro. Las configura un administrador: Menú ☰ → Administración → <b>Promociones</b>.', bot: esAdmin() ? [['Abrir promociones', abrirPromos]] : [] }) },
+  { k: ['internet', 'sin conexion', 'offline', 'wifi', 'por enviar', 'sin senal'], r: () => { const n = cola.filter(v => v.estado !== 'ok').length; return { html: 'Sin internet puedes seguir vendiendo: las ventas quedan guardadas y se envían solas cuando vuelve.' + (n ? ' Ahora hay <b>' + n + ' por enviar</b>.' : ' Ahora no hay nada pendiente.') }; } },
+  { k: ['cuanto vendi', 'cuanto llevo', 'ventas de hoy', 'vendido hoy', 'total del dia', 'cuanto se ha vendido'], r: () => ({ html: 'En <b>Ventas del día</b> ves el total, cuántas ventas y cuánto por cada medio de pago.', bot: [['Ver ventas del día', () => abrirVentas()]] }) },
+  { k: ['informe', 'grafico', 'reporte', 'estadistica'], r: () => esAdmin() ? { html: 'El <b>Informe de ventas</b> muestra por día, hora, medio de pago, vendedor y productos.', bot: [['Abrir el informe', abrirInforme]] } : { html: 'El informe de ventas lo ve un administrador.' } },
+  { k: ['silenciar', 'callar', 'ocultar a capi', 'quitar a capi', 'apagar capi'], r: () => ({ html: 'Si quieres que me quede callado: Menú ☰ → <b>Capi</b>. Ahí mismo me vuelves a activar. 🙂' }) },
+  { k: ['hola', 'buenas', 'buenos dias', 'buenas tardes'], r: () => ({ html: '¡Hola' + (usuario ? ', ' + esc(usuario.nom) : '') + '! Pregúntame por el vuelto, un precio, lo más vendido o cómo hacer algo en la Caja.' }) },
+  { k: ['gracias', 'genial', 'excelente', 'buena capi'], r: () => ({ html: '¡De nada, capitán! Aquí estoy si me necesitas. ⚓' }) }
+];
+function capiResponder(q) {
+  const t = ' ' + norm(q).replace(/[¿?¡!.,:;]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  if (!t.trim()) return null;
+  // solo un código de barras (la pistola en la caja de preguntas): ese producto
+  if (/^\s*\d{6,14}\s*$/.test(t)) return capiProducto(q);
+  let mejor = null, pts = 0;
+  for (const tema of CAPI_TEMAS) {
+    const p = tema.k.reduce((s, k) => s + (t.includes(' ' + k) ? (k.trim().includes(' ') ? 2 : 1) : 0), 0);   // al comienzo de una palabra
+    if (p > pts) { pts = p; mejor = tema; }
+  }
+  if (mejor) return mejor.r(q);
+  // ¿es el nombre de un producto?
+  const lista = buscarProductos(norm(q).replace(/[¿?¡!.,:;]/g, ' ').replace(CAPI_RELLENO, ' ').trim()).filter(p => !p.del);
+  if (lista.length && lista.length <= 20) return capiProducto(q);
+  return { html: 'Todavía no sé responder eso 😅, pero estoy aprendiendo. Prueba con una de estas preguntas o habla con soporte.', nada: 1 };
+}
+function capiSugerencias(ctx) {
+  const s = ctx === 'venta' || ctx === 'cobro' ? ['Calcular el vuelto', '¿Cuánto cuesta…?', 'Lo más vendido', '¿Cómo hago un descuento?']
+    : ctx === 'productos' || ctx === 'stock' ? ['¿Cuánto cuesta…?', 'Etiquetas de precio', 'Lo más vendido', '¿Cómo hago el pedido?']
+    : ctx === 'cierre' ? ['¿Cómo cierro la caja?', 'Calcular el vuelto', 'Ingreso o egreso']
+    : ['Lo más vendido', 'Calcular el vuelto', 'Etiquetas de precio', '¿Cuánto cuesta…?'];
+  return s.map(x => '<button type="button" class="capi-chip" data-capi-q="' + esc(x) + '">' + esc(x) + '</button>').join('');
+}
+let capiRespBot = [];
+function capiPreguntar(q) {
+  q = String(q || '').trim(); if (!q) return;
+  const r = capiResponder(q); if (!r) return;
+  capiRespBot = r.bot || [];
+  const el = $('capiResp'); if (!el) return;
+  el.innerHTML = '<div class="capi-yo">' + esc(q) + '</div><div class="capi-r"><img src="capi/avatar.webp" alt=""><div>' + r.html +
+    (capiRespBot.length ? '<div class="capi-rb">' + capiRespBot.map((b, i) => '<button type="button" data-capi-rb="' + i + '">' + esc(b[0]) + '</button>').join('') + '</div>' : '') + '</div></div>';
+  el.querySelectorAll('[data-capi-rb]').forEach(b => b.onclick = () => { const x = capiRespBot[+b.dataset.capiRb]; capiCerrar(); if (x) x[1](); });
+  el.scrollIntoView({ block: 'nearest' });
+}
+function capiChip(txt) {
+  const q = $('capiQ'); if (!q) return;
+  if (txt === '¿Cuánto cuesta…?') { q.value = 'precio de '; q.focus(); return; }
+  if (txt === 'Calcular el vuelto' && !capiTotalActual()) { q.value = 'vuelto de '; q.focus(); return; }
+  const m = { 'Calcular el vuelto': 'vuelto', 'Lo más vendido': 'lo más vendido', 'Etiquetas de precio': 'etiquetas', 'Ingreso o egreso': 'ingreso egreso', '¿Cómo hago el pedido?': 'pedido' };
+  q.value = txt; capiPreguntar(m[txt] || txt);
+}
+
 let capiAvisosAct = [], capiDe = '';
 function capiPintar() {
   const dentro = !!usuario && (!$('pInicio').classList.contains('oculto') || !$('pVenta').classList.contains('oculto'));
@@ -5818,7 +5975,9 @@ function capiAbrir(ctx, arriba) {
   const msg = encodeURIComponent('Hola, necesito ayuda con la Caja de El Timonel (' + versionTxt() + ').');
   const p = $('capiPanel');
   p.innerHTML = '<div class="capi-pcab"><img src="capi/ayuda.webp" alt=""><div><h3>¿En qué te ayudo?</h3><small>' + h.tit + '</small></div><button class="x" aria-label="Cerrar">✕</button></div>' +
-    '<div class="capi-cuerpo"><p class="capi-tx">' + h.tx + '</p><ol class="capi-pasos">' + h.pasos.map(x => '<li>' + x + '</li>').join('') + '</ol>' +
+    '<div class="capi-cuerpo"><form class="capi-preg" id="capiForm" autocomplete="off"><input id="capiQ" type="text" placeholder="Pregúntale a Capi…" enterkeyhint="send" aria-label="Pregúntale a Capi">' +
+    '<button type="submit" aria-label="Preguntar">' + ico('buscar') + '</button></form><div class="capi-chips">' + capiSugerencias(ctx) + '</div><div id="capiResp"></div>' +
+    '<p class="capi-tx">' + h.tx + '</p><ol class="capi-pasos">' + h.pasos.map(x => '<li>' + x + '</li>').join('') + '</ol>' +
     (guia ? '<p class="capi-tx">Arriba tienes los <b>Primeros pasos</b>: síguelos y la Caja queda lista.</p>' : '') +
     (av.length ? '<div class="capi-sec">Avisos para ti</div>' + av.map((x, i) => '<div class="capi-av"><i class="' + x.c + '"></i><span>' + x.tx + '</span><button data-capi-av="' + i + '">' + x.b + '</button></div>').join('')
       : '<div class="capi-sec">Avisos</div><p class="capi-nada">Todo en orden por ahora.</p>') + '</div>' +
@@ -5826,6 +5985,8 @@ function capiAbrir(ctx, arriba) {
   p.classList.toggle('arriba', !!arriba || ctx !== 'inicio');
   p.classList.remove('oculto');
   p.querySelector('.x').onclick = () => capiCerrar(true);
+  $('capiForm').onsubmit = ev => { ev.preventDefault(); capiPreguntar($('capiQ').value); };
+  p.querySelectorAll('[data-capi-q]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => capiChip(b.dataset.capiQ); });
   p.querySelectorAll('[data-capi-av]').forEach(b => b.onclick = () => { const x = capiAvisosAct[+b.dataset.capiAv]; capiCerrar(); if (x) x.f(); });
 }
 function capiCerrar(enfoque) {
@@ -5837,7 +5998,11 @@ const capiAbierto = () => !$('capiPanel').classList.contains('oculto');
 window.addEventListener('keydown', ev => {
   if (!capiAbierto()) return;
   if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); capiCerrar(true); }
-  else if (!$('capiPanel').contains(ev.target) && (ev.key.length === 1 || ev.key === 'Enter')) capiCerrar();
+  else if ($('capiPanel').contains(ev.target)) {
+    ev.stopPropagation();
+    if (ev.key === 'Enter' && ev.target.id === 'capiQ') { ev.preventDefault(); capiPreguntar(ev.target.value); }
+  }
+  else if (ev.key.length === 1 || ev.key === 'Enter') capiCerrar();
 }, true);
 document.addEventListener('click', ev => {
   if (capiAbierto() && !ev.target.closest('#capiPanel, #capiBot, #capiCab, .capi-mini')) capiCerrar();

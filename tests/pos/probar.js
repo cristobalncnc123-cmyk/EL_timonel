@@ -3494,6 +3494,68 @@ async function pruebaCapi(browser) {
   ok(errores.length === 0, 'capi: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
 }
 
+// Pregúntale a Capi (Caja 1.52): vuelto con billetes y redondeo, lo más vendido, precio y stock (también escaneando), etiquetas, temas de ayuda,
+// permisos, y que Enter en la pregunta no confirme el cobro.
+async function pruebaCapiPreguntas(browser) {
+  const S = nuevoServidor(); S.masVendidos = ['p2', 'p1'];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.addInitScript(() => localStorage.setItem('pos.capi.v1', JSON.stringify({ hola: 1 })));
+  await page.goto(URL_APP); await ingresar(page);
+  await page.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  const preguntar = async q => { await page.fill('#capiQ', q); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-r'); return texto(page, '#capiResp .capi-r'); };
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  ok(await page.isVisible('#capiPanel .capi-chip:has-text("Lo más vendido")'), 'capi preguntas: caja para preguntar y sugerencias');
+  let r = await preguntar('vuelto de 14.440 con 20.000');
+  ok(r.includes('$5.560') && r.includes('1 × $5.000') && r.includes('1 × $500') && r.includes('1 × $50') && r.includes('1 × $10'), 'capi preguntas: vuelto con billetes y monedas (' + r.slice(0, 80) + ')');
+  r = await preguntar('cuanto le doy si son 14445 y me paga con 20 mil');
+  ok(r.includes('$5.560') && r.includes('redondea a $14.440'), 'capi preguntas: el vuelto en efectivo usa el redondeo (Ley 20.956) y entiende "20 mil"');
+  await foto(page, 'capi-5-vuelto');
+  r = await preguntar('vuelto 9000 con 5000');
+  ok(r.includes('faltan') && r.includes('$4.000'), 'capi preguntas: si no alcanza, dice cuánto falta');
+  r = await preguntar('¿Qué es lo más vendido?');
+  ok(r.indexOf('Galletas Agua') >= 0 && r.indexOf('Galletas Agua') < r.indexOf('Bebida Cola') && r.includes('últimos 30 días'), 'capi preguntas: lo más vendido, en orden');
+  r = await preguntar('¿cuánto cuesta la bebida?');
+  ok(r.includes('Bebida Cola 1,5 L') && r.includes('$1.990') && r.includes('stock 10'), 'capi preguntas: precio y stock de un producto');
+  r = await preguntar('7809876543210');
+  ok(r.includes('Galletas Agua') && r.includes('$990'), 'capi preguntas: escanear un código en la pregunta da ese producto');
+  r = await preguntar('¿cómo cierro la caja?');
+  ok(r.includes('Cuenta el efectivo') && await page.isVisible('#capiResp button:has-text("Ir al cierre")'), 'capi preguntas: cómo cerrar la caja, con botón');
+  r = await preguntar('xyzzy qwerty');
+  ok(r.includes('Todavía no sé'), 'capi preguntas: si no entiende, lo dice');
+  r = await preguntar('necesito ayuda con las etiquetas');
+  ok(r.includes('Etiquetas de precio') && r.includes('tamaño'), 'capi preguntas: explica las etiquetas');
+  await page.click('#capiResp button:has-text("Abrir etiquetas")'); await page.waitForSelector('#etFil');
+  ok(!(await page.isVisible('#capiPanel')), 'capi preguntas: el botón de la respuesta lleva a las etiquetas');
+  await page.evaluate(() => cerrarVentana());
+  // Venta: el vuelto toma el total del carro; "Agregar a la venta"; Enter en el cobro no cobra
+  await page.click('#iVender'); await page.waitForSelector('#pVenta:not(.oculto)');
+  await page.click('#capiCab'); r = await preguntar('cuanto cuesta galletas');
+  await page.click('#capiResp button:has-text("Agregar a la venta")');
+  await page.waitForFunction(() => carro.length === 1 && carro[0].pid === 'p2');
+  ok(true, 'capi preguntas: "Agregar a la venta" agrega el producto al carro');
+  await page.click('#bCobrar'); await page.waitForSelector('#cTot');
+  await page.click('#ventanaIn .capi-mini'); await page.waitForSelector('#capiQ');
+  await page.click('#capiPanel .capi-chip:has-text("Calcular el vuelto")'); await page.waitForSelector('#capiResp .capi-r');
+  ok((await texto(page, '#capiResp')).includes('$990'), 'capi preguntas: en el cobro el vuelto toma el total a cobrar');
+  const ventas0 = await page.evaluate(() => cola.length);
+  r = await preguntar('paga con 2000');
+  ok(r.includes('$1.010') && await page.isVisible('#cTot') && await page.evaluate(n => cola.length === n, ventas0), 'capi preguntas: Enter en la pregunta no confirma el cobro');
+  await page.keyboard.press('Escape'); await page.evaluate(() => cerrarVentana());
+  // Vendedor: etiquetas las hace un administrador
+  await page.evaluate(() => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); });
+  await page.click('#pinUsuarios button:has-text("Ana")'); for (const d of '5555') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto), #pVenta:not(.oculto)');
+  await page.click(await page.isVisible('#capiBot') ? '#capiBot' : '#capiCab'); await page.waitForSelector('#capiQ');
+  r = await preguntar('etiquetas');
+  ok(r.includes('administrador') && !(await page.isVisible('#capiResp button:has-text("Abrir etiquetas")')), 'capi preguntas: a un vendedor le dice que las etiquetas las hace un administrador');
+  await foto(page, 'capi-4-pregunta');
+  ok(errores.length === 0, 'capi preguntas: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
 async function pruebaLetra(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -4327,7 +4389,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal\n' + (mal ? 'HAY FALLAS' : 'TODO BIEN'));

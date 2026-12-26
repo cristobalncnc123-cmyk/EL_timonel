@@ -567,5 +567,14 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   fuera del panel lo cierra); Escape cierra solo a Capi (capture en window); tocar afuera lo cierra; cambiar de pantalla lo cierra. Solo informa y navega.
   Menú → Este equipo `#mCapi` silencia / activa. `pos.capi.v1` = {silencio, hola}. **Para mejorarlo**: textos en `CAPI_AYUDA`, avisos en `capiAvisos()`,
   pantallas nuevas en `CAPI_VENTANAS`. Prueba: `pruebaCapi` (fotos capi-1-inicio, capi-2-venta, capi-3-cobro, capi-cel-oscuro).
+- Pregúntale a Capi (Caja 1.52, pedido del usuario: "que pueda responder preguntas… más vendidos, etiquetas, dar el vuelto"; sin IA ni internet): en el panel
+  `#capiForm`/`#capiQ` + sugerencias `.capi-chip` (`capiSugerencias(ctx)`, `capiChip`) → `capiPreguntar` → `capiResponder(q)`: un código solo = ese producto; si no, el tema de
+  `CAPI_TEMAS` con más puntos (claves sin tildes al comienzo de una palabra, frase = 2 puntos, "palabra " = completa); sin tema, si es nombre de producto, `capiProducto`.
+  Respuesta `{html, bot: [[texto, fn]]}` en `#capiResp` (`.capi-yo` la pregunta, `.capi-r` la respuesta, botones `[data-capi-rb]` cierran Capi y llevan al lugar).
+  `capiVuelto` (números con `capiNumeros`: "20.000", "20 mil", "lucas"; "con N" = lo que pagan, si no 1.º total y 2.º pago; con un número usa `capiTotalActual()` = `#cTot` del
+  cobro abierto o el carro; redondeo `redondeoEfectivo`; `capiDesglose` en `CAPI_BILLETES`), `capiMasVendidos` (`masVendidos.l` + `masVendidos.n` = N° de ventas),
+  `capiProducto` (`CAPI_RELLENO` quita palabras de relleno; precio, stock con Inventario, "Agregar a la venta"), `capiEtiquetas` (cuántos cambiaron de precio; vendedor → admin).
+  Las teclas dentro del panel no llegan a la venta ni al cobro (Enter en la pregunta no cobra). **Para enseñarle algo nuevo**: un tema más en `CAPI_TEMAS`.
+  Prueba: `pruebaCapiPreguntas` (fotos capi-4-pregunta, capi-5-vuelto).
 - Falta: lo mismo en Guías y en el Inventario (mismo diseño); `avance.json` pasa "Capi, ayudante en la app" a hechos recién con las tres.
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
