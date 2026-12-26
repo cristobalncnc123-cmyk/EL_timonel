@@ -234,6 +234,8 @@ async function conectar(page, S) {
       if (q('numero')) r = r.filter(g => String(g.numero) === q('numero').slice(3));
       for (const k of ['tipo', 'estado', 'pago']) if (q(k)) r = r.filter(g => g[k] === q(k).slice(3));
       if (q('cli_rut')) { const vs = q('cli_rut').replace(/^in\.\(|\)$/g, '').split(',').map(v => v.replace(/^"|"$/g, '')); r = r.filter(g => vs.includes(g.cli_rut)); }
+      for (const f of url.searchParams.getAll('fecha')) { const [op, v] = [f.slice(0, 3), f.slice(4)], d = g => String(g.fecha || '').slice(0, 10);
+        r = r.filter(g => op === 'gte' ? d(g) >= v : op === 'lte' ? d(g) <= v : op === 'eq.' || f.startsWith('eq.') ? d(g) === f.slice(3) : true); }
       if (q('limit')) r = r.slice(0, +q('limit'));
       const conItems = (q('select') || '').includes('guia_items');
       return json(r.map(({ res, guia_items, ...g }) => conItems ? Object.assign({}, g, { guia_items: guia_items.slice().reverse() }) : g));
@@ -1641,6 +1643,40 @@ async function pruebaHabituales(browser) {
   ok(errores.length === 0, 'habituales: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
   await ctx.close();
 }
+// Capi entiende las fechas: guías de otros días (pedido del usuario, 2026-12-26)
+async function pruebaCapiFechas(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { localStorage.setItem('guias.capi.v1', JSON.stringify({ hola: 1 })); });
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  const F = await page.evaluate(() => [1, 8, 0].map(n => capiISO(capiMas(new Date(), -n))));   // ayer, el mismo día de la semana anterior, hoy
+  const g = (id, n, fecha, tipo, cli, total, us, estado) => ({ id, tipo, numero: n, fecha, t: fecha + 'T12:00:00Z', estado: estado || 'activa', doc: 'Factura', cli_nom: cli, total, pago: tipo === 'consignacion' ? 'pendiente' : 'pagada', us: us || 'adm1', us_nom: 'Cristobal', guia_items: [] });
+  S.guias.push(g('a1', 1, F[0], 'despacho', 'Almacén Don Pepe', 30000), g('a2', 2, F[0], 'consignacion', 'Minimarket Sol', 12000), g('a3', 3, F[0], 'despacho', 'Almacén Don Pepe', 8000, 'ven1'),
+    g('a4', 4, F[0], 'despacho', 'Anulada SA', 99000, 'adm1', 'anulada'), g('b1', 5, F[1], 'despacho', 'Almacén Don Pepe', 25000), g('h1', 6, F[2], 'despacho', 'Minimarket Sol', 5000));
+  await page.evaluate(() => irA('inicio'));
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  const preguntar = async q => { await page.fill('#capiQ', q); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-r');
+    await page.waitForFunction(() => !document.querySelector('#capiResp .capi-pens'), null, { timeout: 8000 }); return texto(page, '#capiResp .capi-r'); };
+  let r = await preguntar('¿Cuánto despaché ayer?');
+  ok(r.includes('Ayer hubo') && r.includes('3 guías') && r.includes('$50.000') && !r.includes('99.000') && r.includes('▲ 100 % más') && r.includes('Consignación: 1'),
+    'capi fechas guías: "¿cuánto despaché ayer?" da las guías, sin anuladas, y compara con la semana anterior (' + r.replace(/\s+/g, ' ').slice(0, 140) + ')');
+  ok(r.includes('Los clientes con más') && r.indexOf('Almacén Don Pepe') < r.indexOf('Minimarket Sol'), 'capi fechas guías: dice los clientes con más');
+  ok(S.consultasGuias.some(x => x.includes('fecha=gte.' + F[0]) && x.includes('fecha=lte.' + F[0])), 'capi fechas guías: pide solo ese periodo');
+  await foto(page, 'capi-4-fechas');
+  r = await preguntar('guias de hoy');
+  ok(r.includes('Hoy') && r.includes('$5.000'), 'capi fechas guías: hoy sigue como antes');
+  r = await preguntar('¿Qué lleva Don Pepe?');
+  ok(r.includes('suele llevar') || r.includes('no repite') || r.includes('Almacén Don Pepe'), 'capi fechas guías: "qué lleva" no se confunde con fechas');
+  await page.evaluate(() => { capiCerrar(); usuario = null; mostrarPin(); });
+  await pin(page, 'Herbet', '5555'); await page.evaluate(() => irA('inicio'));
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  r = await preguntar('cuantas guias hice ayer');
+  ok(r.includes('1 guía') && r.includes('$8.000') && r.includes('tuyas') && S.consultasGuias.slice(-1)[0].includes('us=eq.ven1'), 'capi fechas guías: el vendedor ve solo las suyas');
+  ok(errores.length === 0, 'capi fechas guías: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+  await ctx.close();
+}
 async function pruebaCapiAprende(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
@@ -1929,6 +1965,7 @@ async function pruebaVersion(browser) {
     await pruebaCapiExplica(browser);
     await pruebaCapiAprende(browser);
     await pruebaHabituales(browser);
+    await pruebaCapiFechas(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }
   await browser.close();
   console.log('\n' + bien + ' bien, ' + mal + ' mal');

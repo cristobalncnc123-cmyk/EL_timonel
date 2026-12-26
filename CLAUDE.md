@@ -635,4 +635,12 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   `#nHab` bajo el cliente (`pintarHabituales`, `habitDibujar`): "⭐ Suele llevar", `button[data-h]` → `pedirCantidad(p, null, habitCant(x))` con la cantidad de siempre escrita, ✓ si ya está,
   "ya no está" si el precio no existe en las listas de ese tipo (`habitPrecio`, precio de hoy), `#nHabTodo` agrega los que faltan. Capi: "¿qué lleva / suele pedir / compra X?" → `capiHabituales`
   (`CAPI_HABIT_RELLENO`). Sin cambios en la base. Prueba: `pruebaHabituales` (fotos habit-1-nueva, habit-2-capi).
+- Capi entiende las fechas (Caja 1.59 y Guías 1.33, pedido del usuario, 2026-12-26: "preguntas de otros días"). Bloque común "Capi entiende las fechas" (idéntico en pos/ y guias/, ES5):
+  `capiPeriodo(q, ahora?)` → {desde, hasta, txt, tipo hoy|dia|rango, dias, mes} o null (ayer, anteayer, hace N días, últimos N días, esta semana / la semana pasada (lunes a domingo), este mes /
+  el mes pasado, un mes por su nombre (como suena: `capiMesN`; nunca el comienzo de otra palabra, "mayorista" no es mayo; uno que aún no llega = del año pasado), el sábado (el último que pasó),
+  el 15 (de diciembre), 15/12, este año / el año pasado); `capiAnterior(per)` = el mismo tramo antes (un día → el mismo día de la semana anterior; semana → la anterior; mes → el anterior hasta
+  el mismo día); `capiCambio` "▲ N % más" / "N veces más" / "▼ N % menos"; `capiRangoTxt`, `capiFechaTxt`. En `capiResponder`, antes de los temas: con fecha (no hoy) y palabras de ventas/guías →
+  Caja `capiVentasCuando` (solo admin: `pos_informe` todas las cajas + `pos_resumen` del anterior; total, promedio por día, medios, mejor día, lo más vendido) o `capiMasVendidosCuando`
+  ("lo más vendido en noviembre"); al vendedor: "lo revisa un administrador". Guías `capiGuiasCuando` (`fecha=gte./lte.`, sin anuladas, vendedor las suyas; por tipo, clientes con más, comparación).
+  Hoy sigue con `capiVentasHoy` / `capiGuiasHoy`. Pruebas: `pruebaCapiFechas` (tests/pos foto capi-15-fechas; tests/guias foto capi-4-fechas).
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).

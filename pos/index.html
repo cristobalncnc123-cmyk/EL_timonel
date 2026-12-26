@@ -1018,7 +1018,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.58';
+const VERSION = '1.59';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -5874,7 +5874,9 @@ function capiVuelto(q) {
   return { html: 'Total ' + plata(cobra) + ', te pagan ' + plata(paga) + ': el vuelto es <b class="capi-gr">' + plata(v) + '</b>' + rtx +
     (d.length ? '<div class="capi-sub">Puedes entregar:</div><ul class="capi-lis">' + d.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '') };
 }
-function capiMasVendidos() {
+function capiMasVendidos(q) {
+  const per = q ? capiPeriodo(q) : null;
+  if (per && per.tipo !== 'hoy' && esAdmin()) return capiMasVendidosCuando(per);
   const top = (masVendidos.l || []).map(pid => productos.p[pid]).filter(p => p && !p.del).slice(0, 5), nv = masVendidos.n || {};
   if (!top.length) return { html: 'Todavía no tengo ventas suficientes para saber qué es lo más vendido. Vuelve a preguntarme después de unas ventas (se actualiza con internet).' };
   return { html: 'Lo más vendido de los últimos 30 días:<ol class="capi-lis">' + top.map(p => '<li><b>' + esc(p.nom) + '</b> · ' + plata(p.pre) + (p.uni && p.uni !== 'unidad' ? ' / ' + esc(p.uni) : '') +
@@ -5882,6 +5884,14 @@ function capiMasVendidos() {
     bot: esAdmin() ? [['Ver el informe de ventas', abrirInforme]] : [] };
 }
 const CAPI_RELLENO = /\b(cuanto|cuantos|cuantas|cuesta|cuestan|vale|valen|valor|precio|precios|del|de|la|el|los|las|un|una|hay|queda|quedan|tenemos|tengo|stock|sale|cual|es|que|me|por|favor|dime|en|al)\b/g;
+async function capiMasVendidosCuando(per) {   // "lo más vendido en diciembre" (administrador)
+  let r; try { r = await rpc('pos_informe', { p: conPase({ us: usuario && usuario.id, desde: per.desde, hasta: per.hasta, caja: null }) }); }
+  catch (e) { return { html: 'Sin internet no puedo revisar lo más vendido de ' + esc(per.txt) + '.' }; }
+  const l = (r && r.productos || []).slice(0, 5), cuando = per.tipo === 'dia' ? per.txt : capiRangoTxt(per.desde, per.hasta);
+  if (!l.length) return { html: 'No hubo ventas ' + esc(cuando) + '.' };
+  return { html: 'Lo más vendido ' + (per.tipo === 'dia' ? esc(cuando) : 'de <b>' + esc(per.txt) + '</b> (' + esc(cuando) + ')') + ':<ol class="capi-lis">' +
+    l.map(p => '<li><b>' + esc(p.nom) + '</b> · ' + plata(p.total) + ' <small class="mut">(' + num(p.unidades) + ' u.)</small></li>').join('') + '</ol>', bot: [['Ver el informe de ventas', abrirInforme]] };
+}
 function capiProducto(q) {
   const raw = norm(q).replace(/[¿?¡!.,:;]/g, ' ');
   const cod = (raw.match(/\b\d{6,14}\b/) || [])[0];
@@ -5917,7 +5927,7 @@ const CAPI_TEMAS = [
   { k: ['que no sabes', 'que no supiste', 'que no sabias', 'preguntas sin respuesta', 'no supiste responder', 'no sabes responder', 'preguntas que no'], r: capiNoSe },
   { k: ['dame un consejo', 'un consejo', 'consejo del dia', 'consejos', 'un truco', 'dame un truco', 'trucos'], r: capiConsejoResp },
   { k: ['que puedes hacer', 'que puedes explicar', 'que sabes', 'que botones hay', 'que hay en el menu', 'que hace el programa', 'para que sirve cada', 'todos los botones', 'funciones del programa', 'partes del programa'], r: () => capiQueHay() },
-  { dato: 1, k: ['cuanto vendi', 'cuanto llevo', 'cuanto se vendio', 'cuanto vendimos', 'cuanto se ha vendido', 'ventas de hoy', 'vendido hoy', 'total del dia', 'total de hoy', 'como va el dia', 'como van las ventas'], r: capiVentasHoy },
+  { dato: 1, k: ['cuanto vendi', 'cuanto llevo', 'cuanto se vendio', 'cuanto vendimos', 'cuanto se ha vendido', 'ventas de hoy', 'vendido hoy', 'total del dia', 'total de hoy', 'como va el dia', 'como van las ventas', 'como va el mes', 'como va la semana', 'como fue', 'como nos fue', 'como me fue', 'como estuvo', 'cuanto hicimos', 'total del mes', 'total de la semana', 'comparado con'], r: capiVentasCuando },
   { dato: 1, k: ['ultimo cierre', 'cuadro la caja', 'cuadro ', 'como cerro', 'cerro la caja', 'falto plata', 'falto dinero', 'falto ', 'sobro ', 'descuadre'], r: capiUltimoCierre },
   { dato: 1, k: ['cuanto hay en la caja', 'cuanta plata hay', 'cuanto dinero hay', 'efectivo en la caja', 'efectivo en caja', 'cuanto efectivo', 'plata en la caja', 'dinero en la caja'], r: capiEfectivo },
   { dato: 1, k: ['quien me debe', 'quien debe', 'quienes deben', 'cuanto me deben', 'cuanto debe', 'cuanto nos deben', 'deudores', 'mas debe'], r: capiDeudores },
@@ -5953,6 +5963,9 @@ function capiResponder(q) {
   if (!t.trim()) return null;
   // solo un código de barras (la pistola en la caja de preguntas): ese producto
   if (/^\s*\d{6,14}\s*$/.test(t)) return capiProducto(q);
+  // ventas de otro día: "¿cuánto vendí ayer?", "ventas de noviembre", "¿cómo nos fue el sábado?" (Capi entiende las fechas)
+  const per = capiPeriodo(q);
+  if (per && per.tipo !== 'hoy' && /vend|venta|nos fue|me fue|hicimos|cuanto entro|cuanto salio|como fue|como va|como estuvo/.test(t)) return /mas vendid|mas se vend|se vende mas|vendido mas|mas vendo/.test(t) ? capiMasVendidos(q) : capiVentasCuando(q);
   const fn = capiPideFuncion(q); if (fn) return capiExplicar(fn);   // "¿para qué sirve…?" (Capi explica el programa)
   const mejor = capiTema(q, CAPI_TEMAS);   // entiende faltas de ortografía (bloque común)
   if (mejor) return mejor.r(q);
@@ -5965,6 +5978,100 @@ function capiResponder(q) {
 }
 // ---------- Datos del día (Caja 1.56, pedido del usuario, 2026-12-26: "respuestas con datos del día") ----------
 const capiPlu = (n, u, v) => num(n) + ' ' + (n === 1 ? u : v);
+// ---------- Capi entiende las fechas (pedido del usuario, 2026-12-26: "preguntas de otros días"). Bloque idéntico en la Caja y en Guías ----------
+// capiPeriodo(q) → {desde, hasta (AAAA-MM-DD, hora del equipo), txt ("ayer", "la semana pasada", "diciembre"…), tipo: hoy|dia|rango, dias} o null si no nombra una fecha.
+var CAPI_MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+var CAPI_DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'], CAPI_DIAS_TX = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+function capiISO(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function capiDeISO(s) { var p = String(s).slice(0, 10).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function capiMas(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+function capiFechaTxt(s, conDia) { var d = capiDeISO(s); return (conDia ? CAPI_DIAS_TX[d.getDay()] + ' ' : '') + d.getDate() + ' de ' + CAPI_MESES[d.getMonth()]; }
+function capiRangoTxt(a, b) {
+  if (a === b) return 'el ' + capiFechaTxt(a, true);
+  var x = capiDeISO(a), y = capiDeISO(b);
+  return 'del ' + x.getDate() + (x.getMonth() === y.getMonth() ? '' : ' de ' + CAPI_MESES[x.getMonth()]) + ' al ' + capiFechaTxt(b);
+}
+function capiMesN(w) { var f = capiFon(w); if (f === capiFon('setiembre')) return 8; for (var i = 0; i < 12; i++) if (f === capiFon(CAPI_MESES[i])) return i; return -1; }   // como suena ("bisiembre"), nunca el comienzo ("mayorista")
+function capiDiaN(w) { var f = capiFon(w); for (var i = 0; i < 7; i++) if (f === capiFon(CAPI_DIAS[i])) return i; return -1; }
+function capiPeriodo(q, ahora) {
+  var t = ' ' + norm(q).replace(/[¿?¡!.,:;"'()]/g, ' ').replace(/\s+/g, ' ').trim() + ' ', h = ahora || new Date(), hoy = new Date(h.getFullYear(), h.getMonth(), h.getDate()), m, i, d, w;
+  function P(a, b, txt, mes) { if (b > hoy) b = hoy; return { mes: !!mes, desde: capiISO(a), hasta: capiISO(b), txt: txt, tipo: capiISO(a) === capiISO(hoy) && capiISO(b) === capiISO(hoy) ? 'hoy' : a.getTime() === b.getTime() ? 'dia' : 'rango', dias: Math.round((b - a) / 864e5) + 1 }; }
+  if (/ (anteayer|antier|antes de ayer) /.test(t)) { d = capiMas(hoy, -2); return P(d, d, 'anteayer'); }
+  if (/ ayer /.test(t)) { d = capiMas(hoy, -1); return P(d, d, 'ayer'); }
+  if ((m = t.match(/ (?:los |las )?(?:ultim[oa]s|pasad[oa]s) (\d{1,3}) dias /)) || (m = t.match(/ (\d{1,3}) (?:ultimos|dias pasados) (?:dias )?/))) { i = Math.max(1, Math.min(366, +m[1])); return P(capiMas(hoy, 1 - i), hoy, 'los últimos ' + i + ' días'); }
+  if ((m = t.match(/ hace (\d{1,3}) dias /))) { d = capiMas(hoy, -(+m[1])); return P(d, d, 'hace ' + m[1] + ' días'); }
+  var lunes = capiMas(hoy, -((hoy.getDay() + 6) % 7));
+  if (/ semana (pasada|anterior) | (otra|ultima) semana /.test(t)) return P(capiMas(lunes, -7), capiMas(lunes, -1), 'la semana pasada');
+  if (/ (esta|la|en la|de la) semana /.test(t)) return P(lunes, hoy, 'esta semana');
+  if (/ mes (pasado|anterior) | (ultimo|otro) mes /.test(t)) return P(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1), new Date(hoy.getFullYear(), hoy.getMonth(), 0), CAPI_MESES[(hoy.getMonth() + 11) % 12], 1);
+  if (/ ano (pasado|anterior) /.test(t)) return P(new Date(hoy.getFullYear() - 1, 0, 1), new Date(hoy.getFullYear() - 1, 11, 31), 'el año ' + (hoy.getFullYear() - 1));
+  if (/ (este|el|del|en el) ano /.test(t)) return P(new Date(hoy.getFullYear(), 0, 1), hoy, 'este año');
+  var pal = t.trim().split(' ');
+  // "el 15 de diciembre", "15/12", "el 15"
+  if ((m = t.match(/ (\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))? /))) {
+    var y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : hoy.getFullYear(); d = new Date(y, +m[2] - 1, +m[1]);
+    if (!m[3] && d > hoy) d = new Date(y - 1, +m[2] - 1, +m[1]);
+    if (d.getDate() === +m[1]) return P(d, d, 'el ' + capiFechaTxt(capiISO(d), true));
+  }
+  for (i = 0; i < pal.length; i++) {
+    if (!/^\d{1,2}$/.test(pal[i])) continue;
+    var mes = pal[i + 1] === 'de' ? capiMesN(pal[i + 2] || '') : capiMesN(pal[i + 1] || ''), n = +pal[i];
+    if (mes >= 0) { d = new Date(hoy.getFullYear(), mes, n); if (d > hoy) d = new Date(hoy.getFullYear() - 1, mes, n); if (d.getDate() === n) return P(d, d, 'el ' + capiFechaTxt(capiISO(d), true)); }
+    else if (pal[i - 1] === 'el' && n >= 1 && n <= 31) { d = new Date(hoy.getFullYear(), hoy.getMonth(), n); if (d > hoy || d.getDate() !== n) d = new Date(hoy.getFullYear(), hoy.getMonth() - 1, n); if (d.getDate() === n) return P(d, d, 'el ' + capiFechaTxt(capiISO(d), true)); }
+  }
+  for (i = 0; i < pal.length; i++) {   // un mes: "en diciembre"; un día de la semana: "el sábado" (el último que pasó)
+    w = pal[i]; if (w.length < 4) continue;
+    var mn = capiMesN(w);
+    if (mn >= 0) { var yy = mn > hoy.getMonth() ? hoy.getFullYear() - 1 : hoy.getFullYear(); return P(new Date(yy, mn, 1), new Date(yy, mn + 1, 0), CAPI_MESES[mn] + (yy !== hoy.getFullYear() ? ' de ' + yy : ''), 1); }
+    var dn = capiDiaN(w);
+    if (dn >= 0) { d = capiMas(hoy, -(((hoy.getDay() - dn) + 7) % 7 || 7)); return P(d, d, 'el ' + CAPI_DIAS_TX[dn] + ' ' + capiFechaTxt(capiISO(d))); }
+  }
+  if (/ (este|el|del|en el) mes | mes /.test(t)) return P(new Date(hoy.getFullYear(), hoy.getMonth(), 1), hoy, 'este mes', 1);
+  if (/ (hoy|del dia|el dia|este dia) /.test(t)) return P(hoy, hoy, 'hoy');
+  return null;
+}
+// Cuánto cambió frente al periodo anterior: "▲ 12 % más que …"
+function capiCambio(act, ant, txt) {
+  act = Number(act) || 0; ant = Number(ant) || 0; if (!ant) return '';
+  var p = Math.round((act - ant) * 100 / ant);
+  return p === 0 ? '<br>Igual que ' + txt + '.' : '<br>' + (p >= 200 ? '<b class="capi-gr">▲ ' + String(Math.round(act * 10 / ant) / 10).replace('.', ',') + ' veces más</b>' : p > 0 ? '<b class="capi-gr">▲ ' + p + ' % más</b>' : '<b class="capi-mal">▼ ' + (-p) + ' % menos</b>') + ' que ' + txt + '.';
+}
+// El periodo de antes, del mismo largo (para comparar): ayer → anteayer, semana → la anterior, un mes → el mes anterior
+function capiAnterior(per) {
+  var a = capiDeISO(per.desde), b = capiDeISO(per.hasta);
+  if (per.mes) {   // un mes: el mes anterior; lo que va del mes: el mismo tramo del mes anterior
+    var a2 = new Date(a.getFullYear(), a.getMonth() - 1, 1), fin = new Date(a.getFullYear(), a.getMonth(), 0), entero = b.getDate() === new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
+    var b2 = entero ? fin : new Date(a2.getFullYear(), a2.getMonth(), Math.min(b.getDate(), fin.getDate()));
+    return { desde: capiISO(a2), hasta: capiISO(b2), txt: CAPI_MESES[a2.getMonth()] + (entero ? '' : ' (hasta el ' + b2.getDate() + ')') };
+  }
+  if (a.getDay() === 1 && per.dias <= 7) {   // una semana (o lo que va de ella): el mismo tramo de la semana anterior
+    var l2 = capiMas(a, -7), f2 = capiMas(b, -7);
+    return { desde: capiISO(l2), hasta: capiISO(f2), txt: per.dias === 7 ? 'la semana anterior' : 'la semana pasada (de lunes a ' + CAPI_DIAS_TX[f2.getDay()] + ')' };
+  }
+  if (per.dias === 1) { var d = capiMas(a, -7); return { desde: capiISO(d), hasta: capiISO(d), txt: 'el ' + CAPI_DIAS_TX[d.getDay()] + ' anterior' }; }
+  return { desde: capiISO(capiMas(a, -per.dias)), hasta: capiISO(capiMas(a, -1)), txt: 'los ' + per.dias + ' días anteriores' };
+}
+// Ventas de otro día o periodo (solo administrador, con internet): pos_informe + pos_resumen del periodo anterior para comparar
+async function capiVentasCuando(q) {
+  const per = capiPeriodo(q);
+  if (!per || per.tipo === 'hoy') return capiVentasHoy();
+  if (!esAdmin()) return { html: 'Las ventas de otros días las revisa un administrador en el <b>Informe de ventas</b>. Yo te puedo decir cómo va <b>hoy</b>.', bot: [] };
+  const ant = capiAnterior(per);
+  let r, a;
+  try { [r, a] = await Promise.all([rpc('pos_informe', { p: conPase({ us: usuario && usuario.id, desde: per.desde, hasta: per.hasta, caja: null }) }), rpc('pos_resumen', { p_desde: ant.desde, p_hasta: ant.hasta }).catch(() => null)]); }
+  catch (e) { return { html: 'Sin internet no puedo revisar las ventas de ' + esc(per.txt) + '.' }; }
+  const T = (r && r.totales) || {}, n = Number(T.ventas) || 0, tot = Number(T.total) || 0, cuando = per.tipo === 'dia' ? per.txt : capiRangoTxt(per.desde, per.hasta);
+  const bot = [['Ver el informe de ventas', abrirInforme]];
+  if (!n) return { html: 'No hubo ventas ' + esc(cuando) + '.' + (a && Number(a.total) ? '<br>' + esc(ant.txt[0].toUpperCase() + ant.txt.slice(1)) + ' se vendieron ' + plata(a.total) + '.' : ''), bot };
+  const meds = (r.por_medio || []).filter(m => Number(m.total)).map(m => '<li>' + esc(MEDIOS[m.medio] || m.medio) + ': <b>' + plata(m.total) + '</b></li>').join('');
+  const dias = (r.por_dia || []).filter(d => Number(d.total) > 0), mejor = dias.slice().sort((x, y) => y.total - x.total)[0];
+  const top = (r.productos || []).slice(0, 3).map(p => '<li><b>' + esc(p.nom) + '</b> · ' + plata(p.total) + '</li>').join('');
+  return { html: (per.tipo === 'dia' ? esc(cuando[0].toUpperCase() + cuando.slice(1)) + ' se vendieron' : 'Ventas de <b>' + esc(per.txt) + '</b> (' + esc(cuando) + '):') + ' <b class="capi-gr">' + plata(tot) + '</b> en ' + capiPlu(n, 'venta', 'ventas') + '.' +
+      (per.dias > 1 && dias.length ? '<br>Promedio por día con ventas: <b>' + plata(Math.round(tot / dias.length)) + '</b>.' : '') +
+      (a ? capiCambio(tot, a.total, ant.txt) : '') + (meds ? '<ul class="capi-lis">' + meds + '</ul>' : '') +
+      (per.dias > 1 && mejor ? '<p class="capi-donde">⭐ El mejor día fue el ' + esc(capiFechaTxt(mejor.d, true)) + ' (' + plata(mejor.total) + ').</p>' : '') +
+      (top ? 'Lo más vendido:<ol class="capi-lis">' + top + '</ol>' : ''), bot };
+}
 async function capiVentasHoy() {
   const pend = cola.filter(r => r.estado !== 'ok'), pt = pend.reduce((a, r) => a + (Number(r.total) || 0), 0);
   const nota = pend.length ? '<br>Además hay <b>' + capiPlu(pend.length, 'venta', 'ventas') + ' por enviar</b> (' + plata(pt) + ').' : '';

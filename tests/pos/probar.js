@@ -2965,11 +2965,13 @@ async function pruebaPromociones(browser) {
   ok((await texto(page, '#prAviso')).includes('precio'), 'promo: pide el precio');
   await page.fill('#prN', '3'); await page.fill('#prPre', '7000');
   await page.click('#prGuardar');
+  await page.waitForFunction(re => new RegExp(re).test(document.getElementById('prAviso').textContent), 'al menos un producto', { timeout: 3000 }).catch(() => {});
   ok((await texto(page, '#prAviso')).includes('al menos un producto'), 'promo: pide elegir productos');
   await page.fill('#prQ', 'bebida'); await page.click('#prRes [data-pid="p1"]');
   await page.fill('#prQ', 'jugo'); await page.click('#prRes [data-pid="p4"]');
   ok(await page.locator('#prSel .pr-it').count() === 2, 'promo: se eligen varios productos con el buscador');
   await page.click('#prGuardar');
+  await page.waitForFunction(re => new RegExp(re).test(document.getElementById('prAviso').textContent), 'no es menor', { timeout: 3000 }).catch(() => {});
   ok((await texto(page, '#prAviso')).includes('no es menor'), 'promo: avisa si el precio no es menor que el normal (3 × $1.490 = $4.470)');
   await page.fill('#prPre', '4000');
   await foto(page, 'promos-2-editar');
@@ -3607,6 +3609,57 @@ async function pruebaCapiExplica(browser) {
 }
 
 // Capi entiende más y avisa al entrar (Caja 1.56): faltas de ortografía, datos del día (ventas, cierre, efectivo, fiado) y el globo "Capi te avisa"
+// Capi entiende las fechas: ventas de otros días (pedido del usuario, 2026-12-26)
+async function pruebaCapiFechas(browser) {
+  const S = nuevoServidor();
+  S.ventas.push({ id: 'v1', p: { medio: 'efectivo', items: [] }, res: { total: 4000, t: new Date().toISOString() }, estado: 'ok' });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { localStorage.setItem('pos.capi.v1', JSON.stringify({ hola: 1 })); });
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  await page.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  // El calendario de Capi (sábado 26-12-2026)
+  const P = await page.evaluate(() => { const h = new Date(2026, 11, 26, 15), f = q => { const r = capiPeriodo(q, h); return r ? r.desde + '|' + r.hasta + '|' + r.txt : null; };
+    return { ayer: f('cuanto vendi ayer'), ante: f('y antier'), sem: f('ventas de la semana pasada'), esta: f('como va la semana'), mes: f('como va el mes comparado con el anterior'), pas: f('el mes pasado'),
+      dic: f('lo mas vendido en disiembre'), feb: f('ventas de febrero'), sab: f('como nos fue el sabado'), d15: f('el 15 de diciembre'), barra: f('ventas del 20/12'), ult: f('ultimos 7 dias'),
+      nada: f('cuanto vendi'), mayor: f('precio mayorista'), ano: f('este año') }; });
+  ok(P.ayer === '2026-12-25|2026-12-25|ayer' && P.ante === '2026-12-24|2026-12-24|anteayer', 'capi fechas: ayer y anteayer');
+  ok(P.sem === '2026-12-14|2026-12-20|la semana pasada' && P.esta === '2026-12-21|2026-12-26|esta semana', 'capi fechas: la semana pasada (lunes a domingo) y esta semana');
+  ok(P.mes === '2026-12-01|2026-12-26|este mes' && P.pas === '2026-11-01|2026-11-30|noviembre' && P.dic === '2026-12-01|2026-12-26|diciembre' && P.feb === '2026-02-01|2026-02-28|febrero', 'capi fechas: este mes, el mes pasado y un mes por su nombre (con faltas)');
+  ok(P.sab === '2026-12-19|2026-12-19|el sábado 19 de diciembre' && P.d15.startsWith('2026-12-15|2026-12-15') && P.barra.startsWith('2026-12-20|') && P.ult === '2026-12-20|2026-12-26|los últimos 7 días', 'capi fechas: el sábado, el 15 de diciembre, 20/12 y los últimos 7 días');
+  ok(P.nada === null && P.mayor === null && P.ano === '2026-01-01|2026-12-26|este año', 'capi fechas: sin fecha no inventa una ("mayorista" no es mayo)');
+  const comp = await page.evaluate(() => [capiAnterior(capiPeriodo('este mes', new Date(2026, 11, 26))).txt, capiAnterior(capiPeriodo('ayer', new Date(2026, 11, 26))).txt, capiAnterior(capiPeriodo('noviembre', new Date(2026, 11, 26))).desde]);
+  ok(comp[0] === 'noviembre (hasta el 26)' && comp[1] === 'el viernes anterior' && comp[2] === '2026-10-01', 'capi fechas: compara con el mismo tramo de antes (' + comp.join(', ') + ')');
+  // Preguntas
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  const preguntar = async q => { await page.fill('#capiQ', q); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-r');
+    await page.waitForFunction(() => !document.querySelector('#capiResp .capi-pens'), null, { timeout: 8000 }); return texto(page, '#capiResp .capi-r'); };
+  const n0 = (S.informes || []).length;
+  let r = await preguntar('¿Cuánto vendí ayer?');
+  const inf = (S.informes || [])[n0] || {}, ay = await page.evaluate(() => capiISO(capiMas(new Date(), -1)));
+  ok(inf.desde === ay && inf.hasta === ay && !inf.caja && r.includes('Ayer se vendieron') && /\$[\d.]+/.test(r) && r.includes('%') && r.includes('Efectivo'), 'capi fechas: "¿cuánto vendí ayer?" da el total, la comparación y los medios (' + r.slice(0, 110) + ')');
+  r = await preguntar('¿Cómo va el mes comparado con el anterior?');
+  ok(r.includes('Ventas de este mes') && r.includes('mejor día') && r.includes('Lo más vendido') && r.includes('Producto 1'), 'capi fechas: el mes con el mejor día y lo más vendido');
+  await foto(page, 'capi-15-fechas');
+  r = await preguntar('lo mas vendido en noviembre');
+  ok(r.includes('Lo más vendido de noviembre') && r.includes('Producto 1') && r.includes('u.)'), 'capi fechas: lo más vendido de un mes');
+  r = await preguntar('cuanto vendi hoy');
+  ok(r.includes('Hoy van') && r.includes('$4.000'), 'capi fechas: hoy sigue como antes');
+  r = await preguntar('¿Para qué sirve Ventas del día?');
+  ok(r.includes('Cómo se usa') || r.includes('📍'), 'capi fechas: "¿para qué sirve Ventas del día?" sigue explicando el botón');
+  // Un vendedor no ve las ventas de otros días
+  await page.evaluate(() => { capiCerrar(); usuario = null; mostrarPin(); });
+  await page.click('#pinUsuarios button:has-text("Ana")'); for (const d of '5555') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  const n1 = (S.informes || []).length;
+  r = await preguntar('cuanto vendimos la semana pasada');
+  ok(r.includes('administrador') && (S.informes || []).length === n1, 'capi fechas: al vendedor le dice que eso lo revisa un administrador');
+  ok(errores.length === 0, 'capi fechas: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+  await ctx.close();
+}
 async function pruebaCapiEntiende(browser) {
   const S = nuevoServidor(); S.masVendidos = ['p2', 'p1'];
   const venta = (id, medio, total) => ({ id, p: { medio, items: [] }, res: { total, t: new Date(Date.now() - 3600e3).toISOString() }, estado: 'ok' });
@@ -4742,7 +4795,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser);
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser);
     await pruebaCapiExplica(browser);
     await pruebaCapiAprende(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }
