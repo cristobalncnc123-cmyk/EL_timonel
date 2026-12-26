@@ -574,7 +574,7 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   `capiVuelto` (números con `capiNumeros`: "20.000", "20 mil", "lucas"; "con N" = lo que pagan, si no 1.º total y 2.º pago; con un número usa `capiTotalActual()` = `#cTot` del
   cobro abierto o el carro; redondeo `redondeoEfectivo`; `capiDesglose` en `CAPI_BILLETES`), `capiMasVendidos` (`masVendidos.l` + `masVendidos.n` = N° de ventas),
   `capiProducto` (`CAPI_RELLENO` quita palabras de relleno; precio, stock con Inventario, "Agregar a la venta"), `capiEtiquetas` (cuántos cambiaron de precio; vendedor → admin).
-  Las teclas dentro del panel no llegan a la venta ni al cobro (Enter en la pregunta no cobra). **Para enseñarle algo nuevo**: un tema más en `CAPI_TEMAS`.
+  Las teclas dentro del panel no llegan a la venta ni al cobro (Enter en la pregunta no cobra). Al enviar, `#capiQ` se vacía (Caja 1.54, pedido del usuario) y la pregunta queda en `.capi-yo`. **Para enseñarle algo nuevo**: un tema más en `CAPI_TEMAS`.
   Prueba: `pruebaCapiPreguntas` (fotos capi-4-pregunta, capi-5-vuelto).
 - Guías paso a paso (Caja 1.53, pedido del usuario: "que nos siga el paso… y nos vaya ayudando paso a paso"): `CAPI_GUIAS` (etiquetas, cierre, producto, vender; `admin` = solo
   administrador, `capiGuiaPuede`) → `capiGuiaIniciar(id)`: abre la pantalla (`abrir`), `#capiFoco` (anillo que late, sin capturar toques) marca `sel` (varios con coma = el primero visible

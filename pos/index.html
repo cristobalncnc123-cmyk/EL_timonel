@@ -1005,7 +1005,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.53';
+const VERSION = '1.54';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -5954,6 +5954,7 @@ function capiPreguntar(q) {
     (capiRespBot.length ? '<div class="capi-rb">' + capiRespBot.map((b, i) => '<button type="button" data-capi-rb="' + i + '">' + esc(b[0]) + '</button>').join('') + '</div>' : '') + '</div></div>';
   el.querySelectorAll('[data-capi-rb]').forEach(b => b.onclick = () => { const x = capiRespBot[+b.dataset.capiRb]; capiCerrar(); if (x) x[1](); });
   el.scrollIntoView({ block: 'nearest' });
+  if ($('capiQ')) $('capiQ').value = '';   // como en un chat: la pregunta queda arriba en la burbuja y la caja se vacía
 }
 function capiChip(txt) {
   const q = $('capiQ'); if (!q) return;

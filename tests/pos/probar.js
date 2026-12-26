@@ -3509,6 +3509,7 @@ async function pruebaCapiPreguntas(browser) {
   await page.click('#capiBot'); await page.waitForSelector('#capiQ');
   ok(await page.isVisible('#capiPanel .capi-chip:has-text("Lo más vendido")'), 'capi preguntas: caja para preguntar y sugerencias');
   let r = await preguntar('vuelto de 14.440 con 20.000');
+  ok(await page.inputValue('#capiQ') === '' && (await texto(page, '#capiResp .capi-yo')).includes('vuelto de 14.440'), 'capi preguntas: al enviar, la caja de la pregunta se vacía y la pregunta queda en la burbuja');
   ok(r.includes('$5.560') && r.includes('1 × $5.000') && r.includes('1 × $500') && r.includes('1 × $50') && r.includes('1 × $10'), 'capi preguntas: vuelto con billetes y monedas (' + r.slice(0, 80) + ')');
   r = await preguntar('cuanto le doy si son 14445 y me paga con 20 mil');
   ok(r.includes('$5.560') && r.includes('redondea a $14.440'), 'capi preguntas: el vuelto en efectivo usa el redondeo (Ley 20.956) y entiende "20 mil"');
