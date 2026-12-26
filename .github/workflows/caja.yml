@@ -61,6 +61,12 @@ jobs:
           sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />|' $M
           grep -q "REQUEST_INSTALL_PACKAGES" $M || (echo "No se pudo agregar el permiso para instalar" && exit 1)
 
+      - name: Voz de Capi (Android 11 o más nuevo pide declarar el servicio de voz)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q "android.intent.action.TTS_SERVICE" $M || sed -i 's|</manifest>|    <queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>\n</manifest>|' $M
+          grep -q "android.intent.action.TTS_SERVICE" $M || (echo "No se pudo declarar el servicio de voz" && exit 1)
+
       - name: Firma fija y número de versión
         run: |
           # Firma siempre con la misma llave (apps/pos/debug.keystore): así el APK nuevo se instala encima del anterior.

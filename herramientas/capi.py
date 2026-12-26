@@ -3,7 +3,8 @@ Uso: python3 herramientas/capi.py
 Necesita: playwright (chromium), pillow, numpy, opencv-python-headless y la letra Lilita One (licencia OFL):
   npm i --prefix /tmp/letra @fontsource/lilita-one     (o LETRA=/ruta/al/archivo.woff2)
 Pose nueva: agrega una linea en S con (nombre, texto, color, chibi(ojo izq, ojo der, boca, atras, adelante, cejas)).
-Ojos: normal, feliz, guino, estrella. Bocas: grande, sonrisa, o, gato. arm(lado, mano x, mano y, codo x, codo y, mano).
+Ojos: normal, feliz, guino, estrella, cerrado.
+SOLO=vivo python3 herramientas/capi.py  = solo el Capi animado (marca/capi/vivo.svg y dentro de las apps de APPS_VIVO). Bocas: grande, sonrisa, o, gato. arm(lado, mano x, mano y, codo x, codo y, mano).
 """
 import base64, glob, io, math, os
 import numpy as np, cv2
@@ -40,6 +41,7 @@ def star(x,y,r,c,k=.38,n=4,rot=0):
 def heart(x,y,s,c=C): return f'<path transform="translate({x} {y}) scale({s})" d="M0 24C-34 2-26-24-10-24C-3-24 0-17 0-15C0-17 3-24 10-24C26-24 34 2 0 24Z" fill="{c}" stroke="{D}" stroke-width="{4/s}" stroke-linejoin="round"/>'
 def eye(x,k):
     s=-1 if x<256 else 1
+    if k=='cerrado': return f'<path d="M{x-21} 186Q{x} 198 {x+21} 186" fill="none" stroke="{D}" stroke-width="8" stroke-linecap="round"/>'
     if k=='feliz': return f'<path d="M{x-21} 190Q{x} 158 {x+21} 190" fill="none" stroke="{D}" stroke-width="8" stroke-linecap="round"/>'
     if k=='guino': return f'<path d="M{x-20} 178Q{x} 196 {x+20} 178M{x+s*20} 178L{x+s*27} 172" fill="none" stroke="{D}" stroke-width="8" stroke-linecap="round"/>'
     e=f'<ellipse cx="{x}" cy="183" rx="21" ry="27" fill="#fff"/><ellipse cx="{x}" cy="184" rx="18" ry="25" fill="url(#ir)"/>'
@@ -101,6 +103,31 @@ def cut(im):
 def suelto(n, a, caja='0 0 512 512'):
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{caja}">{a}</svg>'.replace('id="ir"', f'id="ojo-{n}"').replace('url(#ir)', f'url(#ojo-{n})')
 AVATAR = f'<defs><clipPath id="cara"><circle cx="256" cy="150" r="142"/></clipPath></defs><circle cx="256" cy="150" r="142" fill="{M}"/><g clip-path="url(#cara)"><g transform="translate(256 158) scale(.98) translate(-256 -150)">{chibi("normal","normal","sonrisa")}</g></g><circle cx="256" cy="150" r="142" fill="none" stroke="{D}" stroke-width="8"/>'
+# Capi animado (las apps lo ponen dentro de la página): parpadea solo y, con la clase "hablando" en un padre, mueve la boca.
+# Ojos abiertos .cv-oa / cerrados .cv-oc; bocas .cv-bs (sonrisa), .cv-bo (o), .cv-bg (grande). Sin movimiento si el equipo lo pide.
+VIVO_CSS = ('.cv-oc,.cv-bo,.cv-bg{opacity:0}'
+  '@keyframes cvPa{0%,93%,100%{opacity:1}95%,98%{opacity:0}}@keyframes cvPc{0%,93%,100%{opacity:0}95%,98%{opacity:1}}'
+  '.cv-oa{animation:cvPa 4.6s infinite}.cv-oc{animation:cvPc 4.6s infinite}'
+  '@keyframes cvBs{0%,100%{opacity:1}25%,75%{opacity:0}}@keyframes cvBo{0%,50%,100%{opacity:0}25%{opacity:1}}@keyframes cvBg{0%,25%,100%{opacity:0}50%,75%{opacity:1}}'
+  '.hablando .cv-bs{animation:cvBs .5s steps(1) infinite}.hablando .cv-bo{animation:cvBo .5s steps(1) infinite}.hablando .cv-bg{animation:cvBg .5s steps(1) infinite}'
+  '@media (prefers-reduced-motion:reduce){.cv-oa,.cv-oc,.hablando .cv-bs,.hablando .cv-bo,.hablando .cv-bg{animation:none}}')
+def vivo():
+    a = AVATAR
+    ab = eye(214,'normal')+eye(298,'normal'); ce = eye(214,'cerrado')+eye(298,'cerrado')
+    if ab not in a or MO['sonrisa'] not in a: raise SystemExit('No se pudo armar el Capi animado')
+    a = a.replace(ab, f'<g class="cv-oa">{ab}</g><g class="cv-oc">{ce}</g>', 1)
+    a = a.replace(MO['sonrisa'], f'<g class="cv-bs">{MO["sonrisa"]}</g><g class="cv-bo">{MO["o"]}</g><g class="cv-bg" transform="translate(256 214) scale(.8) translate(-256 -214)">{MO["grande"]}</g>', 1)
+    return suelto('vivo', f'<style>{VIVO_CSS}</style>' + a, '108 2 296 296').replace('id="cara"', 'id="cara-vivo"').replace('url(#cara)', 'url(#cara-vivo)').replace('<svg ', '<svg class="capi-vivo" ', 1)
+# lo guarda en marca/capi/vivo.svg y lo pone dentro de cada app (entre <!--capi-vivo--> y <!--/capi-vivo-->): así funciona sin internet y sin pedir otro archivo
+APPS_VIVO = ('pos/index.html',)
+def poner_vivo():
+    v = vivo(); open(f'{SALE}/vivo.svg', 'w').write(v)
+    for a in APPS_VIVO:
+        r = os.path.join(SALE, '..', '..', a); h = open(r).read(); i, j = h.find('<!--capi-vivo-->'), h.find('<!--/capi-vivo-->')
+        if i < 0 or j < i: raise SystemExit('Falta <!--capi-vivo--> en ' + a)
+        open(r, 'w').write(h[:i] + '<!--capi-vivo--><template id="capiVivo">' + v + '</template>' + h[j:])
+if __name__ == '__main__' and os.environ.get('SOLO') == 'vivo':
+    poner_vivo(); raise SystemExit
 if __name__ == '__main__':
     for c in ('sin-texto', 'stickers'): os.makedirs(os.path.join(SALE, c), exist_ok=True)
     with sync_playwright() as p:
@@ -117,6 +144,7 @@ if __name__ == '__main__':
             im.save(f'{SALE}/sin-texto/{n}.webp', quality=88)
             r = im.resize((300, 300), Image.LANCZOS); hoja.paste(r, (k % 5 * 300, 10 + k // 5 * 315), r)
         open(f'{SALE}/avatar.svg', 'w').write(suelto('avatar', AVATAR, '108 2 296 296'))
+        poner_vivo()
         g.set_viewport_size({'width': 256, 'height': 256})
         foto('<style>*{margin:0}svg{display:block;width:256px;height:256px}</style>' + open(f'{SALE}/avatar.svg').read()).resize((256, 256), Image.LANCZOS).save(f'{SALE}/avatar.webp', quality=90)
         hoja.save(f'{SALE}/vista-previa.png')

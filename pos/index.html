@@ -773,6 +773,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 /* Capi, el ayudante (Caja 1.51) */
 .capi-bot{position:fixed;right:calc(1em + env(safe-area-inset-right));bottom:calc(1em + env(safe-area-inset-bottom));width:3.9em;height:3.9em;border-radius:50%;border:3px solid var(--card);background:var(--acc);padding:0;
   box-shadow:0 6px 18px rgba(20,24,40,.25);z-index:15;cursor:pointer}
+.capi-bot .capi-cara,.capi-cab-bot .capi-cara{pointer-events:none;border-radius:50%;overflow:hidden}
 .capi-bot img,.capi-cab-bot img,.capi-mini img{width:100%;height:100%;border-radius:50%;display:block;pointer-events:none}
 .capi-n{position:absolute;top:-.3em;right:-.3em;min-width:1.4em;height:1.4em;padding:0 .3em;border-radius:.7em;background:var(--mal);color:#fff;font-weight:700;font-size:.8em;line-height:1.4em;text-align:center;border:2px solid var(--card);box-sizing:content-box}
 .capi-cab-bot{width:2.6em;height:2.6em;border-radius:50%;padding:0;border:2px solid var(--bd);background:var(--card);flex:none;position:relative;cursor:pointer}
@@ -829,7 +830,21 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 .capi-chip{width:auto;margin:0;padding:.35em .7em;border-radius:999px;border:1px solid var(--bd);background:var(--card2);color:var(--tx);font-size:.85em}
 .capi-yo{margin:0 0 .45em auto;width:fit-content;max-width:85%;background:var(--acc);color:var(--acc-tx);padding:.45em .75em;border-radius:14px 14px 4px 14px;font-size:.92em}
 .capi-r{display:flex;gap:.5em;align-items:flex-start;background:var(--card2);border-radius:4px 14px 14px 14px;padding:.6em .7em;margin-bottom:.8em;line-height:1.4}
-.capi-r>img{width:2em;height:2em;border-radius:50%;flex:none}.capi-r>div{flex:1;min-width:0}
+.capi-r>img,.capi-r>.capi-cara{width:2em;height:2em;border-radius:50%;flex:none}
+.capi-cara{display:inline-block;line-height:0}.capi-cara svg{width:100%;height:100%;display:block}
+.capi-r>.capi-cara{width:2.4em;height:2.4em;animation:capiAsoma .45s ease-out}
+#capiBot .capi-cara,#capiCab .capi-cara{width:100%;height:100%}
+.capi-bot:not(.oculto){animation:capiAsoma .5s ease-out}
+@keyframes capiAsoma{0%{transform:scale(.6) translateY(8px);opacity:0}60%{transform:scale(1.08)}100%{transform:none;opacity:1}}
+.capi-cara.hablando{filter:drop-shadow(0 0 .35em rgba(var(--acc-rgb),.6))}
+.capi-oir{display:inline-flex;align-items:center;gap:.35em;width:auto;margin-top:.5em;padding:.3em .75em;border-radius:99px;font-size:.88em;background:var(--card);border:1px solid var(--bd);color:var(--acc)}
+.capi-oir .ico{width:1.15em;height:1.15em}.capi-oir.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.capi-guia .capi-gvoz{position:absolute;top:.35em;right:2.1em;border:0;background:none;color:var(--mut);width:auto;padding:.2em;line-height:0}
+.capi-guia .capi-gvoz .ico{width:1.2em;height:1.2em}.capi-guia .capi-gvoz.on{color:var(--acc)}
+.capi-guia>.capi-cara{width:2.6em;height:2.6em;flex:none}
+.cv-t{margin:.9em 0 .2em;font-size:.95em}
+.cv-op{display:grid;grid-template-columns:repeat(3,1fr);gap:.5em;margin:.4em 0 .6em}.cv-op button.sel{border-color:var(--acc);background:var(--acc-suave);color:var(--acc);font-weight:700}
+@media (prefers-reduced-motion:reduce){.capi-bot:not(.oculto),.capi-r>.capi-cara{animation:none}}.capi-r>div{flex:1;min-width:0}
 .capi-aviso{z-index:24;width:min(19em,calc(100vw - 7em))}.capi-aviso b{display:inline;font-size:1em;margin:0}.capi-at{display:block;font-size:1.05em;margin-bottom:.1em}.capi-aviso img{width:4.2em;margin:-1.4em 0 -.2em -1em}
 .capi-mas{display:block;color:var(--mut);font-size:.84em;margin-top:.15em}.capi-pens{color:var(--mut);font-style:italic}
 .capi-donde{margin-top:.45em;color:var(--mut);font-size:.92em}.capi-fns{display:flex;flex-wrap:wrap;gap:.3em;margin-top:.45em}
@@ -846,6 +861,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
   <symbol id="i-libro" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></symbol>
   <symbol id="wheel" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><circle cx="32" cy="32" r="17"/><circle cx="32" cy="32" r="5"/><path d="M32 3v12M32 49v12M3 32h12M49 32h12M11.5 11.5l8.5 8.5M44 44l8.5 8.5M52.5 11.5L44 20M20 44l-8.5 8.5"/></g></symbol>
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-voz" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10.5 8v8M14 8v8M17 8v8"/></symbol>
   <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
@@ -996,6 +1012,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 <div id="capiAviso" class="capi-burb capi-aviso oculto" role="status"></div>
 <div id="capiPanel" class="capi-panel oculto" role="dialog" aria-label="Capi, tu ayudante"></div>
 <div id="capiFoco" class="capi-foco oculto"></div>
+<!--capi-vivo--><template id="capiVivo"><svg class="capi-vivo" xmlns="http://www.w3.org/2000/svg" viewBox="108 2 296 296"><style>.cv-oc,.cv-bo,.cv-bg{opacity:0}@keyframes cvPa{0%,93%,100%{opacity:1}95%,98%{opacity:0}}@keyframes cvPc{0%,93%,100%{opacity:0}95%,98%{opacity:1}}.cv-oa{animation:cvPa 4.6s infinite}.cv-oc{animation:cvPc 4.6s infinite}@keyframes cvBs{0%,100%{opacity:1}25%,75%{opacity:0}}@keyframes cvBo{0%,50%,100%{opacity:0}25%{opacity:1}}@keyframes cvBg{0%,25%,100%{opacity:0}50%,75%{opacity:1}}.hablando .cv-bs{animation:cvBs .5s steps(1) infinite}.hablando .cv-bo{animation:cvBo .5s steps(1) infinite}.hablando .cv-bg{animation:cvBg .5s steps(1) infinite}@media (prefers-reduced-motion:reduce){.cv-oa,.cv-oc,.hablando .cv-bs,.hablando .cv-bo,.hablando .cv-bg{animation:none}}</style><defs><clipPath id="cara-vivo"><circle cx="256" cy="150" r="142"/></clipPath></defs><circle cx="256" cy="150" r="142" fill="#2dd4bf"/><g clip-path="url(#cara-vivo)"><g transform="translate(256 158) scale(.98) translate(-256 -150)"><defs><linearGradient id="ojo-vivo" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17145c"/><stop offset=".5" stop-color="#3b35d1"/><stop offset="1" stop-color="#2dd4bf"/></linearGradient></defs><path d="M164 130C138 180 146 226 132 262L164 250L166 280L194 256H318L346 280L348 250L380 262C366 226 374 180 348 130Z" fill="#372fb3" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M228 240H284V276H228Z" fill="#f5b597"/><path d="M190 300Q194 270 232 264H280Q318 270 322 300L330 400H182Z" fill="#2b2780" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M232 264L256 306L280 264Z" fill="#fff" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M256 306V400" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g fill="#ffc933" stroke="#1d1950" stroke-width="3"><circle cx="238" cy="330" r="7"/><circle cx="274" cy="330" r="7"/><circle cx="238" cy="356" r="7"/><circle cx="274" cy="356" r="7"/></g><path d="M216 262Q256 292 296 262L302 280Q256 308 210 280Z" fill="#2dd4bf" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M262 292L292 326L268 334L250 298Z" fill="#1fb3a0" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g fill="#ffdcc2" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><circle cx="164" cy="186" r="14"/><circle cx="348" cy="186" r="14"/><path d="M166 140C160 214 210 256 256 256S352 214 346 140C340 92 172 92 166 140Z"/></g><path d="M171 140Q256 176 341 140V152Q256 196 171 152Z" fill="#f5b597"/><g fill="#ff8f8f" opacity=".75"><ellipse cx="190" cy="216" rx="15" ry="8"/><ellipse cx="322" cy="216" rx="15" ry="8"/></g><g class="cv-oa"><ellipse cx="214" cy="183" rx="21" ry="27" fill="#fff"/><ellipse cx="214" cy="184" rx="18" ry="25" fill="url(#ojo-vivo)"/><ellipse cx="214" cy="182" rx="8" ry="12" fill="#0d0b38"/><ellipse cx="208" cy="172" rx="7" ry="9" fill="#fff"/><circle cx="222" cy="197" r="4" fill="#fff"/><path d="M234 168Q218 148 193 164L186 160L190 176" fill="none" stroke="#1d1950" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><ellipse cx="298" cy="183" rx="21" ry="27" fill="#fff"/><ellipse cx="298" cy="184" rx="18" ry="25" fill="url(#ojo-vivo)"/><ellipse cx="298" cy="182" rx="8" ry="12" fill="#0d0b38"/><ellipse cx="292" cy="172" rx="7" ry="9" fill="#fff"/><circle cx="306" cy="197" r="4" fill="#fff"/><path d="M278 168Q294 148 319 164L326 160L322 176" fill="none" stroke="#1d1950" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g><g class="cv-oc"><path d="M193 186Q214 198 235 186" fill="none" stroke="#1d1950" stroke-width="8" stroke-linecap="round"/><path d="M277 186Q298 198 319 186" fill="none" stroke="#1d1950" stroke-width="8" stroke-linecap="round"/></g><path d="M196 144Q212 136 230 142M316 144Q300 136 282 142" fill="none" stroke="#372fb3" stroke-width="6" stroke-linecap="round"/><g class="cv-bs"><path d="M241 216Q256 230 271 216" fill="none" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></g><g class="cv-bo"><ellipse cx="256" cy="222" rx="8" ry="10" fill="#9c1f34" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/></g><g class="cv-bg" transform="translate(256 214) scale(.8) translate(-256 -214)"><path d="M234 212Q256 220 278 212Q276 242 256 242T234 212Z" fill="#9c1f34" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M243 234Q256 224 269 234Q264 241 256 241T243 234Z" fill="#ff8d8d"/></g><path d="M158 122C150 160 152 190 160 212C168 200 176 180 178 158C184 166 190 168 196 168C204 160 212 148 216 136C222 152 232 160 244 164C250 156 254 146 256 134C264 150 276 160 290 162C294 154 296 146 296 138C304 154 318 164 332 164C336 184 344 200 352 212C360 190 362 160 354 122C330 92 182 92 158 122Z" fill="#4f46e5" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M176 128Q214 112 250 116M276 118Q312 118 336 132" fill="none" stroke="#8f89ff" stroke-width="8" stroke-linecap="round"/><g transform="rotate(-5 256 90)"><path d="M150 72C150 28 208 14 256 14S362 28 362 72C360 96 338 106 338 106H174S152 96 150 72Z" fill="#fff" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M174 106C164 100 154 90 151 76C200 98 312 98 361 76C358 90 348 100 338 106Z" fill="#cdd3ee"/><path d="M174 96Q256 112 338 96V120Q256 136 174 120Z" fill="#4f46e5" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M178 119Q256 135 334 119" fill="none" stroke="#ffc933" stroke-width="6"/><path d="M182 124Q256 138 330 124Q320 152 256 154T182 124Z" fill="#1d1950" stroke="#1d1950" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M206 138Q256 148 300 138" fill="none" stroke="#7d78c9" stroke-width="5" stroke-linecap="round"/><svg x="228" y="40" width="56" height="56" viewBox="0 0 120 120" overflow="visible"><g transform="rotate(0 60 60)"><g stroke="#312a9e" stroke-width="9" stroke-linecap="round"><path d="M60 8V112M8 60H112M23 23L97 97M97 23L23 97"/></g><circle cx="60" cy="60" r="36" fill="none" stroke="#4f46e5" stroke-width="13"/><path d="M27 47A36 36 0 0 1 73 26" fill="none" stroke="#8f89ff" stroke-width="4" stroke-linecap="round"/><circle cx="60" cy="60" r="23" fill="#2dd4bf"/><path d="M48 50H72M60 50V73" stroke="#1d1950" stroke-width="7" stroke-linecap="round"/></g></svg></g></g></g><circle cx="256" cy="150" r="142" fill="none" stroke="#1d1950" stroke-width="8"/></svg></template><!--/capi-vivo-->
 <div id="capiSug" class="capi-sug oculto" role="status"></div>
 <div id="capiGuia" class="capi-guia oculto" role="status"></div>
 <div id="escaner" class="oculto">
@@ -1018,7 +1035,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.59';
+const VERSION = '1.60';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -6201,8 +6218,11 @@ var capiRespBot = [], capiPregN = 0;
 function capiMostrar(q, r) {
   var el = $('capiResp'); if (!el) return;
   capiRespBot = r.bot || [];
-  el.innerHTML = '<div class="capi-yo">' + esc(q) + '</div><div class="capi-r"><img src="capi/avatar.webp" alt=""><div>' + r.html +
-    (capiRespBot.length ? '<div class="capi-rb">' + capiRespBot.map(function (b, i) { return '<button type="button" data-capi-rb="' + i + '">' + esc(b[0]) + '</button>'; }).join('') + '</div>' : '') + '</div></div>';
+  capiCallar();
+  el.innerHTML = '<div class="capi-yo">' + esc(q) + '</div><div class="capi-r">' + capiCara() + '<div>' + r.html +
+    (capiRespBot.length ? '<div class="capi-rb">' + capiRespBot.map(function (b, i) { return '<button type="button" data-capi-rb="' + i + '">' + esc(b[0]) + '</button>'; }).join('') + '</div>' : '') + capiBotonOir() + '</div></div>';
+  var oir = el.querySelector('.capi-oir');
+  if (oir) { oir.onmousedown = function (e) { e.preventDefault(); }; oir.onclick = function () { if (capiHabla && capiHabla.bot === oir) capiCallar(); else capiHablar(r.html, el.querySelector('.capi-r'), oir); }; }
   el.querySelectorAll('[data-capi-rb]').forEach(function (b) { b.onclick = function () { var x = capiRespBot[+b.dataset.capiRb]; capiCerrar(); if (x) x[1](); }; });
   el.querySelectorAll('a[data-capi-nose]').forEach(function (a) { a.onclick = function () { capiGuardar({ noseEnv: Date.now() }); }; });
   el.querySelectorAll('[data-capi-q]').forEach(function (b) { b.onmousedown = function (e) { e.preventDefault(); }; b.onclick = function () { capiPreguntar(b.dataset.capiQ); }; });   // "¿qué puedes hacer?"
@@ -6440,6 +6460,122 @@ function capiChip(txt) {
 }
 
 // ---------- Guías paso a paso (Caja 1.53, pedido del usuario, 2026-12-26: "que nos siga el paso… y nos vaya ayudando paso a paso") ----------
+// ---------- Capi habla (Caja 1.60, prueba antes de llevarlo a Guías e Inventario) ----------
+// Capi animado: <template id="capiVivo"> (lo pone herramientas/capi.py, no editarlo a mano; parpadea solo y mueve la boca con la clase "hablando").
+// capiCara() lo copia donde va; si no está, queda la imagen de siempre. Voz: en el APK el complemento TextToSpeech (voz de Android, sin internet);
+// en el navegador / Windows speechSynthesis. Habla solo cuando se toca "Escuchar" o, si se activó (Menú → Este equipo → Voz de Capi), en las guías paso a paso.
+// pos.capi.v1.voz = {guia, vel: lenta|normal|rapida, voz: nombre de la voz del navegador}.
+var capiVivo = '', capiVivoN = 0;
+function capiCargarVivo() {
+  if (capiVivo) return;
+  var t = $('capiVivo'); capiVivo = t ? t.innerHTML.trim() : '';
+  if (!/^<svg[\s\S]*<\/svg>$/.test(capiVivo)) { capiVivo = ''; return; }
+  ['capiBot', 'capiCab'].forEach(function (id) { var im = $(id) && $(id).querySelector('img'); if (im) im.outerHTML = capiCara(); });
+}
+// cada copia con sus propios id (si no, una copia escondida deja sin colores a las otras)
+function capiCara(cls) {
+  if (!capiVivo) return '<img src="capi/avatar.webp" alt="">';
+  var n = ++capiVivoN;
+  return '<span class="capi-cara' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + capiVivo.replace(/(cara|ojo)-vivo/g, '$1-vivo' + n) + '</span>';
+}
+var CAPI_VOZ_VEL = { lenta: 0.8, normal: 1, rapida: 1.25 }, CAPI_VOZ_VEL_TX = { lenta: 'Lenta', normal: 'Normal', rapida: 'Rápida' };
+function capiVozCfg() { var v = capiEst().voz || {}; return { guia: !!v.guia, vel: CAPI_VOZ_VEL[v.vel] ? v.vel : 'normal', voz: typeof v.voz === 'string' ? v.voz : '' }; }
+function capiVozGuardar(c) { capiGuardar({ voz: Object.assign(capiVozCfg(), c) }); }
+function capiTTS() { var P = window.Capacitor && Capacitor.Plugins; return nativo() && P && P.TextToSpeech ? P.TextToSpeech : null; }
+function capiVozHay() { return !!(capiTTS() || (window.speechSynthesis && window.SpeechSynthesisUtterance)); }
+// voces en español del navegador, la de Chile primero, después Latinoamérica y al final España
+function capiVoces() {
+  if (!window.speechSynthesis) return [];
+  var orden = function (v) { var l = String(v.lang || '').toLowerCase().replace('_', '-'); return l === 'es-cl' ? 0 : /^es-(419|us|mx|ar|co|pe)/.test(l) ? 1 : l === 'es-es' ? 3 : 2; };
+  return speechSynthesis.getVoices().filter(function (v) { return /^es\b/i.test(String(v.lang || '').replace('_', '-')); })
+    .sort(function (a, b) { return orden(a) - orden(b) || (b.localService ? 1 : 0) - (a.localService ? 1 : 0); });
+}
+// lo que se ve → lo que se dice: sin etiquetas ni emojis; $12.000 → 12.000 pesos; N° → número
+function capiTextoVoz(html) {
+  var d = document.createElement('div');
+  d.innerHTML = String(html || '').replace(/<(br|\/?p|\/?li|\/?div|\/?h\d|\/?ul|\/?ol|\/?tr)\b[^>]*>/gi, '. ');
+  d.querySelectorAll('button, .capi-rb, .capi-oir, script, style').forEach(function (e) { e.remove(); });
+  var t = d.textContent || '';
+  try { t = t.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]/gu, ' '); } catch (e) {}
+  t = t.replace(/(\d)\s?[×x]\s?(?=\$?\d)/g, '$1 de ').replace(/[▲▼⚠✔✓✕×•·→←↑↓]/g, ' ')
+    .replace(/-\s?\$\s?(\d+(?:\.\d{3})*)/g, 'menos $1 pesos').replace(/\$\s?(\d+(?:\.\d{3})*(?:,\d+)?)/g, '$1 pesos')
+    .replace(/\bN[°º]\s?/g, 'número ').replace(/(\d)\s?%/g, '$1 por ciento').replace(/\bkg\b/g, 'kilos')
+    .replace(/\s+\./g, '.').replace(/\.(\s*\.)+/g, '.').replace(/([:;,?!])\./g, '$1').replace(/\.(?=\S)/g, function (m, i, x) { return /\d/.test(x[i - 1] || '') && /\d/.test(x[i + 1] || '') ? '.' : '. '; }).replace(/\s+/g, ' ').replace(/^[\s.]+/, '').trim();
+  return t.length > 700 ? t.slice(0, 700).replace(/\s\S*$/, '') + '…' : t;
+}
+var capiHabla = null, capiHablaN = 0, capiTTSLang = '';
+function capiHablaMarca(on) {
+  if (!capiHabla) return;
+  if (capiHabla.el) { var c = capiHabla.el.querySelector('.capi-cara'); if (c) c.classList.toggle('hablando', on); }
+  if (capiHabla.bot) { capiHabla.bot.classList.toggle('on', on); var tx = capiHabla.bot.querySelector('span'); if (tx) tx.textContent = on ? 'Callar' : 'Escuchar'; }
+  ['capiBot', 'capiCab'].forEach(function (id) { var c = $(id) && $(id).querySelector('.capi-cara'); if (c) c.classList.toggle('hablando', on); });
+}
+function capiCallar() {
+  if (!capiHabla) return;
+  capiHablaMarca(false); capiHabla = null;
+  var T = capiTTS();
+  try { if (T) T.stop(); else if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
+}
+// idioma de la voz de Android: el primero que tenga el teléfono
+function capiTTSIdioma(T) {
+  if (capiTTSLang) return Promise.resolve(capiTTSLang);
+  var l = ['es-CL', 'es-US', 'es-419', 'es-MX', 'es-ES', 'es'], i = 0;
+  var probar = function () {
+    if (i >= l.length || !T.isLanguageSupported) return Promise.resolve(capiTTSLang = 'es-ES');
+    var x = l[i++];
+    return T.isLanguageSupported({ lang: x }).then(function (r) { return r && r.supported ? (capiTTSLang = x) : probar(); }, probar);
+  };
+  return probar();
+}
+// el: donde está la cara que mueve la boca; bot: el botón "Escuchar" (pasa a "Callar"). Devuelve false si no hay voz o no hay nada que decir.
+function capiHablar(html, el, bot) {
+  capiCallar();
+  var tx = capiTextoVoz(html); if (!tx || !capiVozHay()) return false;
+  var cfg = capiVozCfg(), rate = CAPI_VOZ_VEL[cfg.vel], id = ++capiHablaN;
+  capiHabla = { id: id, el: el || null, bot: bot || null }; capiHablaMarca(true);
+  var fin = function () { if (capiHabla && capiHabla.id === id) { capiHablaMarca(false); capiHabla = null; } };
+  window.__capiDijo = tx;
+  var T = capiTTS();
+  if (T) {
+    capiTTSIdioma(T).then(function (lang) { if (capiHabla && capiHabla.id === id) return T.speak({ text: tx, lang: lang, rate: rate, pitch: 1.1, volume: 1, category: 'playback' }); })
+      .then(fin, function () { fin(); });
+    return true;
+  }
+  var u = new SpeechSynthesisUtterance(tx), vs = capiVoces(), v = null;
+  for (var i = 0; i < vs.length; i++) if (vs[i].name === cfg.voz) v = vs[i];
+  v = v || vs[0] || null;
+  if (v) u.voice = v;
+  u.lang = v ? v.lang : 'es-CL'; u.rate = rate; u.pitch = 1.1;
+  u.onend = fin; u.onerror = fin;
+  try { speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) { fin(); return false; }
+  return true;
+}
+if (window.speechSynthesis) { try { speechSynthesis.getVoices(); speechSynthesis.addEventListener('voiceschanged', function () {}); } catch (e) {} }
+document.addEventListener('visibilitychange', function () { if (document.hidden) capiCallar(); });
+function capiBotonOir() { return capiVozHay() ? '<button type="button" class="capi-oir" aria-label="Escuchar a Capi">' + ico('voz') + '<span>Escuchar</span></button>' : ''; }
+// Menú → Este equipo → Voz de Capi
+function abrirCapiVoz() {
+  var hay = capiVozHay(), nav = !capiTTS(), vs = nav ? capiVoces() : [];
+  var cfg = capiVozCfg();
+  ventana('<div class="v-cab">' + ico('voz') + '<h2>Voz de Capi</h2></div><p class="v-intro">Solo en este equipo. Capi te lee sus respuestas cuando tocas <b>Escuchar</b>' +
+    ' y, si quieres, los pasos de las guías.</p>' +
+    (!hay ? '<p class="aviso">Este equipo no tiene voz para Capi. En un celular Android revisa que esté instalado "Servicios de voz de Google" (Ajustes → Idioma → Salida de texto a voz).</p>' :
+    '<label class="check tarjeta-check"><input type="checkbox" id="cvGuia"' + (cfg.guia ? ' checked' : '') + '><span>Leer en voz alta las guías paso a paso<small>Capi dice cada paso mientras te guía.</small></span></label>' +
+    '<h3 class="cv-t">Velocidad</h3><div class="cv-op" id="cvVel">' + Object.keys(CAPI_VOZ_VEL).map(function (k) { return '<button data-v="' + k + '">' + CAPI_VOZ_VEL_TX[k] + '</button>'; }).join('') + '</div>' +
+    (vs.length > 1 ? '<label>Voz<select id="cvVoz">' + vs.map(function (v) { return '<option value="' + esc(v.name) + '">' + esc(v.name.replace(/^(Microsoft|Google)\s+/, '')) + ' (' + esc(v.lang) + ')</option>'; }).join('') + '</select></label>' : '') +
+    '<p class="mut" id="cvNota">Si no escuchas nada, sube el volumen del equipo.</p>') +
+    '<div class="botones">' + (hay ? '<button id="cvProbar">' + ico('voz') + ' Probar la voz</button>' : '') + '<button class="pri" onclick="cerrarVentana()">Listo</button></div>');
+  if (!hay) return;
+  var pintar = function () { var c = capiVozCfg(); $('cvVel').querySelectorAll('button').forEach(function (b) { b.classList.toggle('sel', b.dataset.v === c.vel); }); };
+  $('cvVel').onclick = function (ev) { var b = ev.target.closest('[data-v]'); if (!b) return; capiVozGuardar({ vel: b.dataset.v }); pintar(); };
+  $('cvGuia').onchange = function () { capiVozGuardar({ guia: $('cvGuia').checked }); };
+  if ($('cvVoz')) { $('cvVoz').value = (vs.filter(function (v) { return v.name === cfg.voz; })[0] || vs[0]).name; $('cvVoz').onchange = function () { capiVozGuardar({ voz: $('cvVoz').value }); }; }
+  $('cvProbar').onclick = function () {
+    if (capiHabla) return capiCallar();
+    capiHablar('¡Hola, capitán! Soy Capi. Así sueno cuando te ayudo. Por ejemplo: el total es $12.500 y el vuelto, $7.500.', null, null);
+  };
+  pintar();
+}
 // Capi abre la pantalla, marca dónde tocar (#capiFoco) y explica el paso en una tarjeta (#capiGuia). Avanza solo cuando el paso se cumple
 // (listo: 'click' = tocar lo marcado; función = se revisa cada 300 ms) o con "Siguiente". sel: varios separados por coma = el primero visible.
 // si: el paso se salta si da false. Si lo marcado no aparece en 8 s (se cerró la ventana), la guía se deja. Solo muestra y espera: no toca nada por ti.
@@ -6493,12 +6629,16 @@ function capiGuiaPaso(i) {
   if (i >= g.pasos.length) return capiGuiaFin(false, true);
   capiG.i = i; capiG.falta = 0; capiG.visto = null;
   const p = g.pasos[i], total = g.pasos.length;
-  $('capiGuia').innerHTML = '<button class="x" data-cg="fin" aria-label="Dejar la guía">✕</button><img src="capi/avatar.webp" alt=""><div>' +
+  const vozOn = capiVozHay() && capiVozCfg().guia;
+  $('capiGuia').innerHTML = '<button class="x" data-cg="fin" aria-label="Dejar la guía">✕</button>' +
+    (capiVozHay() ? '<button class="capi-gvoz' + (vozOn ? ' on' : '') + '" data-cg="voz" aria-label="' + (vozOn ? 'Que Capi no lea los pasos' : 'Que Capi lea los pasos') + '" title="Leer los pasos en voz alta">' + ico('voz') + '</button>' : '') + capiCara() + '<div>' +
     '<small class="capi-gpaso">' + esc(g.tit) + ' · paso ' + (i + 1) + ' de ' + total + '</small><p>' + p.tx + '</p><div class="capi-gbot">' +
     (i ? '<button data-cg="ant">Anterior</button>' : '') + '<button class="pri" data-cg="sig">' + (i === total - 1 ? 'Terminar' : 'Siguiente') + '</button></div></div>';
   $('capiGuia').querySelectorAll('[data-cg]').forEach(b => { b.onmousedown = e => e.preventDefault(); b.onclick = () => {
-    const a = b.dataset.cg; if (a === 'fin') capiGuiaFin(); else if (a === 'ant') capiGuiaPaso(capiG.i - 1); else capiGuiaPaso(capiG.i + 1); }; });
+    const a = b.dataset.cg; if (a === 'fin') capiGuiaFin(); else if (a === 'ant') capiGuiaPaso(capiG.i - 1);
+    else if (a === 'voz') { const on = !capiVozCfg().guia; capiVozGuardar({ guia: on }); if (!on) capiCallar(); capiGuiaPaso(capiG.i); } else capiGuiaPaso(capiG.i + 1); }; });
   $('capiGuia').classList.remove('oculto');
+  if (vozOn) capiHablar(p.tx, $('capiGuia')); else capiCallar();
   capiGuiaTick();
 }
 function capiGuiaTick() {
@@ -6530,12 +6670,13 @@ function capiGuiaUbicar(el) {
 }
 function capiGuiaFin(callado, bien, msg) {
   if (!capiG) return;
-  clearInterval(capiG.t); const g = CAPI_GUIAS[capiG.id]; capiG = null;
+  clearInterval(capiG.t); const g = CAPI_GUIAS[capiG.id]; capiG = null; capiCallar();
   $('capiFoco').classList.add('oculto');
   if (callado) return $('capiGuia').classList.add('oculto');
   if (!bien) { $('capiGuia').classList.add('oculto'); if (msg) toast(msg, 5000); return; }
   const c = $('capiGuia');
   c.innerHTML = '<button class="x" data-cg="fin" aria-label="Cerrar">✕</button><img class="capi-gok" src="capi/resuelto.webp" alt=""><div><small class="capi-gpaso">' + esc(g.tit) + '</small><p><b>¡Muy bien, capitán!</b> Terminaste la guía. Cuando quieras otra, pregúntame.</p></div>';
+  if (capiVozHay() && capiVozCfg().guia) capiHablar('¡Muy bien, capitán! Terminaste la guía.', null);
   c.querySelector('[data-cg]').onclick = () => c.classList.add('oculto');
   Object.assign(c.style, { top: '', left: '' }); c.classList.add('fin');
   clearTimeout(capiGuiaFin.t); capiGuiaFin.t = setTimeout(() => { c.classList.add('oculto'); c.classList.remove('fin'); }, 6000);
@@ -6597,6 +6738,7 @@ function capiGuiaContexto(ctx) { const d = CAPI_GUIA_DE[ctx]; if (d) capiGuiaIni
 
 let capiAvisosAct = [], capiDe = '';
 function capiPintar() {
+  capiCargarVivo();
   const dentro = !!usuario && (!$('pInicio').classList.contains('oculto') || !$('pVenta').classList.contains('oculto'));
   const on = dentro && !capiSilencio(), n = on ? capiAvisos().length : 0;
   $('capiBot').classList.toggle('oculto', !on || $('pInicio').classList.contains('oculto') || !$('ventana').classList.contains('oculto'));
@@ -6645,6 +6787,7 @@ function capiAbrir(ctx, arriba) {
   p.querySelectorAll('[data-capi-av]').forEach(b => b.onclick = () => { const x = capiAvisosAct[+b.dataset.capiAv]; capiCerrar(); if (x) x.f(); });
 }
 function capiCerrar(enfoque) {
+  if (capiHabla && !capiG) capiCallar();
   if (!$('capiPanel').classList.contains('oculto')) { $('capiPanel').classList.add('oculto'); $('capiPanel').innerHTML = ''; if (enfoque && capiDe === 'venta') enfocar(); }
 }
 const capiAbierto = () => !$('capiPanel').classList.contains('oculto');
@@ -6685,7 +6828,7 @@ $('hMenu').onclick = () => {
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mPromos', 'etiqueta', 'Promociones', promosAct().length ? promosAct().length + (promosAct().length === 1 ? ' activa' : ' activas') : '3 por $5.000, lleva 3 paga 2…', 't-verde') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
       (esDemo() ? '' : it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris')) + it('mGuia', 'check', 'Primeros pasos', 'Lo necesario para empezar', 't-verde') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
-    it('mTema', TEMA_ICO[temaAct()], 'Tema', TEMAS[temaAct()], 't-gris') + it('mBuscarAct', 'actualizar', 'Buscar actualizaciones', 'Versión ' + VERSION, 't-azul') + it('mLetra', 'letra', 'Tamaño de letra', LETRAS[letraAct()], 't-gris') + it('mCapi', 'usuario', 'Capi', capiSilencio() ? 'Silenciado · tócalo para activarlo' : 'Tu ayudante · tócalo para silenciarlo', 't-azul') + it('mUsuario', 'usuario', 'Cambiar usuario', '', 't-gris') + '</div>' +
+    it('mTema', TEMA_ICO[temaAct()], 'Tema', TEMAS[temaAct()], 't-gris') + it('mBuscarAct', 'actualizar', 'Buscar actualizaciones', 'Versión ' + VERSION, 't-azul') + it('mLetra', 'letra', 'Tamaño de letra', LETRAS[letraAct()], 't-gris') + it('mCapi', 'usuario', 'Capi', capiSilencio() ? 'Silenciado · tócalo para activarlo' : 'Tu ayudante · tócalo para silenciarlo', 't-azul') + it('mCapiVoz', 'voz', 'Voz de Capi', capiVozHay() ? (capiVozCfg().guia ? 'Lee las guías' : 'Al tocar Escuchar') : 'Sin voz en este equipo', 't-azul') + it('mUsuario', 'usuario', 'Cambiar usuario', '', 't-gris') + '</div>' +
     (esDemo() ? '<div class="titulo">Demostración</div><div class="menu-lista">' + it('mSalir', 'salir', 'Salir de la demostración', 'Te ' + (demoQuedan() === 1 ? 'queda 1 día' : 'quedan ' + demoQuedan() + ' días') + ' en este equipo', 't-rojo peligro') + '</div>'
      : adm ? '<div class="titulo">Cuenta</div><div class="menu-lista">' + it('mTodos', 'escudo', 'Cerrar sesión en todos los equipos', '', 't-rojo peligro') +
       it('mSalir', 'salir', 'Cerrar sesión de la cuenta', 'Solo en este equipo', 't-rojo peligro') + '</div>' : '') +
@@ -6714,6 +6857,7 @@ $('hMenu').onclick = () => {
   if ($('mSii')) $('mSii').onclick = abrirSii;
   $('mActualizar').onclick = () => { cerrarVentana(); toast('Actualizando…'); cargarDatos(true).then(() => toast('Productos al día')).catch(e => toast(e.message)); };
   $('mLetra').onclick = () => abrirLetra();
+  $('mCapiVoz').onclick = () => abrirCapiVoz();
   $('mCapi').onclick = () => { capiSilenciar(!capiSilencio()); toast(capiSilencio() ? 'Capi silenciado. Lo vuelves a activar aquí mismo.' : '¡Capi está de vuelta!'); $('hMenu').onclick(); };
   $('mTema').onclick = () => abrirTema();
   $('mBuscarAct').onclick = () => buscarActualizaciones();

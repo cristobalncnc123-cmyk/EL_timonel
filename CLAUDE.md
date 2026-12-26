@@ -643,4 +643,16 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   Caja `capiVentasCuando` (solo admin: `pos_informe` todas las cajas + `pos_resumen` del anterior; total, promedio por día, medios, mejor día, lo más vendido) o `capiMasVendidosCuando`
   ("lo más vendido en noviembre"); al vendedor: "lo revisa un administrador". Guías `capiGuiasCuando` (`fecha=gte./lte.`, sin anuladas, vendedor las suyas; por tipo, clientes con más, comparación).
   Hoy sigue con `capiVentasHoy` / `capiGuiasHoy`. Pruebas: `pruebaCapiFechas` (tests/pos foto capi-15-fechas; tests/guias foto capi-4-fechas).
+- Capi habla y se mueve (Caja 1.60, pedido del usuario, 2026-12-26: "solo en una y probar cómo queda" antes de Guías e Inventario). Capi animado: `python3 herramientas/capi.py`
+  (o `SOLO=vivo` para solo este) arma `vivo()` (AVATAR con ojos abiertos `.cv-oa` / cerrados `.cv-oc` y bocas `.cv-bs` sonrisa, `.cv-bo`, `.cv-bg`; CSS propio: parpadea cada 4,6 s y con la
+  clase `hablando` en un padre mueve la boca; nada con `prefers-reduced-motion`) y lo guarda en marca/capi/vivo.svg y DENTRO de las apps de `APPS_VIVO` (entre `<!--capi-vivo-->` y
+  `<!--/capi-vivo-->` como `<template id="capiVivo">`; no editarlo a mano). `capiCargarVivo()` (en `capiPintar`) cambia la imagen de `#capiBot`/`#capiCab`; `capiCara()` da una copia con
+  sus propios id (`cara-vivoN`, `ojo-vivoN`) para las respuestas `.capi-r` y la tarjeta de la guía. `#capiBot` y la respuesta "asoman" (`capiAsoma`).
+  Voz: `capiHablar(html, el, bot)` → `capiTextoVoz` (sin etiquetas, botones ni emojis; "$12.000" → "12.000 pesos", "N°" → "número", "%" → "por ciento", "1 × $500" → "1 de 500 pesos") y habla
+  con el complemento `@capacitor-community/text-to-speech` 6.1.0 en el APK (`capiTTS()`; idioma con `isLanguageSupported`: es-CL, es-US, es-419, es-MX, es-ES; caja.yml declara
+  `<queries>` TTS_SERVICE) o con `speechSynthesis` en el navegador / Windows (`capiVoces()`: español, Chile primero, luego Latinoamérica, España al final; las del equipo antes).
+  `capiCallar()` (cerrar Capi, nueva respuesta, dejar la guía, app oculta). Mientras habla, `.capi-cara.hablando` y el botón `.capi-oir` dice "Callar". Nunca habla solo: botón "Escuchar"
+  en cada respuesta y, si se activa, cada paso de las guías (`capiGuiaPaso`; parlante `[data-cg=voz]` en la tarjeta). Menú → Este equipo `#mCapiVoz` → `abrirCapiVoz` (`#cvGuia`,
+  `#cvVel [data-v]` lenta/normal/rapida, `#cvVoz` si hay varias voces, `#cvProbar`). `pos.capi.v1.voz` = {guia, vel, voz}. Prueba: `pruebaCapiVoz` (voz simulada y complemento simulado;
+  fotos capi-16-voz, capi-17-ajustes, capi-18-guia-voz). La voz real no se puede oír aquí: la prueba el usuario. Para llevarlo a Guías / Inventario: agregar la app a `APPS_VIVO` y copiar el bloque.
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
