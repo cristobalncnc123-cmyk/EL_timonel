@@ -80,9 +80,19 @@ select prueba.falla(format($$select caja_chica_anular('{"id":"c3","us":"ven","pa
 select prueba.ok(jsonb_array_length(caja_chica_datos()->'movs') = 5 and caja_chica_datos()->'movs'->0->>'tipo' in ('carga', 'ajuste', 'pago'),
                  'caja chica: lista cargas, ajustes y pagos');
 
+-- 7b. "Otros" (Caja 1.65): no sale de la caja y exige la nota de dónde salió la plata
+select prueba.falla(format($$select pos_caja_mov('{"id":"o1","motivo":"proveedor","medio":"otro","monto":5000,"proveedor":"Pan","nota":"  ","us":"ven","pase":"%s"}')$$, :'pv'),
+                    'otros: sin nota no se acepta', 'de dónde salió la plata');
+select prueba.falla(format($$select pos_caja_mov('{"id":"o2","motivo":"ingreso","medio":"otro","monto":5000,"nota":"x","us":"ven","pase":"%s"}')$$, :'pv'),
+                    'otros: solo en un pago a proveedor', 'Solo un pago a proveedor');
+select pos_caja_mov(format('{"id":"o3","motivo":"proveedor","medio":"otro","monto":7000,"proveedor":"Pan","nota":"Lo pagó el dueño","us":"ven","pase":"%s"}', :'pv')::jsonb);
+select prueba.ok((pos_caja()->>'en_caja')::numeric = 20000 and (pos_caja()->'abierta'->>'fuera_otro')::numeric = 7000
+                 and exists (select 1 from jsonb_array_elements(pos_caja()->'abierta'->'fuera') x where x->>'medio' = 'otro' and x->>'nota' = 'Lo pagó el dueño'),
+                 'otros: no cambia el efectivo de la caja y sale aparte con su nota');
+
 -- 8. El cierre guarda el cuadre sin los pagos de afuera
 select pos_cerrar(format('{"id":"z1","fondo":0,"contado":20000,"us":"adm","pase":"%s"}', :'pa')::jsonb) as z \gset
-select prueba.ok((select diferencia from pos_cierres where id = 'z1') = 0 and (select count(*) from caja_movs where cierre_id = 'z1') = 5,
+select prueba.ok((select diferencia from pos_cierres where id = 'z1') = 0 and (select count(*) from caja_movs where cierre_id = 'z1') = 6,
                  'cierre: cuadra y los pagos de afuera quedan en ese turno');
 select prueba.falla($$update caja_chica set monto = 1 where id = 'c1'$$, 'caja chica: no se escribe directo', 'permission denied');
 select prueba.falla($$select caja_chica_saldo((select id from negocios limit 1))$$, 'caja chica: el saldo de otro negocio no se pide directo', 'permission denied');

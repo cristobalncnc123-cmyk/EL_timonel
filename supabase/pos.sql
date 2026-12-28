@@ -697,9 +697,11 @@ alter table public.caja_movs add constraint caja_movs_motivo_check check (motivo
 -- Cómo se pagó (Caja 1.64, pedido del usuario, 2026-12-28): 'caja' = efectivo de esta caja (cuenta en el cuadre), 'chica' = de la caja chica
 -- (descuenta su saldo, ver caja_chica) o 'transferencia'. Solo un pago a proveedor puede no salir de la caja. 'chica' como motivo = efectivo
 -- de esta caja que se pasó a la caja chica (lo escribe solo caja_chica_mov).
+-- Caja 1.65 (pedido del usuario: "en vez de caja chica coloquemos otros y exigir una nota para saber de dónde salió la plata"): 'otro' = no salió
+-- de la caja (con nota obligatoria). La app ya no ofrece 'chica'; se sigue aceptando para equipos con la Caja 1.64.
 alter table public.caja_movs add column if not exists medio text not null default 'caja';
 alter table public.caja_movs drop constraint if exists caja_movs_medio_check;
-alter table public.caja_movs add constraint caja_movs_medio_check check (medio in ('caja', 'chica', 'transferencia') and (medio = 'caja' or motivo = 'proveedor'));
+alter table public.caja_movs add constraint caja_movs_medio_check check (medio in ('caja', 'chica', 'transferencia', 'otro') and (medio = 'caja' or motivo = 'proveedor'));
 create index if not exists caja_movs_abiertos on public.caja_movs (negocio_id, caja) where cierre_id is null;
 create index if not exists caja_movs_cierre   on public.caja_movs (cierre_id);
 alter table public.caja_movs enable row level security;
@@ -802,7 +804,7 @@ language sql stable security definer set search_path = public as $$
      where negocio_id = p_neg and not anulado and cierre_id is not distinct from p_cierre and (p_cierre is not null or caja = p_caja)
   ),
   m as (select * from t where medio = 'caja'),    -- los que movieron el efectivo de la caja
-  f as (select * from t where medio <> 'caja'),   -- pagos a proveedores con caja chica o transferencia: solo se informan
+  f as (select * from t where medio <> 'caja'),   -- pagos a proveedores por transferencia u otros (o caja chica): solo se informan
   dev as (  -- anuladas en esta caja, pero vendidas en un turno ya cerrado
     select * from public.ventas
      where negocio_id = p_neg and estado = 'anulada' and cierre_id is not null
@@ -840,6 +842,7 @@ language sql stable security definer set search_path = public as $$
     'a_chica',       (select coalesce(sum(monto), 0) from m where motivo = 'chica'),
     'fuera_chica',   (select coalesce(sum(monto), 0) from f where medio = 'chica'),
     'fuera_transf',  (select coalesce(sum(monto), 0) from f where medio = 'transferencia'),
+    'fuera_otro',    (select coalesce(sum(monto), 0) from f where medio = 'otro'),
     'fuera',         coalesce((select jsonb_agg(jsonb_build_object('id', id, 'tipo', tipo, 'motivo', motivo, 'medio', medio, 'monto', monto,
                                  'proveedor', proveedor, 'nota', nota, 'us_nom', us_nom, 't', t) order by t)
                                  from f), '[]'::jsonb),
@@ -1221,11 +1224,14 @@ begin
   if v_motivo = 'proveedor' and v_prov is null then
     raise exception 'Indica a qué proveedor se le pagó.' using errcode = '22023';
   end if;
-  if v_medio not in ('caja', 'chica', 'transferencia') then
+  if v_medio not in ('caja', 'chica', 'transferencia', 'otro') then
     raise exception 'Medio de pago no válido.' using errcode = '22023';
   end if;
   if v_medio <> 'caja' and v_motivo <> 'proveedor' then
-    raise exception 'Solo un pago a proveedor se puede hacer con caja chica o transferencia.' using errcode = '22023';
+    raise exception 'Solo un pago a proveedor se puede hacer por transferencia u otros.' using errcode = '22023';
+  end if;
+  if v_medio = 'otro' and nullif(trim(p->>'nota'), '') is null then
+    raise exception 'Con «Otros», escribe en la nota de dónde salió la plata.' using errcode = '22023';
   end if;
   if v_motivo = 'retiro' then
     -- Igual que la autorización de descuentos: pase del admin (comprobado en el servidor) o, en modo

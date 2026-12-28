@@ -321,14 +321,13 @@ begin
       values (gen_random_uuid()::text, p_neg, 'principal', 'egreso', 'proveedor', 18000 + floor(random() * 6)::int * 1000, 'Panadería San José',
               'Pan del día', v_us[2], v_usn[2], v_dia0 + interval '30 minutes', v_ms);
     end if;
-    -- caja chica y transferencias (Caja 1.64): se carga hace 20 días; algunos pagos salen de ella o por transferencia (no de la caja)
-    if to_regclass('public.caja_chica') is not null and (d in (20, 12, 6, 1, 0) or d % 7 = 2) then
+    -- transferencias y "otros" (Caja 1.64-1.65): algunos pagos a proveedores no salen de la caja; "otros" lleva de dónde salió la plata
+    if d in (12, 6, 1, 0) or d % 7 = 2 then
       execute $q$
-        insert into public.caja_chica (id, negocio_id, tipo, monto, nota, us, us_nom, t, srv)
-        select 'demo-cc1-' || left(md5($1), 8), $1, 'carga', 150000, 'Fondo para pagos chicos', $2, $3, $4 + interval '1 hour', $5 where $6 = 20;
         insert into public.caja_movs (id, negocio_id, caja, tipo, motivo, medio, monto, proveedor, nota, us, us_nom, t, srv)
-        select gen_random_uuid()::text, $1, 'principal', 'egreso', 'proveedor', 'chica', case when $6 = 0 then 18000 else 32000 end,
-               case when $6 = 0 then 'Panadería San José' else 'Mayorista Central' end, 'Pagado con caja chica', $7, $8, $4 + interval '2 hours', $5
+        select gen_random_uuid()::text, $1, 'principal', 'egreso', 'proveedor', 'otro', case when $6 = 0 then 18000 else 32000 end,
+               case when $6 = 0 then 'Panadería San José' else 'Mayorista Central' end,
+               case when $6 = 0 then 'Lo pagó el dueño de su bolsillo' else 'Plata del sobre de la oficina' end, $7, $8, $4 + interval '2 hours', $5
          where $6 in (12, 6, 1, 0);
         insert into public.caja_movs (id, negocio_id, caja, tipo, motivo, medio, monto, proveedor, nota, us, us_nom, t, srv)
         select gen_random_uuid()::text, $1, 'principal', 'egreso', 'proveedor', 'transferencia', 64000, 'Lácteos del Sur', 'Transferencia', $2, $3,

@@ -349,6 +349,7 @@ async function conectar(page, S) {
       retiros: l.filter(m => m.motivo === 'retiro').reduce((a, m) => a + m.monto, 0), movs: l.map(m => Object.assign({}, m)) });
       if (!S.sinMedio) Object.assign(d, { a_chica: l.filter(m => m.motivo === 'chica').reduce((a, m) => a + m.monto, 0), fuera: f.map(m => Object.assign({}, m)),
         fuera_chica: f.filter(m => m.medio === 'chica').reduce((a, m) => a + m.monto, 0), fuera_transf: f.filter(m => m.medio === 'transferencia').reduce((a, m) => a + m.monto, 0) });
+      if (!S.sinMedio && !S.sinOtro) d.fuera_otro = f.filter(m => m.medio === 'otro').reduce((a, m) => a + m.monto, 0);   // Caja 1.65 (S.sinOtro = base de la 1.64)
       return d; };
     const chicaSaldoS = () => (S.chica || []).filter(x => !x.anulado).reduce((a, x) => a + x.monto, 0) - (S.movs || []).filter(m => !m.anulado && m.medio === 'chica').reduce((a, m) => a + m.monto, 0);
     const enCaja = caja => { const u = S.cierres.filter(c => (c.caja || 'principal') === caja).slice(-1)[0];
@@ -422,7 +423,8 @@ async function conectar(page, S) {
       if (!(p.monto > 0)) return json({ code: '22023', message: 'Indica un monto mayor que cero.' }, 400);
       if (p.motivo === 'proveedor' && !p.proveedor) return json({ code: '22023', message: 'Indica a qué proveedor se le pagó.' }, 400);
       const medio = S.sinMedio ? 'caja' : p.medio || 'caja';
-      if (medio !== 'caja' && p.motivo !== 'proveedor') return json({ code: '22023', message: 'Solo un pago a proveedor se puede hacer con caja chica o transferencia.' }, 400);
+      if (medio !== 'caja' && p.motivo !== 'proveedor') return json({ code: '22023', message: 'Solo un pago a proveedor se puede hacer por transferencia u otros.' }, 400);
+      if (medio === 'otro' && !(p.nota || '').trim()) return json({ code: '22023', message: 'Con «Otros», escribe en la nota de dónde salió la plata.' }, 400);
       if (medio === 'chica' && !p.sin_red && p.monto > chicaSaldoS()) return json({ code: '22023', message: 'No alcanza la caja chica: tiene $' + chicaSaldoS().toLocaleString('es-CL') + '.' }, 400);
       if (p.motivo !== 'ingreso' && medio === 'caja' && !p.sin_red) {
         const hay = enCaja(p.caja || 'principal');
@@ -3818,12 +3820,13 @@ async function pruebaPagosProveedores(browser) {
   await ctx2.close();
 }
 // Caja 1.63 (pedido del usuario: "hay pedidos que se hacen hoy pero llegan los jueves"): el tope sale el día en que LLEGA el pedido
-// Cómo se pagó a un proveedor y caja chica (Caja 1.64, pedido del usuario: "hay veces que se pagará con efectivo de caja chica o con transferencias")
-async function pruebaCajaChica(browser) {
+// Cómo se pagó a un proveedor (Caja 1.64-1.65, pedido del usuario: "en vez de caja chica coloquemos otros y exigir una nota para saber de dónde salió la plata")
+async function pruebaMedioOtros(browser) {
   const S = nuevoServidor();
   S.movs = [{ id: 'i1', caja: 'principal', tipo: 'ingreso', motivo: 'ingreso', medio: 'caja', monto: 20000, nota: 'Sencillo', us: 'adm1', us_nom: 'Cristobal', t: new Date().toISOString(), anulado: false }];
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }), page = await ctx.newPage(), errores = [];
   page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('pos.chica.v1', JSON.stringify({ saldo: 1, movs: [], t: 1 })));
   await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
   const entrar = async (nom, pinx) => {
     await page.click('#pinUsuarios button:has-text("' + nom + '")'); for (const d of pinx) await page.click('#pinTeclas button[data-k="' + d + '"]');
@@ -3831,98 +3834,81 @@ async function pruebaCajaChica(browser) {
   };
   const cambiar = async (nom, pinx) => { await page.evaluate(() => cerrarVentana()).catch(() => {}); await page.click('#iUsuario'); await page.waitForSelector('#pinUsuarios button'); await entrar(nom, pinx); };
   const cerrada = () => page.waitForSelector('#ventana.oculto', { state: 'attached' });
-  await entrar('Cristobal', '1234');
-  // 1. El administrador carga la caja chica
-  await page.evaluate(() => abrirPagos('chica')); await page.waitForSelector('#ccSaldo');
-  ok((await texto(page, '#pgTab')).includes('Caja chica') && (await texto(page, '#ccSaldo')).includes('$0'), 'caja chica: pestaña propia en Pagos a proveedores, parte en $0');
-  await page.click('#ccCargar'); await page.fill('#ccMonto', '50000'); await page.fill('#ccNota', 'Fondo de la semana'); await page.click('#ccOk');
-  await page.waitForFunction(() => /50\.000/.test(document.getElementById('ccSaldo').textContent));
-  ok(S.chica.length === 1 && S.chica[0].monto === 50000 && !S.chica[0].caja && S.chicaRecibidos[0].pase, 'caja chica: carga de afuera con el pase del administrador');
-  await page.click('#ccCargar'); await page.fill('#ccMonto', '5000'); await page.check('#ccDeCaja'); await page.click('#ccOk');
-  await page.waitForFunction(() => /55\.000/.test(document.getElementById('ccSaldo').textContent));
-  ok(S.movs.some(m => m.id.startsWith('cc:') && m.motivo === 'chica' && m.monto === 5000 && m.caja === 'principal'), 'caja chica: una carga sacada de la caja es un egreso de la caja');
-  ok((await texto(page, '#ccLista')).includes('Fondo de la semana') && (await texto(page, '#ccLista')).includes('Caja 1'), 'caja chica: lista sus cargas con nota y de qué caja salió');
-  await foto(page, 'chica-1-pestana');
-  // 2. El encargado paga con caja chica
-  await cambiar('Ana', '5555');
+  await entrar('Ana', '5555');
+  ok(await page.evaluate(() => localStorage.getItem('pos.chica.v1') === null), 'otros: se borra lo guardado de la caja chica de la Caja 1.64');
+  // 1. Las opciones
   await page.click('#iEgreso'); await page.waitForSelector('#mvMedioZ:not(.oculto)');
-  ok((await texto(page, '#mvMedio')).includes('Efectivo de la caja') && (await texto(page, '#mvMedio')).includes('Transferencia') && await page.isVisible('#mvMedio [data-md="caja"].sel'),
-     'egreso: "¿Cómo se pagó?" con efectivo de la caja (por defecto), caja chica o transferencia');
-  await page.waitForFunction(() => /Efectivo en la caja/.test(document.getElementById('mvHay').textContent));
-  ok((await texto(page, '#mvHay')).includes('$15.000'), 'egreso: la caja tiene $15.000 (20.000 − 5.000 que pasaron a la caja chica)');
-  await page.fill('#mvProv', 'Panadería San José'); await page.click('#mvMedio [data-md="chica"]');
-  await page.waitForFunction(() => /55\.000/.test(document.getElementById('mvChica').textContent));
-  ok(!(await page.isVisible('#mvHay')), 'egreso con caja chica: no muestra el efectivo de la caja, muestra lo que tiene la caja chica');
+  const op = await texto(page, '#mvMedio');
+  ok(op.includes('Efectivo de la caja') && op.includes('Transferencia') && op.includes('Otros') && !op.includes('Caja chica') && await page.isVisible('#mvMedio [data-md="caja"].sel'),
+     'egreso: "¿Cómo se pagó?" con efectivo de la caja (por defecto), transferencia u otros; ya no caja chica');
+  ok((await texto(page, '#mvNotaL')).includes('opcional'), 'egreso: con efectivo de la caja la nota es opcional');
+  // 2. Otros: la nota es obligatoria
+  await page.fill('#mvProv', 'Panadería San José'); await page.click('#mvMedio [data-md="otro"]');
+  ok((await texto(page, '#mvNotaL')).includes('obligatorio') && await page.evaluate(() => document.activeElement.id === 'mvNota'), 'otros: la nota pasa a obligatoria y queda lista para escribir');
   await page.fill('#mvMonto', '60000');
-  ok((await texto(page, '#mvChica')).includes('No alcanza'), 'egreso con caja chica: avisa si no alcanza');
+  ok(!(await page.isVisible('#mvHay')) && (await texto(page, '#mvMedioAv')).includes('de dónde salió la plata'), 'otros: no muestra el efectivo de la caja y pide decir de dónde salió la plata');
   const n0 = S.movLlamadas || 0; await page.click('#mvOk');
-  ok((await texto(page, '#mvAv')).includes('No alcanza la caja chica') && (S.movLlamadas || 0) === n0, 'egreso con caja chica: no deja pagar más de lo que tiene');
-  await page.fill('#mvMonto', '12000'); await page.fill('#mvNota', 'Pan de la semana'); await foto(page, 'chica-2-egreso'); await page.click('#mvOk'); await cerrada();
-  const pc = S.movs.find(m => m.medio === 'chica');
-  ok(pc && pc.monto === 12000 && pc.proveedor === 'Panadería San José' && pc.us === 'emp1', 'egreso con caja chica: lo registra cualquiera del turno con el medio');
-  ok((await page.evaluate(() => document.getElementById('toast').textContent)).includes('(caja chica)'), 'egreso con caja chica: el aviso dice cómo se pagó');
-  // 3. Transferencia: puede ser más que el efectivo de la caja
+  ok((await texto(page, '#mvAv')).includes('de dónde salió la plata') && (S.movLlamadas || 0) === n0, 'otros: sin nota no se registra');
+  await page.fill('#mvNota', '   '); await page.click('#mvOk');
+  ok((S.movLlamadas || 0) === n0, 'otros: una nota con solo espacios tampoco');
+  await page.fill('#mvNota', 'Lo pagó el dueño de su bolsillo');
+  ok(!(await texto(page, '#mvAv')), 'otros: al escribir la nota se va el aviso'); await foto(page, 'otros-1-egreso'); await page.click('#mvOk'); await cerrada();
+  const po = S.movs.find(m => m.medio === 'otro');
+  ok(po && po.monto === 60000 && po.nota === 'Lo pagó el dueño de su bolsillo' && po.us === 'emp1', 'otros: se registra con su nota aunque sea más que el efectivo de la caja');
+  ok((await page.evaluate(() => document.getElementById('toast').textContent)).includes('(otros)'), 'otros: el aviso dice cómo se pagó');
+  // 3. Transferencia: la nota sigue opcional
   await page.click('#iEgreso'); await page.waitForSelector('#mvMedioZ:not(.oculto)');
-  await page.fill('#mvProv', 'Lácteos del Sur'); await page.click('#mvMedio [data-md="transferencia"]'); await page.fill('#mvMonto', '80000');
-  ok((await texto(page, '#mvChica')).includes('No sale efectivo'), 'egreso por transferencia: explica que no sale efectivo de la caja');
+  await page.fill('#mvProv', 'Lácteos del Sur'); await page.click('#mvMedio [data-md="otro"]'); await page.click('#mvMedio [data-md="transferencia"]'); await page.fill('#mvMonto', '80000');
+  ok((await texto(page, '#mvMedioAv')).includes('No sale efectivo') && (await texto(page, '#mvNotaL')).includes('opcional'), 'transferencia: explica que no sale efectivo y la nota es opcional');
   await page.click('#mvOk'); await cerrada();
-  ok(S.movs.some(m => m.medio === 'transferencia' && m.monto === 80000), 'egreso por transferencia: se registra aunque sea más que el efectivo de la caja');
-  ok(await page.evaluate(() => efectivoEnCaja()) === 15000, 'caja: los pagos con caja chica o transferencia no cambian el efectivo ($15.000)');
-  ok(await page.evaluate(async () => { movCola.push({ p: { caja: cajaAct().id, tipo: 'egreso', motivo: 'proveedor', medio: 'transferencia', monto: 1000 } }); const n = await efectivoEnCaja(); movCola.pop(); return n; }) === 15000,
-     'caja: una transferencia en cola (sin internet) tampoco resta del efectivo');
-  // 4. Efectivo de la caja sigue igual que antes
+  ok(S.movs.some(m => m.medio === 'transferencia' && m.monto === 80000), 'transferencia: se registra sin nota');
+  ok(await page.evaluate(() => efectivoEnCaja()) === 20000, 'caja: los pagos por transferencia u otros no cambian el efectivo ($20.000)');
+  ok(await page.evaluate(async () => { movCola.push({ p: { caja: cajaAct().id, tipo: 'egreso', motivo: 'proveedor', medio: 'otro', monto: 1000, nota: 'x' } }); const n = await efectivoEnCaja(); movCola.pop(); return n; }) === 20000,
+     'caja: un pago con otros en cola (sin internet) tampoco resta del efectivo');
+  // 4. Efectivo de la caja sigue igual
   await page.click('#iEgreso'); await page.waitForSelector('#mvMedioZ:not(.oculto)');
-  await page.fill('#mvProv', 'Mayorista Central'); await page.fill('#mvMonto', '16000');
+  await page.fill('#mvProv', 'Mayorista Central'); await page.fill('#mvMonto', '21000');
   await page.waitForFunction(() => /No alcanza/.test(document.getElementById('mvHay').textContent));
   ok(true, 'egreso con efectivo de la caja: sigue sin dejar sacar más de lo que hay');
   await page.evaluate(() => cerrarVentana());
-  const cc = await page.evaluate(async () => (await capiResponder('cuanto hay en la caja chica')).html);
-  ok(cc.includes('caja chica') && cc.includes('$43.000'), 'Capi dice cuánto tiene la caja chica ($43.000)');
-  // 5. Cierre: van aparte y no cambian el cuadre
+  // 5. Cierre: aparte, con la nota, sin cambiar el cuadre
   await cambiar('Cristobal', '1234');
   await page.evaluate(() => abrirCierre()); await page.waitForSelector('#kFuera');
   const kf = await texto(page, '#kFuera');
-  ok(kf.includes('Panadería San José') && kf.includes('Caja chica') && kf.includes('$12.000') && kf.includes('Lácteos del Sur') && kf.includes('Transferencia'),
-     'cierre: los pagos con caja chica y transferencia salen aparte ("Pagos que no salieron de la caja")');
-  ok(!(await texto(page, '.lista-movs:not(#kFuera)')).includes('Lácteos'), 'cierre: no salen en los ingresos y egresos de efectivo');
-  await page.fill('#kCont', '15000');
-  ok((await texto(page, '#kCuadre')).includes('Cuadra'), 'cierre: con $15.000 contados cuadra (sin restar los pagos de afuera)');
-  await foto(page, 'chica-3-cierre');
-  const F = await page.evaluate(() => { const c = { numero: 7, total: 0, ventas: 0, fondo: 0, efectivo: 0, ingresos: 20000, egresos: 5000, esperado: 15000, contado: 15000, diferencia: 0, deja: 15000,
-    detalle: { a_chica: 5000, fuera_chica: 12000, fuera_transf: 80000, fuera: [{ t: new Date().toISOString(), motivo: 'proveedor', medio: 'chica', monto: 12000, proveedor: 'Panadería San José' }] } };
+  ok(kf.includes('Panadería San José') && kf.includes('Otros') && kf.includes('Lo pagó el dueño') && kf.includes('$60.000') && kf.includes('Transferencia'),
+     'cierre: los pagos por otros (con su nota) y transferencia salen aparte');
+  await page.fill('#kCont', '20000');
+  ok((await texto(page, '#kCuadre')).includes('Cuadra'), 'cierre: con $20.000 contados cuadra (sin restar los pagos de afuera)');
+  await foto(page, 'otros-2-cierre');
+  const F = await page.evaluate(() => { const c = { numero: 7, total: 0, ventas: 0, fondo: 0, efectivo: 0, ingresos: 20000, egresos: 0, esperado: 20000, contado: 20000, diferencia: 0, deja: 20000,
+    detalle: { fuera_otro: 60000, fuera_transf: 80000, fuera: [{ t: new Date().toISOString(), motivo: 'proveedor', medio: 'otro', monto: 60000, proveedor: 'Panadería San José', nota: 'Lo pagó el dueño' }] } };
     return { f: cierreFilas(c).map(x => [x.s, x.a, x.b].join(' ')).join('\n'), w: resumenCierreTxt(c) }; });
-  ok(F.f.includes('PAGOS SIN EFECTIVO DE LA CAJA') && F.f.includes('Total transferencias $80.000') && F.f.includes('- A la caja chica'), 'cierre: el comprobante lista los pagos de afuera y lo que pasó a la caja chica');
-  ok(F.w.includes('sin efectivo de la caja') && F.w.includes('caja chica $12.000') && F.w.includes('transferencia $80.000'), 'cierre: el resumen por WhatsApp también');
+  ok(F.f.includes('PAGOS SIN EFECTIVO DE LA CAJA') && F.f.includes('Total otros $60.000') && F.f.includes('Otros): Lo pagó el dueño'), 'cierre: el comprobante lista los otros con su nota');
+  ok(F.w.includes('otros $60.000') && F.w.includes('transferencia $80.000'), 'cierre: el resumen por WhatsApp también');
+  const fv = await page.evaluate(() => cierreFilas({ numero: 1, total: 0, detalle: { fuera_chica: 5000, fuera: [{ t: 1, medio: 'chica', monto: 5000, proveedor: 'X' }] } }).map(x => [x.s, x.a, x.b].join(' ')).join('\n'));
+  ok(fv.includes('Caja chica') && fv.includes('Total caja chica $5.000'),
+     'cierre: un pago antiguo con caja chica (Caja 1.64) se sigue mostrando');
   await page.evaluate(() => cerrarVentana());
-  // 6. Anular cargas
-  await page.evaluate(() => abrirPagos('chica')); await page.waitForSelector('#ccLista');
-  ok(!(await page.isVisible('#ccLista [data-ccan="' + pc.id + '"]')), 'caja chica: los pagos no se anulan desde aquí (se anulan en el cierre)');
-  await page.click('[data-ccan="' + S.chica[0].id + '"]'); await page.click('#cfSi');
-  await page.waitForFunction(() => /quedaría con menos/.test(document.getElementById('toast').textContent));
-  ok(!S.chica[0].anulado, 'caja chica: no se anula una carga que ya se usó');
-  await page.click('[data-ccan="' + S.chica[1].id + '"]'); await page.click('#cfSi');
-  await page.waitForFunction(() => /38\.000/.test((document.getElementById('ccSaldo') || {}).textContent || ''));
-  ok(S.chica[1].anulado && S.movs.find(m => m.id === 'cc:' + S.chica[1].id).anulado, 'caja chica: anular una carga sacada de la caja devuelve el efectivo a la caja');
-  // 7. Contar y cuadrar
-  await page.click('#ccContar'); await page.fill('#ccContado', '37500'); await page.click('#ccOk');
-  await page.waitForFunction(() => /37\.500/.test(document.getElementById('ccSaldo').textContent));
-  ok(S.chica.slice(-1)[0].tipo === 'ajuste' && S.chica.slice(-1)[0].monto === -500, 'caja chica: contar guarda la diferencia como ajuste');
-  ok(!errores.length, 'caja chica: sin errores en la página ' + errores.join(' | '));
+  // 6. Ya no hay pestaña Caja chica
+  await page.evaluate(() => abrirPagos('chica')); await page.waitForSelector('#pgTab');
+  ok(!(await texto(page, '#pgTab')).includes('Caja chica') && await page.isVisible('#pgTab [data-t="facturas"].sel'), 'pagos: ya no hay pestaña Caja chica (abre Facturas)');
+  ok(!(await page.evaluate(async () => (await capiResponder('para que sirve la caja chica')).html)).includes('Cargar'), 'Capi: ya no explica la caja chica');
+  ok(!errores.length, 'otros: sin errores en la página ' + errores.join(' | '));
   await ctx.close();
-  // 8. Base sin la columna medio (antes de la migración): todo como antes
-  const S2 = nuevoServidor(); S2.sinMedio = true; S2.movs = [{ id: 'i1', caja: 'principal', tipo: 'ingreso', motivo: 'ingreso', monto: 20000, us: 'adm1', us_nom: 'Cristobal', t: new Date().toISOString(), anulado: false }];
-  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } }), p2 = await ctx2.newPage(), err2 = [];
-  p2.on('pageerror', e => err2.push(e.message));
-  await conectar(p2, S2); await p2.goto(URL_APP); await ingresar(p2);
-  await p2.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await p2.click('#pinTeclas button[data-k="' + d + '"]'); await p2.click('#pinOk'); await p2.waitForSelector('#pInicio:not(.oculto)');
-  await p2.click('#iEgreso'); await p2.waitForFunction(() => /Efectivo en la caja/.test(document.getElementById('mvHay').textContent));
-  ok(!(await p2.isVisible('#mvMedio')), 'base sin actualizar: el egreso no ofrece caja chica ni transferencia');
-  await p2.fill('#mvProv', 'Distribuidora Norte'); await p2.fill('#mvMonto', '1000'); await p2.click('#mvOk'); await p2.waitForSelector('#ventana.oculto', { state: 'attached' });
-  ok(!('medio' in S2.movsRecibidos[0]), 'base sin actualizar: el pago no envía el medio');
-  await p2.evaluate(() => abrirPagos('chica')); await p2.waitForFunction(() => /Falta preparar la base/.test(document.getElementById('pgCuerpo').textContent));
-  ok(true, 'base sin actualizar: la pestaña Caja chica dice que falta preparar la base');
-  ok(!err2.length, 'base sin actualizar: sin errores ' + err2.join(' | '));
-  await ctx2.close();
+  // 7. Base sin actualizar (sin medio o de la Caja 1.64 sin 'otro'): no ofrece el medio
+  for (const k of ['sinMedio', 'sinOtro']) {
+    const S2 = nuevoServidor(); S2[k] = true; S2.movs = [{ id: 'i1', caja: 'principal', tipo: 'ingreso', motivo: 'ingreso', monto: 20000, us: 'adm1', us_nom: 'Cristobal', t: new Date().toISOString(), anulado: false }];
+    const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } }), p2 = await ctx2.newPage(), err2 = [];
+    p2.on('pageerror', e => err2.push(e.message));
+    await conectar(p2, S2); await p2.goto(URL_APP); await ingresar(p2);
+    await p2.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await p2.click('#pinTeclas button[data-k="' + d + '"]'); await p2.click('#pinOk'); await p2.waitForSelector('#pInicio:not(.oculto)');
+    await p2.click('#iEgreso'); await p2.waitForFunction(() => /Efectivo en la caja/.test(document.getElementById('mvHay').textContent));
+    ok(!(await p2.isVisible('#mvMedio')), 'base sin actualizar (' + k + '): el egreso no ofrece cómo se pagó');
+    await p2.fill('#mvProv', 'Distribuidora Norte'); await p2.fill('#mvMonto', '1000'); await p2.click('#mvOk'); await p2.waitForSelector('#ventana.oculto', { state: 'attached' });
+    ok(!('medio' in S2.movsRecibidos[0]), 'base sin actualizar (' + k + '): el pago no envía el medio');
+    ok(!err2.length, 'base sin actualizar (' + k + '): sin errores ' + err2.join(' | '));
+    await ctx2.close();
+  }
 }
 async function pruebaDiasLlegada(browser) {
   const hoy = new Date().getDay(), man = (hoy + 1) % 7, otro = (hoy + 3) % 7;
@@ -5279,7 +5265,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser); await pruebaPagosProveedores(browser); await pruebaDiasLlegada(browser); await pruebaCajaChica(browser);
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser); await pruebaPagosProveedores(browser); await pruebaDiasLlegada(browser); await pruebaMedioOtros(browser);
     await pruebaCapiExplica(browser);
     await pruebaCapiAprende(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }

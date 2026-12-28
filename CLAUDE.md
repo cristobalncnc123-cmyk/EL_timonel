@@ -374,6 +374,12 @@ efectivo"); `p.medio` solo si no es caja y `movMedio`; con otro medio no abre el
 `#ccSaldo`, `#ccCargar`/`#ccContar` → `#ccForm` (`#ccMonto`, `#ccDeCaja`, `#ccContado`, `#ccNota`, `#ccOk`), `#ccLista [data-ccan]`). Capi: tema `capiCajaChica`, `CAPI_FUNCIONES` "Caja chica". Respaldo:
 hoja Caja chica. Ejemplo en `demo_cargar` (carga hace 20 días, pagos con caja chica y transferencias). Pruebas: `pruebaCajaChica` (fotos chica-1…3; `S.sinMedio` = base antigua) y tests/sql
 escenario "caja_chica" (tests/sql/cajachica.sql).
+«Otros» en vez de caja chica (Caja 1.65, pedido del usuario, 2026-12-28: "en vez de caja chica coloquemos otros y exigir una nota para saber de dónde salió la plata"): medios
+`MOV_MEDIOS` caja | transferencia | otro (`MOV_MEDIO_TXT` además 'chica' para los pagos antiguos, `MOV_MEDIO_ICO`). Con 'otro' la nota es obligatoria (`#mvNotaL` "¿De dónde salió la plata?
+(obligatorio)", foco en `#mvNota`, `#mvMedioAv`; `pos_caja_mov` la exige también: "Con «Otros», escribe en la nota…"). `pos_caja_datos` da `fuera_otro`; `notarMedio` ofrece el medio solo si
+la base lo trae (una base de la 1.64 no lo ofrece). Cierre: "Total otros" y la nota en el comprobante; resumen por WhatsApp "otros $X". Sin pestaña Caja chica, ni `pintarChica`, `cargarChica`,
+`capiCajaChica`, hoja del respaldo; se borra `pos.chica.v1`. La tabla `caja_chica` y sus funciones quedan en la base sin uso (una Caja 1.64 puede seguir mandando 'chica'); `demo_cargar` ya no
+la llena (pagos con «otros» y su nota). Prueba: `pruebaMedioOtros` (fotos otros-1-egreso, otros-2-cierre; `S.sinOtro` = base de la 1.64) y tests/sql cajachica.sql sección 7b.
 Productos (1.23): lista `abrirProductos` en ventana ancha (`.lista-ventas.lp`: inicial, nombre + pastilla "Exento de IVA", código · marca · familia,
 stock `.lp-s` solo con inventario, precio); "＋ Nuevo producto" (`#gpNuevo`) arriba junto al título. Editor `editarProducto` (`ancha ed-v`) en
 secciones `.ed-sec` (Producto; Orden y tributación; Otros códigos), cámara con ícono (`.ib-cam`), exento como tarjeta (`label.tarjeta-check`).
