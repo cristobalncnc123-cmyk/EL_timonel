@@ -184,7 +184,21 @@ async function conectar(page, S) {
     if (ruta === '/rest/v1/pos_botones' && m === 'POST') {
       const i = S.botones.findIndex(b => b.id === cuerpo.id); if (i >= 0) S.botones[i] = cuerpo; else S.botones.push(cuerpo); S.ultimoBoton = cuerpo; return json(null, 201);
     }
-    if (ruta === '/rest/v1/proveedores' && m === 'GET') { if (S.sinProveedores) return json({ message: 'relation "proveedores" does not exist' }, 404); return json((S.proveedores || []).filter(b => !b.del)); }
+    if (ruta === '/rest/v1/proveedores' && m === 'GET') { if (S.sinProveedores) return json({ message: 'relation "proveedores" does not exist' }, 404);
+      if (S.sinPagos && /tope/.test(url.searchParams.get('select') || '')) return json({ message: 'column proveedores.tope does not exist' }, 400);
+      return json((S.proveedores || []).filter(b => !b.del)); }
+    if (ruta === '/rest/v1/proveedores' && m === 'PATCH') {   // como nucleo_sello: gana el u más nuevo
+      const id = (url.searchParams.get('id') || '').replace('eq.', ''), pv = (S.proveedores || []).find(x => x.id === id);
+      if (pv && cuerpo.u > (pv.u || 0)) Object.assign(pv, cuerpo, { srv: Date.now() }); return json(null, 204);
+    }
+    if (/^\/rest\/v1\/prov_(facturas|cheques)$/.test(ruta)) {   // pagos a proveedores (pagos.sql)
+      const k = ruta.endsWith('facturas') ? 'facturas' : 'cheques';
+      if (S.sinPagos) return json({ message: 'relation "' + ruta.slice(9) + '" does not exist' }, 404);
+      S[k] = S[k] || [];
+      if (m === 'GET') return json(S[k].filter(x => !x.del));
+      if (m === 'POST') { const f = Object.assign({}, cuerpo, { srv: Date.now() }), i = S[k].findIndex(x => x.id === f.id);
+        if (i >= 0) { if (!(f.u > (S[k][i].u || 0))) return json([S[k][i]], 201); S[k][i] = f; } else S[k].push(f); return json([f], 201); }
+    }
     if (ruta === '/rest/v1/proveedores' && m === 'POST') {
       S.proveedores = S.proveedores || []; const f = Object.assign({}, cuerpo, { srv: Date.now() }); const i = S.proveedores.findIndex(b => b.id === f.id);
       if (i >= 0) S.proveedores[i] = f; else S.proveedores.push(f); S.ultimoProv = f; return json([f], 201);
@@ -3539,7 +3553,7 @@ async function pruebaCapiAprende(browser) {
   // lo que no sabe: lo anota
   r = await preguntar('cuando llega el camion del gas');
   ok(r.includes('Todavía no sé') && r.includes('La anoté'), 'capi aprende: lo que no sabe lo anota');
-  await preguntar('cuando llega el camion del gas'); await preguntar('se puede pagar con cheque'); await preguntar('quien gano el partido');
+  await preguntar('cuando llega el camion del gas'); await preguntar('se puede pagar con bitcoin'); await preguntar('quien gano el partido');
   const nose = await page.evaluate(() => capiEst().nose);
   ok(nose.length === 3 && nose.find(x => x.q.includes('camion')).n === 2, 'capi aprende: sin repetir, cuenta las veces');
   r = await preguntar('que no sabes');
@@ -3550,8 +3564,8 @@ async function pruebaCapiAprende(browser) {
   await page.evaluate(() => capiAvisoCerrar()); await page.click('#capiBot'); await page.waitForSelector('#capiQ');
   r = await preguntar('¿ke no sabes?');
   const href = await page.getAttribute('#capiResp a[data-capi-nose]', 'href');
-  ok(r.includes('no supe responder') && r.includes('cheque') && r.includes('2 veces'), 'capi aprende: el administrador ve la lista (' + r.slice(0, 60) + ')');
-  ok(href.startsWith('https://wa.me/56932973931?text=') && decodeURIComponent(href).includes('se puede pagar con cheque') && decodeURIComponent(href).includes('Caja 1.'), 'capi aprende: "Mandar por WhatsApp" lleva las preguntas a soporte');
+  ok(r.includes('no supe responder') && r.includes('bitcoin') && r.includes('2 veces'), 'capi aprende: el administrador ve la lista (' + r.slice(0, 60) + ')');
+  ok(href.startsWith('https://wa.me/56932973931?text=') && decodeURIComponent(href).includes('se puede pagar con bitcoin') && decodeURIComponent(href).includes('Caja 1.'), 'capi aprende: "Mandar por WhatsApp" lleva las preguntas a soporte');
   await foto(page, 'capi-14-no-se');
   await page.evaluate(() => { document.querySelector('#capiResp a[data-capi-nose]').removeAttribute('href'); document.querySelector('#capiResp a[data-capi-nose]').click(); });
   ok(await page.evaluate(() => capiNoSeNuevas().length === 0 && !capiAvisos().some(a => a.tx.includes('no supe'))), 'capi aprende: al mandarlas, el aviso se va');
@@ -3663,6 +3677,109 @@ async function pruebaCapiFechas(browser) {
   ok(r.includes('administrador') && (S.informes || []).length === n1, 'capi fechas: al vendedor le dice que eso lo revisa un administrador');
   ok(errores.length === 0, 'capi fechas: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
   await ctx.close();
+}
+async function pruebaPagosProveedores(browser) {
+  const S = nuevoServidor(), D = 86400000, hoy = new Date().getDay();
+  const iso = d => { const x = new Date(Date.now() + d * D); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  S.proveedores = [{ id: 'pv1', nom: 'Distribuidora Norte', tel: '', dias: [hoy], nota: '', tope: 150000, u: 1, del: false },
+                   { id: 'pv2', nom: 'Lácteos del Sur', tel: '', dias: [(hoy + 2) % 7], nota: '', tope: 0, u: 1, del: false }];
+  S.facturas = [{ id: 'f1', prov_id: 'pv1', prov_nom: 'Distribuidora Norte', numero: '4512', monto: 250000, emision: iso(-30), vence: iso(-2), estado: 'pendiente', nota: '', u: 1, del: false },
+                { id: 'f2', prov_id: 'pv2', prov_nom: 'Lácteos del Sur', numero: '88', monto: 80000, emision: iso(-3), vence: iso(5), estado: 'pendiente', nota: '', u: 1, del: false },
+                { id: 'f9', prov_id: 'pv2', prov_nom: 'Lácteos del Sur', numero: '70', monto: 5000, emision: iso(-3), vence: iso(5), estado: 'pendiente', nota: '', u: 1, del: true }];
+  S.cheques = [{ id: 'c1', prov_id: 'pv2', prov_nom: 'Lácteos del Sur', numero: '000777', banco: 'Banco Uno', monto: 60000, emision: iso(-5), cobro: iso(2), estado: 'pendiente', nota: '', u: 1, del: false }];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  const entrar = async (nom, pinx) => {
+    await page.click('#pinUsuarios button:has-text("' + nom + '")'); for (const d of pinx) await page.click('#pinTeclas button[data-k="' + d + '"]');
+    await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  };
+  await entrar('Cristobal', '1234');
+  await page.evaluate(() => cargarDatos()).catch(() => {}); await page.evaluate(() => pintarInicio());
+  ok(await page.isVisible('#iPagos') && (await texto(page, '#iPagos')).includes('1 factura vencida') && (await texto(page, '#iPagos')).includes('1 cheque en 2 días')
+     && await page.$eval('#iPagos', b => b.classList.contains('aviso-i')), 'pagos: el Inicio del admin avisa la factura vencida y el cheque que se cobra pronto');
+  ok(await page.isVisible('#iTopes') && (await texto(page, '#iTopes')).includes('Distribuidora Norte') && (await texto(page, '#iTopes')).includes('Déjale hasta $150.000')
+     && !(await texto(page, '#iTopes')).includes('Lácteos'), 'pagos: el Inicio dice cuánto dejarle al proveedor que viene hoy (solo los de hoy con tope)');
+  await page.click('#iPagos'); await page.waitForSelector('#pgLista');
+  ok((await texto(page, '#pgPorPagar')).includes('$330.000') && (await texto(page, '#pgVencidas')).includes('$250.000') && (await texto(page, '#pgCheques')).includes('$60.000')
+     && (await texto(page, '#pgSemana')).includes('$390.000'), 'pagos: resumen por pagar, vencidas, cheques y próximos 7 días (sin las quitadas)');
+  const filas = await page.$$eval('#pgLista [data-pf]', l => l.map(b => b.dataset.pf + ':' + b.textContent));
+  ok(filas.length === 2 && filas[0].startsWith('f1:') && filas[0].includes('Vencida hace 2 días') && filas[1].includes('Vence en 5 días'), 'pagos: facturas por pagar, la que vence primero arriba con su pastilla');
+  await foto(page, 'pagos-1-facturas');
+  // Pagar con cheque: queda el cheque con su fecha de cobro
+  await page.click('[data-pf="f1"]'); await page.waitForSelector('#pfPagar'); await page.click('#pfPagar');
+  await page.click('#ppMedio [data-m="cheque"]'); await page.fill('#ppNum', '000801'); await page.fill('#ppBanco', 'Banco Uno'); await page.fill('#ppCobro', iso(10));
+  await page.click('#ppOk'); await page.waitForSelector('#pfDeshacer');
+  const f1 = S.facturas.find(x => x.id === 'f1'), ch = S.cheques.find(x => x.numero === '000801');
+  ok(f1.estado === 'pagada' && f1.pago_medio === 'cheque' && ch && f1.cheque_id === ch.id && ch.monto === 250000 && ch.cobro === iso(10) && ch.prov_id === 'pv1' && f1.u > 1,
+     'pagos: marcar pagada con cheque guarda el pago y crea el cheque con su fecha de cobro');
+  ok((await texto(page, '#ventanaIn')).includes('Cheque N° 000801'), 'pagos: la factura pagada muestra el cheque');
+  // Factura nueva con plazo de 30 días
+  await page.click('#pfVolver'); await page.waitForSelector('#pgNuevaF'); await page.click('#pgNuevaF');
+  await page.fill('#pgProv', 'lacteos del sur'); await page.fill('#pfNum', '91'); await page.fill('#pfMonto', '45.000'); await page.fill('#pfEmi', iso(0));
+  await page.click('#pfPlazo [data-d="30"]');
+  ok(await page.inputValue('#pfVence') === iso(30), 'pagos: el plazo de 30 días pone el vencimiento');
+  await page.click('#pfOk'); await page.waitForSelector('#pfPagar');
+  const fn = S.facturas.find(x => x.numero === '91');
+  ok(fn && fn.monto === 45000 && fn.prov_id === 'pv2' && fn.prov_nom === 'Lácteos del Sur' && fn.vence === iso(30) && fn.estado === 'pendiente' && fn.us === 'Cristobal',
+     'pagos: factura nueva enlazada a la ficha del proveedor (aunque se escriba distinto)');
+  await page.click('#pfVolver'); await page.waitForSelector('#pgLista');
+  // Cheques
+  await page.click('#pgTab [data-t="cheques"]'); await page.waitForSelector('#pgLista [data-pc]');
+  const chs = await page.$$eval('#pgLista [data-pc]', l => l.map(b => b.dataset.pc + ':' + b.textContent));
+  ok(chs.length === 2 && chs[0].startsWith('c1:') && chs[0].includes('Se cobra en 2 días'), 'pagos: cheques por cobrar, el más próximo arriba');
+  await foto(page, 'pagos-2-cheques');
+  await page.click('[data-pc="c1"]'); await page.waitForSelector('#pcCobrado'); await page.click('#pcCobrado'); await page.waitForSelector('#pgLista');
+  ok(S.cheques.find(x => x.id === 'c1').estado === 'cobrado' && S.cheques.find(x => x.id === 'c1').cobrado_t === iso(0), 'pagos: un cheque se marca cobrado');
+  await page.click('#pgFil [data-f="hist"]');
+  ok((await texto(page, '#pgLista')).includes('Cobrado'), 'pagos: los cobrados quedan en su lista');
+  // Topes
+  await page.click('#pgTab [data-t="topes"]'); await page.waitForSelector('#pgTopes');
+  ok(await page.inputValue('[data-pt="pv1"]') === '$150.000' && await page.inputValue('[data-pt="pv2"]') === '', 'pagos: los topes guardados (vacío = sin tope)');
+  await page.fill('[data-pt="pv2"]', '60.000'); await page.click('#pgTopOk'); await page.waitForTimeout(300);
+  ok(S.proveedores.find(x => x.id === 'pv2').tope === 60000 && S.proveedores.find(x => x.id === 'pv1').u === 1, 'pagos: guarda solo el tope que cambió');
+  await page.click('#pgTab [data-t="topes"]'); await foto(page, 'pagos-3-topes');
+  // Capi
+  const capi = q => page.evaluate(async q => { const r = await capiResponder(q); return r && r.html; }, q);
+  const rp = await capi('que facturas tengo por pagar');
+  ok(rp && rp.includes('por pagar') && rp.includes('Lácteos del Sur'), 'pagos: Capi responde las facturas por pagar al admin');
+  await page.evaluate(() => cerrarVentana());
+  // Menú del admin
+  await page.click('#iMenu'); ok(await page.isVisible('#mPagos'), 'pagos: Menú → Administración "Pagos a proveedores"');
+  // El encargado (vendedora): no ve los pagos, sí cuánto dejarle al proveedor de hoy
+  await page.click('#mUsuario'); await entrar('Ana', '5555');
+  ok(!(await page.isVisible('#iPagos')) && await page.isVisible('#iTopes'), 'pagos: la vendedora no ve Pagos a proveedores, sí el tope del proveedor de hoy');
+  const rv = await capi('que facturas debo');
+  ok(rv.includes('administrador') && !rv.includes('45.000') && !rv.includes('Lácteos'), 'pagos: Capi no le muestra las facturas a la vendedora');
+  ok((await capi('cuanto le dejo al proveedor')).includes('hasta <b>$150.000</b>'), 'pagos: Capi le dice a la vendedora cuánto dejarle');
+  await foto(page, 'pagos-4-inicio-encargado');
+  await page.click('#iTopes [data-tp="pv1"]'); await page.waitForSelector('#mvTope:not(.oculto)');
+  ok(await page.inputValue('#mvProv') === 'Distribuidora Norte' && (await texto(page, '#mvTope')).includes('hasta $150.000'), 'pagos: "Registrar pago" abre el egreso con el proveedor y su tope');
+  await page.fill('#mvMonto', '200.000');
+  ok(await page.$eval('#mvTope', e => e.classList.contains('mal')) && (await texto(page, '#mvTope')).includes('Pasa el tope') && !(await page.isDisabled('#mvOk')),
+     'pagos: pagar más del tope lo advierte, sin bloquear');
+  await foto(page, 'pagos-5-egreso-tope');
+  await page.fill('#mvProv', 'Otro proveedor'); await page.dispatchEvent('#mvProv', 'input');
+  ok(await page.isHidden('#mvTope'), 'pagos: un proveedor sin tope no muestra nada');
+  await page.evaluate(() => cerrarVentana());
+  await page.click('#iMenu'); ok(!(await page.isVisible('#mPagos')), 'pagos: la vendedora no tiene Pagos a proveedores en el Menú');
+  await page.evaluate(() => cerrarVentana());
+  ok(errores.length === 0, 'pagos: sin errores en la página ' + errores.join(' | '));
+  await ctx.close();
+  // Base sin pagos.sql: los proveedores se leen sin tope y la ventana lo explica
+  const S2 = nuevoServidor(); S2.sinPagos = true;
+  S2.proveedores = [{ id: 'pv1', nom: 'Distribuidora Norte', tel: '', dias: [hoy], nota: '', u: 1, del: false }];
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } }), p2 = await ctx2.newPage(), err2 = [];
+  p2.on('pageerror', e => err2.push(e.message));
+  await conectar(p2, S2); await p2.goto(URL_APP); await ingresar(p2);
+  await p2.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await p2.click('#pinTeclas button[data-k="' + d + '"]');
+  await p2.click('#pinOk'); await p2.waitForSelector('#pInicio:not(.oculto)'); await p2.waitForTimeout(500);
+  ok(await p2.evaluate(() => proveedores.length) === 1 && !(await p2.isVisible('#iTopes')), 'pagos: base antigua: los proveedores se leen igual, sin topes');
+  await p2.click('#iPagos'); await p2.waitForSelector('.vx-t');
+  ok((await texto(p2, '#ventanaIn')).includes('Falta preparar la base de datos'), 'pagos: base antigua: la ventana lo explica');
+  ok(err2.length === 0, 'pagos: base antigua sin errores ' + err2.join(' | '));
+  await ctx2.close();
 }
 async function pruebaRetiroBodega(browser) {
   const S = nuevoServidor();
@@ -4967,7 +5084,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser);
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser); await pruebaPagosProveedores(browser);
     await pruebaCapiExplica(browser);
     await pruebaCapiAprende(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }

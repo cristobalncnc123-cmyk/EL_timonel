@@ -49,6 +49,7 @@ ayuda/               instrucciones para clientes nuevos (16 pasos con índice). 
 tests/paginas/       pruebas de presentacion/ y ayuda/ (node tests/paginas/probar.js): anclas, enlaces, descargas = workflows,
                      contacto, sin desborde en celular
 supabase/            nucleo.sql, seguridad.sql, pos.sql, informe.sql, admin.sql, inventario.sql, guias.sql y seguridad_estricta.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
+                     pagos.sql (pagos a proveedores, Caja 1.62; va después de inventario.sql)
 supabase/functions/admin-clientes/  Edge Function (publicada) que crea cuentas con la clave secreta
 supabase/functions/demo-entrar/  Edge Function de la demo pública ("Probar la demo"): sesión de la cuenta de demostración sin contraseña a la vista
 guias/               app de Guías de despacho y consignación (una página; web en
@@ -338,6 +339,19 @@ Guías 1.35 (pedido del usuario, 2026-12-26): Inicio `#iRetiro` → `abrirRetiro
 (descuenta stock por `retCola` = `guias.retcola.v1` y `enviarRetiros()`, también al empezar `cargarDatos`), si no los de la lista de precios sin Retorno (uno por código; solo comprobante).
 `retCanvas` copiado del Inventario y el núcleo `etq*` de los códigos de barras copiado de la Caja (si cambias uno, cambia los otros). `guias.retiro.v1`, `guias.retiros.v1`.
 Capi: `CAPI_FUNCIONES` "Retiro de bodega". Prueba: `pruebaRetiroBodega` (tests/guias; foto retiro-bodega).
+Pagos a proveedores (Caja 1.62, pedido del usuario, 2026-12-28: "solo para el administrador… pagos pendientes, cheques por cobrarse y un tope por proveedor para que el
+encargado del turno sepa cuánto dejarle"; elegido: facturas de proveedores, cheques que da el negocio, tope solo informativo, aviso en el Inicio). Base `supabase/pagos.sql`
+(después de inventario.sql): `proveedores.tope` (0 = sin tope), `prov_facturas` (prov_id/prov_nom, numero, monto, emision, vence, estado pendiente|pagada, pago_fecha, pago_medio
+efectivo|transferencia|cheque|otro, cheque_id, nota, us, u, del, srv) y `prov_cheques` (prov_id/prov_nom, numero, banco, monto, emision, cobro = fecha en que se cobra, estado
+pendiente|cobrado|anulado, cobrado_t…); RLS por negocio, sin delete (`del`), `nucleo_sello`. La app escribe directo (upsert `on_conflict=id`); lo "solo admin" lo cuida la app.
+Caja: `pagos` (`pos.pagos.v1` = {f, c, t}; `cargarPagos` en `cargarDatos` si es admin y al abrir), Inicio `#iPagos` (admin; `pagosSub()`, `aviso-i` si hay vencidas o cheques en ≤3 días)
+y Menú `#mPagos` → `abrirPagos(tab)` → `pintarPagos`: tarjetas `#pgPorPagar`, `#pgVencidas`, `#pgCheques`, `#pgSemana`; pestañas `#pgTab [data-t]` facturas | cheques | topes; filtro
+`#pgFil [data-f]` pend | hist (60 días). Facturas `[data-pf]` → `verFactura` (`#pfPagar` → `pagarFactura`: `#ppMedio [data-m]`, cheque `#ppNum`/`#ppBanco`/`#ppCobro` crea el cheque;
+`#pfEditar`, `#pfDeshacer`, `#pfQuitar`), `editarFactura` (`#pgProv` con las fichas `pgProvDe`, `#pfNum`, `#pfMonto`, `#pfEmi`, `#pfVence`, plazos `#pfPlazo [data-d]`). Cheques `[data-pc]` →
+`editarCheque` (`#pcCobrado`, `#pcAnular`, `#pcPend`). Topes: `pintarTopes` (`[data-pt]`, `#pgTopOk` PATCH solo los que cambian). Encargado (todos): `topesHoy()` = proveedores de hoy
+(`pvToca`) con tope → `#iTopesZ` / `#iTopes` en el Inicio ("Déjale hasta $X", `[data-tp]` → `abrirMov('egreso', 'proveedor', nom)`); en el egreso `#mvTope` (`topeDe`) avisa "Pasa el tope…"
+sin bloquear. Sin pagos.sql: los proveedores se leen sin `tope` y la ventana dice "Falta preparar la base de datos". Capi: `CAPI_FUNCIONES`, temas `capiPagos` (admin) y `capiTopes`,
+avisos en `capiAvisos` y `capiAvisosEntrar`. Respaldo: hojas de facturas y cheques. Ejemplo en `demo_cargar`. Pruebas: `pruebaPagosProveedores` (fotos pagos-1…5) y tests/sql escenario "pagos".
 Productos (1.23): lista `abrirProductos` en ventana ancha (`.lista-ventas.lp`: inicial, nombre + pastilla "Exento de IVA", código · marca · familia,
 stock `.lp-s` solo con inventario, precio); "＋ Nuevo producto" (`#gpNuevo`) arriba junto al título. Editor `editarProducto` (`ancha ed-v`) en
 secciones `.ed-sec` (Producto; Orden y tributación; Otros códigos), cámara con ícono (`.ib-cam`), exento como tarjeta (`label.tarjeta-check`).

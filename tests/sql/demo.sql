@@ -91,6 +91,12 @@ select prueba.ok((select count(*) from proveedores where not del) = 4
              and not exists (select 1 from productos p where not del and p.prov <> '' and not exists (select 1 from proveedores v where v.nom = p.prov))
              and (select tel from proveedores where nom = 'Distribuidora Norte') like '569000%',
                  'demo: trae 4 proveedores de ejemplo con los nombres de los productos y teléfonos de mentira');
+select prueba.ok((select count(*) from prov_facturas where estado = 'pendiente' and not del) = 3
+             and exists (select 1 from prov_facturas where estado = 'pendiente' and vence < current_date)
+             and (select count(*) from prov_cheques where estado = 'pendiente') = 2
+             and (select tope from proveedores where nom = 'Distribuidora Norte') = 150000
+             and not exists (select 1 from prov_facturas f where f.cheque_id is not null and not exists (select 1 from prov_cheques c where c.id = f.cheque_id)),
+                 'demo: pagos a proveedores con una factura vencida, cheques por cobrar y topes');
 select prueba.ok((pos_cobrar(('{"id":"dx2","us":"demo-ped","us_nom":"Pedro","items":[{"pid":"' || (select id from productos where nom = 'Bebida cola 1,5 L') || '","nom":"Bebida cola 1,5 L","pre":1990,"cant":3}],'
                  || '"promos":[{"id":"x","nom":"3 bebidas 1,5 L por $5.000","veces":1,"ahorro":970}]}')::jsonb)->>'total')::numeric = 5000,
                  'demo: se puede vender con la promoción');
@@ -155,3 +161,5 @@ select prueba.ok(not exists (select 1 from negocios where id = :'demo') and not 
                  'borrar negocio: también borra guías, fiado y movimientos de caja');
 select prueba.ok(not exists (select 1 from pos_promos where negocio_id = :'demo'), 'borrar negocio: también borra sus promociones');
 select prueba.ok(not exists (select 1 from proveedores where negocio_id = :'demo'), 'borrar negocio: también borra sus proveedores');
+select prueba.ok(not exists (select 1 from prov_facturas where negocio_id = :'demo') and not exists (select 1 from prov_cheques where negocio_id = :'demo'),
+                 'borrar negocio: también borra facturas y cheques de proveedores');

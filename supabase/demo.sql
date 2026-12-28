@@ -50,7 +50,7 @@ begin
   end if;
   -- orden: primero lo que depende de otras tablas
   foreach tb in array array['venta_items', 'fiado_movs', 'fiado_clientes', 'caja_movs', 'sii_documentos', 'sii_envios', 'ventas',
-                            'pos_devoluciones', 'pos_cierres', 'pos_botones', 'pos_promos', 'proveedores', 'pos_cajas', 'producto_codigos', 'guia_items', 'guias', 'guia_precios_log',
+                            'pos_devoluciones', 'pos_cierres', 'pos_botones', 'pos_promos', 'prov_facturas', 'prov_cheques', 'proveedores', 'pos_cajas', 'producto_codigos', 'guia_items', 'guias', 'guia_precios_log',
                             'guia_precios', 'clientes', 'guia_config', 'auditoria', 'movimientos', 'productos', 'usuario_pases',
                             'usuario_intentos', 'usuarios', 'familias', 'correlativos'] loop
     if to_regclass('public.' || tb) is not null then
@@ -195,6 +195,25 @@ begin
         ('demo-pv2-' || left(md5($1), 8), $1, 'Lácteos del Sur', '56900000002', '{2,5}', '', false, $2),
         ('demo-pv3-' || left(md5($1), 8), $1, 'Mayorista Central', '56900000003', '{3}', 'Despacho los jueves', false, $2),
         ('demo-pv4-' || left(md5($1), 8), $1, 'Panadería San José', '', '{0,1,2,3,4,5,6}', 'Pasa todas las mañanas', false, $2)
+    $q$ using p_neg, v_ms;
+  end if;
+
+  -- Pagos a proveedores (Caja 1.62, pagos.sql): topes del turno, facturas por pagar y cheques a fecha
+  if to_regclass('public.prov_facturas') is not null then
+    execute $q$
+      update public.proveedores set tope = case nom when 'Distribuidora Norte' then 150000 when 'Lácteos del Sur' then 60000
+                                                    when 'Panadería San José' then 25000 else 0 end, u = $2 + 1
+       where negocio_id = $1;
+      insert into public.prov_facturas (id, negocio_id, prov_id, prov_nom, numero, monto, emision, vence, estado, pago_fecha, pago_medio, cheque_id, nota, us, u, del) values
+        ('demo-pf1-' || left(md5($1), 8), $1, 'demo-pv1-' || left(md5($1), 8), 'Distribuidora Norte', '45120', 318500, current_date - 32, current_date - 2, 'pendiente', null, null, null, '', 'Carolina', $2, false),
+        ('demo-pf2-' || left(md5($1), 8), $1, 'demo-pv2-' || left(md5($1), 8), 'Lácteos del Sur', '8841', 126900, current_date - 10, current_date + 4, 'pendiente', null, null, null, '', 'Carolina', $2, false),
+        ('demo-pf3-' || left(md5($1), 8), $1, 'demo-pv3-' || left(md5($1), 8), 'Mayorista Central', '2203', 542300, current_date - 5, current_date + 25, 'pendiente', null, null, null, 'Pedido de fin de año', 'Carolina', $2, false),
+        ('demo-pf4-' || left(md5($1), 8), $1, 'demo-pv3-' || left(md5($1), 8), 'Mayorista Central', '2150', 410000, current_date - 40, current_date - 10, 'pagada', current_date - 12, 'cheque', 'demo-pc1-' || left(md5($1), 8), '', 'Carolina', $2, false),
+        ('demo-pf5-' || left(md5($1), 8), $1, 'demo-pv2-' || left(md5($1), 8), 'Lácteos del Sur', '8790', 98400, current_date - 25, current_date - 11, 'pagada', current_date - 11, 'transferencia', null, '', 'Carolina', $2, false);
+      insert into public.prov_cheques (id, negocio_id, prov_id, prov_nom, numero, banco, monto, emision, cobro, estado, cobrado_t, nota, us, u, del) values
+        ('demo-pc1-' || left(md5($1), 8), $1, 'demo-pv3-' || left(md5($1), 8), 'Mayorista Central', '0004512', 'Banco de ejemplo', 410000, current_date - 12, current_date + 2, 'pendiente', null, 'Factura 2150', 'Carolina', $2, false),
+        ('demo-pc2-' || left(md5($1), 8), $1, 'demo-pv1-' || left(md5($1), 8), 'Distribuidora Norte', '0004513', 'Banco de ejemplo', 200000, current_date - 3, current_date + 18, 'pendiente', null, '', 'Carolina', $2, false),
+        ('demo-pc3-' || left(md5($1), 8), $1, 'demo-pv1-' || left(md5($1), 8), 'Distribuidora Norte', '0004498', 'Banco de ejemplo', 185000, current_date - 30, current_date - 15, 'cobrado', current_date - 15, '', 'Carolina', $2, false)
     $q$ using p_neg, v_ms;
   end if;
 

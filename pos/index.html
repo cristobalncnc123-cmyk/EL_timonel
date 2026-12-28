@@ -563,6 +563,27 @@ button.enlace.cobro-extra{text-decoration:none;font-weight:600;padding:.8em 0 .1
 .pd-l input{margin:0;text-align:right;padding:.35em .5em}
 .pd-bot{margin-top:.5em}.pd-bot button[disabled]{opacity:.5}
 .pv-dias button{min-width:3.4em}
+/* Pagos a proveedores (Caja 1.62) */
+.pill.ojo{background:color-mix(in srgb,#d97706 16%,transparent);color:#a15c00}[data-tema=oscuro] .pill.ojo{color:#fbbf63}
+.pg-res{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6em;margin:.8em 0}
+@media (max-width:640px){.pg-res{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pg-t{background:var(--card2);border-radius:14px;padding:.6em .8em;min-width:0}.pg-t small{display:block;color:var(--mut);font-size:.8em}
+.pg-t b{display:block;font-size:1.2em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pg-t span{color:var(--mut);font-size:.8em}
+.pg-t.mal{background:color-mix(in srgb,var(--mal) 12%,transparent)}.pg-t.mal b{color:var(--mal)}.pg-t.ojo{background:color-mix(in srgb,#d97706 13%,transparent)}
+.pg-tab{margin:.2em 0 .2em}.pg-fil{margin:.6em 0 0;font-size:.92em}.pg-ayuda{margin:.7em 0}
+.pg-topes{display:grid;gap:.4em;margin-top:.4em}
+.pg-tope{display:grid;grid-template-columns:minmax(0,1fr) 9em;align-items:center;gap:.7em;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:.5em .8em}
+.pg-tope b{display:block}.pg-tope small{color:var(--mut)}.pg-tope input{margin:0;text-align:right}
+.pg-ficha .pg-monto{font-size:2em;font-weight:800;font-variant-numeric:tabular-nums;margin:.2em 0 .4em}
+.pg-plazo{margin:.5em 0 0;font-size:.9em}
+.mv-tope{margin:.4em 0 0;padding:.5em .7em;border-radius:10px;background:color-mix(in srgb,var(--ok) 12%,transparent);font-size:.92em}
+.mv-tope.mal{background:color-mix(in srgb,#d97706 16%,transparent)}.mv-tope .ico{width:1.1em;height:1.1em;vertical-align:-.2em}
+.ini-topes{background:var(--card);border:1px solid var(--bd);border-left:5px solid #d97706;border-radius:16px;padding:.8em 1em;margin:0 0 1em;box-shadow:var(--sombra2)}
+.ini-topes .it-cab{display:flex;flex-wrap:wrap;align-items:center;gap:.2em .5em;margin-bottom:.3em}.ini-topes .it-cab .ico{color:#d97706}
+.ini-topes .it-cab small{color:var(--mut);flex:1 1 100%}
+.ini-topes .it-l{display:flex;align-items:center;gap:.6em;padding:.45em 0;border-top:1px solid var(--bd)}
+.ini-topes .it-l>span{flex:1;min-width:0}.ini-topes .it-l b{display:block}.ini-topes .it-l small{color:var(--mut)}.ini-topes .it-l small b{display:inline;color:var(--tx)}
+.ini-topes .it-l button{flex:none;font-size:.9em}
 button.wsp{background:#1f9d55;border-color:#1f9d55;color:#fff}button.wsp:hover{background:#178a49}button.wsp .ico{color:#fff}
 .lista-ventas .vx-bot button.pri{background:var(--acc);color:var(--acc-tx);border-color:var(--acc);box-shadow:none;justify-content:center}
 .lista-ventas.lp button{align-items:center;gap:.8em;padding:.55em .8em;border-radius:12px;background:var(--card);border:1px solid var(--bd);box-shadow:var(--sombra2);margin-bottom:.4em}
@@ -967,7 +988,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
     <span id="iNube" class="mut"></span>
     <button id="iMenu" class="ib" aria-label="Menú" title="Menú"><svg class="ico"><use href="#i-menu"/></svg></button>
   </header>
-  <div class="ini-cuerpo"><div id="iHola" class="hola"></div><div id="iGuia"></div><div id="iBotones" class="inicio"></div></div>
+  <div class="ini-cuerpo"><div id="iHola" class="hola"></div><div id="iGuia"></div><div id="iTopesZ"></div><div id="iBotones" class="inicio"></div></div>
 </section>
 
 <!-- 4. Venta -->
@@ -1039,7 +1060,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.61';
+const VERSION = '1.62';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1468,8 +1489,13 @@ async function cargarDatos(todo) {
     guardar(K.bot, botones);
     try { promos = await api('pos_promos?select=*&del=eq.false&order=orden.asc,nom.asc'); guardar(K.promos, promos); if (carro.length) pintarCarro(); }
     catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin promociones */ }
-    try { proveedores = await api('proveedores?select=id,nom,tel,dias,nota,u,del&del=eq.false&order=nom.asc'); guardar(K.provs, proveedores); }
+    try {
+      try { proveedores = await api('proveedores?select=id,nom,tel,dias,nota,tope,u,del&del=eq.false&order=nom.asc'); }
+      catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; proveedores = await api('proveedores?select=id,nom,tel,dias,nota,u,del&del=eq.false&order=nom.asc'); }   // base sin pagos.sql: sin tope
+      guardar(K.provs, proveedores);
+    }
     catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin proveedores */ }
+    if (esAdmin()) try { await cargarPagos(); } catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin pagos a proveedores */ }
     try { cajas = await api('pos_cajas?select=id,nom,del'); guardar(K.cajas, cajas); if (!$('pVenta').classList.contains('oculto')) pintarCabecera(); }
     catch (e) { /* base aún sin cajas: se usa la principal */ }
     // Precios de pack de las Guías (enlazados a un producto): también se venden en la Caja
@@ -3829,7 +3855,7 @@ const RESP_TABLAS = [
   ['Productos', 'productos', 'id'], ['Otros códigos', 'producto_codigos', 'cod'], ['Familias', 'familias', 'nombre'],
   ['Usuarios', 'rpc:usuario_lista', ''], ['Ventas', 'ventas', 'id'], ['Detalle de ventas', 'venta_items', 'venta_id,n'],
   ['Cierres de caja', 'pos_cierres', 'id'], ['Ingresos y egresos', 'caja_movs', 'id'], ['Cajas', 'pos_cajas', 'id'],
-  ['Botones rápidos', 'pos_botones', 'id'], ['Promociones', 'pos_promos', 'id'], ['Proveedores', 'proveedores', 'id'], ['Devoluciones', 'pos_devoluciones', 'id'], ['Fiado: clientes', 'fiado_clientes', 'id'], ['Fiado: movimientos', 'fiado_movs', 'id'],
+  ['Botones rápidos', 'pos_botones', 'id'], ['Promociones', 'pos_promos', 'id'], ['Proveedores', 'proveedores', 'id'], ['Facturas de proveedores', 'prov_facturas', 'id'], ['Cheques a proveedores', 'prov_cheques', 'id'], ['Devoluciones', 'pos_devoluciones', 'id'], ['Fiado: clientes', 'fiado_clientes', 'id'], ['Fiado: movimientos', 'fiado_movs', 'id'],
   ['Movimientos de stock', 'movimientos', 'id'], ['Clientes', 'clientes', 'id'],
   ['Guías', 'guias', 'id'], ['Detalle de guías', 'guia_items', 'guia_id,n'], ['Precios de guías', 'guia_precios', 'lista,cod'],
   ['Historial de precios', 'guia_precios_log', 'id'], ['Datos de las guías', 'guia_config', 'negocio_id'], ['Auditoría', 'auditoria', 'id'],
@@ -4311,6 +4337,281 @@ function verDevolucion(d, v, volver) {
   };
 }
 
+// ---------- pagos a proveedores (Caja 1.62, pedido del usuario, 2026-12-28: solo para el administrador) ----------
+// Facturas por pagar (prov_facturas), cheques que se dan a los proveedores con su fecha de cobro (prov_cheques) y el tope por proveedor
+// (proveedores.tope, solo informativo): el encargado ve en el Inicio cuánto dejarle a cada proveedor que viene hoy (días de pvToca).
+// Base: supabase/pagos.sql. Sin esa base la ventana lo dice y nada más cambia. Necesita internet; lo pendiente queda en pos.pagos.v1 para los avisos.
+const K_PAGOS = 'pos.pagos.v1';
+let pagos = leer(K_PAGOS, { f: [], c: [], t: 0 });
+const PAGO_MEDIOS = { efectivo: 'Efectivo', transferencia: 'Transferencia', cheque: 'Cheque', otro: 'Otro' };
+const pgDias = iso => { if (!iso) return 0; const a = new Date(iso + 'T12:00:00'), h = new Date(hoyISO() + 'T12:00:00'); return Math.round((a - h) / 864e5); };
+const pgFecha = iso => iso ? iso.slice(8, 10) + '-' + iso.slice(5, 7) + '-' + iso.slice(0, 4) : '';
+const pgPlu = (n, u, v) => n + ' ' + (n === 1 ? u : v);
+// Pastilla de una factura pendiente (vence) o de un cheque por cobrar (se cobra)
+function pgEstado(iso, cheque) {
+  const d = pgDias(iso);
+  if (d < 0) return { c: 'mal', tx: cheque ? 'Ya se pudo cobrar' : 'Vencida hace ' + pgPlu(-d, 'día', 'días') };
+  if (d === 0) return { c: 'ojo', tx: cheque ? 'Se cobra hoy' : 'Vence hoy' };
+  if (d === 1) return { c: 'ojo', tx: cheque ? 'Se cobra mañana' : 'Vence mañana' };
+  return { c: d <= 7 ? 'ojo' : 'gris', tx: (cheque ? 'Se cobra en ' : 'Vence en ') + pgPlu(d, 'día', 'días') };
+}
+const pgPendF = () => (pagos.f || []).filter(f => !f.del && f.estado === 'pendiente');
+const pgPendC = () => (pagos.c || []).filter(c => !c.del && c.estado === 'pendiente');
+function pagosResumen() {
+  const f = pgPendF(), c = pgPendC(), venc = f.filter(x => pgDias(x.vence) < 0), cPronto = c.filter(x => pgDias(x.cobro) <= 3);
+  return { f, c, venc, cPronto, fTotal: f.reduce((t, x) => t + Number(x.monto), 0), cTotal: c.reduce((t, x) => t + Number(x.monto), 0),
+    semana: f.filter(x => pgDias(x.vence) <= 7).reduce((t, x) => t + Number(x.monto), 0) + c.filter(x => pgDias(x.cobro) <= 7).reduce((t, x) => t + Number(x.monto), 0),
+    urgente: venc.length > 0 || cPronto.length > 0 };
+}
+function pagosSub() {
+  const r = pagosResumen(), p = [];
+  if (r.venc.length) p.push(pgPlu(r.venc.length, 'factura vencida', 'facturas vencidas'));
+  if (r.cPronto.length) { const d = Math.min(...r.cPronto.map(x => pgDias(x.cobro))); p.push(pgPlu(r.cPronto.length, 'cheque', 'cheques') + (d <= 0 ? ' para cobrar hoy' : d === 1 ? ' se cobra mañana' : ' en ' + d + ' días')); }
+  if (!p.length && r.f.length) p.push(pgPlu(r.f.length, 'factura', 'facturas') + ' por pagar · ' + plata(r.fTotal));
+  return p.length ? p.join(' · ') : 'Facturas, cheques y topes';
+}
+async function cargarPagos() {
+  const [f, c] = await Promise.all([
+    api('prov_facturas?select=*&del=eq.false&or=(estado.eq.pendiente,vence.gte.' + hoyISO(new Date(Date.now() - 60 * 864e5)) + ')&order=vence.asc&limit=500'),
+    api('prov_cheques?select=*&del=eq.false&or=(estado.eq.pendiente,cobro.gte.' + hoyISO(new Date(Date.now() - 60 * 864e5)) + ')&order=cobro.asc&limit=500')]);
+  pagos = { f, c, t: Date.now() }; guardar(K_PAGOS, pagos);
+  return pagos;
+}
+async function guardarPago(tabla, fila) {
+  const r = await api(tabla + '?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' }, body: fila });
+  const g = (r && r[0]) || fila, k = tabla === 'prov_facturas' ? 'f' : 'c';
+  pagos[k] = (pagos[k] || []).filter(x => x.id !== g.id).concat(g.del ? [] : [g]); guardar(K_PAGOS, pagos);
+  return g;
+}
+const pgU = x => Math.max(Date.now(), Number((x && x.u) || 0) + 1);
+const pgErr = e => e instanceof ErrorRed ? 'Sin internet: los pagos a proveedores necesitan conexión.' : 'No se pudo guardar: ' + (e && e.message || e);
+const pgProvOpts = () => '<datalist id="pgProvL">' + provsVivos().map(x => '<option value="' + esc(x.nom) + '">').join('') + '</datalist>';
+let pgTab = 'facturas', pgFil = 'pend';
+async function abrirPagos(tab) {
+  if (!esAdmin()) return toast('Solo un administrador puede ver los pagos a proveedores');
+  if (tab) pgTab = tab;
+  ventana('<div class="v-cab"><h2>' + ico('billete') + ' Pagos a proveedores</h2></div><div class="estado">Revisando facturas y cheques…</div>', 'ancha');
+  let sinBase = false, sinRed = false;
+  try { await cargarPagos(); }
+  catch (e) { if (e instanceof ErrorSesion) throw e; if (e instanceof ErrorRed) sinRed = true; else sinBase = true; }
+  if ($('ventana').classList.contains('oculto')) return;   // se cerró mientras cargaba
+  if (sinBase) return ventana('<div class="v-cab"><h2>' + ico('billete') + ' Pagos a proveedores</h2></div><div class="vacio">' +
+    vacioX('billete', 'Falta preparar la base de datos', 'Esta función necesita una actualización de la base del negocio. Avisa a soporte.', []) + '</div>' +
+    '<div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+  pintarPagos(sinRed);
+}
+function pintarPagos(sinRed) {
+  const r = pagosResumen();
+  const tj = (id, t, v, sub, c) => '<div class="pg-t ' + (c || '') + '" id="' + id + '"><small>' + t + '</small><b>' + v + '</b><span>' + sub + '</span></div>';
+  ventana('<div class="v-cab"><h2>' + ico('billete') + ' Pagos a proveedores</h2>' +
+    (pgTab === 'facturas' ? '<button class="pri" id="pgNuevaF">＋ Factura</button>' : pgTab === 'cheques' ? '<button class="pri" id="pgNuevoC">＋ Cheque</button>' : '') + '</div>' +
+    '<p class="mut v-intro">Solo lo ve un administrador. Anota las facturas por pagar y los cheques que das; el tope de cada proveedor lo ve el encargado en el Inicio el día que viene.</p>' +
+    (sinRed ? '<div class="estado mal">Sin internet: ves lo último que se guardó en este equipo.</div>' : '') +
+    '<div class="pg-res">' + tj('pgPorPagar', 'Por pagar', plata(r.fTotal), pgPlu(r.f.length, 'factura', 'facturas')) +
+      tj('pgVencidas', 'Vencidas', plata(r.venc.reduce((t, x) => t + Number(x.monto), 0)), pgPlu(r.venc.length, 'factura', 'facturas'), r.venc.length ? 'mal' : '') +
+      tj('pgCheques', 'Cheques por cobrar', plata(r.cTotal), pgPlu(r.c.length, 'cheque', 'cheques'), r.cPronto.length ? 'ojo' : '') +
+      tj('pgSemana', 'Próximos 7 días', plata(r.semana), 'facturas y cheques') + '</div>' +
+    '<div class="seg pg-tab" id="pgTab"><button data-t="facturas">' + ico('recibo') + ' Facturas</button><button data-t="cheques">' + ico('tarjeta') + ' Cheques</button><button data-t="topes">' + ico('camion') + ' Tope por proveedor</button></div>' +
+    '<div id="pgCuerpo"></div><div class="botones"><button class="pri" onclick="cerrarVentana()">Cerrar</button></div>', 'ancha');
+  $('pgTab').querySelectorAll('[data-t]').forEach(b => { b.classList.toggle('sel', b.dataset.t === pgTab); b.onclick = () => { pgTab = b.dataset.t; pgFil = 'pend'; pintarPagos(sinRed); }; });
+  if ($('pgNuevaF')) $('pgNuevaF').onclick = () => editarFactura(null);
+  if ($('pgNuevoC')) $('pgNuevoC').onclick = () => editarCheque(null);
+  const C = $('pgCuerpo'), fil = '<div class="seg pg-fil" id="pgFil"><button data-f="pend">' + (pgTab === 'facturas' ? 'Por pagar' : 'Por cobrar') + '</button><button data-f="hist">' +
+    (pgTab === 'facturas' ? 'Pagadas' : 'Cobrados y anulados') + '</button></div>';
+  const enganchar = () => { const s = $('pgFil'); if (s) s.querySelectorAll('[data-f]').forEach(b => { b.classList.toggle('sel', b.dataset.f === pgFil); b.onclick = () => { pgFil = b.dataset.f; pintarPagos(sinRed); }; }); };
+  if (pgTab === 'facturas') {
+    const l = (pagos.f || []).filter(f => !f.del && (pgFil === 'pend' ? f.estado === 'pendiente' : f.estado === 'pagada'))
+      .sort((a, b) => pgFil === 'pend' ? a.vence.localeCompare(b.vence) : String(b.pago_fecha || '').localeCompare(String(a.pago_fecha || '')));
+    C.innerHTML = fil + (l.length ? '<div class="lista-ventas lp" id="pgLista">' + l.map(f => {
+      const e = f.estado === 'pagada' ? { c: 'ok', tx: 'Pagada' } : pgEstado(f.vence);
+      return '<button data-pf="' + esc(f.id) + '"><i class="ini">' + esc(inicial(f.prov_nom)) + '</i><span class="lp-d"><b>' + esc(f.prov_nom) + ' <span class="pill ' + e.c + '">' + e.tx + '</span></b><small>' +
+        [f.numero ? 'Factura N° ' + esc(f.numero) : 'Factura', f.estado === 'pagada' ? 'pagada el ' + pgFecha(f.pago_fecha) + ' · ' + (PAGO_MEDIOS[f.pago_medio] || '') : 'vence el ' + pgFecha(f.vence), esc(f.nota || '')].filter(Boolean).join(' · ') +
+        '</small></span><span class="lp-p"><b>' + plata(f.monto) + '</b></span></button>';
+    }).join('') + '</div>' : '<div class="vacio">' + (pgFil === 'pend' ? vacioX('recibo', 'No hay facturas por pagar', 'Anota cada factura de un proveedor con su vencimiento: aquí verás cuáles vencen primero.', [['pgPrimeraF', '＋ Anotar una factura', true]]) :
+      vacioX('recibo', 'Sin facturas pagadas', 'Aquí quedan las que marques como pagadas (los últimos 60 días).', [])) + '</div>');
+    C.querySelectorAll('[data-pf]').forEach(b => b.onclick = () => verFactura(pagos.f.find(x => x.id === b.dataset.pf)));
+    if ($('pgPrimeraF')) $('pgPrimeraF').onclick = () => editarFactura(null);
+  } else if (pgTab === 'cheques') {
+    const l = (pagos.c || []).filter(c => !c.del && (pgFil === 'pend' ? c.estado === 'pendiente' : c.estado !== 'pendiente'))
+      .sort((a, b) => pgFil === 'pend' ? a.cobro.localeCompare(b.cobro) : b.cobro.localeCompare(a.cobro));
+    C.innerHTML = fil + (l.length ? '<div class="lista-ventas lp" id="pgLista">' + l.map(c => {
+      const e = c.estado === 'cobrado' ? { c: 'ok', tx: 'Cobrado' } : c.estado === 'anulado' ? { c: 'gris', tx: 'Anulado' } : pgEstado(c.cobro, true);
+      return '<button data-pc="' + esc(c.id) + '"><i class="ini">' + esc(inicial(c.prov_nom)) + '</i><span class="lp-d"><b>' + esc(c.prov_nom) + ' <span class="pill ' + e.c + '">' + e.tx + '</span></b><small>' +
+        ['Cheque' + (c.numero ? ' N° ' + esc(c.numero) : ''), esc(c.banco || ''), 'cobro ' + pgFecha(c.cobro), esc(c.nota || '')].filter(Boolean).join(' · ') +
+        '</small></span><span class="lp-p"><b>' + plata(c.monto) + '</b></span></button>';
+    }).join('') + '</div>' : '<div class="vacio">' + (pgFil === 'pend' ? vacioX('tarjeta', 'No hay cheques por cobrar', 'Anota los cheques que das a tus proveedores con la fecha en que los cobran: así sabes cuánta plata dejar en el banco.', [['pgPrimeroC', '＋ Anotar un cheque', true]]) :
+      vacioX('tarjeta', 'Sin cheques cobrados', 'Aquí quedan los cheques cobrados o anulados (los últimos 60 días).', [])) + '</div>');
+    C.querySelectorAll('[data-pc]').forEach(b => b.onclick = () => editarCheque(pagos.c.find(x => x.id === b.dataset.pc)));
+    if ($('pgPrimeroC')) $('pgPrimeroC').onclick = () => editarCheque(null);
+  } else pintarTopes(C);
+  enganchar();
+}
+// Tope por proveedor: cuánto puede dejarle el encargado en el turno (solo informativo)
+function pintarTopes(C) {
+  const l = provsVivos();
+  if (!l.length) {
+    C.innerHTML = '<div class="vacio">' + vacioX('camion', 'Todavía no hay proveedores', 'Primero agrega tus proveedores con los días en que vienen; después les pones un tope.', [['pgIrProv', 'Ir a Proveedores', true]]) + '</div>';
+    $('pgIrProv').onclick = () => abrirProveedores(() => abrirPagos('topes'));
+    return;
+  }
+  C.innerHTML = '<p class="mut pg-ayuda">El encargado del turno ve en el Inicio, los días que viene cada proveedor, <b>cuánto puede dejarle</b>. Si paga más, el egreso se lo advierte (no lo bloquea). Vacío = sin tope.</p>' +
+    '<div class="pg-topes" id="pgTopes">' + l.map(p => '<div class="pg-tope"><span><b>' + esc(p.nom) + '</b><small>' + (p.dias && p.dias.length ? 'Viene: ' + esc(pvDiasTxt(p.dias)) : 'Sin días: ponlos en Proveedores') +
+      (pvToca(p) ? ' · <span class="pill ok">Hoy</span>' : '') + '</small></span><input data-pt="' + esc(p.id) + '" inputmode="numeric" autocomplete="off" placeholder="Sin tope" value="' + (Number(p.tope) > 0 ? plata(p.tope) : '') + '"></div>').join('') + '</div>' +
+    '<div class="aviso" id="pgTopAv"></div><div class="botones"><button id="pgTopProv">Editar proveedores</button><button class="pri" id="pgTopOk">Guardar topes</button></div>';
+  $('pgTopProv').onclick = () => abrirProveedores(() => abrirPagos('topes'));
+  $('pgTopOk').onclick = async () => {
+    const cambios = [];
+    for (const i of C.querySelectorAll('[data-pt]')) {
+      const p = proveedores.find(x => x.id === i.dataset.pt), v = i.value.trim() ? Math.round(leerNum(i.value)) : 0;
+      if (!(v >= 0) || isNaN(v)) { $('pgTopAv').textContent = 'Revisa el tope de ' + p.nom + ': escribe solo el monto.'; return i.focus(); }
+      if (p && v !== Number(p.tope || 0)) cambios.push([p, v]);
+    }
+    if (!cambios.length) return toast('No cambiaste ningún tope');
+    $('pgTopOk').disabled = true;
+    try {
+      for (const [p, v] of cambios) {
+        const u = pgU(p);
+        await api('proveedores?id=eq.' + encodeURIComponent(p.id), { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: { tope: v, u } });
+        p.tope = v; p.u = u;
+      }
+      guardar(K.provs, proveedores); toast('✔ Topes guardados'); pintarInicioSiSe(); pintarPagos();
+    } catch (e) { if (e instanceof ErrorSesion) throw e; $('pgTopOk').disabled = false; $('pgTopAv').textContent = pgErr(e); }
+  };
+}
+function pgCampoProv(v) {
+  return '<label for="pgProv">Proveedor</label><input id="pgProv" list="pgProvL" maxlength="80" autocomplete="off" value="' + esc(v || '') + '" placeholder="Ej.: Distribuidora Norte">' + pgProvOpts();
+}
+const pgProvDe = nom => { const p = pvBuscar(provsVivos(), nom); return p ? { prov_id: p.id, prov_nom: p.nom } : { prov_id: null, prov_nom: nom.trim().replace(/\s+/g, ' ') }; };
+function verFactura(f) {
+  if (!f) return;
+  const e = f.estado === 'pagada' ? { c: 'ok', tx: 'Pagada' } : pgEstado(f.vence), ch = f.cheque_id && (pagos.c || []).find(x => x.id === f.cheque_id);
+  ventana('<div class="v-cab"><h2>' + ico('recibo') + ' ' + esc(f.prov_nom) + ' <span class="pill ' + e.c + '">' + e.tx + '</span></h2></div>' +
+    '<div class="pg-ficha"><div class="pg-monto">' + plata(f.monto) + '</div><table class="filas">' +
+    [['Factura N°', esc(f.numero || '—')], ['Emitida', pgFecha(f.emision) || '—'], ['Vence', pgFecha(f.vence)],
+      f.estado === 'pagada' ? ['Pagada', pgFecha(f.pago_fecha) + ' · ' + (PAGO_MEDIOS[f.pago_medio] || '') + (ch ? ' N° ' + esc(ch.numero || '') + ' (cobro ' + pgFecha(ch.cobro) + ')' : '')] : null,
+      f.nota ? ['Nota', esc(f.nota)] : null, f.us ? ['Anotada por', esc(f.us)] : null].filter(Boolean).map(x => '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td></tr>').join('') + '</table></div>' +
+    '<div class="aviso" id="pfAv"></div><div class="botones ed-bot"><button class="peligro" id="pfQuitar">Quitar</button>' +
+    (f.estado === 'pendiente' ? '<button id="pfEditar">Editar</button>' : '<button id="pfDeshacer">Volver a por pagar</button>') + '<button id="pfVolver">Volver</button>' +
+    (f.estado === 'pendiente' ? '<button class="pri" id="pfPagar">Marcar pagada</button>' : '') + '</div>', 'ancha ed-v');
+  $('pfVolver').onclick = () => abrirPagos('facturas');
+  if ($('pfEditar')) $('pfEditar').onclick = () => editarFactura(f);
+  if ($('pfPagar')) $('pfPagar').onclick = () => pagarFactura(f);
+  if ($('pfDeshacer')) $('pfDeshacer').onclick = async () => {
+    try { await guardarPago('prov_facturas', Object.assign({}, f, { estado: 'pendiente', pago_fecha: null, pago_medio: null, cheque_id: null, u: pgU(f) })); toast('Volvió a por pagar'); abrirPagos('facturas'); }
+    catch (e) { if (e instanceof ErrorSesion) throw e; $('pfAv').textContent = pgErr(e); }
+  };
+  $('pfQuitar').onclick = () => confirmar('Se quita la factura ' + (f.numero || '') + ' de ' + f.prov_nom + ' por ' + plata(f.monto) + '.', 'Quitar', async () => {
+    try { await guardarPago('prov_facturas', Object.assign({}, f, { del: true, u: pgU(f) })); toast('Factura quitada'); }
+    catch (e) { if (e instanceof ErrorSesion) throw e; toast(pgErr(e)); }
+    abrirPagos('facturas');
+  });
+}
+function editarFactura(f) {
+  const nuevo = !f; f = f || { monto: '', emision: hoyISO(), vence: hoyISO(new Date(Date.now() + 30 * 864e5)), numero: '', nota: '', prov_nom: '' };
+  ventana('<h2>' + ico('recibo') + ' ' + (nuevo ? 'Nueva factura por pagar' : 'Editar factura') + '</h2>' +
+    '<div class="ed-sec"><div class="titulo">Factura</div>' + pgCampoProv(f.prov_nom) +
+    '<div class="dos-col"><div><label for="pfNum">N° de factura (opcional)</label><input id="pfNum" maxlength="30" autocomplete="off" value="' + esc(f.numero || '') + '"></div>' +
+    '<div><label for="pfMonto">Monto</label><input id="pfMonto" inputmode="numeric" autocomplete="off" placeholder="$0" value="' + (f.monto ? plata(f.monto) : '') + '"></div></div>' +
+    '<div class="dos-col"><div><label for="pfEmi">Fecha de la factura</label><input id="pfEmi" type="date" value="' + esc(f.emision || '') + '"></div>' +
+    '<div><label for="pfVence">Vence (fecha de pago)</label><input id="pfVence" type="date" value="' + esc(f.vence || '') + '"></div></div>' +
+    '<div class="seg pg-plazo" id="pfPlazo">' + [0, 7, 15, 30, 60].map(d => '<button type="button" data-d="' + d + '">' + (d ? d + ' días' : 'Contado') + '</button>').join('') + '</div>' +
+    '<label for="pfNota">Nota (opcional)</label><input id="pfNota" maxlength="200" autocomplete="off" value="' + esc(f.nota || '') + '" placeholder="Ej.: pedido de bebidas"></div>' +
+    '<div class="aviso" id="pfAv"></div><div class="botones ed-bot"><button id="pfCancelar">Volver</button><button class="pri" id="pfOk">Guardar</button></div>', 'ancha ed-v');
+  $('pfCancelar').onclick = () => nuevo ? abrirPagos('facturas') : verFactura(f);
+  $('pfPlazo').onclick = ev => { const b = ev.target.closest('[data-d]'); if (!b) return; const base = $('pfEmi').value || hoyISO();
+    $('pfVence').value = hoyISO(new Date(new Date(base + 'T12:00:00').getTime() + Number(b.dataset.d) * 864e5)); };
+  $('pgProv').focus();
+  $('pfOk').onclick = async () => {
+    const prov = $('pgProv').value.trim(), monto = Math.round(leerNum($('pfMonto').value)), vence = $('pfVence').value;
+    if (!prov) { $('pfAv').textContent = 'Escribe el proveedor.'; return $('pgProv').focus(); }
+    if (!(monto > 0)) { $('pfAv').textContent = 'Escribe el monto de la factura.'; return $('pfMonto').focus(); }
+    if (!vence) { $('pfAv').textContent = 'Elige la fecha en que vence.'; return $('pfVence').focus(); }
+    $('pfOk').disabled = true;
+    try {
+      const g = await guardarPago('prov_facturas', Object.assign(nuevo ? { id: uuid(), estado: 'pendiente', us: usuario && usuario.nom } : {}, nuevo ? {} : f, pgProvDe(prov),
+        { numero: $('pfNum').value.trim(), monto, emision: $('pfEmi').value || null, vence, nota: $('pfNota').value.trim(), u: pgU(f) }));
+      toast('✔ Factura guardada'); pgFil = 'pend'; verFactura(g);
+    } catch (e) { if (e instanceof ErrorSesion) throw e; $('pfOk').disabled = false; $('pfAv').textContent = pgErr(e); }
+  };
+}
+function pagarFactura(f) {
+  let medio = 'transferencia';
+  ventana('<h2>' + ico('check') + ' Pagar la factura de ' + esc(f.prov_nom) + '</h2><p class="mut">' + (f.numero ? 'Factura N° ' + esc(f.numero) + ' · ' : '') + plata(f.monto) + '</p>' +
+    '<div class="ed-sec"><div class="titulo">¿Cómo se pagó?</div><div class="seg" id="ppMedio">' + Object.entries(PAGO_MEDIOS).map(([k, v]) => '<button type="button" data-m="' + k + '">' + v + '</button>').join('') + '</div>' +
+    '<label for="ppFecha">Fecha del pago</label><input id="ppFecha" type="date" value="' + hoyISO() + '">' +
+    '<div id="ppCheque" class="oculto"><div class="dos-col"><div><label for="ppNum">N° del cheque</label><input id="ppNum" maxlength="30" autocomplete="off"></div>' +
+    '<div><label for="ppBanco">Banco</label><input id="ppBanco" maxlength="60" autocomplete="off" value="' + esc(leer(K_PAGOS + '.banco', '')) + '"></div></div>' +
+    '<label for="ppCobro">Fecha en que se cobra</label><input id="ppCobro" type="date" value="' + hoyISO() + '"></div>' +
+    '<small class="mut ayuda-campo" id="ppAyuda"></small></div>' +
+    '<div class="aviso" id="ppAv"></div><div class="botones ed-bot"><button id="ppVolver">Volver</button><button class="pri" id="ppOk">Marcar pagada</button></div>', 'ancha ed-v');
+  const pintar = () => {
+    $('ppMedio').querySelectorAll('[data-m]').forEach(b => b.classList.toggle('sel', b.dataset.m === medio));
+    $('ppCheque').classList.toggle('oculto', medio !== 'cheque');
+    $('ppAyuda').textContent = medio === 'cheque' ? 'El cheque queda en «Cheques» con su fecha de cobro.' : medio === 'efectivo' ? 'Si salió de la caja, registra también el egreso de efectivo en el turno.' : '';
+  };
+  $('ppMedio').onclick = ev => { const b = ev.target.closest('[data-m]'); if (b) { medio = b.dataset.m; pintar(); } };
+  pintar();
+  $('ppVolver').onclick = () => verFactura(f);
+  $('ppOk').onclick = async () => {
+    const fecha = $('ppFecha').value || hoyISO();
+    if (medio === 'cheque' && !$('ppCobro').value) { $('ppAv').textContent = 'Elige la fecha en que se cobra el cheque.'; return $('ppCobro').focus(); }
+    $('ppOk').disabled = true;
+    try {
+      let ch = null;
+      if (medio === 'cheque') {
+        guardar(K_PAGOS + '.banco', $('ppBanco').value.trim());
+        ch = await guardarPago('prov_cheques', { id: uuid(), prov_id: f.prov_id, prov_nom: f.prov_nom, numero: $('ppNum').value.trim(), banco: $('ppBanco').value.trim(), monto: f.monto,
+          emision: fecha, cobro: $('ppCobro').value, estado: 'pendiente', nota: f.numero ? 'Factura ' + f.numero : '', us: usuario && usuario.nom, u: Date.now() });
+      }
+      const g = await guardarPago('prov_facturas', Object.assign({}, f, { estado: 'pagada', pago_fecha: fecha, pago_medio: medio, cheque_id: ch ? ch.id : null, u: pgU(f) }));
+      toast('✔ Factura pagada'); pintarInicioSiSe(); verFactura(g);
+    } catch (e) { if (e instanceof ErrorSesion) throw e; $('ppOk').disabled = false; $('ppAv').textContent = pgErr(e); }
+  };
+}
+function editarCheque(c) {
+  const nuevo = !c; c = c || { prov_nom: '', numero: '', banco: leer(K_PAGOS + '.banco', ''), monto: '', emision: hoyISO(), cobro: hoyISO(), nota: '', estado: 'pendiente' };
+  const e = c.estado === 'cobrado' ? { c: 'ok', tx: 'Cobrado el ' + pgFecha(c.cobrado_t) } : c.estado === 'anulado' ? { c: 'gris', tx: 'Anulado' } : nuevo ? null : pgEstado(c.cobro, true);
+  ventana('<h2>' + ico('tarjeta') + ' ' + (nuevo ? 'Nuevo cheque' : 'Cheque') + (e ? ' <span class="pill ' + e.c + '">' + e.tx + '</span>' : '') + '</h2>' +
+    '<div class="ed-sec"><div class="titulo">Cheque a un proveedor</div>' + pgCampoProv(c.prov_nom) +
+    '<div class="dos-col"><div><label for="pcNum">N° del cheque</label><input id="pcNum" maxlength="30" autocomplete="off" value="' + esc(c.numero || '') + '"></div>' +
+    '<div><label for="pcBanco">Banco</label><input id="pcBanco" maxlength="60" autocomplete="off" value="' + esc(c.banco || '') + '"></div></div>' +
+    '<div class="dos-col"><div><label for="pcMonto">Monto</label><input id="pcMonto" inputmode="numeric" autocomplete="off" placeholder="$0" value="' + (c.monto ? plata(c.monto) : '') + '"></div>' +
+    '<div><label for="pcCobro">Fecha en que se cobra</label><input id="pcCobro" type="date" value="' + esc(c.cobro || '') + '"></div></div>' +
+    '<label for="pcNota">Nota (opcional)</label><input id="pcNota" maxlength="200" autocomplete="off" value="' + esc(c.nota || '') + '" placeholder="Ej.: factura 1234"></div>' +
+    '<div class="aviso" id="pcAv"></div><div class="botones ed-bot">' +
+    (nuevo ? '' : c.estado === 'pendiente' ? '<button class="peligro" id="pcAnular">Anular</button><button id="pcCobrado">Ya se cobró</button>' : '<button id="pcPend">Volver a por cobrar</button>') +
+    '<button id="pcVolver">Volver</button><button class="pri" id="pcOk">Guardar</button></div>', 'ancha ed-v');
+  $('pcVolver').onclick = () => abrirPagos('cheques');
+  const guardarC = async (extra, msg) => {
+    const prov = $('pgProv').value.trim(), monto = Math.round(leerNum($('pcMonto').value)), cobro = $('pcCobro').value;
+    if (!prov) { $('pcAv').textContent = 'Escribe a qué proveedor se lo diste.'; return $('pgProv').focus(); }
+    if (!(monto > 0)) { $('pcAv').textContent = 'Escribe el monto del cheque.'; return $('pcMonto').focus(); }
+    if (!cobro) { $('pcAv').textContent = 'Elige la fecha en que se cobra.'; return $('pcCobro').focus(); }
+    $('pcOk').disabled = true;
+    try {
+      guardar(K_PAGOS + '.banco', $('pcBanco').value.trim());
+      await guardarPago('prov_cheques', Object.assign(nuevo ? { id: uuid(), estado: 'pendiente', emision: hoyISO(), us: usuario && usuario.nom } : {}, nuevo ? {} : c, pgProvDe(prov),
+        { numero: $('pcNum').value.trim(), banco: $('pcBanco').value.trim(), monto, cobro, nota: $('pcNota').value.trim(), u: pgU(c) }, extra || {}));
+      toast(msg || '✔ Cheque guardado'); pintarInicioSiSe(); abrirPagos('cheques');
+    } catch (e) { if (e instanceof ErrorSesion) throw e; $('pcOk').disabled = false; $('pcAv').textContent = pgErr(e); }
+  };
+  $('pcOk').onclick = () => guardarC();
+  if ($('pcCobrado')) $('pcCobrado').onclick = () => guardarC({ estado: 'cobrado', cobrado_t: hoyISO() }, '✔ Cheque cobrado');
+  if ($('pcPend')) $('pcPend').onclick = () => guardarC({ estado: 'pendiente', cobrado_t: null }, 'Volvió a por cobrar');
+  if ($('pcAnular')) $('pcAnular').onclick = () => confirmar('Se anula el cheque ' + (c.numero || '') + ' de ' + c.prov_nom + ' por ' + plata(c.monto) + '.', 'Anular', () => { editarCheque(c); guardarC({ estado: 'anulado' }, 'Cheque anulado'); });
+  if (nuevo) $('pgProv').focus();
+}
+// Lo que ve el encargado en el Inicio: proveedores de hoy con tope
+const topesHoy = () => provsHoy().filter(p => Number(p.tope) > 0);
+function topesHTML() {
+  const l = topesHoy();
+  if (!l.length) return '';
+  return '<div class="ini-topes" id="iTopes"><div class="it-cab">' + ico('camion') + '<b>Proveedores de hoy</b><small>Cuánto dejarle a cada uno</small></div>' +
+    l.map(p => '<div class="it-l"><span><b>' + esc(p.nom) + '</b><small>Déjale hasta <b>' + plata(p.tope) + '</b></small></span><button data-tp="' + esc(p.id) + '">' + ico('sale') + ' Registrar pago</button></div>').join('') + '</div>';
+}
+// Egreso a un proveedor: el tope que dejó el administrador (solo informa)
+function topeDe(nom) { const p = nom && pvBuscar(provsVivos(), nom); return p && Number(p.tope) > 0 ? p : null; }
+function pintarInicioSiSe() { if (!$('pInicio').classList.contains('oculto')) pintarInicio(); }
 // ---------- retiro de bodega (Caja 1.61, pedido del usuario, 2026-12-26) ----------
 // Para el bodeguero (cualquier usuario): anota lo que sale de bodega y da un comprobante SIN precios, con el código de barras de cada
 // producto, por si el cliente cobra en otro sistema de caja (lo escanea allá). Con la licencia de Inventario descuenta el stock: una
@@ -5359,7 +5660,7 @@ async function accionUsuario(a, id) {
 // autoriza un administrador con su PIN, como los descuentos). Van a la base con pos_caja_mov (mismo id = no se duplica);
 // sin internet quedan en movCola (pos.movs.v1) y se envían con la cola de ventas. El cierre los suma / resta al efectivo.
 const MOTIVOS = { ingreso: 'Ingreso de efectivo', proveedor: 'Pago a proveedor', retiro: 'Retiro de caja', otro: 'Otro', fiado: 'Abono de fiado' };
-function abrirMov(tipo, motivo) {
+function abrirMov(tipo, motivo, provIni) {
   const egreso = tipo === 'egreso'; motivo = egreso ? (motivo || 'proveedor') : 'ingreso';
   const id = uuid(), admins = usuarios.filter(u => !u.del && u.rol === 'admin');
   let aut = esAdmin() ? { id: usuario.id, nom: usuario.nom } : null, autSel = admins.length === 1 ? admins[0].id : null, autFallas = 0, autEspera = 0;
@@ -5370,7 +5671,7 @@ function abrirMov(tipo, motivo) {
     (egreso ? '<div class="estado mv-hay" id="mvHay">Revisando el efectivo de la caja…</div>' : '') +
     (egreso ? '<div class="seg mv-mot" id="mvMot"><button data-v="proveedor">' + ico('tienda') + ' Pago a proveedor</button><button data-v="retiro">' + ico('caja') + ' Retiro de caja</button></div>' : '') +
     '<div id="mvProvZ"><label for="mvProv">Proveedor</label><input id="mvProv" list="mvProvL" autocomplete="off" maxlength="80" placeholder="Ej.: Distribuidora Sur">' +
-    '<datalist id="mvProvL">' + provs.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist></div>' +
+    '<datalist id="mvProvL">' + provs.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist><div class="mv-tope oculto" id="mvTope"></div></div>' +
     '<label for="mvMonto">Monto</label><input id="mvMonto" class="mv-monto" inputmode="numeric" autocomplete="off" placeholder="$0">' +
     '<label for="mvNota">' + (egreso ? 'Nota (opcional)' : 'Motivo o nota (opcional)') + '</label><input id="mvNota" maxlength="200" autocomplete="off" placeholder="' +
     (egreso ? 'Ej.: factura 1234' : 'Ej.: sencillo para vuelto') + '">' +
@@ -5388,6 +5689,11 @@ function abrirMov(tipo, motivo) {
       $('mvHay').innerHTML = ico('billete') + ' Efectivo en la caja: <b>' + plata(hay) + '</b>' + (m > hay ? '<br>No alcanza: no puedes sacar más de lo que hay.' : '');
     }
     $('mvOk').textContent = 'Registrar ' + (egreso ? (motivo === 'retiro' ? 'retiro' : 'pago') : 'ingreso') + (m > 0 ? ' ' + plata(m) : '');
+    const tp = motivo === 'proveedor' && topeDe($('mvProv').value.trim());   // tope que dejó el administrador (solo informa)
+    $('mvTope').classList.toggle('oculto', !tp);
+    if (tp) { $('mvTope').className = 'mv-tope' + (m > Number(tp.tope) ? ' mal' : '');
+      $('mvTope').innerHTML = m > Number(tp.tope) ? ico('alerta') + ' Pasa el tope que dejó el administrador para ' + esc(tp.nom) + ': <b>hasta ' + plata(tp.tope) + '</b>. Revisa antes de pagar.'
+        : ico('check') + ' Puedes dejarle a ' + esc(tp.nom) + ' <b>hasta ' + plata(tp.tope) + '</b>.'; }
     $('mvAutListo').classList.toggle('oculto', !(motivo === 'retiro' && aut && !esAdmin()));
     $('mvAutListo').textContent = aut ? '✓ Retiro autorizado por ' + aut.nom : '';
     if (motivo !== 'retiro' || aut) $('mvAut').classList.add('oculto');
@@ -5399,7 +5705,8 @@ function abrirMov(tipo, motivo) {
     $('mvAutPin').focus();
   };
   if ($('mvMot')) $('mvMot').onclick = ev => { const b = ev.target.closest('button'); if (b) { motivo = b.dataset.v; $('mvAv').textContent = ''; pintar(); } };
-  $('mvMonto').oninput = pintar;
+  $('mvMonto').oninput = pintar; $('mvProv').oninput = pintar;
+  if (provIni) $('mvProv').value = provIni;
   $('mvAutOk').onclick = async () => {
     if (Date.now() < autEspera) return $('mvAv').textContent = 'Demasiados intentos. Espera unos segundos.';
     const a = admins.find(u => u.id === autSel);
@@ -5446,7 +5753,7 @@ function abrirMov(tipo, motivo) {
       if (egreso && ai.auto) imprimirDirecto(movFilas(p), { aviso: false });
     }
   };
-  pintar(); $(motivo === 'proveedor' ? 'mvProv' : 'mvMonto').focus();
+  pintar(); $(motivo === 'proveedor' && !provIni ? 'mvProv' : 'mvMonto').focus();
   if (egreso) efectivoEnCaja().then(h => { hay = h; if ($('mvHay')) pintar(); }).catch(e => {
     sinRed = true;
     if ($('mvHay')) $('mvHay').textContent = e instanceof ErrorRed ? '⚠ Sin internet: no se puede revisar el efectivo de la caja.' : '⚠ No se pudo revisar el efectivo: ' + e.message;
@@ -5931,6 +6238,7 @@ function pintarInicio() {
     b('iCierre', 'candado', 'Cierre de caja', cajaAct().nom, 't-gris') +
     b('iFiado', 'cuaderno', 'Fiado', fiadoResumen(), 't-ambar') +
     b('iRetiro', 'camion', 'Retiro de bodega', retCola.length ? 'Stock por descontar' : 'Comprobante con códigos, sin precios', 't-gris') +
+    (adm ? b('iPagos', 'billete', 'Pagos a proveedores', pagosSub(), pagosResumen().urgente ? 'aviso-i t-rojo' : 't-rojo') : '') +
     (adm ? b('iProductos', 'caja', 'Productos', 'Agregar, editar, precios', 't-ambar') + (tieneInventario() ? (nBajo => b('iInv', 'caja', 'Stock', nBajo ? nBajo + (nBajo === 1 ? ' producto' : ' productos') + ' bajo el mínimo' : 'Ingresar mercadería y contar', nBajo ? 'aviso-i t-ambar' : 't-verde'))(stockBajo().length) : '') +
       (tieneInventario() && provsVivos().length ? (h => b('iPedido', 'camion', 'Hacer el pedido', h.length ? 'Hoy se le pide a ' + h.map(x => x.nom).join(', ') : 'Por proveedor, por WhatsApp', h.length ? 'aviso-i t-azul' : 't-azul'))(provsHoy()) : '') + b('iInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') +
       (listaCajas().length > 1 ? b('iTodas', 'monitor', 'Todas las cajas', listaCajas().length + ' cajas · turnos y cierres', 't-azul') : '') : '') +
@@ -5943,6 +6251,9 @@ function pintarInicio() {
   $('iFiado').onclick = () => abrirFiado();
   $('iRetiro').onclick = () => abrirRetiro();
   const si = (id, f) => { if ($(id)) $(id).onclick = f; };
+  si('iPagos', () => abrirPagos());
+  $('iTopesZ').innerHTML = topesHTML();
+  $('iTopesZ').querySelectorAll('[data-tp]').forEach(x => x.onclick = () => { const p = proveedores.find(v => v.id === x.dataset.tp); abrirMov('egreso', 'proveedor', p && p.nom); });
   si('iStock', abrirStockPendiente); si('iProductos', () => abrirProductos()); si('iInforme', abrirInforme); si('iPedido', () => abrirPedido()); si('iTodas', () => abrirTodasCajas()); si('iRespaldo', abrirRespaldo); si('iInv', () => { if (stockBajo().length) invFiltro = 'bajo'; abrirInvStock(); });
   $('iIngreso').onclick = () => abrirMov('ingreso'); $('iEgreso').onclick = () => abrirMov('egreso');
   $('iUsuario').onclick = () => { usuario = null; localStorage.removeItem(K.usr); mostrarPin(); };
@@ -6011,6 +6322,10 @@ function capiAvisos() {
   const ns = capiNoSeNuevas().length;
   if (esAdmin() && ns >= 3) a.push({ c: '', tx: 'Hay <b>' + ns + (ns === 1 ? ' pregunta' : ' preguntas') + '</b> que no supe responder: mándalas a soporte para que me las enseñen', b: 'Ver', f: () => { capiAbrir(); capiPreguntar('¿Qué no sabes?'); } });
   if (esAdmin() && respToca() && !respaldando) a.push({ c: '', tx: respToca() === 'nuevo' ? 'Haz tu primer <b>respaldo</b> de los datos' : 'Toca hacer el <b>respaldo</b> de los datos', b: 'Hacer', f: abrirRespaldo });
+  if (esAdmin()) { const r = pagosResumen();
+    if (r.venc.length) a.push({ c: 'r', tx: '<b>' + plural(r.venc.length, 'factura vencida', 'facturas vencidas') + '</b> de proveedores por pagar', b: 'Ver', f: () => abrirPagos('facturas') });
+    if (r.cPronto.length) a.push({ c: 'a', tx: '<b>' + plural(r.cPronto.length, 'cheque', 'cheques') + '</b> se cobran en 3 días o menos: ' + plata(r.cPronto.reduce((t, x) => t + Number(x.monto), 0)), b: 'Ver', f: () => abrirPagos('cheques') }); }
+  for (const p of topesHoy()) a.push({ c: '', tx: 'Hoy viene <b>' + esc(p.nom) + '</b>: déjale hasta <b>' + plata(p.tope) + '</b>', b: 'Registrar pago', f: () => abrirMov('egreso', 'proveedor', p.nom) });
   return a;
 }
 // ---------- Pregúntale a Capi (Caja 1.52, pedido del usuario, 2026-12-26: "que pueda responder preguntas") ----------
@@ -6108,6 +6423,8 @@ const CAPI_TEMAS = [
   { dato: 1, k: ['cuanto vendi', 'cuanto llevo', 'cuanto se vendio', 'cuanto vendimos', 'cuanto se ha vendido', 'ventas de hoy', 'vendido hoy', 'total del dia', 'total de hoy', 'como va el dia', 'como van las ventas', 'como va el mes', 'como va la semana', 'como fue', 'como nos fue', 'como me fue', 'como estuvo', 'cuanto hicimos', 'total del mes', 'total de la semana', 'comparado con'], r: capiVentasCuando },
   { dato: 1, k: ['ultimo cierre', 'cuadro la caja', 'cuadro ', 'como cerro', 'cerro la caja', 'falto plata', 'falto dinero', 'falto ', 'sobro ', 'descuadre'], r: capiUltimoCierre },
   { dato: 1, k: ['cuanto hay en la caja', 'cuanta plata hay', 'cuanto dinero hay', 'efectivo en la caja', 'efectivo en caja', 'cuanto efectivo', 'plata en la caja', 'dinero en la caja'], r: capiEfectivo },
+  { dato: 1, k: ['facturas por pagar', 'que facturas', 'que debo', 'cuanto debo', 'cuanto le debo', 'deudas con proveedores', 'pagos pendientes', 'que tengo que pagar', 'que hay que pagar', 'facturas vencidas', 'cheques por cobrar', 'que cheques', 'cheque ', 'cheques'], r: capiPagos },
+  { dato: 1, k: ['cuanto le dejo', 'cuanto dejarle', 'cuanto le pago', 'tope del proveedor', 'tope de ', 'tope para', 'que proveedor viene', 'quien viene hoy', 'proveedores de hoy'], r: capiTopes },
   { dato: 1, k: ['quien me debe', 'quien debe', 'quienes deben', 'cuanto me deben', 'cuanto debe', 'cuanto nos deben', 'deudores', 'mas debe'], r: capiDeudores },
   { dato: 1, k: ['vuelto', 'paga con', 'pago con', 'me pasa', 'me paso', 'me dio', 'me entrega', 'cuanto le doy', 'dar el cambio', 'el cambio', 'vuelta'], r: capiVuelto },
   { dato: 1, k: ['mas vendid', 'mas se vende', 'se vende mas', 'lo que mas', 'mas venden', 'top ', 'populares', 'estrella'], r: capiMasVendidos },
@@ -6278,6 +6595,24 @@ async function capiEfectivo() {
     bot: [['Ir al cierre', abrirCierre]] };
 }
 const CAPI_RELLENO_FIADO = /\b(cuanto|cuanta|me|nos|te|debe|deben|deuda|deudas|deudor|deudores|quien|quienes|que|el|la|los|las|de|del|al|fiado|fiados|fiao|tiene|lleva|esta|en|mas|clientes|cliente|todavia|aun|plata|dinero)\b/g;
+// Pagos a proveedores (Caja 1.62): facturas por pagar y cheques (solo admin) y el tope de hoy (todos)
+function capiPagos() {
+  if (!esAdmin()) return { html: 'Las facturas y los cheques de los proveedores los revisa un <b>administrador</b>. ' + (topesHoy().length ? capiTopes().html : '') };
+  const r = pagosResumen();
+  if (!r.f.length && !r.c.length) return { html: 'No tienes facturas por pagar ni cheques por cobrar anotados. Anótalos en <b>Pagos a proveedores</b> y te aviso cuando venzan.', bot: [['Abrir Pagos a proveedores', () => abrirPagos()]] };
+  const prox = r.f.slice().sort((a, b) => a.vence.localeCompare(b.vence)).slice(0, 3), ch = r.c.slice().sort((a, b) => a.cobro.localeCompare(b.cobro)).slice(0, 3);
+  return { html: (r.f.length ? 'Tienes <b>' + capiPlu(r.f.length, 'factura', 'facturas') + ' por pagar</b> por <b>' + plata(r.fTotal) + '</b>' + (r.venc.length ? ', <b>' + r.venc.length + ' vencida' + (r.venc.length > 1 ? 's' : '') + '</b>' : '') + '.' +
+      '<ul class="capi-lis">' + prox.map(f => '<li>' + esc(f.prov_nom) + ': ' + plata(f.monto) + ' · ' + pgEstado(f.vence).tx.toLowerCase() + '</li>').join('') + '</ul>' : '') +
+    (r.c.length ? (r.f.length ? '' : '') + 'Cheques por cobrar: <b>' + capiPlu(r.c.length, 'cheque', 'cheques') + '</b> por <b>' + plata(r.cTotal) + '</b>.<ul class="capi-lis">' +
+      ch.map(c => '<li>' + esc(c.prov_nom) + ': ' + plata(c.monto) + ' · ' + pgEstado(c.cobro, true).tx.toLowerCase() + '</li>').join('') + '</ul>' : ''),
+    bot: [['Ver facturas', () => abrirPagos('facturas')], ['Ver cheques', () => abrirPagos('cheques')]] };
+}
+function capiTopes() {
+  const l = topesHoy();
+  if (!l.length) return { html: provsVivos().some(p => Number(p.tope) > 0) ? 'Hoy no viene ningún proveedor con tope.' : 'No hay topes por proveedor. Los pone un administrador en <b>Pagos a proveedores → Tope por proveedor</b>.' };
+  return { html: 'Hoy ' + (l.length > 1 ? 'vienen' : 'viene') + ':<ul class="capi-lis">' + l.map(p => '<li><b>' + esc(p.nom) + '</b>: déjale hasta <b>' + plata(p.tope) + '</b></li>').join('') + '</ul>Al pagarle, registra un <b>Egreso de efectivo</b> → Pago a proveedor.',
+    bot: [['Registrar pago', () => abrirMov('egreso', 'proveedor', l[0].nom)]] };
+}
 function capiDeudores(q) {
   const todos = fiadoLista(), l = todos.filter(c => Number(c.saldo) > 0).sort((a, b) => b.saldo - a.saldo);
   const fila = c => '<li><b>' + esc(c.nom) + '</b> · ' + (Number(c.saldo) > 0 ? 'debe <b>' + plata(c.saldo) + '</b>' : 'no debe nada') + '</li>';
@@ -6296,6 +6631,12 @@ async function capiAvisosEntrar() {
   if (enEspera.length) l.push({ k: 'espera', tx: 'Quedó <b>' + capiPlu(enEspera.length, 'venta', 'ventas') + ' en espera</b> de antes.', b: 'Retomar', f: () => pantalla('pVenta') });
   if (puedeStock()) { const b = stockBajo(); if (b.length) l.push({ k: 'bajo', tx: 'Hay <b>' + capiPlu(b.length, 'producto', 'productos') + ' bajo el mínimo</b>: ' + b.slice(0, 2).map(p => esc(p.nom)).join(', ') + (b.length > 2 ? '…' : '.'), b: 'Ver stock', f: () => { invFiltro = 'bajo'; abrirInvStock(); } }); }
   if (esAdmin() && respToca() && !respaldando) l.push({ k: 'resp', tx: 'Toca hacer el <b>respaldo</b> de los datos.', b: 'Hacer', f: abrirRespaldo });
+  if (esAdmin()) { const r = pagosResumen();
+    if (r.venc.length) l.unshift({ k: 'pgvenc', tx: 'Tienes <b>' + capiPlu(r.venc.length, 'factura vencida', 'facturas vencidas') + '</b> de proveedores por ' + plata(r.venc.reduce((t, x) => t + Number(x.monto), 0)) + '.', b: 'Ver facturas', f: () => abrirPagos('facturas') });
+    if (r.cPronto.length) { const d = Math.min(...r.cPronto.map(x => pgDias(x.cobro)));
+      l.unshift({ k: 'pgch', tx: (d <= 0 ? 'Hoy se puede cobrar ' : d === 1 ? 'Mañana se cobra ' : 'En ' + d + ' días se cobra ') + '<b>' + capiPlu(r.cPronto.length, 'cheque', 'cheques') + '</b> por ' + plata(r.cPronto.reduce((t, x) => t + Number(x.monto), 0)) + ': revisa que haya plata en el banco.', b: 'Ver cheques', f: () => abrirPagos('cheques') }); } }
+  const th = topesHoy();
+  if (th.length) l.unshift({ k: 'topes', tx: 'Hoy viene' + (th.length > 1 ? 'n' : '') + ' ' + th.map(p => '<b>' + esc(p.nom) + '</b> (hasta ' + plata(p.tope) + ')').join(', ') + '.', b: 'Registrar pago', f: () => abrirMov('egreso', 'proveedor', th[0].nom) });
   if (esAdmin() && ses) {
     const [c, ay] = await Promise.all([capiUltimoCierreDe(cajaAct().id).catch(() => null), rpc('pos_resumen', { p_desde: hoyISO(new Date(Date.now() - 864e5)) }).catch(() => null)]);
     const d = c ? Math.round(Number(c.diferencia) || 0) : 0;
@@ -6469,6 +6810,9 @@ const CAPI_FUNCIONES = [
     que: 'termina el turno: muestra lo vendido por forma de pago, ingresos, egresos y el efectivo que debería haber.', como: 'Cuenta la plata, escribe cuánto hay y cuánto dejas para el próximo turno, y confirma. Sale su comprobante y puedes mandar el resumen por WhatsApp.' },
   { n: 'Fiado', k: ['fiado', 'cuenta de clientes', 'cuaderno'], ir: () => abrirFiado(), donde: capiMenu('Fiado') + ' (también en el Inicio)',
     que: 'el cuaderno de los clientes que pagan después: cuánto debe cada uno, sus abonos y su tope.', como: 'Para fiar, en el cobro elige <b>Fiado</b> y el cliente. En la ventana Fiado anotas los abonos y le mandas su estado por WhatsApp. Necesita internet.' },
+  { n: 'Pagos a proveedores', k: ['pagos a proveedores', 'pago a proveedores', 'facturas por pagar', 'cheques', 'tope por proveedor', 'tope del proveedor'], adm: 1, ir: () => abrirPagos(), donde: capiMenu('Pagos a proveedores') + ' (también en el Inicio)',
+    que: 'llevar las <b>facturas por pagar</b> de tus proveedores con su vencimiento, los <b>cheques</b> que les das con la fecha en que se cobran, y el <b>tope</b> de cada proveedor: cuánto puede dejarle el encargado del turno.',
+    como: '<ol class="capi-lis"><li>En <b>Facturas</b>, toca <b>＋ Factura</b>: proveedor, monto y fecha en que vence. Al pagarla, <b>Marcar pagada</b> (si es con cheque, queda en Cheques).</li><li>En <b>Cheques</b> anota los que das y márcalos cuando se cobren.</li><li>En <b>Tope por proveedor</b> escribe cuánto dejarle a cada uno: el encargado lo ve en el Inicio el día que viene.</li></ol>' },
   { n: 'Retiro de bodega', k: ['retiro de bodega', 'bodega', 'bodeguero', 'sacar de bodega', 'otro pos', 'otra caja'], ir: () => abrirRetiro(), donde: capiMenu('Retiro de bodega') + ' (también en el Inicio)',
     que: 'anotar lo que sale de bodega y dar un comprobante <b>sin precios</b>, con el <b>código de barras</b> de cada producto, para cobrarlo en caja (también en otro sistema de caja).',
     como: 'Escanea o busca cada producto, ajusta la cantidad y toca <b>Registrar retiro</b>. Sale el comprobante para imprimir o compartir; con Inventario descuenta el stock (sin internet, al volver).' },
@@ -6988,7 +7332,7 @@ $('hMenu').onclick = () => {
     it('mCierre', 'candado', 'Cierre de caja', cj, 't-gris') + it('mFiado', 'cuaderno', 'Fiado', esc(fiadoResumen()), 't-ambar') + it('mRetiro', 'camion', 'Retiro de bodega', 'Sin precios', 't-gris') + '</div>' +
     (adm ? '<div class="titulo">Administración</div><div class="menu-lista">' + it('mInforme', 'grafico', 'Informe de ventas', 'Por día, producto y vendedor', 't-azul') + it('mTodas', 'monitor', 'Todas las cajas', 'Turno abierto y cierres de cada caja', 't-azul') + it('mCajas', 'monitor', 'Cajas', 'Este equipo: ' + cj, 't-azul') +
       (escritorio() ? it('mImpresora', 'imprimir', 'Impresora y cajón', '', 't-gris') + it('mCajon', 'billete', 'Abrir cajón', '', 't-verde') : '') +
-      it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + it('mEtiquetas', 'etiqueta', 'Etiquetas de precio', 'PDF para imprimir y recortar', 't-ambar') + it('mProv', 'camion', 'Proveedores', provsVivos().length ? provsVivos().length + (provsVivos().length === 1 ? ' proveedor' : ' proveedores') + ' · WhatsApp' : 'WhatsApp para el pedido', 't-azul') + (tieneInventario() ? it('mInv', 'caja', 'Stock', stockBajo().length ? stockBajo().length + ' bajo el mínimo' : 'Ingresar mercadería y contar', 't-verde') : '') +
+      it('mUsuarios', 'grupo', 'Usuarios', 'Vendedores y roles', 't-azul') + it('mRespaldo', 'respaldo', 'Respaldo de datos', respToca() === 'toca' ? 'Pendiente · último: ' + respCorto(respInfo().t) : respInfo().t ? 'Último: ' + respCorto(respInfo().t) : 'Planilla con todos los datos', 't-verde') + it('mProductos', 'caja', 'Productos', 'Agregar, editar, borrar', 't-ambar') + it('mEtiquetas', 'etiqueta', 'Etiquetas de precio', 'PDF para imprimir y recortar', 't-ambar') + it('mPagos', 'billete', 'Pagos a proveedores', esc(pagosSub()), 't-rojo') + it('mProv', 'camion', 'Proveedores', provsVivos().length ? provsVivos().length + (provsVivos().length === 1 ? ' proveedor' : ' proveedores') + ' · WhatsApp' : 'WhatsApp para el pedido', 't-azul') + (tieneInventario() ? it('mInv', 'caja', 'Stock', stockBajo().length ? stockBajo().length + ' bajo el mínimo' : 'Ingresar mercadería y contar', 't-verde') : '') +
       it('mBotones', 'rayo', 'Botones rápidos', '', 't-ambar') + it('mPromos', 'etiqueta', 'Promociones', promosAct().length ? promosAct().length + (promosAct().length === 1 ? ' activa' : ' activas') : '3 por $5.000, lleva 3 paga 2…', 't-verde') + it('mNegocio', 'tienda', 'Datos del comprobante', 'Nombre, RUT, logo', 't-gris') +
       (esDemo() ? '' : it('mSii', 'sello', 'Integración SII', 'Boleta electrónica', 't-gris')) + it('mGuia', 'check', 'Primeros pasos', 'Lo necesario para empezar', 't-verde') + '</div>' : '') +
     '<div class="titulo">Este equipo</div><div class="menu-lista">' + it('mActualizar', 'actualizar', 'Actualizar productos', '', 't-gris') +
@@ -7016,6 +7360,7 @@ $('hMenu').onclick = () => {
   if ($('mGuia')) $('mGuia').onclick = () => { guardarGuia({ oculto: 0, fin: 0 }); cerrarVentana(); pantalla('pInicio'); pintarInicio(); };
   if ($('mProductos')) $('mProductos').onclick = () => abrirProductos();
   if ($('mProv')) $('mProv').onclick = () => abrirProveedores();
+  if ($('mPagos')) $('mPagos').onclick = () => abrirPagos();
   if ($('mEtiquetas')) $('mEtiquetas').onclick = () => abrirEtiquetas();
   if ($('mUsuarios')) $('mUsuarios').onclick = abrirUsuarios;
   if ($('mNegocio')) $('mNegocio').onclick = abrirNegocio;

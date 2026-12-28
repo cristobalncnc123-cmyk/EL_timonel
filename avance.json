@@ -1,5 +1,5 @@
 {
-  "actualizado": "2026-12-26",
+  "actualizado": "2026-12-28",
   "pendientes": [
     "Certificado digital",
     "Certificar con el SII",
@@ -21,6 +21,7 @@
     "Capi, ayudante en la app",
     "Lo habitual de cada cliente",
     "Capi con voz y animación",
-    "Retiro de bodega"
+    "Retiro de bodega",
+    "Pagos a proveedores"
   ]
 }

@@ -144,7 +144,7 @@ def versiones(base):
 
 def demo(base):
     for _ in range(2):  # dos veces: los scripts se pueden repetir sin daño
-        for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "admin.sql", "inventario.sql", "guias.sql", "informe.sql", "demo.sql"):
+        for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "admin.sql", "inventario.sql", "guias.sql", "informe.sql", "pagos.sql", "demo.sql"):
             archivo(base, os.path.join(SQL, f))
     return resultados(psql(base, "-f", os.path.join(AQUI, "demo.sql")).stderr)
 
@@ -181,6 +181,13 @@ def devoluciones(base):
         for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "informe.sql"):
             archivo(base, os.path.join(SQL, f))
     return resultados(psql(base, "-f", os.path.join(AQUI, "devoluciones.sql")).stderr)
+
+
+def pagos(base):
+    for _ in range(2):  # dos veces: el script se puede repetir sin daño
+        for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "inventario.sql", "pagos.sql"):
+            archivo(base, os.path.join(SQL, f))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "pagos.sql")).stderr)
 
 
 def dos_cajas(base):
@@ -228,6 +235,7 @@ if __name__ == "__main__":
     ok &= escenario("promos", promos)
     ok &= escenario("devoluciones", devoluciones)
     ok &= escenario("redondeo", redondeo)
+    ok &= escenario("pagos", pagos)
     ok &= escenario("estricta", estricta)
     ok &= escenario("sii", sii)
     ok &= escenario("versiones", versiones)
