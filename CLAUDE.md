@@ -353,6 +353,11 @@ y Menú `#mPagos` → `abrirPagos(tab)` → `pintarPagos`: tarjetas `#pgPorPagar
 (`pvToca`) con tope → `#iTopesZ` / `#iTopes` en el Inicio ("Déjale hasta $X", `[data-tp]` → `abrirMov('egreso', 'proveedor', nom)`); en el egreso `#mvTope` (`topeDe`) avisa "Pasa el tope…"
 sin bloquear. Sin pagos.sql: los proveedores se leen sin `tope` y la ventana dice "Falta preparar la base de datos". Capi: `CAPI_FUNCIONES`, temas `capiPagos` (admin) y `capiTopes`,
 avisos en `capiAvisos` y `capiAvisosEntrar`. Respaldo: hojas de facturas y cheques. Ejemplo en `demo_cargar`. Pruebas: `pruebaPagosProveedores` (fotos pagos-1…5) y tests/sql escenario "pagos".
+Días en que llega el pedido (Caja 1.63, pedido del usuario, 2026-12-28: "hay pedidos que se hacen hoy pero llegan los jueves"): `proveedores.entrega` int[] (pagos.sql; vacío = llega
+el día en que se pide). Ficha del proveedor `#pvLlega [data-d]` (solo si la base tiene la columna: `pvConEntrega`, lo sabe `cargarDatos`; si no, no se envía). `pvDiasLlega`, `pvLlega`,
+`provsLlegan`; `topesHoy()` = los que llegan hoy con tope (Inicio "Pedidos que llegan hoy", Capi "Hoy llega el pedido de…", avisos). `pvDiasResumen` "Pide: … · Llega: …" en la lista y
+"Llega:" en los topes. El pedido por WhatsApp sigue con `dias` (`pvToca`). El Inventario no cambia (el upsert con merge-duplicates no borra `entrega`). Ejemplo en `demo_cargar`.
+Prueba: `pruebaDiasLlegada` (foto pagos-6-dias-llegada) y tests/sql escenario "pagos".
 Productos (1.23): lista `abrirProductos` en ventana ancha (`.lista-ventas.lp`: inicial, nombre + pastilla "Exento de IVA", código · marca · familia,
 stock `.lp-s` solo con inventario, precio); "＋ Nuevo producto" (`#gpNuevo`) arriba junto al título. Editor `editarProducto` (`ancha ed-v`) en
 secciones `.ed-sec` (Producto; Orden y tributación; Otros códigos), cámara con ícono (`.ib-cam`), exento como tarjeta (`label.tarjeta-check`).

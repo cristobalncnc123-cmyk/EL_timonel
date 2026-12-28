@@ -1060,7 +1060,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.62';
+const VERSION = '1.63';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1490,8 +1490,8 @@ async function cargarDatos(todo) {
     try { promos = await api('pos_promos?select=*&del=eq.false&order=orden.asc,nom.asc'); guardar(K.promos, promos); if (carro.length) pintarCarro(); }
     catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin promociones */ }
     try {
-      try { proveedores = await api('proveedores?select=id,nom,tel,dias,nota,tope,u,del&del=eq.false&order=nom.asc'); }
-      catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; proveedores = await api('proveedores?select=id,nom,tel,dias,nota,u,del&del=eq.false&order=nom.asc'); }   // base sin pagos.sql: sin tope
+      try { proveedores = await api('proveedores?select=id,nom,tel,dias,entrega,nota,tope,u,del&del=eq.false&order=nom.asc'); pvConEntrega = true; }
+      catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; proveedores = await api('proveedores?select=id,nom,tel,dias,nota,u,del&del=eq.false&order=nom.asc'); pvConEntrega = false; }   // base sin pagos.sql: sin tope ni días de llegada
       guardar(K.provs, proveedores);
     }
     catch (e) { if (e instanceof ErrorRed || e instanceof ErrorSesion) throw e; /* base aún sin proveedores */ }
@@ -3621,6 +3621,17 @@ function pvWspUrl(tel, txt) { return 'https://wa.me/' + pvTel(tel) + '?text=' + 
 // para el informe, solo lo que está bajo el mínimo) separado por proveedor, con "Enviar por WhatsApp" (abre el chat con el pedido listo).
 const provsVivos = () => (proveedores || []).filter(p => !p.del).sort((a, b) => a.nom.localeCompare(b.nom, 'es'));
 const provsHoy = () => provsVivos().filter(p => pvToca(p));
+// Días en que LLEGA el pedido (Caja 1.63, pedido del usuario: "hay pedidos que se hacen hoy pero llegan los jueves"): proveedores.entrega
+// (pagos.sql). Ese día se le paga, así que el tope del turno sale ese día. Sin días de llegada se usan los días en que se le pide.
+// pvConEntrega: la base tiene la columna (si no, la ficha no muestra esos días). Se recuerda de la última carga.
+let pvConEntrega = proveedores.some(p => Array.isArray(p.entrega));
+const pvDiasLlega = p => p && p.entrega && p.entrega.length ? p.entrega : (p && p.dias) || [];
+const pvLlega = (p, f) => pvDiasLlega(p).indexOf((f || new Date()).getDay()) > -1;
+const provsLlegan = () => provsVivos().filter(p => pvLlega(p));
+function pvDiasResumen(p) {   // "Pide: Lun, Jue · Llega: Mar, Vie" (o solo los días en que se le pide)
+  const pide = pvDiasTxt(p.dias), llega = p.entrega && p.entrega.length ? pvDiasTxt(p.entrega) : '';
+  return llega && llega !== pide ? (pide ? 'Pide: ' + pide + ' · ' : '') + 'Llega: ' + llega : pide;
+}
 function abrirWsp(url) { window.__ultimoWsp = url; window.open(url, '_blank'); }
 function abrirProveedores(volver) {
   if (!esAdmin()) return toast('Solo un administrador puede cambiar los proveedores');
@@ -3631,7 +3642,7 @@ function abrirProveedores(volver) {
   ventana('<div class="v-cab"><h2>' + ico('camion') + ' Proveedores <small class="mut">' + l.length + '</small></h2><button class="pri" id="pvNuevo">＋ Nuevo proveedor</button></div>' +
     '<p class="mut v-intro">Con su WhatsApp, el pedido se le manda con un toque. Los productos se asignan a un proveedor en su ficha (campo «Proveedor»).</p>' +
     '<div id="pvLista">' + (l.length ? '<div class="lista-ventas lp">' + l.map(p => '<button data-pv="' + esc(p.id) + '"><i class="ini">' + esc(inicial(p.nom)) + '</i><span class="lp-d"><b>' + esc(p.nom) +
-      (pvToca(p) ? ' <span class="pill ok">Hoy se le pide</span>' : '') + '</b><small>' + [p.tel ? pvTelTxt(p.tel) : 'Sin WhatsApp', pvDiasTxt(p.dias), (cuenta[pvClave(p.nom)] || 0) + ' productos', esc(p.nota || '')].filter(Boolean).join(' · ') +
+      (pvToca(p) ? ' <span class="pill ok">Hoy se le pide</span>' : '') + '</b><small>' + [p.tel ? pvTelTxt(p.tel) : 'Sin WhatsApp', pvDiasResumen(p), (cuenta[pvClave(p.nom)] || 0) + ' productos', esc(p.nota || '')].filter(Boolean).join(' · ') +
       '</small></span></button>').join('') + '</div>'
       : '<div class="vacio">' + vacioX('camion', 'Todavía no hay proveedores', 'Agrégalos con su WhatsApp para mandarles el pedido desde la Caja.', [['pvPrimero', '＋ Agregar el primero', true]]) + '</div>') + '</div>' +
     (sinFicha.length ? '<div class="titulo">Nombrados en los productos, sin ficha</div><div class="seg" id="pvSin">' + sinFicha.map(n => '<button data-pn="' + esc(n) + '">＋ ' + esc(n) + '</button>').join('') + '</div>' : '') +
@@ -3646,7 +3657,7 @@ function abrirProveedores(volver) {
 function editarProveedor(p, volver) {
   if (!esAdmin()) return toast('Solo un administrador puede cambiar los proveedores');
   const nuevo = !(p && p.id); p = Object.assign({ nom: '', tel: '', dias: [], nota: '' }, p || {});
-  const dias = new Set(p.dias || []);
+  const dias = new Set(p.dias || []), llega = new Set(p.entrega || []);
   ventana('<h2>' + ico('camion') + ' ' + (nuevo ? 'Nuevo proveedor' : 'Editar proveedor') + '</h2>' +
     '<div class="ed-sec"><div class="titulo">Proveedor</div><label for="pvNom">Nombre</label><input id="pvNom" maxlength="80" autocomplete="off" value="' + esc(p.nom) + '" placeholder="Ej.: Distribuidora Norte">' +
     '<label for="pvTel">WhatsApp (opcional)</label><input id="pvTel" inputmode="tel" autocomplete="off" value="' + esc(p.tel ? pvTelTxt(p.tel) : '') + '" placeholder="+56 9 1234 5678">' +
@@ -3654,10 +3665,14 @@ function editarProveedor(p, volver) {
     '<div class="ed-sec"><div class="titulo">Días en que se le pide (opcional)</div><div class="seg pv-dias" id="pvDias">' +
     [1, 2, 3, 4, 5, 6, 0].map(d => '<button data-d="' + d + '" class="' + (dias.has(d) ? 'sel' : '') + '">' + PV_DIAS[d] + '</button>').join('') + '</div>' +
     '<small class="mut ayuda-campo">Ese día sale primero en «Hacer el pedido» y el Inicio te lo recuerda.</small></div>' +
+    (pvConEntrega ? '<div class="ed-sec"><div class="titulo">Días en que llega el pedido (opcional)</div><div class="seg pv-dias" id="pvLlega">' +
+      [1, 2, 3, 4, 5, 6, 0].map(d => '<button data-d="' + d + '" class="' + (llega.has(d) ? 'sel' : '') + '">' + PV_DIAS[d] + '</button>').join('') + '</div>' +
+      '<small class="mut ayuda-campo">Ese día se le paga: el encargado ve en el Inicio cuánto dejarle. Si no marcas ninguno, se usan los días en que se le pide.</small></div>' : '') +
     '<div class="aviso" id="pvAv"></div><div class="botones ed-bot">' + (nuevo ? '' : '<button class="peligro" id="pvQuitar">Quitar</button>') +
     '<button id="pvCancelar">Volver</button><button class="pri" id="pvOk">Guardar</button></div>', 'ancha ed-v');
   $('pvCancelar').onclick = () => volver ? volver() : cerrarVentana();
-  $('pvDias').onclick = ev => { const b = ev.target.closest('[data-d]'); if (!b) return; const d = Number(b.dataset.d); dias.has(d) ? dias.delete(d) : dias.add(d); b.classList.toggle('sel', dias.has(d)); };
+  const marcar = (id, set) => { if ($(id)) $(id).onclick = ev => { const b = ev.target.closest('[data-d]'); if (!b) return; const d = Number(b.dataset.d); set.has(d) ? set.delete(d) : set.add(d); b.classList.toggle('sel', set.has(d)); }; };
+  marcar('pvDias', dias); marcar('pvLlega', llega);
   $('pvNom').focus();
   const guardarPv = async fila => {
     const u = Math.max(Date.now(), Number(p.u || 0) + 1);
@@ -3677,7 +3692,8 @@ function editarProveedor(p, volver) {
     try {
       // Si se cambia el nombre, los productos que lo nombraban pasan al nombre nuevo
       const antes = !nuevo && pvClave(p.nom) !== pvClave(nom) ? Object.values(productos.p).filter(x => !x.del && pvClave(x.prov) === pvClave(p.nom)) : [];
-      await guardarPv({ nom, tel, dias: [...dias].sort((a, b) => a - b), nota: $('pvNota').value.trim(), del: false });
+      const orden = set => [...set].sort((a, b) => a - b);
+      await guardarPv(Object.assign({ nom, tel, dias: orden(dias), nota: $('pvNota').value.trim(), del: false }, $('pvLlega') ? { entrega: orden(llega) } : {}));
       for (const x of antes) { const r = await guardarProducto(x.id, { prov: nom }); productos.p[x.id] = Object.assign({}, x, { prov: nom }, r || {}); }
       if (antes.length) guardar(K.prod, productos);
       toast('✔ Proveedor guardado'); volver ? volver() : cerrarVentana();
@@ -4339,7 +4355,7 @@ function verDevolucion(d, v, volver) {
 
 // ---------- pagos a proveedores (Caja 1.62, pedido del usuario, 2026-12-28: solo para el administrador) ----------
 // Facturas por pagar (prov_facturas), cheques que se dan a los proveedores con su fecha de cobro (prov_cheques) y el tope por proveedor
-// (proveedores.tope, solo informativo): el encargado ve en el Inicio cuánto dejarle a cada proveedor que viene hoy (días de pvToca).
+// (proveedores.tope, solo informativo): el encargado ve en el Inicio cuánto dejarle a cada proveedor cuyo pedido llega hoy (pvLlega: proveedores.entrega, o sus días de pedido).
 // Base: supabase/pagos.sql. Sin esa base la ventana lo dice y nada más cambia. Necesita internet; lo pendiente queda en pos.pagos.v1 para los avisos.
 const K_PAGOS = 'pos.pagos.v1';
 let pagos = leer(K_PAGOS, { f: [], c: [], t: 0 });
@@ -4405,7 +4421,7 @@ function pintarPagos(sinRed) {
   const tj = (id, t, v, sub, c) => '<div class="pg-t ' + (c || '') + '" id="' + id + '"><small>' + t + '</small><b>' + v + '</b><span>' + sub + '</span></div>';
   ventana('<div class="v-cab"><h2>' + ico('billete') + ' Pagos a proveedores</h2>' +
     (pgTab === 'facturas' ? '<button class="pri" id="pgNuevaF">＋ Factura</button>' : pgTab === 'cheques' ? '<button class="pri" id="pgNuevoC">＋ Cheque</button>' : '') + '</div>' +
-    '<p class="mut v-intro">Solo lo ve un administrador. Anota las facturas por pagar y los cheques que das; el tope de cada proveedor lo ve el encargado en el Inicio el día que viene.</p>' +
+    '<p class="mut v-intro">Solo lo ve un administrador. Anota las facturas por pagar y los cheques que das; el tope de cada proveedor lo ve el encargado en el Inicio el día en que llega su pedido.</p>' +
     (sinRed ? '<div class="estado mal">Sin internet: ves lo último que se guardó en este equipo.</div>' : '') +
     '<div class="pg-res">' + tj('pgPorPagar', 'Por pagar', plata(r.fTotal), pgPlu(r.f.length, 'factura', 'facturas')) +
       tj('pgVencidas', 'Vencidas', plata(r.venc.reduce((t, x) => t + Number(x.monto), 0)), pgPlu(r.venc.length, 'factura', 'facturas'), r.venc.length ? 'mal' : '') +
@@ -4450,13 +4466,13 @@ function pintarPagos(sinRed) {
 function pintarTopes(C) {
   const l = provsVivos();
   if (!l.length) {
-    C.innerHTML = '<div class="vacio">' + vacioX('camion', 'Todavía no hay proveedores', 'Primero agrega tus proveedores con los días en que vienen; después les pones un tope.', [['pgIrProv', 'Ir a Proveedores', true]]) + '</div>';
+    C.innerHTML = '<div class="vacio">' + vacioX('camion', 'Todavía no hay proveedores', 'Primero agrega tus proveedores con los días en que llega su pedido; después les pones un tope.', [['pgIrProv', 'Ir a Proveedores', true]]) + '</div>';
     $('pgIrProv').onclick = () => abrirProveedores(() => abrirPagos('topes'));
     return;
   }
-  C.innerHTML = '<p class="mut pg-ayuda">El encargado del turno ve en el Inicio, los días que viene cada proveedor, <b>cuánto puede dejarle</b>. Si paga más, el egreso se lo advierte (no lo bloquea). Vacío = sin tope.</p>' +
-    '<div class="pg-topes" id="pgTopes">' + l.map(p => '<div class="pg-tope"><span><b>' + esc(p.nom) + '</b><small>' + (p.dias && p.dias.length ? 'Viene: ' + esc(pvDiasTxt(p.dias)) : 'Sin días: ponlos en Proveedores') +
-      (pvToca(p) ? ' · <span class="pill ok">Hoy</span>' : '') + '</small></span><input data-pt="' + esc(p.id) + '" inputmode="numeric" autocomplete="off" placeholder="Sin tope" value="' + (Number(p.tope) > 0 ? plata(p.tope) : '') + '"></div>').join('') + '</div>' +
+  C.innerHTML = '<p class="mut pg-ayuda">El encargado del turno ve en el Inicio, el día en que llega el pedido de cada proveedor, <b>cuánto puede dejarle</b>. Si paga más, el egreso se lo advierte (no lo bloquea). Vacío = sin tope.</p>' +
+    '<div class="pg-topes" id="pgTopes">' + l.map(p => '<div class="pg-tope"><span><b>' + esc(p.nom) + '</b><small>' + (p.entrega && p.entrega.length ? 'Llega: ' + esc(pvDiasTxt(p.entrega)) : p.dias && p.dias.length ? 'Se le pide: ' + esc(pvDiasTxt(p.dias)) + (pvConEntrega ? ' (marca en Proveedores cuándo llega)' : '') : 'Sin días: ponlos en Proveedores') +
+      (pvLlega(p) ? ' · <span class="pill ok">Hoy</span>' : '') + '</small></span><input data-pt="' + esc(p.id) + '" inputmode="numeric" autocomplete="off" placeholder="Sin tope" value="' + (Number(p.tope) > 0 ? plata(p.tope) : '') + '"></div>').join('') + '</div>' +
     '<div class="aviso" id="pgTopAv"></div><div class="botones"><button id="pgTopProv">Editar proveedores</button><button class="pri" id="pgTopOk">Guardar topes</button></div>';
   $('pgTopProv').onclick = () => abrirProveedores(() => abrirPagos('topes'));
   $('pgTopOk').onclick = async () => {
@@ -4602,11 +4618,11 @@ function editarCheque(c) {
   if (nuevo) $('pgProv').focus();
 }
 // Lo que ve el encargado en el Inicio: proveedores de hoy con tope
-const topesHoy = () => provsHoy().filter(p => Number(p.tope) > 0);
+const topesHoy = () => provsLlegan().filter(p => Number(p.tope) > 0);   // el día en que llega el pedido (pvLlega)
 function topesHTML() {
   const l = topesHoy();
   if (!l.length) return '';
-  return '<div class="ini-topes" id="iTopes"><div class="it-cab">' + ico('camion') + '<b>Proveedores de hoy</b><small>Cuánto dejarle a cada uno</small></div>' +
+  return '<div class="ini-topes" id="iTopes"><div class="it-cab">' + ico('camion') + '<b>Pedidos que llegan hoy</b><small>Cuánto dejarle a cada proveedor</small></div>' +
     l.map(p => '<div class="it-l"><span><b>' + esc(p.nom) + '</b><small>Déjale hasta <b>' + plata(p.tope) + '</b></small></span><button data-tp="' + esc(p.id) + '">' + ico('sale') + ' Registrar pago</button></div>').join('') + '</div>';
 }
 // Egreso a un proveedor: el tope que dejó el administrador (solo informa)
@@ -6325,7 +6341,7 @@ function capiAvisos() {
   if (esAdmin()) { const r = pagosResumen();
     if (r.venc.length) a.push({ c: 'r', tx: '<b>' + plural(r.venc.length, 'factura vencida', 'facturas vencidas') + '</b> de proveedores por pagar', b: 'Ver', f: () => abrirPagos('facturas') });
     if (r.cPronto.length) a.push({ c: 'a', tx: '<b>' + plural(r.cPronto.length, 'cheque', 'cheques') + '</b> se cobran en 3 días o menos: ' + plata(r.cPronto.reduce((t, x) => t + Number(x.monto), 0)), b: 'Ver', f: () => abrirPagos('cheques') }); }
-  for (const p of topesHoy()) a.push({ c: '', tx: 'Hoy viene <b>' + esc(p.nom) + '</b>: déjale hasta <b>' + plata(p.tope) + '</b>', b: 'Registrar pago', f: () => abrirMov('egreso', 'proveedor', p.nom) });
+  for (const p of topesHoy()) a.push({ c: '', tx: 'Hoy llega el pedido de <b>' + esc(p.nom) + '</b>: déjale hasta <b>' + plata(p.tope) + '</b>', b: 'Registrar pago', f: () => abrirMov('egreso', 'proveedor', p.nom) });
   return a;
 }
 // ---------- Pregúntale a Capi (Caja 1.52, pedido del usuario, 2026-12-26: "que pueda responder preguntas") ----------
@@ -6424,7 +6440,7 @@ const CAPI_TEMAS = [
   { dato: 1, k: ['ultimo cierre', 'cuadro la caja', 'cuadro ', 'como cerro', 'cerro la caja', 'falto plata', 'falto dinero', 'falto ', 'sobro ', 'descuadre'], r: capiUltimoCierre },
   { dato: 1, k: ['cuanto hay en la caja', 'cuanta plata hay', 'cuanto dinero hay', 'efectivo en la caja', 'efectivo en caja', 'cuanto efectivo', 'plata en la caja', 'dinero en la caja'], r: capiEfectivo },
   { dato: 1, k: ['facturas por pagar', 'que facturas', 'que debo', 'cuanto debo', 'cuanto le debo', 'deudas con proveedores', 'pagos pendientes', 'que tengo que pagar', 'que hay que pagar', 'facturas vencidas', 'cheques por cobrar', 'que cheques', 'cheque ', 'cheques'], r: capiPagos },
-  { dato: 1, k: ['cuanto le dejo', 'cuanto dejarle', 'cuanto le pago', 'tope del proveedor', 'tope de ', 'tope para', 'que proveedor viene', 'quien viene hoy', 'proveedores de hoy'], r: capiTopes },
+  { dato: 1, k: ['cuanto le dejo', 'cuanto dejarle', 'cuanto le pago', 'tope del proveedor', 'tope de ', 'tope para', 'que proveedor viene', 'quien viene hoy', 'proveedores de hoy', 'que pedido llega', 'llega hoy', 'quien llega hoy'], r: capiTopes },
   { dato: 1, k: ['quien me debe', 'quien debe', 'quienes deben', 'cuanto me deben', 'cuanto debe', 'cuanto nos deben', 'deudores', 'mas debe'], r: capiDeudores },
   { dato: 1, k: ['vuelto', 'paga con', 'pago con', 'me pasa', 'me paso', 'me dio', 'me entrega', 'cuanto le doy', 'dar el cambio', 'el cambio', 'vuelta'], r: capiVuelto },
   { dato: 1, k: ['mas vendid', 'mas se vende', 'se vende mas', 'lo que mas', 'mas venden', 'top ', 'populares', 'estrella'], r: capiMasVendidos },
@@ -6609,8 +6625,8 @@ function capiPagos() {
 }
 function capiTopes() {
   const l = topesHoy();
-  if (!l.length) return { html: provsVivos().some(p => Number(p.tope) > 0) ? 'Hoy no viene ningún proveedor con tope.' : 'No hay topes por proveedor. Los pone un administrador en <b>Pagos a proveedores → Tope por proveedor</b>.' };
-  return { html: 'Hoy ' + (l.length > 1 ? 'vienen' : 'viene') + ':<ul class="capi-lis">' + l.map(p => '<li><b>' + esc(p.nom) + '</b>: déjale hasta <b>' + plata(p.tope) + '</b></li>').join('') + '</ul>Al pagarle, registra un <b>Egreso de efectivo</b> → Pago a proveedor.',
+  if (!l.length) return { html: provsVivos().some(p => Number(p.tope) > 0) ? 'Hoy no llega el pedido de ningún proveedor con tope.' + (provsLlegan().length ? '' : ' Los días de llegada se marcan en <b>Proveedores</b>.') : 'No hay topes por proveedor. Los pone un administrador en <b>Pagos a proveedores → Tope por proveedor</b>.' };
+  return { html: 'Hoy llega el pedido de:<ul class="capi-lis">' + l.map(p => '<li><b>' + esc(p.nom) + '</b>: déjale hasta <b>' + plata(p.tope) + '</b></li>').join('') + '</ul>Al pagarle, registra un <b>Egreso de efectivo</b> → Pago a proveedor.',
     bot: [['Registrar pago', () => abrirMov('egreso', 'proveedor', l[0].nom)]] };
 }
 function capiDeudores(q) {
@@ -6636,7 +6652,7 @@ async function capiAvisosEntrar() {
     if (r.cPronto.length) { const d = Math.min(...r.cPronto.map(x => pgDias(x.cobro)));
       l.unshift({ k: 'pgch', tx: (d <= 0 ? 'Hoy se puede cobrar ' : d === 1 ? 'Mañana se cobra ' : 'En ' + d + ' días se cobra ') + '<b>' + capiPlu(r.cPronto.length, 'cheque', 'cheques') + '</b> por ' + plata(r.cPronto.reduce((t, x) => t + Number(x.monto), 0)) + ': revisa que haya plata en el banco.', b: 'Ver cheques', f: () => abrirPagos('cheques') }); } }
   const th = topesHoy();
-  if (th.length) l.unshift({ k: 'topes', tx: 'Hoy viene' + (th.length > 1 ? 'n' : '') + ' ' + th.map(p => '<b>' + esc(p.nom) + '</b> (hasta ' + plata(p.tope) + ')').join(', ') + '.', b: 'Registrar pago', f: () => abrirMov('egreso', 'proveedor', th[0].nom) });
+  if (th.length) l.unshift({ k: 'topes', tx: 'Hoy llega el pedido de ' + th.map(p => '<b>' + esc(p.nom) + '</b> (hasta ' + plata(p.tope) + ')').join(', ') + '.', b: 'Registrar pago', f: () => abrirMov('egreso', 'proveedor', th[0].nom) });
   if (esAdmin() && ses) {
     const [c, ay] = await Promise.all([capiUltimoCierreDe(cajaAct().id).catch(() => null), rpc('pos_resumen', { p_desde: hoyISO(new Date(Date.now() - 864e5)) }).catch(() => null)]);
     const d = c ? Math.round(Number(c.diferencia) || 0) : 0;
@@ -6812,7 +6828,7 @@ const CAPI_FUNCIONES = [
     que: 'el cuaderno de los clientes que pagan después: cuánto debe cada uno, sus abonos y su tope.', como: 'Para fiar, en el cobro elige <b>Fiado</b> y el cliente. En la ventana Fiado anotas los abonos y le mandas su estado por WhatsApp. Necesita internet.' },
   { n: 'Pagos a proveedores', k: ['pagos a proveedores', 'pago a proveedores', 'facturas por pagar', 'cheques', 'tope por proveedor', 'tope del proveedor'], adm: 1, ir: () => abrirPagos(), donde: capiMenu('Pagos a proveedores') + ' (también en el Inicio)',
     que: 'llevar las <b>facturas por pagar</b> de tus proveedores con su vencimiento, los <b>cheques</b> que les das con la fecha en que se cobran, y el <b>tope</b> de cada proveedor: cuánto puede dejarle el encargado del turno.',
-    como: '<ol class="capi-lis"><li>En <b>Facturas</b>, toca <b>＋ Factura</b>: proveedor, monto y fecha en que vence. Al pagarla, <b>Marcar pagada</b> (si es con cheque, queda en Cheques).</li><li>En <b>Cheques</b> anota los que das y márcalos cuando se cobren.</li><li>En <b>Tope por proveedor</b> escribe cuánto dejarle a cada uno: el encargado lo ve en el Inicio el día que viene.</li></ol>' },
+    como: '<ol class="capi-lis"><li>En <b>Facturas</b>, toca <b>＋ Factura</b>: proveedor, monto y fecha en que vence. Al pagarla, <b>Marcar pagada</b> (si es con cheque, queda en Cheques).</li><li>En <b>Cheques</b> anota los que das y márcalos cuando se cobren.</li><li>En <b>Tope por proveedor</b> escribe cuánto dejarle a cada uno: el encargado lo ve en el Inicio el día en que llega su pedido.</li></ol>' },
   { n: 'Retiro de bodega', k: ['retiro de bodega', 'bodega', 'bodeguero', 'sacar de bodega', 'otro pos', 'otra caja'], ir: () => abrirRetiro(), donde: capiMenu('Retiro de bodega') + ' (también en el Inicio)',
     que: 'anotar lo que sale de bodega y dar un comprobante <b>sin precios</b>, con el <b>código de barras</b> de cada producto, para cobrarlo en caja (también en otro sistema de caja).',
     como: 'Escanea o busca cada producto, ajusta la cantidad y toca <b>Registrar retiro</b>. Sale el comprobante para imprimir o compartir; con Inventario descuenta el stock (sin internet, al volver).' },

@@ -201,7 +201,8 @@ async function conectar(page, S) {
     }
     if (ruta === '/rest/v1/proveedores' && m === 'POST') {
       S.proveedores = S.proveedores || []; const f = Object.assign({}, cuerpo, { srv: Date.now() }); const i = S.proveedores.findIndex(b => b.id === f.id);
-      if (i >= 0) S.proveedores[i] = f; else S.proveedores.push(f); S.ultimoProv = f; return json([f], 201);
+      S.ultimoProv = f; if (i >= 0) S.proveedores[i] = Object.assign({}, S.proveedores[i], f); else S.proveedores.push(f);   // merge-duplicates: solo cambia lo que se envía
+      return json([i >= 0 ? S.proveedores[i] : f], 201);
     }
     if (ruta === '/rest/v1/rpc/inv_informe') return S.invInforme ? json(S.invInforme) : json({ message: 'function inv_informe does not exist' }, 404);
     if (ruta === '/rest/v1/pos_promos' && m === 'GET') return json((S.promos || []).filter(b => !b.del));
@@ -3781,6 +3782,59 @@ async function pruebaPagosProveedores(browser) {
   ok(err2.length === 0, 'pagos: base antigua sin errores ' + err2.join(' | '));
   await ctx2.close();
 }
+// Caja 1.63 (pedido del usuario: "hay pedidos que se hacen hoy pero llegan los jueves"): el tope sale el día en que LLEGA el pedido
+async function pruebaDiasLlegada(browser) {
+  const hoy = new Date().getDay(), man = (hoy + 1) % 7, otro = (hoy + 3) % 7;
+  const S = nuevoServidor();
+  S.proveedores = [{ id: 'pv1', nom: 'Distribuidora Norte', tel: '', dias: [hoy], entrega: [man], nota: '', tope: 100000, u: 1, del: false },
+                   { id: 'pv2', nom: 'Mayorista Central', tel: '', dias: [otro], entrega: [hoy], nota: '', tope: 50000, u: 1, del: false },
+                   { id: 'pv3', nom: 'Panadería San José', tel: '', dias: [hoy], entrega: [], nota: '', tope: 20000, u: 1, del: false }];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }), page = await ctx.newPage(), errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  const entrar = async (p, nom, pinx) => {
+    await p.click('#pinUsuarios button:has-text("' + nom + '")'); for (const d of pinx) await p.click('#pinTeclas button[data-k="' + d + '"]');
+    await p.click('#pinOk'); await p.waitForSelector('#pInicio:not(.oculto)');
+  };
+  await entrar(page, 'Ana', '5555');
+  await page.evaluate(() => cargarDatos()).catch(() => {}); await page.evaluate(() => pintarInicio());
+  const it = await texto(page, '#iTopes');
+  ok(it.includes('Pedidos que llegan hoy') && it.includes('Mayorista Central') && it.includes('$50.000') && !it.includes('Distribuidora Norte'),
+     'llegada: el encargado ve el tope del proveedor cuyo pedido llega hoy, no el del que se le pide hoy y llega otro día');
+  ok(it.includes('Panadería San José'), 'llegada: sin días de llegada, se usan los días en que se le pide');
+  const cp = await page.evaluate(async () => (await capiResponder('cuanto le dejo al proveedor')).html);
+  ok(cp.includes('Hoy llega el pedido de') && cp.includes('Mayorista Central') && !cp.includes('Distribuidora Norte'), 'llegada: Capi dice de quién llega el pedido hoy');
+  await page.click('#iCambiar').catch(async () => { await page.click('#iMenu'); await page.click('#mUsuario'); });
+  await page.waitForSelector('#pinUsuarios'); await entrar(page, 'Cristobal', '1234');
+  await page.evaluate(() => abrirProveedores()); await page.waitForSelector('#pvLista');
+  const lista = await texto(page, '#pvLista');
+  ok(lista.includes('Pide: ' + ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][hoy]) && lista.includes('Llega: ' + ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][man]),
+     'llegada: la lista de proveedores muestra cuándo se le pide y cuándo llega');
+  await page.click('[data-pv="pv3"]'); await page.waitForSelector('#pvLlega');
+  ok(await page.locator('#pvLlega .sel').count() === 0 && await page.locator('#pvDias .sel').count() === 1, 'llegada: la ficha tiene los días en que llega el pedido, aparte');
+  await page.click('#pvLlega [data-d="' + otro + '"]'); await foto(page, 'pagos-6-dias-llegada'); await page.click('#pvOk'); await page.waitForSelector('#pvLista');
+  const p3 = S.proveedores.find(x => x.id === 'pv3');
+  ok(JSON.stringify(p3.entrega) === JSON.stringify([otro]) && JSON.stringify(p3.dias) === JSON.stringify([hoy]) && p3.tope === 20000, 'llegada: se guardan los días de llegada sin tocar los de pedido ni el tope');
+  await page.evaluate(() => { cerrarVentana(); pintarInicio(); });
+  ok(!(await texto(page, '#iTopes')).includes('Panadería'), 'llegada: al marcar que llega otro día, hoy ya no sale su tope');
+  await page.evaluate(() => abrirPagos('topes')); await page.waitForSelector('#pgTopes');
+  const tp = await texto(page, '#pgTopes');
+  ok(tp.includes('Llega: ') && (await page.$eval('[data-pt="pv2"]', i => i.closest('.pg-tope').textContent)).includes('Hoy'), 'llegada: los topes dicen cuándo llega cada pedido');
+  ok(errores.length === 0, 'llegada: sin errores ' + errores.join(' | '));
+  await ctx.close();
+  // Base sin pagos.sql: no hay columna para los días de llegada; la ficha no los pide ni los envía
+  const S2 = nuevoServidor(); S2.sinPagos = true;
+  S2.proveedores = [{ id: 'pv1', nom: 'Distribuidora Norte', tel: '', dias: [hoy], nota: '', u: 1, del: false }];
+  const ctx2 = await browser.newContext({ viewport: { width: 1280, height: 900 } }), p2 = await ctx2.newPage(), err2 = [];
+  p2.on('pageerror', e => err2.push(e.message));
+  await conectar(p2, S2); await p2.goto(URL_APP); await ingresar(p2); await entrar(p2, 'Cristobal', '1234'); await p2.waitForTimeout(400);
+  await p2.evaluate(() => abrirProveedores()); await p2.click('[data-pv="pv1"]'); await p2.waitForSelector('#pvDias');
+  ok(!(await p2.$('#pvLlega')), 'llegada: base antigua: la ficha no muestra los días de llegada');
+  await p2.fill('#pvNota', 'x'); await p2.click('#pvOk'); await p2.waitForSelector('#pvLista');
+  ok(!('entrega' in S2.ultimoProv), 'llegada: base antigua: no se envía esa columna');
+  ok(err2.length === 0, 'llegada: base antigua sin errores ' + err2.join(' | '));
+  await ctx2.close();
+}
 async function pruebaRetiroBodega(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -5084,7 +5138,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser); await pruebaPagosProveedores(browser);
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser); await pruebaPagosProveedores(browser); await pruebaDiasLlegada(browser);
     await pruebaCapiExplica(browser);
     await pruebaCapiAprende(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }

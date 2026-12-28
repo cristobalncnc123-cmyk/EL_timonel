@@ -202,7 +202,8 @@ begin
   if to_regclass('public.prov_facturas') is not null then
     execute $q$
       update public.proveedores set tope = case nom when 'Distribuidora Norte' then 150000 when 'Lácteos del Sur' then 60000
-                                                    when 'Panadería San José' then 25000 else 0 end, u = $2 + 1
+                                                    when 'Panadería San José' then 25000 else 0 end,
+             entrega = case nom when 'Distribuidora Norte' then '{2,5}'::int[] when 'Lácteos del Sur' then '{3,6}'::int[] when 'Mayorista Central' then '{4}'::int[] else '{}'::int[] end, u = $2 + 1
        where negocio_id = $1;
       insert into public.prov_facturas (id, negocio_id, prov_id, prov_nom, numero, monto, emision, vence, estado, pago_fecha, pago_medio, cheque_id, nota, us, u, del) values
         ('demo-pf1-' || left(md5($1), 8), $1, 'demo-pv1-' || left(md5($1), 8), 'Distribuidora Norte', '45120', 318500, current_date - 32, current_date - 2, 'pendiente', null, null, null, '', 'Carolina', $2, false),

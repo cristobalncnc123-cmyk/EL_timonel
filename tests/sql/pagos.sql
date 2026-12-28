@@ -14,6 +14,10 @@ select prueba.ok((select tope from proveedores where id = 'pv1') = 150000, 'prov
 insert into proveedores (id, nom, u) values ('pv2', 'Lácteos', 1);
 select prueba.ok((select tope from proveedores where id = 'pv2') = 0, 'proveedores: sin tope = 0');
 select prueba.falla($$insert into proveedores (id, nom, tope, u) values ('pvx', 'Malo', -1, 1)$$, 'proveedores: el tope no es negativo', 'check');
+update proveedores set entrega = '{4}', u = 2 where id = 'pv1';
+select prueba.ok((select entrega = '{4}' and dias = '{1,4}' from proveedores where id = 'pv1') and (select entrega = '{}' from proveedores where id = 'pv2'),
+                 'proveedores: días en que llega el pedido, aparte de los días en que se le pide (vacío por defecto)');
+select prueba.falla($$update proveedores set entrega = '{7}', u = 3 where id = 'pv1'$$, 'proveedores: los días de llegada van de 0 a 6', 'check');
 
 -- 2. Facturas por pagar
 insert into prov_facturas (id, prov_id, prov_nom, numero, monto, emision, vence, us, u)

@@ -3,16 +3,23 @@
 --   · prov_facturas: facturas por pagar (proveedor, N°, monto, vencimiento) y cómo se pagaron.
 --   · prov_cheques:  cheques que el negocio da a sus proveedores y la fecha en que se cobran.
 --   · proveedores.tope: cuánto dejarle al proveedor en el turno (solo informativo; 0 = sin tope).
+--   · proveedores.entrega: días en que llega el pedido (Caja 1.63); ese día se muestra el tope.
 -- Va después de inventario.sql (usa la tabla proveedores). Se puede repetir sin daño.
 -- Las apps escriben directo (RLS por negocio, sin delete: se quitan con del = true), igual que proveedores.
 -- =====================================================================
 begin;
 
 alter table public.proveedores add column if not exists tope numeric(14, 0) not null default 0;
+-- Días en que LLEGA el pedido (Caja 1.63): 0 = domingo … 6 = sábado. Ese día se le paga y el encargado ve el tope.
+-- Vacío = llega el mismo día que se pide (proveedores.dias).
+alter table public.proveedores add column if not exists entrega int[] not null default '{}';
 do $$
 begin
   if not exists (select 1 from pg_constraint where conname = 'proveedores_tope_check' and conrelid = 'public.proveedores'::regclass) then
     alter table public.proveedores add constraint proveedores_tope_check check (tope >= 0);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'proveedores_entrega_check' and conrelid = 'public.proveedores'::regclass) then
+    alter table public.proveedores add constraint proveedores_entrega_check check (entrega <@ array[0, 1, 2, 3, 4, 5, 6]);
   end if;
 end $$;
 
