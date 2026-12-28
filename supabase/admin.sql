@@ -165,7 +165,7 @@ begin
 
   -- lo de las otras partes (fiado, movimientos de caja, Guías, SII…), si existen en esta base
   declare tb text; begin
-    foreach tb in array array['fiado_movs', 'fiado_clientes', 'caja_movs', 'sii_documentos', 'sii_envios', 'sii_caf', 'sii_tokens', 'sii_config',
+    foreach tb in array array['fiado_movs', 'fiado_clientes', 'caja_movs', 'caja_chica', 'sii_documentos', 'sii_envios', 'sii_caf', 'sii_tokens', 'sii_config',
                               'pos_devoluciones', 'pos_cajas', 'pos_promos', 'prov_facturas', 'prov_cheques', 'proveedores', 'producto_codigos', 'guia_items', 'guias', 'guia_precios_log', 'guia_precios', 'clientes',
                               'guia_config', 'auditoria', 'usuario_pases', 'usuario_intentos'] loop
       if to_regclass('public.' || tb) is not null then

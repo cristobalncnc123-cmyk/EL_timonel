@@ -98,6 +98,10 @@ select prueba.ok((select count(*) from prov_facturas where estado = 'pendiente' 
              and (select entrega = '{4}' and dias = '{3}' from proveedores where nom = 'Mayorista Central')
              and not exists (select 1 from prov_facturas f where f.cheque_id is not null and not exists (select 1 from prov_cheques c where c.id = f.cheque_id)),
                  'demo: pagos a proveedores con una factura vencida, cheques por cobrar y topes');
+select prueba.ok((caja_chica_datos()->>'saldo')::numeric = 36000
+             and exists (select 1 from caja_movs where medio = 'transferencia') and exists (select 1 from caja_movs where medio = 'chica' and cierre_id is null)
+             and (pos_caja()->'abierta'->>'fuera_chica')::numeric = 18000,
+                 'demo: caja chica con saldo, pagos con caja chica (uno hoy) y por transferencia');
 select prueba.ok((pos_cobrar(('{"id":"dx2","us":"demo-ped","us_nom":"Pedro","items":[{"pid":"' || (select id from productos where nom = 'Bebida cola 1,5 L') || '","nom":"Bebida cola 1,5 L","pre":1990,"cant":3}],'
                  || '"promos":[{"id":"x","nom":"3 bebidas 1,5 L por $5.000","veces":1,"ahorro":970}]}')::jsonb)->>'total')::numeric = 5000,
                  'demo: se puede vender con la promoción');

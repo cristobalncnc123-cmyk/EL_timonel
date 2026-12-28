@@ -693,7 +693,13 @@ create table if not exists public.caja_movs (
 );
 -- 'fiado' = abono en efectivo de un cliente del fiado (lo escribe solo fiado_abonar)
 alter table public.caja_movs drop constraint if exists caja_movs_motivo_check;
-alter table public.caja_movs add constraint caja_movs_motivo_check check (motivo in ('ingreso', 'proveedor', 'retiro', 'otro', 'fiado'));
+alter table public.caja_movs add constraint caja_movs_motivo_check check (motivo in ('ingreso', 'proveedor', 'retiro', 'otro', 'fiado', 'chica'));
+-- Cómo se pagó (Caja 1.64, pedido del usuario, 2026-12-28): 'caja' = efectivo de esta caja (cuenta en el cuadre), 'chica' = de la caja chica
+-- (descuenta su saldo, ver caja_chica) o 'transferencia'. Solo un pago a proveedor puede no salir de la caja. 'chica' como motivo = efectivo
+-- de esta caja que se pasó a la caja chica (lo escribe solo caja_chica_mov).
+alter table public.caja_movs add column if not exists medio text not null default 'caja';
+alter table public.caja_movs drop constraint if exists caja_movs_medio_check;
+alter table public.caja_movs add constraint caja_movs_medio_check check (medio in ('caja', 'chica', 'transferencia') and (medio = 'caja' or motivo = 'proveedor'));
 create index if not exists caja_movs_abiertos on public.caja_movs (negocio_id, caja) where cierre_id is null;
 create index if not exists caja_movs_cierre   on public.caja_movs (cierre_id);
 alter table public.caja_movs enable row level security;
@@ -791,10 +797,12 @@ language sql stable security definer set search_path = public as $$
     select * from public.ventas
      where negocio_id = p_neg and cierre_id is not distinct from p_cierre and (p_cierre is not null or caja = p_caja)
   ), ok as (select * from v where estado = 'ok'),
-  m as (    -- ingresos y egresos de efectivo del turno (sin los anulados)
+  t as (    -- ingresos y egresos del turno (sin los anulados)
     select * from public.caja_movs
      where negocio_id = p_neg and not anulado and cierre_id is not distinct from p_cierre and (p_cierre is not null or caja = p_caja)
   ),
+  m as (select * from t where medio = 'caja'),    -- los que movieron el efectivo de la caja
+  f as (select * from t where medio <> 'caja'),   -- pagos a proveedores con caja chica o transferencia: solo se informan
   dev as (  -- anuladas en esta caja, pero vendidas en un turno ya cerrado
     select * from public.ventas
      where negocio_id = p_neg and estado = 'anulada' and cierre_id is not null
@@ -829,6 +837,12 @@ language sql stable security definer set search_path = public as $$
     'egresos',       (select coalesce(sum(monto), 0) from m where tipo = 'egreso'),
     'proveedores',   (select coalesce(sum(monto), 0) from m where motivo = 'proveedor'),
     'retiros',       (select coalesce(sum(monto), 0) from m where motivo = 'retiro'),
+    'a_chica',       (select coalesce(sum(monto), 0) from m where motivo = 'chica'),
+    'fuera_chica',   (select coalesce(sum(monto), 0) from f where medio = 'chica'),
+    'fuera_transf',  (select coalesce(sum(monto), 0) from f where medio = 'transferencia'),
+    'fuera',         coalesce((select jsonb_agg(jsonb_build_object('id', id, 'tipo', tipo, 'motivo', motivo, 'medio', medio, 'monto', monto,
+                                 'proveedor', proveedor, 'nota', nota, 'us_nom', us_nom, 't', t) order by t)
+                                 from f), '[]'::jsonb),
     'movs',          coalesce((select jsonb_agg(jsonb_build_object('id', id, 'tipo', tipo, 'motivo', motivo, 'monto', monto,
                                  'proveedor', proveedor, 'nota', nota, 'us_nom', us_nom, 'aut_nom', aut_nom, 't', t) order by t)
                                  from m), '[]'::jsonb),
@@ -1166,6 +1180,7 @@ declare
   v_monto  numeric := round(nullif(p->>'monto', '')::numeric);
   v_prov   text := left(nullif(trim(p->>'proveedor'), ''), 80);
   v_caja   text := left(coalesce(nullif(trim(p->>'caja'), ''), 'principal'), 40);
+  v_medio  text := coalesce(nullif(trim(p->>'medio'), ''), 'caja');
   v_aut    text;
   v_aut_nom text;
   v_pu     record;
@@ -1206,6 +1221,12 @@ begin
   if v_motivo = 'proveedor' and v_prov is null then
     raise exception 'Indica a qué proveedor se le pagó.' using errcode = '22023';
   end if;
+  if v_medio not in ('caja', 'chica', 'transferencia') then
+    raise exception 'Medio de pago no válido.' using errcode = '22023';
+  end if;
+  if v_medio <> 'caja' and v_motivo <> 'proveedor' then
+    raise exception 'Solo un pago a proveedor se puede hacer con caja chica o transferencia.' using errcode = '22023';
+  end if;
   if v_motivo = 'retiro' then
     -- Igual que la autorización de descuentos: pase del admin (comprobado en el servidor) o, en modo
     -- transición, el id del admin que manda la app (o el mismo usuario si es admin).
@@ -1223,7 +1244,7 @@ begin
   end if;
   -- No puede salir más efectivo del que hay en la caja (un egreso a la vez por caja).
   -- "sin_red": la app lo registró sin internet (no pudo revisar); se acepta igual, porque la plata ya salió.
-  if v_tipo = 'egreso' then
+  if v_tipo = 'egreso' and v_medio = 'caja' then
     perform pg_advisory_xact_lock(hashtext('pos_cierre:' || v_neg || ':' || v_caja));
     v_hay := public.pos_caja_efectivo(v_neg, v_caja);
     if v_monto > v_hay and not coalesce((p->>'sin_red')::boolean, false) then
@@ -1231,8 +1252,17 @@ begin
         public.pesos(v_hay), public.pesos(v_monto) using errcode = '22023';
     end if;
   end if;
-  insert into public.caja_movs (id, negocio_id, caja, tipo, motivo, monto, proveedor, nota, us, us_nom, aut, aut_nom, t, srv)
-  values (v_id, v_neg, v_caja, v_tipo, v_motivo, v_monto, case when v_motivo = 'proveedor' then v_prov end,
+  -- Caja chica: no puede salir más de lo que tiene (un pago a la vez por negocio)
+  if v_medio = 'chica' then
+    perform pg_advisory_xact_lock(hashtext('caja_chica:' || v_neg));
+    v_hay := public.caja_chica_saldo(v_neg);
+    if v_monto > v_hay and not coalesce((p->>'sin_red')::boolean, false) then
+      raise exception 'No alcanza la caja chica: tiene % y quieres pagar %. Un administrador la carga en Pagos a proveedores → Caja chica.',
+        public.pesos(v_hay), public.pesos(v_monto) using errcode = '22023';
+    end if;
+  end if;
+  insert into public.caja_movs (id, negocio_id, caja, tipo, motivo, medio, monto, proveedor, nota, us, us_nom, aut, aut_nom, t, srv)
+  values (v_id, v_neg, v_caja, v_tipo, v_motivo, v_medio, v_monto, case when v_motivo = 'proveedor' then v_prov end,
           left(nullif(trim(p->>'nota'), ''), 200), nullif(p->>'us', ''), nullif(p->>'us_nom', ''), v_aut, v_aut_nom,
           coalesce(to_timestamp(nullif(p->>'t', '')::bigint / 1000.0), now()), public.ahora_ms())
   returning * into v_r;
@@ -1264,6 +1294,9 @@ begin
   end if;
   if v_m.motivo = 'fiado' then
     raise exception 'Es un abono de fiado: anúlalo desde Fiado, en la cuenta del cliente.' using errcode = '22023';
+  end if;
+  if v_m.motivo = 'chica' then
+    raise exception 'Es una carga de la caja chica: anúlala en Pagos a proveedores → Caja chica.' using errcode = '22023';
   end if;
   -- Anular un ingreso no puede dejar la caja con menos de cero (ese efectivo ya se usó)
   if not v_m.anulado and v_m.tipo = 'ingreso' then
@@ -1724,5 +1757,175 @@ begin
 end $$;
 revoke all on function public.pos_devolver(jsonb) from public, anon;
 grant execute on function public.pos_devolver(jsonb) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- Caja chica (Caja 1.64, pedido del usuario, 2026-12-28: "hay veces que se pagará con efectivo de caja chica o con transferencias").
+-- Un fondo de efectivo del negocio, aparte de las cajas: un administrador la carga (de afuera o sacando de una caja) y la cuadra
+-- contando (ajuste); los pagos a proveedores con medio 'chica' (caja_movs) la descuentan. Saldo = cargas + ajustes − pagos.
+-- Se escribe solo con caja_chica_mov y caja_chica_anular; se lee con caja_chica_datos (cualquier usuario del negocio con la Caja).
+-- ---------------------------------------------------------------------
+create table if not exists public.caja_chica (
+  id          text primary key,                   -- UUID creado en el equipo: reintentar no duplica
+  negocio_id  text not null references public.negocios(id),
+  tipo        text not null check (tipo in ('carga', 'ajuste')),
+  monto       numeric(14, 0) not null check (monto <> 0 and (tipo = 'ajuste' or monto > 0)),   -- ajuste: + sobraba, − faltaba
+  caja        text,                                -- carga sacada del efectivo de esa caja
+  caja_mov    text,                                -- su egreso en caja_movs (motivo 'chica')
+  nota        text,
+  us          text,
+  us_nom      text,
+  t           timestamptz not null default now(),
+  anulado     boolean not null default false,
+  anul_t      timestamptz,
+  anul_us_nom text,
+  srv         bigint not null default 0
+);
+create index if not exists caja_chica_neg on public.caja_chica (negocio_id, t desc);
+create index if not exists caja_movs_chica on public.caja_movs (negocio_id, t desc) where medio = 'chica';
+alter table public.caja_chica enable row level security;
+drop policy if exists caja_chica_ver on public.caja_chica;
+create policy caja_chica_ver on public.caja_chica for select to authenticated using (negocio_id = public.mi_negocio());
+revoke all on public.caja_chica from anon, authenticated;
+grant select on public.caja_chica to authenticated;
+
+create or replace function public.caja_chica_saldo(p_neg text) returns numeric
+language sql stable security definer set search_path = public as $$
+  select coalesce((select sum(monto) from public.caja_chica where negocio_id = p_neg and not anulado), 0)
+       - coalesce((select sum(monto) from public.caja_movs where negocio_id = p_neg and medio = 'chica' and not anulado), 0)
+$$;
+
+-- Saldo y últimos movimientos (cargas, ajustes y pagos)
+create or replace function public.caja_chica_datos() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_neg text := public.mi_negocio();
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  if not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  return jsonb_build_object('saldo', public.caja_chica_saldo(v_neg), 'movs', coalesce((
+    select jsonb_agg(x order by t desc) from (
+      (select jsonb_build_object('id', id, 'tipo', tipo, 'monto', monto, 'caja', caja, 'nota', nota, 'us_nom', us_nom, 't', t, 'anulado', anulado) x, t
+         from public.caja_chica where negocio_id = v_neg order by t desc limit 60)
+      union all
+      (select jsonb_build_object('id', id, 'tipo', 'pago', 'monto', monto, 'caja', caja, 'proveedor', proveedor, 'nota', nota, 'us_nom', us_nom, 't', t,
+                                 'anulado', anulado, 'cierre', cierre_id is not null) x, t
+         from public.caja_movs where negocio_id = v_neg and medio = 'chica' order by t desc limit 60)
+      order by t desc limit 60) z), '[]'::jsonb));
+end $$;
+
+-- Cargar o cuadrar la caja chica (solo administrador).
+--   carga:  {"id","tipo":"carga","monto":100000,"de_caja":"principal"?,"nota","us","pase","sin_red"?}  (de_caja = se saca del efectivo de esa caja)
+--   ajuste: {"id","tipo":"ajuste","contado":85000,"nota","us","pase"}  (guarda la diferencia con el saldo)
+create or replace function public.caja_chica_mov(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg   text := public.mi_negocio();
+  v_id    text := nullif(trim(p->>'id'), '');
+  v_tipo  text := p->>'tipo';
+  v_caja  text := left(nullif(trim(p->>'de_caja'), ''), 40);
+  v_monto numeric;
+  v_hay   numeric;
+  v_yo    record;
+  v_r     public.caja_chica;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  if not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  if v_id is null then
+    raise exception 'Falta el id del movimiento.' using errcode = '22023';
+  end if;
+  select * into v_r from public.caja_chica where id = v_id;
+  if found then
+    if v_r.negocio_id <> v_neg then
+      raise exception 'Ese id de movimiento ya existe.' using errcode = '22023';
+    end if;
+    return to_jsonb(v_r) || jsonb_build_object('repetido', true, 'saldo', public.caja_chica_saldo(v_neg));
+  end if;
+  perform public.pase_exigir(p->>'us', p->>'pase', true);
+  select id, nom into v_yo from public.usuarios where negocio_id = v_neg and id = p->>'us';
+  perform pg_advisory_xact_lock(hashtext('caja_chica:' || v_neg));
+  if v_tipo = 'carga' then
+    v_monto := round(nullif(p->>'monto', '')::numeric);
+    if v_monto is null or v_monto <= 0 then
+      raise exception 'Indica un monto mayor que cero.' using errcode = '22023';
+    end if;
+    if v_monto > 100000000 then
+      raise exception 'El monto es demasiado alto.' using errcode = '22023';
+    end if;
+  elsif v_tipo = 'ajuste' then
+    if nullif(p->>'contado', '') is null or (p->>'contado')::numeric < 0 then
+      raise exception 'Indica cuánto hay en la caja chica.' using errcode = '22023';
+    end if;
+    v_monto := round((p->>'contado')::numeric) - public.caja_chica_saldo(v_neg);
+    v_caja := null;
+    if v_monto = 0 then
+      return jsonb_build_object('cuadra', true, 'saldo', public.caja_chica_saldo(v_neg));
+    end if;
+  else
+    raise exception 'Tipo de movimiento no válido.' using errcode = '22023';
+  end if;
+  if v_caja is not null then   -- sale del efectivo de una caja: su egreso (no puede sacar más de lo que hay)
+    perform pg_advisory_xact_lock(hashtext('pos_cierre:' || v_neg || ':' || v_caja));
+    v_hay := public.pos_caja_efectivo(v_neg, v_caja);
+    if v_monto > v_hay and not coalesce((p->>'sin_red')::boolean, false) then
+      raise exception 'No hay suficiente efectivo en la caja: hay % y quieres sacar %.', public.pesos(v_hay), public.pesos(v_monto) using errcode = '22023';
+    end if;
+    insert into public.caja_movs (id, negocio_id, caja, tipo, motivo, medio, monto, nota, us, us_nom, aut, aut_nom, t, srv)
+    values ('cc:' || v_id, v_neg, v_caja, 'egreso', 'chica', 'caja', v_monto, left(nullif(trim(p->>'nota'), ''), 200), v_yo.id, v_yo.nom, v_yo.id, v_yo.nom, now(), public.ahora_ms());
+  end if;
+  insert into public.caja_chica (id, negocio_id, tipo, monto, caja, caja_mov, nota, us, us_nom, t, srv)
+  values (v_id, v_neg, v_tipo, v_monto, v_caja, case when v_caja is not null then 'cc:' || v_id end, left(nullif(trim(p->>'nota'), ''), 200),
+          v_yo.id, v_yo.nom, now(), public.ahora_ms())
+  returning * into v_r;
+  return to_jsonb(v_r) || jsonb_build_object('repetido', false, 'saldo', public.caja_chica_saldo(v_neg));
+end $$;
+
+-- Anular una carga o un ajuste mal ingresado (solo administrador). Los pagos se anulan como cualquier egreso (pos_caja_mov_anular).
+create or replace function public.caja_chica_anular(p jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_neg text := public.mi_negocio();
+  v_r   public.caja_chica;
+  v_cm  public.caja_movs;
+  v_nom text;
+begin
+  if v_neg is null then
+    raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
+  end if;
+  perform public.pase_exigir(p->>'us', p->>'pase', true);
+  perform pg_advisory_xact_lock(hashtext('caja_chica:' || v_neg));
+  select * into v_r from public.caja_chica where negocio_id = v_neg and id = p->>'id' for update;
+  if v_r.id is null then
+    raise exception 'Ese movimiento no existe.' using errcode = '22023';
+  end if;
+  if v_r.anulado then
+    return to_jsonb(v_r) || jsonb_build_object('saldo', public.caja_chica_saldo(v_neg));
+  end if;
+  if v_r.monto > 0 and public.caja_chica_saldo(v_neg) - v_r.monto < 0 then
+    raise exception 'No se puede anular: sin esa carga la caja chica quedaría con menos de $0 (ya se pagó con ella).' using errcode = '22023';
+  end if;
+  if v_r.caja_mov is not null then
+    select * into v_cm from public.caja_movs where id = v_r.caja_mov for update;
+    if v_cm.cierre_id is not null then
+      raise exception 'Esa carga salió de una caja que ya se cerró: no se puede anular. Registra un ajuste.' using errcode = '22023';
+    end if;
+  end if;
+  select nom into v_nom from public.usuarios where negocio_id = v_neg and id = p->>'us';
+  if v_cm.id is not null then
+    update public.caja_movs set anulado = true, anul_t = now(), anul_us_nom = v_nom, srv = public.ahora_ms() where id = v_cm.id;
+  end if;
+  update public.caja_chica set anulado = true, anul_t = now(), anul_us_nom = v_nom, srv = public.ahora_ms() where id = v_r.id returning * into v_r;
+  return to_jsonb(v_r) || jsonb_build_object('saldo', public.caja_chica_saldo(v_neg));
+end $$;
+revoke all on function public.caja_chica_saldo(text) from public, anon, authenticated;
+revoke all on function public.caja_chica_datos(), public.caja_chica_mov(jsonb), public.caja_chica_anular(jsonb) from public, anon;
+grant execute on function public.caja_chica_datos(), public.caja_chica_mov(jsonb), public.caja_chica_anular(jsonb) to authenticated;
 
 commit;
