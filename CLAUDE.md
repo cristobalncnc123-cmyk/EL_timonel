@@ -51,7 +51,9 @@ tests/paginas/       pruebas de presentacion/ y ayuda/ (node tests/paginas/proba
 supabase/            nucleo.sql, seguridad.sql, pos.sql, informe.sql, admin.sql, inventario.sql, guias.sql y seguridad_estricta.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
                      pagos.sql (pagos a proveedores, Caja 1.62; va después de inventario.sql; APLICADO en Supabase el 2026-12-28: migraciones pagos_proveedores y
                      pagos_proveedores_demo, que agregó los pagos a demo_cargar y las tablas a demo_vaciar / op_borrar_negocio sin reenviar las funciones enteras;
-                     proveedores.entrega (Caja 1.63) con la migración proveedores_dias_llegada, también el 2026-12-28)
+                     proveedores.entrega (Caja 1.63) con la migración proveedores_dias_llegada, también el 2026-12-28).
+                     Caja chica y caja_movs.medio (Caja 1.64, pos.sql): migración caja_chica el 2026-12-28 (pos_caja_datos y demo_cargar/demo_vaciar/op_borrar_negocio
+                     parchados en su lugar; pos_caja_mov y pos_caja_mov_anular reenviados enteros)
 supabase/functions/admin-clientes/  Edge Function (publicada) que crea cuentas con la clave secreta
 supabase/functions/demo-entrar/  Edge Function de la demo pública ("Probar la demo"): sesión de la cuenta de demostración sin contraseña a la vista
 guias/               app de Guías de despacho y consignación (una página; web en
