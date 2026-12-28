@@ -49,7 +49,8 @@ ayuda/               instrucciones para clientes nuevos (16 pasos con índice). 
 tests/paginas/       pruebas de presentacion/ y ayuda/ (node tests/paginas/probar.js): anclas, enlaces, descargas = workflows,
                      contacto, sin desborde en celular
 supabase/            nucleo.sql, seguridad.sql, pos.sql, informe.sql, admin.sql, inventario.sql, guias.sql y seguridad_estricta.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
-                     pagos.sql (pagos a proveedores, Caja 1.62; va después de inventario.sql)
+                     pagos.sql (pagos a proveedores, Caja 1.62; va después de inventario.sql; APLICADO en Supabase el 2026-12-28: migraciones pagos_proveedores y
+                     pagos_proveedores_demo, que agregó los pagos a demo_cargar y las tablas a demo_vaciar / op_borrar_negocio sin reenviar las funciones enteras)
 supabase/functions/admin-clientes/  Edge Function (publicada) que crea cuentas con la clave secreta
 supabase/functions/demo-entrar/  Edge Function de la demo pública ("Probar la demo"): sesión de la cuenta de demostración sin contraseña a la vista
 guias/               app de Guías de despacho y consignación (una página; web en
