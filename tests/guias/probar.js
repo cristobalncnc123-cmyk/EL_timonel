@@ -1398,11 +1398,15 @@ async function pruebaCobranza(browser) {
   ok((await texto(page, '#coTot')) === '$35.000', 'cobranza: "Volver" muestra el total actualizado');
   ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'cobranza: no se sale de la pantalla');
   await page.evaluate(() => cerrarVentana());
-  // Vendedor: solo las suyas y sin "Pagada"
+  // Vendedor (Guías 1.37): ve TODAS las consignaciones por pagar, también las que hizo otro, pero sin "Pagada"
   await page.evaluate(() => { usuario = null; mostrarPin(); }); await pin(page, 'Herbet', '5555');
   await page.evaluate(() => abrirCobranza()); await page.waitForSelector('#coLista');
-  ok(S.consultasGuias.slice(-1)[0].includes('us=eq.ven1') && (await texto(page, '#coTot')) === '$15.000', 'cobranza: el vendedor ve solo sus consignaciones');
-  await page.click('#coLista button[data-k]'); await page.waitForSelector('#coGuias');
+  ok(!S.consultasGuias.slice(-1)[0].includes('us=eq') && (await texto(page, '#coTot')) === '$35.000' && (await texto(page, '#coLista')).includes('Almacén Don Pepe') && (await texto(page, '.v-intro')).includes('de todos los vendedores'),
+    'cobranza: el vendedor ve todas las consignaciones por pagar, también las de otros (' + (await texto(page, '#coTot')) + ')');
+  await page.click('#coLista button[data-k]:has-text("Almacén Don Pepe")'); await page.waitForSelector('#coGuias');
+  ok(!(await page.$('#coGuias [data-pag]')) && (await texto(page, '#coGuias')).includes('Cristobal'), 'cobranza: el vendedor ve la de otro (con su nombre) y no la marca pagada');
+  await page.click('#coVolver'); await page.waitForSelector('#coLista');
+  await page.click('#coLista button[data-k]:has-text("Minimarket Sol")'); await page.waitForSelector('#coGuias');
   ok(!(await page.$('#coGuias [data-pag]')) && /no tiene un teléfono/.test(await texto(page, '.ventana')), 'cobranza: el vendedor no marca pagos; avisa si el cliente no tiene teléfono');
   // En el celular el botón "Pagada" queda dentro de la ventana
   await page.evaluate(() => { cerrarVentana(); usuario = null; mostrarPin(); }); await pin(page, 'Cristobal', '1234');

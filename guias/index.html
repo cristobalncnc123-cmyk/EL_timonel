@@ -545,7 +545,7 @@ label.tarjeta-check:has(input:checked){border-color:var(--acc);background:var(--
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.36';
+const VERSION = '1.37';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1807,14 +1807,14 @@ function anularGuia(g) {
 }
 // ---------- cobranza de consignaciones (Guías 1.20, pedido del usuario) ----------
 // Inicio → Cobranza: las consignaciones activas pendientes de pago agrupadas por cliente (lo que debe, cuántas y la más antigua).
-// El vendedor ve solo las suyas (como el Historial). Por cliente: sus consignaciones, "Pagada" (admin, guia_pago) y el estado
+// Todos ven todas (Guías 1.37). Por cliente: sus consignaciones, "Pagada" (admin, guia_pago) y el estado
 // de cuenta por WhatsApp (wa.me con su teléfono: aquí no va archivo, así que se abre el chat directo también en el celular).
 let cobr = null, cobrMas30 = false;
 const COLS_C = 'id,numero,fecha,cli_id,cli_cod,cli_nom,cli_tel,total,us,us_nom';
 async function cargarCobranza() {
-  let q = 'guias?select=' + COLS_C + '&tipo=eq.consignacion&estado=eq.activa&pago=eq.pendiente&order=fecha.asc&limit=2000';
-  if (!esAdmin()) q += '&us=eq.' + encodeURIComponent(usuario.id);
-  cobr = await api(q);
+  // Guías 1.37 (pedido del usuario, 2026-12-29): todos ven todas las consignaciones por pagar, las haya hecho quien las haya hecho
+  // (no siempre está el mismo vendedor para cobrar). Marcarlas pagadas sigue siendo del administrador.
+  cobr = await api('guias?select=' + COLS_C + '&tipo=eq.consignacion&estado=eq.activa&pago=eq.pendiente&order=fecha.asc&limit=2000');
 }
 function diasDesde(f) {
   const [a, m, d] = String(f || '').slice(0, 10).split('-').map(Number); if (!a) return 0;
@@ -1841,7 +1841,7 @@ function pintarCobranza() {
   const todo = cobr || [], viejas = todo.filter(g => diasDesde(g.fecha) > 30), gr = gruposCobranza(cobrMas30 ? viejas : todo);
   const tot = todo.reduce((a, g) => a + (Number(g.total) || 0), 0), nCli = gruposCobranza(todo).length, viejo = Math.max(0, ...todo.map(g => diasDesde(g.fecha)));
   ventana('<div class="v-cab">' + ico('billete') + '<h2>Cobranza</h2></div>' +
-    '<p class="v-intro">Consignaciones entregadas que todavía no se pagan' + (esAdmin() ? '' : ' (solo las tuyas)') + '. Toca un cliente para ver el detalle.</p>' +
+    '<p class="v-intro">Consignaciones entregadas que todavía no se pagan (de todos los vendedores). Toca un cliente para ver el detalle.</p>' +
     (todo.length ?
       '<div class="resumen"><div><small>Por cobrar</small><b id="coTot">' + plata(tot) + '</b></div><div><small>Consignaciones</small><b>' + todo.length + '</b></div>' +
       '<div><small>Clientes</small><b>' + nCli + '</b></div><div><small>La más antigua</small><b id="coViejo">' + viejo + (viejo === 1 ? ' día' : ' días') + '</b></div></div>' +
@@ -3045,7 +3045,7 @@ async function subirUsuario(u, pin) {
 function abrirUsuarios() {
   if (!esAdmin()) return;
   ventana('<div class="v-cab"><h2>' + ico('grupo') + ' Usuarios <small class="mut" id="usN"></small></h2></div><p class="mut v-intro">Son los mismos usuarios de la Caja y el Inventario. ' +
-    'El <b>vendedor</b> hace guías, ve solo las suyas y puede editarlas por un tiempo; el <b>administrador</b> además anula, cambia precios, ve todo y maneja usuarios.</p>' +
+    'El <b>vendedor</b> hace guías, ve solo las suyas en el Historial (en Cobranza, todas las consignaciones por pagar) y puede editarlas por un tiempo; el <b>administrador</b> además anula, cambia precios, ve todo y maneja usuarios.</p>' +
     '<div id="usL" class="lista tarj"></div><div class="aviso" id="usAv"></div>' +
     '<div class="ed-sec"><div class="titulo">Agregar usuario</div><label for="usNom">Nombre</label><input id="usNom" autocomplete="off">' +
     '<label>Rol</label><div class="seg" id="usRol"><button data-v="empleado" class="sel">Vendedor</button><button data-v="admin">Administrador</button></div>' +
