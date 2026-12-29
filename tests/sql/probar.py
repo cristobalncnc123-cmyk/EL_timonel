@@ -144,7 +144,7 @@ def versiones(base):
 
 def demo(base):
     for _ in range(2):  # dos veces: los scripts se pueden repetir sin daño
-        for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "admin.sql", "inventario.sql", "guias.sql", "informe.sql", "pagos.sql", "demo.sql"):
+        for f in ("nucleo.sql", "seguridad.sql", "pos.sql", "admin.sql", "inventario.sql", "guias.sql", "informe.sql", "pagos.sql", "seguridad_admin.sql", "demo.sql"):
             archivo(base, os.path.join(SQL, f))
     return resultados(psql(base, "-f", os.path.join(AQUI, "demo.sql")).stderr)
 
@@ -197,6 +197,13 @@ def caja_chica(base):
     return resultados(psql(base, "-f", os.path.join(AQUI, "cajachica.sql")).stderr)
 
 
+def admin_reglas(base):
+    todos = ("nucleo.sql", "seguridad.sql", "pos.sql", "admin.sql", "inventario.sql", "guias.sql", "pagos.sql", "seguridad_estricta.sql", "seguridad_admin.sql")
+    for f in todos + todos:  # dos veces: el script se puede repetir sin daño
+        archivo(base, os.path.join(SQL, f))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "admin_reglas.sql")).stderr)
+
+
 def dos_cajas(base):
     """20 cobros al mismo tiempo sobre el mismo producto (varias cajas)."""
     from concurrent.futures import ThreadPoolExecutor
@@ -244,6 +251,7 @@ if __name__ == "__main__":
     ok &= escenario("redondeo", redondeo)
     ok &= escenario("pagos", pagos)
     ok &= escenario("caja_chica", caja_chica)
+    ok &= escenario("admin_reglas", admin_reglas)
     ok &= escenario("estricta", estricta)
     ok &= escenario("sii", sii)
     ok &= escenario("versiones", versiones)

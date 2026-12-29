@@ -109,6 +109,13 @@ async function conectar(page, S) {
       return [u, null];
     };
     const prohibido = msg => json({ code: '42501', message: msg }, 403);
+    // Reglas de administrador (seguridad_admin.sql): los cambios directos a estas tablas llevan el pase en "x-pase"; S.adminEstricto = sin pase no se acepta
+    if (m !== 'GET' && /^\/rest\/v1\/(pos_botones|pos_promos|proveedores|prov_facturas|prov_cheques|productos)$/.test(ruta)) {
+      const xp = req.headers()['x-pase'] || null, ux = dePase(xp);
+      S.xPases = (S.xPases || []).concat([{ ruta, m, pase: xp }]);
+      S.xEmpleado = xp ? !(ux && ux.rol === 'admin') : !!S.adminEstricto;
+      if (S.xEmpleado && !(ruta === '/rest/v1/productos' && m === 'PATCH')) return prohibido('Solo un administrador puede hacer este cambio. Si eres administrador, vuelve a entrar con tu PIN.');
+    }
     const error400 = msg => json({ code: '22023', message: msg }, 400);
     const malo = (msg, st) => json({ code: '22023', message: msg }, st || 400);
     const fiadoSaldo = id => (S.fiadoMovs || []).filter(m => m.cliente === id && !m.anulado).reduce((a, m) => a + (m.tipo === 'cargo' ? m.monto : -m.monto), 0);
@@ -156,6 +163,7 @@ async function conectar(page, S) {
       S.patchesProducto = (S.patchesProducto || []).concat([{ id, cuerpo }]);
       if (S.productoSinPermiso) return json({ code: '42501', message: 'permission denied for table productos' }, 403);
       if (!pr || !(cuerpo.u > (pr.u || 0))) return json([]);   // como tm_sello: gana el u más nuevo
+      if (S.xEmpleado) for (const k of ['cod', 'nom', 'fam', 'pre', 'min', 'foto', 'del', 'marca', 'uni', 'prov', 'origen', 'exento', 'costo']) delete cuerpo[k];   // productos_admin
       Object.assign(pr, cuerpo, { srv: Math.max(...S.productos.map(p => p.srv)) + 1 });
       return json([pr]);
     }
@@ -2824,6 +2832,8 @@ async function pruebaPrecioAutorizado(browser) {
   await page.waitForFunction(() => !document.querySelector('#ePre'));
   ok(S.patchesProducto && S.patchesProducto[0].id === 'p2' && S.patchesProducto[0].cuerpo.pre === 1100 && S.productos.find(p => p.id === 'p2').pre === 1100,
      'guardar precio: con la casilla y la autorización guarda el precio en el producto');
+  { const x = (S.xPases || []).filter(x => x.ruta === '/rest/v1/productos' && x.m === 'PATCH').pop();
+    ok(x && x.pase && S.pases[x.pase] && S.usuarios.find(u => u.id === S.pases[x.pase]).rol === 'admin', 'guardar precio: va con el pase del administrador que autorizó (x-pase), no el del vendedor'); }
   ok(await page.evaluate(() => productos.p.p2.pre === 1100 && carro[0].pre === 1100 && carro[0].pre_orig === 990), 'guardar precio: el equipo lo usa desde ya y la línea recuerda el de antes');
   ok((await texto(page, '#zProductos')).includes('$1.100'), 'guardar precio: la tarjeta del producto muestra el precio nuevo');
   // sin internet no se guarda en el producto (avisa y no cambia el carro)
@@ -3054,7 +3064,7 @@ async function pruebaPromociones(browser) {
   await page.click('[data-m="debito"]');
   await page.click('#cOk'); await page.waitForSelector('#tNueva');
   await page.waitForFunction(() => document.querySelector('.ventana h2').textContent.includes('registrada'));
-  await page.waitForFunction(() => /Descuento−\$500/.test(document.querySelector('.ticket').textContent), null, { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(() => /Descuento−\$500/.test(document.querySelector('.ticket').textContent) && document.querySelector('.ticket').textContent.includes('$5.000−$1.470'), null, { timeout: 5000 }).catch(() => {});
   const vp = S.ventas[0].p;
   ok(vp.promos && vp.promos.length === 1 && vp.promos[0].ahorro === 1470 && vp.promos[0].id === pr.id && vp.descuento === 500 && S.ventas[0].res.total === 3500,
      'cobro: la venta lleva la promoción y el descuento por separado; total $3.500');
@@ -3909,6 +3919,36 @@ async function pruebaMedioOtros(browser) {
     ok(!err2.length, 'base sin actualizar (' + k + '): sin errores ' + err2.join(' | '));
     await ctx2.close();
   }
+}
+// Reglas de administrador en la base (Caja 1.66): cada cambio directo va con el pase del PIN en el encabezado x-pase
+async function pruebaReglasAdmin(browser) {
+  const S = nuevoServidor(); S.adminEstricto = true;
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }), page = await ctx.newPage(), errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  await page.click('#pinUsuarios button:has-text("Cristobal")'); for (const d of '1234') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  // Un botón rápido nuevo: lo guarda con el pase del administrador
+  const r = await page.evaluate(async () => { try { await api('pos_botones?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: [{ id: 'bx', nom: 'Pan', pre: 500, u: Date.now(), del: false }] }); return 'ok'; } catch (e) { return e.message; } });
+  const xb = (S.xPases || []).filter(x => x.ruta === '/rest/v1/pos_botones');
+  ok(r === 'ok' && xb.length && xb[0].pase && S.pases[xb[0].pase] === 'adm1', 'reglas: el cambio va con el pase del administrador (x-pase) y la base lo acepta');
+  const g = (S.xPases || []).length; await page.evaluate(() => api('pos_botones?select=*')); ok((S.xPases || []).length === g, 'reglas: las lecturas no llevan el pase');
+  // Un vendedor (si llegara a intentarlo) recibe el aviso de la base
+  await page.evaluate(() => cerrarVentana()).catch(() => {}); await page.click('#iUsuario'); await page.waitForSelector('#pinUsuarios button');
+  await page.click('#pinUsuarios button:has-text("Ana")'); for (const d of '5555') await page.click('#pinTeclas button[data-k="' + d + '"]');
+  await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  const r2 = await page.evaluate(async () => { try { await api('pos_botones?on_conflict=id', { method: 'POST', body: [{ id: 'by', nom: 'X', pre: 1, u: Date.now(), del: false }] }); return 'ok'; } catch (e) { return e.message; } });
+  ok(r2.includes('Solo un administrador'), 'reglas: con el pase de un vendedor la base no deja y la app muestra su aviso');
+  ok(!S.botones.some(b => b.id === 'by'), 'reglas: el botón del vendedor no se guardó');
+  const pid = S.productos.find(p => !p.del).id, antes = S.productos.find(p => p.id === pid).pre;
+  const r3 = await page.evaluate(async id => { try { await guardarProducto(id, { pre: 1 }); return 'ok'; } catch (e) { return e.message; } }, pid);
+  ok(r3.includes('Solo un administrador') && S.productos.find(p => p.id === pid).pre === antes, 'reglas: si la base deja el precio como estaba, la Caja avisa (no dice "guardado")');
+  const pa = await page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('pos.pases.v1') || '{}')).map(([k, v]) => [k, v && v.pase || v]));
+  const paseAdm = (pa.find(x => x[0] === 'adm1') || [])[1];
+  const r4 = await page.evaluate(async ([id, pase]) => { try { await guardarProducto(id, { pre: 777 }, pase); return 'ok'; } catch (e) { return e.message; } }, [pid, paseAdm]);
+  ok(paseAdm && r4 === 'ok' && S.productos.find(p => p.id === pid).pre === 777, 'reglas: con el pase del administrador que autorizó, el vendedor fija el precio');
+  ok(!errores.length, 'reglas: sin errores en la página ' + errores.join(' | '));
+  await ctx.close();
 }
 async function pruebaDiasLlegada(browser) {
   const hoy = new Date().getDay(), man = (hoy + 1) % 7, otro = (hoy + 3) % 7;
@@ -5265,7 +5305,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser); await pruebaPagosProveedores(browser); await pruebaDiasLlegada(browser); await pruebaMedioOtros(browser);
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser); await pruebaPagosProveedores(browser); await pruebaDiasLlegada(browser); await pruebaMedioOtros(browser); await pruebaReglasAdmin(browser);
     await pruebaCapiExplica(browser);
     await pruebaCapiAprende(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }

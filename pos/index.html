@@ -1064,7 +1064,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.65';
+const VERSION = '1.66';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -1254,12 +1254,19 @@ async function token() {
   return tok;
 }
 
+// Reglas de administrador en la base (Caja 1.66, supabase/seguridad_admin.sql): cada cambio directo a una tabla lleva el pase del PIN
+// en el encabezado "x-pase"; la base revisa que sea de un administrador (botones, promociones, proveedores, pagos, productos).
+function paseCab(op) {
+  // op.pase: el de un administrador que autorizó con su PIN (p. ej. el precio que fija un vendedor)
+  const x = (op.method || 'GET') !== 'GET' && (op.pase || (typeof usuario !== 'undefined' && usuario && paseDe(usuario.id)));
+  return x ? { 'x-pase': x } : {};
+}
 async function api(ruta, op) {
   op = op || {};
   for (let intento = 0; intento < 2; intento++) {
     const r = await pedir(SB_URL + '/rest/v1/' + ruta, {
       method: op.method || 'GET',
-      headers: Object.assign({ apikey: SB_KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' }, op.headers || {}),
+      headers: Object.assign({ apikey: SB_KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' }, paseCab(op), op.headers || {}),
       body: op.body == null ? undefined : JSON.stringify(op.body) });
     if (r.status === 401 && intento === 0) { tok = null; continue; }
     const txt = await r.text();
@@ -2258,7 +2265,7 @@ function editarItem(it) {
     if (fijar) {
       ocupado = true; $('eOk').disabled = true; $('eAviso').textContent = 'Guardando el precio en el producto…';
       try {
-        const r = await guardarProducto(it.pid, { pre: p });
+        const r = await guardarProducto(it.pid, { pre: p }, esAdmin() ? undefined : aut && aut.pase);
         Object.assign(productos.p[it.pid], { pre: p, u: r.u != null ? r.u : productos.p[it.pid].u }); guardar(K.prod, productos);
       } catch (e) { ocupado = false; $('eOk').disabled = false; return $('eAviso').textContent = errorProducto(e); }
       ocupado = false;
@@ -4909,7 +4916,7 @@ function editarPromo(p) {
       toast('Promoción guardada');
     } catch (e) { av(e.message); $('prGuardar').disabled = false; }
   };
-  setTimeout(() => $('prNom') && !p.nom && $('prNom').focus(), 50);
+  setTimeout(() => { const a = document.activeElement; if ($('prNom') && !p.nom && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) $('prNom').focus(); }, 50);   // no quitarle el cursor a quien ya escribe
 }
 
 // ---------- productos (administrador): agregar, editar y borrar sin la app de inventario ----------
@@ -5105,11 +5112,15 @@ function otrosCodigos(p) {
 }
 
 // Cambia solo los campos dados (nunca el stock: ese lo mueven las ventas y el inventario)
-async function guardarProducto(id, cambios) {
+async function guardarProducto(id, cambios, pase) {
   // u siempre mayor que el guardado (si el reloj del equipo va atrasado, la base rechazaría el cambio)
   const u = Math.max(Date.now(), Number((productos.p[id] || {}).u || 0) + 1);
-  const r = await api('productos?id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: Object.assign({}, cambios, { u }), headers: { Prefer: 'return=representation' } });
+  const r = await api('productos?id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: Object.assign({}, cambios, { u }), headers: { Prefer: 'return=representation' }, pase });
   if (!r || !r.length) throw new Error('La base de datos no aceptó el cambio.');
+  // la base deja como estaban los datos que un empleado no puede cambiar (seguridad_admin.sql): avisar en vez de decir "guardado"
+  const igual = (a, b) => (a == null || a === '' ? '' : typeof b === 'number' ? Number(a) : String(a)) === (b == null || b === '' ? '' : typeof b === 'number' ? b : String(b));
+  if (Object.keys(cambios).some(k => typeof cambios[k] !== 'object' && k in r[0] && !igual(r[0][k], cambios[k])))
+    throw new Error('Solo un administrador puede cambiar este producto. Si eres administrador, vuelve a entrar con tu PIN.');
   if (r[0].srv) productos.cur = Math.max(productos.cur, r[0].srv);
   return r[0];
 }

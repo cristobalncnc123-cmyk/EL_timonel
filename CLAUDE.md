@@ -49,6 +49,7 @@ ayuda/               instrucciones para clientes nuevos (16 pasos con índice). 
 tests/paginas/       pruebas de presentacion/ y ayuda/ (node tests/paginas/probar.js): anclas, enlaces, descargas = workflows,
                      contacto, sin desborde en celular
 supabase/            nucleo.sql, seguridad.sql, pos.sql, informe.sql, admin.sql, inventario.sql, guias.sql y seguridad_estricta.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
+                     seguridad_admin.sql (reglas de administrador con el encabezado x-pase, Caja 1.66; va al final, modo transición admin_estricto = false)
                      pagos.sql (pagos a proveedores, Caja 1.62; va después de inventario.sql; APLICADO en Supabase el 2026-12-28: migraciones pagos_proveedores y
                      pagos_proveedores_demo, que agregó los pagos a demo_cargar y las tablas a demo_vaciar / op_borrar_negocio sin reenviar las funciones enteras;
                      proveedores.entrega (Caja 1.63) con la migración proveedores_dias_llegada, también el 2026-12-28).
@@ -381,6 +382,14 @@ escenario "caja_chica" (tests/sql/cajachica.sql).
 la base lo trae (una base de la 1.64 no lo ofrece). Cierre: "Total otros" y la nota en el comprobante; resumen por WhatsApp "otros $X". Sin pestaña Caja chica, ni `pintarChica`, `cargarChica`,
 `capiCajaChica`, hoja del respaldo; se borra `pos.chica.v1`. La tabla `caja_chica` y sus funciones quedan en la base sin uso (una Caja 1.64 puede seguir mandando 'chica'); `demo_cargar` ya no
 la llena (pagos con «otros» y su nota). Prueba: `pruebaMedioOtros` (fotos otros-1-egreso, otros-2-cierre; `S.sinOtro` = base de la 1.64) y tests/sql cajachica.sql sección 7b.
+Reglas de administrador en la base (Caja 1.66 e Inventario, pedido del usuario, 2026-12-29: "cierra en la base las reglas de administrador"): `supabase/seguridad_admin.sql`
+(va al final). Cada cambio directo a una tabla (no GET) lleva el pase del PIN en el encabezado `x-pase`: Caja `paseCab(op)` en `api()` (el del usuario, u `op.pase` = el del admin que autorizó,
+como `#eFijar` de un vendedor); Inventario `paseEscribir()` en `sbReq` (el del usuario si es admin, si no el de un admin vigente en el equipo, si no el del usuario). La base: trigger `solo_admin`
+en pos_botones, pos_promos, proveedores, prov_facturas, prov_cheques (error 42501 "Solo un administrador…") y `productos_admin` (un empleado no crea productos; en un cambio se dejan como estaban
+cod, nom, fam, pre, min, foto, del, marca, uni, prov, origen, exento y costo; stock y venc sí). `guardarProducto` avisa si la base no guardó lo enviado. Inventario: un producto nuevo que la base
+no deja crear queda pendiente (`sinAdm`, aviso en `#sbMsg`) y los movimientos suben igual. `familias` y `movimientos` siguen abiertas. Modo transición: `seguridad_ajustes.admin_estricto = false`
+(sin encabezado = app antigua, se acepta); cuando todos los equipos tengan la Caja 1.66 y el Inventario nuevo: `update seguridad_ajustes set admin_estricto = true where id = 1`. Las funciones
+security definer no pasan por la regla. Pruebas: `pruebaReglasAdmin` (tests/pos e Inventario; `S.adminEstricto`, `S.xPases`) y tests/sql escenario "admin_reglas".
 Productos (1.23): lista `abrirProductos` en ventana ancha (`.lista-ventas.lp`: inicial, nombre + pastilla "Exento de IVA", código · marca · familia,
 stock `.lp-s` solo con inventario, precio); "＋ Nuevo producto" (`#gpNuevo`) arriba junto al título. Editor `editarProducto` (`ancha ed-v`) en
 secciones `.ed-sec` (Producto; Orden y tributación; Otros códigos), cámara con ícono (`.ib-cam`), exento como tarjeta (`label.tarjeta-check`).
