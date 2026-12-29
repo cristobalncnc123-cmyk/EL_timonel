@@ -545,7 +545,7 @@ label.tarjeta-check:has(input:checked){border-color:var(--acc);background:var(--
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.35';
+const VERSION = '1.36';
 // El workflow del APK (guias.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -3214,6 +3214,76 @@ function capiCliente(q) {
   return { html: '<ul class="capi-lis">' + l.slice(0, 5).map(c => '<li><b>' + esc(c.cod) + ' - ' + esc(c.nom) + '</b>' + (cliDet(c) ? '<br><small>' + cliDet(c) + '</small>' : '') + '</li>').join('') + '</ul>',
     bot: uno ? [['Hacer una guía para este cliente', () => { usarCliente(uno); irA('nueva'); }]] : [] };
 }
+// ---------- Las guías de un cliente (Guías 1.36, pedido del usuario, 2026-12-29: "si le pido las guías de x cliente de cierto mes me las dé") ----------
+// "guías de Almacén Don Pepe de noviembre", "consignaciones de Sergio la semana pasada", "dame las guías de Pepe": lista, total y abrir o bajar todas en un PDF.
+const CAPI_GC_RELLENO = /\b(guia|guias|consignacion|consignaciones|despacho|despachos|dame|dime|muestrame|mostrar|muestra|ver|quiero|necesito|busca|buscar|traeme|pasame|las|los|la|el|de|del|al|a|en|para|que|le|les|hice|hicimos|cliente|toda|todas|mis|sus|su|por|favor|y|con|cuales|cuantas|hay|tiene|tengo)\b/g;
+const CAPI_GC_FECHA = /\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|lunes|martes|miercoles|jueves|viernes|sabado|domingo|hoy|ayer|anteayer|antes|hace|ultimos?|ultimas?|pasad[oa]s?|este|esta|ese|esa|mes|meses|semanas?|anos?|dias?|\d+([\/-]\d+)*)\b/g;
+function capiGcCliente(q) {
+  const t = norm(q).replace(/[¿?¡!.,:;"'()]/g, ' ').replace(CAPI_GC_FECHA, ' ');
+  const txt = capiQuitar(t, CAPI_GC_RELLENO).replace(/\s+/g, ' ').trim();
+  if (txt.length < 2) return null;
+  const vivos = capiClientesVivos();
+  let l = buscarClientes(txt).filter(c => !c.del);
+  if (!l.length) l = capiParecidos(vivos, c => c.nom, txt, 5);
+  if (!l.length) {   // un cliente escrito a mano (sin ficha) que está en las guías del historial
+    const noms = {}; (hist || []).forEach(g => { const n = String(g.cli_nom || '').trim(); if (n && !noms[norm(n)]) noms[norm(n)] = { nom: n, aMano: 1 }; });
+    const ls = Object.keys(noms).map(k => noms[k]);
+    l = ls.filter(c => txt.split(' ').every(w => norm(c.nom).includes(w)));
+    if (!l.length) l = capiParecidos(ls, c => c.nom, txt, 5);
+  }
+  return l.length ? { txt, l } : null;
+}
+async function capiGuiasCliente(q, m) {
+  const per = capiPeriodo(q), t = norm(q);
+  const tipo = /consignac/.test(t) && !/despach/.test(t) ? 'consignacion' : /despachos?\b/.test(t) && !/consignac/.test(t) && !/guias? de despacho/.test(t) ? 'despacho' : '';
+  const exacto = m.l.find(c => norm(c.nom) === m.txt);
+  if (m.l.length > 1 && !exacto) {
+    return { html: '¿De cuál cliente?<ul class="capi-lis">' + m.l.slice(0, 5).map(c => '<li><a href="#" data-capi-q="Guías de ' + esc(c.nom) + (per ? ' ' + esc(per.txt) : '') + '">' + esc(c.nom) + '</a></li>').join('') + '</ul>' };
+  }
+  const c = exacto || m.l[0];
+  let f = c.id ? 'cli_id=eq.' + encodeURIComponent(c.id) : c.rut && rutOk(c.rut) ? 'cli_rut=in.(' + rutVariantes(c.rut).map(v => '"' + encodeURIComponent(v) + '"').join(',') + ')' : 'cli_nom=eq.' + encodeURIComponent(c.nom);
+  let u = 'guias?select=' + COLS_H + '&' + f + (per ? '&fecha=gte.' + per.desde + '&fecha=lte.' + per.hasta : '') + (tipo ? '&tipo=eq.' + tipo : '') + '&order=t.desc&limit=' + (per ? 500 : 20);
+  if (!esAdmin()) u += '&us=eq.' + encodeURIComponent(usuario.id);
+  let l;
+  try { l = (await api(u)) || []; } catch (e) { return { html: 'Sin internet no puedo revisar las guías de <b>' + esc(c.nom) + '</b>.' }; }
+  if (per) l = l.filter(g => String(g.fecha || '').slice(0, 10) >= per.desde && String(g.fecha || '').slice(0, 10) <= per.hasta);
+  const vivas = l.filter(g => g.estado !== 'anulada'), anul = l.length - vivas.length, suma = x => x.reduce((a, g) => a + (Number(g.total) || 0), 0);
+  const cuando = per ? (per.tipo !== 'rango' || per.mes || /\b(ano|año)\b/.test(norm(per.txt)) ? per.txt : per.txt + ' (' + capiRangoTxt(per.desde, per.hasta) + ')') : '';
+  l = vivas.concat(l.filter(g => g.estado === 'anulada'));   // las anuladas al final
+  const que = tipo === 'consignacion' ? 'consignaciones' : tipo === 'despacho' ? 'guías de despacho' : 'guías', suyas = esAdmin() ? '' : ' tuyas';
+  const hacer = c.aMano ? [] : [['Hacer una guía para ' + c.nom, () => { usarCliente(c); irA('nueva'); }]];
+  if (!l.length) return { html: 'No hay ' + que + suyas + ' de <b>' + esc(c.nom) + '</b>' + (per ? ' ' + esc(cuando) : '') + '.', bot: hacer };
+  const pend = vivas.filter(g => g.tipo === 'consignacion' && g.pago !== 'pagada'), d = vivas.filter(g => g.tipo === 'despacho'), k = vivas.filter(g => g.tipo === 'consignacion');
+  const fila = g => '<li><b>N° ' + esc(numGuia(g.numero)) + '</b> · ' + capiFechaTxt(g.fecha) + ' · ' + (g.tipo === 'consignacion' ? 'Consignación' : 'Despacho') + ' · <b>' + plata(g.total) + '</b>' +
+    (g.estado === 'anulada' ? ' · <span class="capi-mal">anulada</span>' : g.tipo === 'consignacion' ? (g.pago === 'pagada' ? ' · pagada' : ' · <span class="capi-mal">por pagar</span>') : '') + '</li>';
+  const N = 15, bot = vivas.slice(0, 4).map(g => ['Abrir N° ' + numGuia(g.numero), () => abrirGuia(g.id)]);
+  if (vivas.length) bot.push([(esPC() ? 'Descargar' : 'Compartir') + ' ' + (vivas.length > 1 ? 'las ' + Math.min(vivas.length, CAPI_GC_PDF) + ' en un PDF' : 'en PDF'), () => capiGuiasPDF(vivas.slice(0, CAPI_GC_PDF), c, per)]);
+  return { html: (per ? 'Guías' + suyas + ' de <b>' + esc(c.nom) + '</b> · ' + esc(cuando) : 'Las últimas ' + que + suyas + ' de <b>' + esc(c.nom) + '</b>') + ': <b>' + capiPl(vivas.length, tipo === 'consignacion' ? 'consignación' : 'guía', tipo === 'consignacion' ? 'consignaciones' : 'guías') +
+      '</b> por <b class="capi-gr">' + plata(suma(vivas)) + '</b>' + (anul ? ' (y ' + capiPl(anul, 'anulada', 'anuladas') + ')' : '') + '.' +
+      (d.length && k.length ? '<ul class="capi-lis"><li>Despacho: ' + d.length + ' · ' + plata(suma(d)) + '</li><li>Consignación: ' + k.length + ' · ' + plata(suma(k)) + '</li></ul>' : '') +
+      (pend.length ? '<p>⏳ ' + capiPl(pend.length, 'consignación', 'consignaciones') + ' por pagar: <b class="capi-mal">' + plata(suma(pend)) + '</b>.</p>' : '') +
+      '<ol class="capi-lis">' + l.slice(0, N).map(fila).join('') + '</ol>' + (l.length > N ? '<p class="capi-donde">…y ' + (l.length - N) + ' más (están todas en el PDF).</p>' : '') +
+      (!per && l.length >= 20 ? '<p class="capi-donde">💡 Pídeme un mes, por ejemplo <b>guías de ' + esc(c.nom) + ' de ' + CAPI_MESES[new Date().getMonth()] + '</b>.</p>' : ''),
+    bot: bot.concat(hacer).slice(0, 9) };
+}
+const CAPI_GC_PDF = 60;   // máximo de guías en un solo PDF
+async function capiGuiasPDF(gs, c, per) {
+  ventana('<h2>Guías de ' + esc(c.nom) + '</h2><p id="gcTx">Preparando el PDF de ' + capiPl(gs.length, 'guía', 'guías') + '…</p><div class="botones"><button class="pri" id="gcPdf" disabled>' + ico('pdf') + ' ' + (esPC() ? 'Descargar PDF' : 'Compartir PDF') + '</button><button onclick="cerrarVentana()">Cerrar</button></div>');
+  const hojas = [];
+  try {
+    for (let i = 0; i < gs.length; i++) {
+      if (!$('gcTx')) return;
+      $('gcTx').textContent = 'Preparando el PDF: guía ' + (i + 1) + ' de ' + gs.length + '…';
+      (await paginasGuia(await traerGuia(gs[i].id))).forEach(h => hojas.push(h));
+    }
+  } catch (e) { if ($('gcTx')) { $('gcTx').className = 'mal'; $('gcTx').textContent = 'No se pudo preparar el PDF: ' + errTxt(e); } return; }
+  if (!$('gcTx')) return;
+  const nombre = 'Guias-' + (norm(c.nom).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cliente') + (per ? '-' + per.desde + '-a-' + per.hasta : '') + '.pdf';
+  $('gcTx').innerHTML = 'Listo: ' + capiPl(gs.length, 'guía', 'guías') + ' en ' + capiPl(hojas.length, 'hoja', 'hojas') + '.';
+  const b = $('gcPdf'); b.disabled = false;
+  b.onclick = () => compartirBlob(() => guiaPDF(hojas), nombre, 'Guías de ' + c.nom, b);
+  b.click();
+}
 const CAPI_TEMAS = [
   { k: ['que no sabes', 'que no supiste', 'que no sabias', 'preguntas sin respuesta', 'no supiste responder', 'no sabes responder', 'preguntas que no'], r: capiNoSe },
   { k: ['dame un consejo', 'un consejo', 'consejo del dia', 'consejos', 'un truco', 'dame un truco', 'trucos'], r: capiConsejoResp },
@@ -3250,6 +3320,8 @@ function capiResponder(q) {
   const t = ' ' + norm(q).replace(/[¿?¡!.,:;]/g, ' ').replace(/\s+/g, ' ') + ' ';
   if (!t.trim()) return null;
   // guías de otro día: "¿cuánto despaché ayer?", "guías de noviembre", "¿cómo nos fue la semana pasada?" (Capi entiende las fechas)
+  // las guías de un cliente: "guías de Pepe de noviembre" (antes que las guías de un periodo)
+  if (/ (guias?|consignacion(es)?|despachos) /.test(t) && !/suele|lleva|compra|pide|como |hacer|nueva|crear|diferencia|para que sirve|que es /.test(t)) { const m = capiGcCliente(q); if (m) return capiGuiasCliente(q, m); }
   const per = capiPeriodo(q);
   if (per && per.tipo !== 'hoy' && /guia|despach|consign|vend|nos fue|me fue|hicimos|como fue|como va|como estuvo|cuanto sali|cuanto hice/.test(t) && !/suele|lleva|compra|pide|debe/.test(t)) return capiGuiasCuando(q);
   const fn = capiPideFuncion(q); if (fn) return capiExplicar(fn);   // "¿para qué sirve…?" (Capi explica el programa)

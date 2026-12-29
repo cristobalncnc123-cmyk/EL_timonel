@@ -1813,6 +1813,64 @@ async function pruebaCapiFechas(browser) {
   ok(errores.length === 0, 'capi fechas guías: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
   await ctx.close();
 }
+// Las guías de un cliente (Guías 1.36): "guías de Don Pepe de noviembre" → lista, totales, abrir una y bajar todas en un PDF
+async function pruebaCapiGuiasCliente(browser) {
+  const S = nuevoServidor();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, acceptDownloads: true });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await page.addInitScript(() => { localStorage.setItem('guias.capi.v1', JSON.stringify({ hola: 1 })); });
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page); await pin(page, 'Cristobal', '1234');
+  const M = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const hoy = new Date(), pm = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 10), iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const mes = M[pm.getMonth()], dPm = iso(pm), dPm2 = iso(new Date(pm.getFullYear(), pm.getMonth(), 20)), dHoy = iso(hoy);
+  const it = [{ n: 1, lista: 'mayorista', cod: '101', nom: 'Bebida 3L', cant: 2, pu: 1500, pack: 6, precio: 9000, subtotal: 18000, exento: false }];
+  const base = { estado: 'activa', t: new Date().toISOString(), doc: 'Factura', guia_items: it, subtotal: 18000, abono: 0, exento: 0, us: 'adm1', us_nom: 'Cristobal', cli_rut: '12.345.678-5', cli_dir: 'Los Aromos 123', cli_tel: '911112222', cli_pago: 'Crédito', cli_cod: '1' };
+  const g = (id, numero, fecha, tipo, cli_id, cli_nom, total, x) => Object.assign({}, base, { id, numero, fecha, tipo, cli_id, cli_nom, total, pago: tipo === 'consignacion' ? 'pendiente' : null }, x || {});
+  S.guias.push(g('p1', 11, dPm, 'despacho', 'c1', 'Almacén Don Pepe', 18000), g('p2', 12, dPm2, 'consignacion', 'c1', 'Almacén Don Pepe', 18000),
+    g('p3', 13, dPm2, 'despacho', 'c1', 'Almacén Don Pepe', 18000, { estado: 'anulada' }), g('p4', 14, dHoy, 'despacho', 'c1', 'Almacén Don Pepe', 18000),
+    g('s1', 15, dPm, 'despacho', 'c2', 'Minimarket Sol', 18000, { us: 'ven1', us_nom: 'Herbet' }));
+  await page.evaluate(() => irA('inicio'));
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  const preguntar = async q => { await page.fill('#capiQ', q); await page.press('#capiQ', 'Enter'); await page.waitForSelector('#capiResp .capi-r');
+    await page.waitForFunction(() => !document.querySelector('#capiResp .capi-pens'), null, { timeout: 8000 }); return texto(page, '#capiResp .capi-r'); };
+  let r = await preguntar('dame las guías de Don Pepe de ' + mes);
+  ok(r.includes('Almacén Don Pepe') && r.includes(mes) && r.includes('2 guías') && r.includes('$36.000') && r.includes('y 1 anulada') && r.includes('N° 11') && r.includes('N° 12') && !r.includes('N° 14') && !r.includes('N° 15'),
+    'capi guías del cliente: las de ese mes, con el total sin las anuladas (' + r.replace(/\s+/g, ' ').slice(0, 160) + ')');
+  ok(r.includes('por pagar') && r.includes('Despacho: 1') && r.includes('Consignación: 1'), 'capi guías del cliente: separa despacho y consignación y avisa lo por pagar');
+  const qy = S.consultasGuias.slice(-1)[0];
+  ok(qy.includes('cli_id=eq.c1') && qy.includes('fecha=gte.') && qy.includes('fecha=lte.') && !qy.includes('us=eq'), 'capi guías del cliente: pide solo las de ese cliente y ese mes');
+  await foto(page, 'capi-6-guias-cliente');
+  // abrir una
+  await page.click('#capiResp [data-capi-rb]:has-text("Abrir N° 12")');
+  await page.waitForFunction(() => /N° 12/.test(document.querySelector('#ventana h2') ? document.querySelector('#ventana h2').textContent : ''), null, { timeout: 8000 });
+  ok(true, 'capi guías del cliente: "Abrir N° 12" abre esa guía');
+  await page.evaluate(() => cerrarVentana());
+  // todas en un PDF
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  await preguntar('guias de almasen don pepe de ' + mes);
+  ok((await texto(page, '#capiResp .capi-r')).includes('N° 11'), 'capi guías del cliente: entiende el nombre mal escrito');
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 20000 }), page.click('#capiResp [data-capi-rb]:has-text("PDF")')]);
+  const pdf = fs.readFileSync(await dl.path()).toString('latin1');
+  ok(dl.suggestedFilename().startsWith('Guias-almacen-don-pepe-') && (pdf.match(/\/Type \/Page\b/g) || []).length === 2, 'capi guías del cliente: baja las 2 guías en un solo PDF (' + dl.suggestedFilename() + ')');
+  await page.evaluate(() => cerrarVentana());
+  // sin mes: las últimas; y lo de antes sigue igual
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  r = await preguntar('guías de Minimarket Sol');
+  ok(r.includes('Las últimas guías') && r.includes('N° 15') && r.includes('1 guía'), 'capi guías del cliente: sin fecha da las últimas');
+  r = await preguntar('guias de ' + mes);
+  ok(r.includes('Guías de ' + mes) && r.includes('Los clientes con más'), 'capi guías del cliente: "guías de ' + mes + '" sigue siendo el resumen del mes');
+  r = await preguntar('como hago una guia');
+  ok(r.includes('Para hacer una guía'), 'capi guías del cliente: "cómo hago una guía" sigue igual');
+  // el vendedor: solo las suyas
+  await page.evaluate(() => { capiCerrar(); usuario = null; mostrarPin(); });
+  await pin(page, 'Herbet', '5555'); await page.evaluate(() => irA('inicio'));
+  await page.click('#capiBot'); await page.waitForSelector('#capiQ');
+  r = await preguntar('guías de Don Pepe de ' + mes);
+  ok(r.includes('No hay guías tuyas') && S.consultasGuias.slice(-1)[0].includes('us=eq.ven1'), 'capi guías del cliente: el vendedor ve solo las suyas');
+  ok(errores.length === 0, 'capi guías del cliente: sin errores' + (errores.length ? ' (' + errores.join(' | ') + ')' : ''));
+  await ctx.close();
+}
 async function pruebaCapiAprende(browser) {
   const S = nuevoServidor();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
@@ -2102,6 +2160,7 @@ async function pruebaVersion(browser) {
     await pruebaCapiAprende(browser);
     await pruebaHabituales(browser);
     await pruebaCapiFechas(browser);
+    await pruebaCapiGuiasCliente(browser);
     await pruebaCapiVoz(browser);
     await pruebaRetiroBodega(browser);
   } catch (e) { mal++; console.log('FALLA (error) ' + (e && e.stack || e)); }

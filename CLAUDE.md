@@ -702,6 +702,14 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   `#nHab` bajo el cliente (`pintarHabituales`, `habitDibujar`): "⭐ Suele llevar", `button[data-h]` → `pedirCantidad(p, null, habitCant(x))` con la cantidad de siempre escrita, ✓ si ya está,
   "ya no está" si el precio no existe en las listas de ese tipo (`habitPrecio`, precio de hoy), `#nHabTodo` agrega los que faltan. Capi: "¿qué lleva / suele pedir / compra X?" → `capiHabituales`
   (`CAPI_HABIT_RELLENO`). Sin cambios en la base. Prueba: `pruebaHabituales` (fotos habit-1-nueva, habit-2-capi).
+- Las guías de un cliente (Guías 1.36, pedido del usuario, 2026-12-29: "si le pido las guías de x cliente de cierto mes me las dé"): "guías de Don Pepe de noviembre",
+  "consignaciones de Sergio la semana pasada", "guías de Minimarket Sol" (sin fecha = las últimas 20). En `capiResponder`, antes de la regla de fechas: texto con guía/consignación/despachos
+  (no "suele/lleva/cómo/hacer/nueva…") y un cliente reconocido (`capiGcCliente`: quita `CAPI_GC_RELLENO` y las palabras de fecha `CAPI_GC_FECHA`; `buscarClientes`, `capiParecidos` con faltas,
+  o un nombre escrito a mano del historial `hist`) → `capiGuiasCliente(q, m)`: varios clientes → "¿De cuál cliente?" (`data-capi-q`); pide `guias?cli_id|cli_rut|cli_nom` + `capiPeriodo`
+  (`fecha=gte./lte.`) + tipo si se pidió solo consignaciones o despachos; vendedor solo las suyas (`us=eq.`). Respuesta: N° de guías y total sin anuladas, por tipo, consignaciones por pagar,
+  lista (N°, fecha, tipo, total, pagada/por pagar/anulada al final; 15 a la vista), botones "Abrir N° X" (`abrirGuia`, 4), "Descargar/Compartir las N en un PDF" → `capiGuiasPDF` (hasta `CAPI_GC_PDF`
+  = 60 guías, todas sus hojas en un PDF carta con `paginasGuia` + `guiaPDF` + `compartirBlob`, nombre `Guias-<cliente>-<desde>-a-<hasta>.pdf`) y "Hacer una guía para …". Sin cambios en la base.
+  Prueba: `pruebaCapiGuiasCliente` (foto capi-6-guias-cliente).
 - Capi entiende las fechas (Caja 1.59 y Guías 1.33, pedido del usuario, 2026-12-26: "preguntas de otros días"). Bloque común "Capi entiende las fechas" (idéntico en pos/ y guias/, ES5):
   `capiPeriodo(q, ahora?)` → {desde, hasta, txt, tipo hoy|dia|rango, dias, mes} o null (ayer, anteayer, hace N días, últimos N días, esta semana / la semana pasada (lunes a domingo), este mes /
   el mes pasado, un mes por su nombre (como suena: `capiMesN`; nunca el comienzo de otra palabra, "mayorista" no es mayo; uno que aún no llega = del año pasado), el sábado (el último que pasó),
