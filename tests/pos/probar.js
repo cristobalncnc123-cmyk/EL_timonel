@@ -118,6 +118,7 @@ async function conectar(page, S) {
     }
     const error400 = msg => json({ code: '22023', message: msg }, 400);
     const malo = (msg, st) => json({ code: '22023', message: msg }, st || 400);
+    const claveFiado = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');   // = fiado_nom_clave
     const fiadoSaldo = id => (S.fiadoMovs || []).filter(m => m.cliente === id && !m.anulado).reduce((a, m) => a + (m.tipo === 'cargo' ? m.monto : -m.monto), 0);
     if (ruta === '/rest/v1/rpc/usuario_entrar') {
       S.entradas = (S.entradas || []).concat([cuerpo.p_us]);
@@ -248,6 +249,7 @@ async function conectar(page, S) {
         S.fiadoCli = S.fiadoCli || []; S.fiadoMovs = S.fiadoMovs || [];
         if (!p.fiado || !p.fiado.cliente) return error400('Elige el cliente que se lleva al fiado.');
         let c = S.fiadoCli.find(x => x.id === p.fiado.cliente);
+        if (!c) c = S.fiadoCli.find(x => !x.del && claveFiado(x.nom) && claveFiado(x.nom) === claveFiado(p.fiado.nom));   // Caja 1.67: mismo nombre = el que ya existe
         if (!c) { c = { id: p.fiado.cliente, nom: p.fiado.nom, tel: p.fiado.tel || '', nota: '', tope: 0, del: false }; S.fiadoCli.push(c); }
         let fa = null;
         if (p.fiado.aut_pase) { const u = dePase(p.fiado.aut_pase); fa = u && u.rol === 'admin' ? u : null; }
@@ -270,7 +272,7 @@ async function conectar(page, S) {
       const c = S.fiadoCli.find(x => x.id === p.id);
       if ((c || p.del || p.tope > 0) && u.rol !== 'admin') return prohibido('Solo un administrador puede cambiar o quitar un cliente del fiado, o ponerle tope.');
       if (p.del) { if (fiadoSaldo(c.id)) return error400('No se puede quitar: tiene saldo.'); c.del = true; return json(Object.assign({}, c, { saldo: 0 })); }
-      if (S.fiadoCli.some(x => x.id !== p.id && !x.del && x.nom.toLowerCase() === p.nom.toLowerCase())) return error400('Ya hay un cliente del fiado llamado ' + p.nom + '.');
+      { const o = S.fiadoCli.find(x => x.id !== p.id && !x.del && claveFiado(x.nom) === claveFiado(p.nom)); if (o) return error400('Ya hay un cliente del fiado llamado ' + o.nom + '. Si es otra persona, agrégale el apellido o un apodo.'); }
       const f = { id: p.id, nom: p.nom, tel: p.tel || '', nota: p.nota || '', tope: p.tope || 0, del: false };
       if (c) Object.assign(c, f); else S.fiadoCli.push(f);
       return json(Object.assign({}, f, { saldo: fiadoSaldo(p.id) }));
@@ -3242,6 +3244,51 @@ async function pruebaFiado(browser) {
   await ctx2.close();
 }
 
+// Sin clientes del fiado repetidos (Caja 1.67, pedido del usuario, 2026-12-29: "que no ingresen 2 clientes con el mismo nombre")
+async function pruebaFiadoSinRepetir(browser) {
+  const S = nuevoServidor();
+  S.fiadoCli = [{ id: 'fc1', nom: 'Juan Pérez', tel: '912345678', nota: '', tope: 0, del: false }];
+  S.fiadoMovs = [{ id: 'v:old', cliente: 'fc1', tipo: 'cargo', monto: 3000, venta_num: 1, us_nom: 'Cristobal', aut_nom: 'Cristobal', t: new Date().toISOString(), anulado: false }];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage(); const errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP);
+  await ingresar(page); await pin(page, 'Cristobal', '1234');
+  await page.waitForSelector('#pVenta:not(.oculto)');
+  const tarjeta = nom => page.click('#zProductos .prod:has-text("' + nom + '")');
+  // En el cobro: escrito distinto (mayúsculas, sin tilde, espacios, punto) no ofrece crear otro
+  await tarjeta('Bebida Cola'); await page.click('#bCobrar'); await page.waitForSelector('#cOk'); await page.click('[data-m="fiado"]');
+  await page.fill('#fiQ', 'JUAN  perez.');
+  ok(!(await page.$('#fiNuevo')) && (await texto(page, '#fiYa')).includes('Ya está en el fiado como «Juan Pérez»') && (await page.getAttribute('#fiL [data-fc]', 'data-fc')) === 'fc1',
+    'fiado sin repetir: en el cobro, "JUAN  perez." no deja crear otro y muestra el que ya está');
+  await foto(page, 'fiado-6-ya-existe');
+  await page.fill('#fiQ', 'Juan Pérez (feria)');
+  ok(await page.isVisible('#fiNuevo'), 'fiado sin repetir: con un apodo sí se puede crear');
+  await page.keyboard.press('Escape');
+  // En la ficha: no deja crear ni renombrar igual a otro, y lleva al que ya existe
+  const antes = S.llamadas ? JSON.stringify(S.fiadoCli) : JSON.stringify(S.fiadoCli);
+  await page.evaluate(() => editarClienteFiado(null, 'juan pérez')); await page.waitForSelector('#feOk');
+  await page.click('#feOk');
+  ok((await texto(page, '#feAviso')).includes('Ya hay un cliente del fiado llamado Juan Pérez (debe $3.000)') && JSON.stringify(S.fiadoCli) === antes, 'fiado sin repetir: la ficha no deja crear otro "Juan Pérez" (ni lo manda a la base)');
+  await page.click('#feVerOtro'); await page.waitForSelector('#fcSaldo');
+  ok((await texto(page, '#fcSaldo')) === '$3.000', 'fiado sin repetir: "Ver ese cliente" abre su cuenta');
+  await page.keyboard.press('Escape');
+  // Otra caja creó "Pedro Soto" y este equipo aún no lo sabe; sin internet aquí se crea otra vez: al volver internet se junta con el que ya está
+  S.fiadoCli.push({ id: 'fc9', nom: 'Pedro Soto', tel: '', nota: '', tope: 0, del: false });
+  S.caido = true;
+  await tarjeta('Bebida Cola'); await page.click('#bCobrar'); await page.waitForSelector('#cOk'); await page.click('[data-m="fiado"]');
+  await page.fill('#fiQ', 'pedro soto'); await page.click('#fiNuevo');
+  await page.click('#cOk'); await page.waitForSelector('.comp-v');
+  const tmp = await page.evaluate(() => fiadoLista().find(c => c.nom === 'pedro soto').id);
+  S.caido = false; await page.evaluate(() => enviarCola()); await page.waitForFunction(() => cola.every(r => r.estado === 'ok'));
+  const loc = await page.evaluate(() => fiadoLista().filter(c => fiadoClave(c.nom) === 'pedrosoto').map(c => c.id + ':' + c.saldo));
+  ok(tmp !== 'fc9' && S.fiadoCli.filter(c => claveDe(c.nom) === 'pedrosoto').length === 1 && S.fiadoMovs.find(m => m.id === 'v:' + S.ventas.slice(-1)[0].p.id).cliente === 'fc9' &&
+     loc.length === 1 && loc[0] === 'fc9:' + S.ventas.slice(-1)[0].res.total, 'fiado sin repetir: el cliente creado sin internet se junta con el que ya existía (' + loc.join(', ') + ')');
+  ok(!errores.length || console.log(errores), 'fiado sin repetir: sin errores en la página');
+  await ctx.close();
+}
+const claveDe = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+
 // Etiquetas de precio (pedido del usuario): PDF hoja carta con nombre, precio y código de barras; avisa los que cambiaron de precio
 async function pruebaEtiquetas(browser) {
   const S = nuevoServidor();
@@ -5305,7 +5352,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser); await pruebaPagosProveedores(browser); await pruebaDiasLlegada(browser); await pruebaMedioOtros(browser); await pruebaReglasAdmin(browser);
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaFiadoSinRepetir(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser); await pruebaPagosProveedores(browser); await pruebaDiasLlegada(browser); await pruebaMedioOtros(browser); await pruebaReglasAdmin(browser);
     await pruebaCapiExplica(browser);
     await pruebaCapiAprende(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }

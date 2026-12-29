@@ -388,6 +388,13 @@ begin
     end if;
     select nom into v_fnom from public.fiado_clientes where negocio_id = v_neg and id = v_fcli;
     if v_fnom is null then
+      -- Caja 1.67: un cliente "nuevo" (creado en una caja sin internet) que ya existe con el mismo nombre → la deuda va al que ya existe
+      v_fcli := coalesce((select c.id from public.fiado_clientes c where c.negocio_id = v_neg and not c.del
+                            and public.fiado_nom_clave(p->'fiado'->>'nom') <> ''
+                            and public.fiado_nom_clave(c.nom) = public.fiado_nom_clave(p->'fiado'->>'nom') order by c.u limit 1), v_fcli);
+      select nom into v_fnom from public.fiado_clientes where negocio_id = v_neg and id = v_fcli;
+    end if;
+    if v_fnom is null then
       v_fnom := left(nullif(trim(p->'fiado'->>'nom'), ''), 80);
       if v_fnom is null then
         raise exception 'Falta el nombre del cliente del fiado.' using errcode = '22023';
@@ -1365,6 +1372,12 @@ grant execute on function public.pos_mas_vendidos(int, int) to authenticated;
 --   · fiado_abonar / fiado_abono_anular (un abono en efectivo entra a la caja como caja_movs motivo 'fiado')
 --   · fiado_cliente_guardar (crear: cualquier usuario; cambiar, tope o quitar: administrador)
 -- ---------------------------------------------------------------------
+-- El nombre de un cliente del fiado como clave: sin mayúsculas, tildes, espacios ni signos ("Juan  Pérez." = "juanperez"). Caja 1.67.
+create or replace function public.fiado_nom_clave(t text) returns text
+language sql immutable set search_path = public as $$
+  select lower(regexp_replace(translate(coalesce(t, ''), 'ÁÉÍÓÚÜÑáéíóúüñ', 'AEIOUUNaeiouun'), '[^A-Za-z0-9]', '', 'g'))
+$$;
+
 create table if not exists public.fiado_clientes (
   negocio_id text not null default public.mi_negocio() references public.negocios(id),
   id         text not null,
@@ -1475,9 +1488,11 @@ begin
   if v_tope < 0 or v_tope > 100000000 then
     raise exception 'Tope no válido.' using errcode = '22023';
   end if;
-  if exists (select 1 from public.fiado_clientes where negocio_id = v_neg and id <> v_id and not del
-                and lower(trim(nom)) = lower(v_nom)) then
-    raise exception 'Ya hay un cliente del fiado llamado %.', v_nom using errcode = '22023';
+  -- Caja 1.67 (pedido del usuario, 2026-12-29: "que no ingresen 2 clientes con el mismo nombre"): se comparan sin mayúsculas, tildes, espacios ni signos
+  select * into v_c from public.fiado_clientes where negocio_id = v_neg and id <> v_id and not del
+     and public.fiado_nom_clave(nom) = public.fiado_nom_clave(v_nom) limit 1;
+  if v_c.id is not null then
+    raise exception 'Ya hay un cliente del fiado llamado %. Si es otra persona, agrégale el apellido o un apodo.', v_c.nom using errcode = '23505';
   end if;
   insert into public.fiado_clientes (negocio_id, id, nom, tel, nota, tope, del, u)
   values (v_neg, v_id, v_nom, left(coalesce(trim(p->>'tel'), ''), 30), left(coalesce(trim(p->>'nota'), ''), 200), v_tope, false, public.ahora_ms())

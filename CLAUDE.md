@@ -253,6 +253,12 @@ crea `pos_cobrar` / abono; `pos_anular` anula el cargo), `fiado_saldos()`, `fiad
 `fiado_abono_anular(p)` (admin, no si ya está en un cierre). Caja: `fiado` (`pos.fiado.v1`, `cargarFiado` cada 30 min + ventas en cola), Inicio `#iFiado`
 y Menú `#mFiado` → `abrirFiado` (`#fdLista`) → `verClienteFiado` (`#fcSaldo`, `#fcAbono` → `abonarFiado`, `#fcCompartir`/`#fcWsp` estado de cuenta,
 `#fcEditar` → `editarClienteFiado`, movimientos `#fcMovs`, anular abono `[data-anab]`). Pruebas: `pruebaFiado` y tests/sql sección 18.
+Sin clientes del fiado repetidos (Caja 1.67, pedido del usuario, 2026-12-29: "que no ingresen 2 clientes con el mismo nombre"): los nombres se comparan como clave sin mayúsculas, tildes,
+espacios ni signos (`fiadoClave` en la Caja = `fiado_nom_clave(t)` en pos.sql). Cobro: el que se llama igual va primero en `#fiL`, `#fiYa` "Ya está en el fiado como «…»" y no sale `#fiNuevo`.
+Ficha (`editarClienteFiado`): `#feAviso` "Ya hay un cliente del fiado llamado X (debe $Y)…" + `#feVerOtro` (sin llamar a la base). Base: `fiado_cliente_guardar` lo rechaza (23505, "agrégale el
+apellido o un apodo"); `pos_cobrar` con un cliente nuevo (creado sin internet en otra caja) que ya existe con ese nombre anota la deuda al que ya existía, y la Caja lo junta (`fiadoUnir`: la cola y
+la lista local pasan al id de la base). Migración `fiado_sin_nombres_repetidos` APLICADA el 2026-12-29 (sin repetidos en la base a esa fecha; pos_cobrar parchado en su lugar, fiado_cliente_guardar
+reenviada entera). Guías no cambia (allí un mismo nombre puede ser otra sucursal). Pruebas: `pruebaFiadoSinRepetir` (foto fiado-6-ya-existe) y tests/sql pruebas.sql (fiado).
 Etiquetas de precio (Caja 1.32 e Inventario, pedido del usuario; admin): Menú → Administración `mEtiquetas` y botón `#gpEtiq` en Productos →
 `abrirEtiquetas` (filtros `#etFil` Cambiaron de precio / Nunca impresos / Todos, `#etLista`, tamaño `#etTam` chica 3×8, mediana 2×6 (por defecto, `ETQ_TAM_DEF`; Caja 1.36) o grande 2×4; medidas en `ETQ_TAM[t].d`) → PDF hoja
 carta (`etqPDF`: canvas 612×792 pt, líneas de corte, nombre, precio grande, código de barras EAN-13/EAN-8/UPC-A o Code128 propio `etqBarras`).

@@ -513,6 +513,7 @@ button.mi.peligro{color:var(--mal)}
 .fi-lista button:last-child{border-bottom:0}
 .fi-lista button small{color:var(--mut)}
 .fi-lista .fi-nuevo{color:var(--acc);font-weight:600}
+.fi-ya{padding:.35em .2em;font-size:.9em}
 .fi-tope{margin-top:.4em}
 .lv .lv-t.debe{color:var(--mal,#dc2626)}
 .lv .lv-t.al-dia{color:var(--mut);font-size:.95em}
@@ -1064,7 +1065,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.66';
+const VERSION = '1.67';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -2377,9 +2378,12 @@ function abrirCobro(medioIni) {
       return;
     }
     $('fiSel').innerHTML = ''; $('fiTope').textContent = '';
-    const q = norm($('fiQ').value.trim()), l = fiadoLista().filter(c => !c.del && (!q || norm(c.nom).includes(q) || String(c.tel || '').includes(q))).slice(0, 8);
-    const igual = l.some(c => norm(c.nom) === q);
-    $('fiL').innerHTML = l.map(c => '<button type="button" data-fc="' + esc(c.id) + '"><span>' + esc(c.nom) + (c.tel ? ' <small>' + esc(c.tel) + '</small>' : '') + '</span><small>' +
+    const q = norm($('fiQ').value.trim()), qk = fiadoClave(q);
+    // Caja 1.67: el que se llama igual (sin mayúsculas, tildes, espacios ni signos) va primero y no se ofrece crear otro
+    const ya = qk ? fiadoLista().find(c => !c.del && fiadoClave(c.nom) === qk) : null;
+    const l = (ya ? [ya] : []).concat(fiadoLista().filter(c => c !== ya && !c.del && (!q || norm(c.nom).includes(q) || String(c.tel || '').includes(q)))).slice(0, 8);
+    const igual = !!ya;
+    $('fiL').innerHTML = (ya && norm(ya.nom) !== q ? '<div class="fi-ya mut" id="fiYa">Ya está en el fiado como «' + esc(ya.nom) + '»: tócalo para elegirlo.</div>' : '') + l.map(c => '<button type="button" data-fc="' + esc(c.id) + '"><span>' + esc(c.nom) + (c.tel ? ' <small>' + esc(c.tel) + '</small>' : '') + '</span><small>' +
         (Number(c.saldo) > 0 ? 'Debe ' + plata(c.saldo) : 'Al día') + '</small></button>').join('') +
       (q && !igual ? '<button type="button" class="fi-nuevo" id="fiNuevo">＋ Cliente nuevo: «' + esc($('fiQ').value.trim()) + '»</button>' : '') ||
       '<div class="vacio">Escribe el nombre del cliente para buscarlo o crearlo.</div>';
@@ -2497,7 +2501,7 @@ async function enviarCola() {
       try {
         const r = await rpc('pos_cobrar', { p: reg.venta });
         reg.estado = 'ok'; reg.res = r; reg.err = null;
-        if (r.fiado) fiadoSaldo(r.fiado.cliente, r.fiado.saldo);
+        if (r.fiado) { if (reg.venta.fiado && r.fiado.cliente && r.fiado.cliente !== reg.venta.fiado.cliente) fiadoUnir(reg.venta.fiado.cliente, r.fiado.cliente, r.fiado.nom); fiadoSaldo(r.fiado.cliente, r.fiado.saldo); }
         for (const it of reg.venta.items) if (it.pid && productos.p[it.pid] && r.inv) productos.p[it.pid].stock = Number(productos.p[it.pid].stock) - it.cant * (it.pack || 1);
         guardar(K.prod, productos);
         if (r.alertas && r.alertas.length) toast('Poco stock: ' + [...new Map(r.alertas.map(a => [a.pid, a])).values()].map(a => (productos.p[a.pid] || a).nom + ' (' + num(a.stock) + ')').join(', '), 5000);
@@ -6103,6 +6107,16 @@ function fiadoAnotar(f, total) {
   if (!c) { c = { id: f.cliente, nom: f.nom, tel: f.tel || '', tope: 0, saldo: 0, nuevo: 1 }; fiado.l = fiadoLista().concat(c); }
   c.saldo = Number(c.saldo || 0) + Number(total); c.ult = new Date().toISOString(); fiadoGuardar();
 }
+// Caja 1.67: el nombre como clave (igual que fiado_nom_clave en la base): sin mayúsculas, tildes, espacios ni signos
+const fiadoClave = s => norm(s).replace(/[^a-z0-9]/g, '');
+// Un cliente creado en este equipo sin internet que la base juntó con el que ya existía (mismo nombre): sus ventas pasan al de la base
+function fiadoUnir(viejo, nuevo, nom) {
+  cola.forEach(r => { if (r.venta.fiado && r.venta.fiado.cliente === viejo) { r.venta.fiado.cliente = nuevo; if (nom) r.venta.fiado.nom = nom; } });
+  const l = fiadoLista(), v = l.find(c => c.id === viejo);
+  if (v && !l.some(c => c.id === nuevo)) { v.id = nuevo; if (nom) v.nom = nom; delete v.nuevo; }
+  else fiado.l = l.filter(c => c.id !== viejo);
+  guardar(K.cola, cola); fiadoGuardar();
+}
 function fiadoSaldo(id, saldo) {
   const c = fiadoLista().find(x => x.id === id); if (!c) return;
   const pend = cola.filter(r => r.estado === 'pendiente' && r.venta.fiado && r.venta.fiado.cliente === id).reduce((a, r) => a + Number(r.total), 0);
@@ -6265,6 +6279,13 @@ function editarClienteFiado(c, nomIni) {
   $('feOk').onclick = async () => {
     const nom = $('feNom').value.trim(), tope = adm ? leerNum($('feTope').value) : c ? Number(c.tope) || 0 : 0;
     if (!nom) return $('feAviso').textContent = 'Escribe el nombre del cliente';
+    const otro = fiadoLista().find(k => k.id !== id && !k.del && fiadoClave(k.nom) === fiadoClave(nom));   // Caja 1.67: sin nombres repetidos
+    if (otro) {
+      $('feAviso').innerHTML = 'Ya hay un cliente del fiado llamado <b>' + esc(otro.nom) + '</b>' + (Number(otro.saldo) > 0 ? ' (debe ' + plata(otro.saldo) + ')' : '') +
+        '. Si es otra persona, agrégale el apellido o un apodo. <button type="button" id="feVerOtro">Ver ese cliente</button>';
+      $('feVerOtro').onclick = () => verClienteFiado(otro.id);
+      return;
+    }
     if (tope != null && tope < 0) return $('feAviso').textContent = 'Tope no válido';
     $('feOk').disabled = true;
     try {

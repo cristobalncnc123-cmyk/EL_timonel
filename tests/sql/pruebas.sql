@@ -661,6 +661,20 @@ select prueba.ok((fiado_cliente_guardar('{"us":"u1","id":"fc1","nom":"Don Juan",
 select prueba.falla($$select fiado_cliente_guardar('{"us":"u1","id":"fc1","del":true}')$$, 'fiado: no se quita un cliente que debe', 'saldo de $2.500');
 select fiado_cliente_guardar('{"us":"u1","id":"fc2","del":true}');
 select prueba.ok(not exists (select 1 from jsonb_array_elements(fiado_saldos()) e where e->>'id' = 'fc2'), 'fiado: un cliente quitado sin deuda ya no aparece');
+-- Sin nombres repetidos (Caja 1.67): sin mayúsculas, tildes, espacios ni signos
+select prueba.ok(fiado_nom_clave(' Juan  Pérez. ') = 'juanperez' and fiado_nom_clave('MUÑOZ') = 'munoz', 'fiado: la clave del nombre no mira mayúsculas, tildes, espacios ni signos');
+select prueba.falla($$select fiado_cliente_guardar('{"us":"emp9","id":"fc4","nom":"don  juán."}')$$, 'fiado: no se crea otro "Don Juan" escrito distinto', 'Ya hay un cliente del fiado llamado Don Juan');
+select prueba.ok(fiado_cliente_guardar('{"us":"emp9","id":"fc4","nom":"Don Juan (feria)"}')->>'nom' = 'Don Juan (feria)', 'fiado: con un apodo sí se crea');
+select prueba.falla($$select fiado_cliente_guardar('{"us":"u1","id":"fc4","nom":"Don Juan"}')$$, 'fiado: no se renombra igual a otro cliente', 'Ya hay');
+select prueba.ok((fiado_cliente_guardar('{"us":"u1","id":"fc1","nom":"Don Juan","tel":"912345678","tope":50000}')->>'tel') = '912345678', 'fiado: guardar el mismo cliente con su nombre no choca consigo mismo');
+select prueba.ok(fiado_cliente_guardar('{"us":"u1","id":"fc5","nom":"Rosa"}')->>'nom' = 'Rosa', 'fiado: el nombre de un cliente quitado se puede volver a usar');
+-- Una caja sin internet creó "don juan" con otro id: la venta va al Don Juan que ya existe, sin crear otro
+select set_config('prueba.fdup', pos_cobrar('{"id":"fv9","medio":"fiado","us":"u1","fiado":{"cliente":"fc-offline","nom":"don juan ","tel":"911"},"items":[{"nom":"Pan","pre":700,"cant":1}]}')::text, false);
+select prueba.ok(current_setting('prueba.fdup')::jsonb->'fiado'->>'cliente' = 'fc1' and (select cliente from fiado_movs where id = 'v:fv9') = 'fc1'
+                 and not exists (select 1 from fiado_clientes where id = 'fc-offline') and (select fiado_nom from ventas where id = 'fv9') = 'Don Juan',
+                 'fiado: un cliente nuevo de una caja sin internet que ya existe se junta con el que ya estaba');
+select set_config('prueba.fnue', pos_cobrar('{"id":"fv10","medio":"fiado","us":"u1","fiado":{"cliente":"fc-nuevo","nom":"Pedro Pablo"},"items":[{"nom":"Pan","pre":700,"cant":1}]}')::text, false);
+select prueba.ok(current_setting('prueba.fnue')::jsonb->'fiado'->>'cliente' = 'fc-nuevo' and exists (select 1 from fiado_clientes where id = 'fc-nuevo'), 'fiado: un cliente de verdad nuevo se crea como antes');
 select prueba.falla($$insert into fiado_movs (id, negocio_id, cliente, tipo, monto) values ('x', mi_negocio(), 'fc1', 'abono', 1)$$, 'fiado: la app no escribe directo', 'permission denied');
 select prueba.como('otro@prueba.cl');
 select prueba.ok(jsonb_array_length(fiado_saldos()) = 0 and (select count(*) from fiado_movs) = 0, 'fiado: otro negocio no ve estos clientes');
