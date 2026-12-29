@@ -49,7 +49,7 @@ ayuda/               instrucciones para clientes nuevos (16 pasos con índice). 
 tests/paginas/       pruebas de presentacion/ y ayuda/ (node tests/paginas/probar.js): anclas, enlaces, descargas = workflows,
                      contacto, sin desborde en celular
 supabase/            nucleo.sql, seguridad.sql, pos.sql, informe.sql, admin.sql, inventario.sql, guias.sql y seguridad_estricta.sql (ya aplicados en Supabase, en ese orden) y LEEME.md
-                     seguridad_admin.sql (reglas de administrador con el encabezado x-pase, Caja 1.66; va al final, modo transición admin_estricto = false)
+                     seguridad_admin.sql (reglas de administrador con el encabezado x-pase, Caja 1.66; va al final; APLICADO el 2026-12-29 y admin_estricto = true)
                      pagos.sql (pagos a proveedores, Caja 1.62; va después de inventario.sql; APLICADO en Supabase el 2026-12-28: migraciones pagos_proveedores y
                      pagos_proveedores_demo, que agregó los pagos a demo_cargar y las tablas a demo_vaciar / op_borrar_negocio sin reenviar las funciones enteras;
                      proveedores.entrega (Caja 1.63) con la migración proveedores_dias_llegada, también el 2026-12-28).
@@ -388,7 +388,8 @@ como `#eFijar` de un vendedor); Inventario `paseEscribir()` en `sbReq` (el del u
 en pos_botones, pos_promos, proveedores, prov_facturas, prov_cheques (error 42501 "Solo un administrador…") y `productos_admin` (un empleado no crea productos; en un cambio se dejan como estaban
 cod, nom, fam, pre, min, foto, del, marca, uni, prov, origen, exento y costo; stock y venc sí). `guardarProducto` avisa si la base no guardó lo enviado. Inventario: un producto nuevo que la base
 no deja crear queda pendiente (`sinAdm`, aviso en `#sbMsg`) y los movimientos suben igual. `familias` y `movimientos` siguen abiertas. Modo transición: `seguridad_ajustes.admin_estricto = false`
-(sin encabezado = app antigua, se acepta); cuando todos los equipos tengan la Caja 1.66 y el Inventario nuevo: `update seguridad_ajustes set admin_estricto = true where id = 1`. Las funciones
+(sin encabezado = app antigua, se acepta). APLICADO en Supabase el 2026-12-29 (migración `seguridad_admin`) y, con todos los equipos actualizados (confirmado por el usuario),
+`admin_estricto = true` el mismo día: sin encabezado = empleado. Volver atrás: `update seguridad_ajustes set admin_estricto = false where id = 1`. Las funciones
 security definer no pasan por la regla. Pruebas: `pruebaReglasAdmin` (tests/pos e Inventario; `S.adminEstricto`, `S.xPases`) y tests/sql escenario "admin_reglas".
 Productos (1.23): lista `abrirProductos` en ventana ancha (`.lista-ventas.lp`: inicial, nombre + pastilla "Exento de IVA", código · marca · familia,
 stock `.lp-s` solo con inventario, precio); "＋ Nuevo producto" (`#gpNuevo`) arriba junto al título. Editor `editarProducto` (`ancha ed-v`) en
