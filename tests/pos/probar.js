@@ -322,6 +322,11 @@ async function conectar(page, S) {
       return json(S.ventas.filter(v => !v.cierre && (v.p.caja || 'principal') === cj).map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: 0, medio: v.p.medio, us_nom: v.p.us_nom, estado: v.estado,
         venta_items: (v.p.items || []).map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant) })) })).reverse());
     }
+    if (ruta === '/rest/v1/ventas' && (url.searchParams.get('id') || '').startsWith('in.')) {   // productos de las compras del fiado (Caja 1.67)
+      const ids = url.searchParams.get('id').replace(/^in\.\(|\)$/g, '').split(',').map(x => decodeURIComponent(x.replace(/^"|"$/g, '')));
+      S.pedidosDetalle = (S.pedidosDetalle || 0) + 1;
+      return json(S.ventas.filter(v => ids.includes(v.id)).map(v => ({ id: v.id, venta_items: v.p.items.map((i, n) => ({ n: n + 1, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant), devuelto: i.devuelto || 0 })) })));
+    }
     if (ruta === '/rest/v1/ventas') return json(S.ventas.map(v => ({ id: v.id, numero: v.res.numero, t: v.res.t, total: v.res.total, descuento: v.res.descuento || 0, promo: v.res.promo || 0, promos: v.p.promos || null, desc_aut_nom: v.res.desc_aut_nom || null, nota: v.p.nota || null, medio: v.p.medio, recibido: v.p.recibido, vuelto: v.res.vuelto, redondeo: v.res.redondeo || 0, us_nom: v.p.us_nom, estado: v.estado,
       fiado_nom: v.p.fiado ? v.p.fiado.nom : null, devuelto: v.devuelto || 0,
       venta_items: v.p.items.map((i, n) => ({ n: n + 1, pid: i.pid || null, nom: i.nom, cant: i.cant, pre: i.pre, subtotal: Math.round(i.pre * i.cant), exento: !!i.exento, devuelto: i.devuelto || 0,
@@ -3209,7 +3214,18 @@ async function pruebaFiado(browser) {
   await page.click('#fcCompartir');
   await page.waitForFunction(() => window.__ultimoTexto).catch(() => {});
   const txt = await page.evaluate(() => window.__ultimoTexto || '');
-  ok(txt.includes('Cuenta de Don Juan') && txt.includes('Total que debe: $2.990') && txt.includes('Abono (Efectivo) −$2.000'), 'fiado: comparte la cuenta del cliente');
+  ok(txt.includes('Cuenta de Don Juan') && txt.includes('Total que debe: $2.990') && txt.includes('Abono (Efectivo): −$2.000'), 'fiado: comparte la cuenta del cliente');
+  // Con los productos y la fecha de cada compra (Caja 1.67, pedido del usuario): lo que debe desde que quedó al día
+  const hoyTx = new Date().toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  ok(txt.includes('Detalle de lo que debe:') && txt.includes(hoyTx + ' · Compra N° 1: $1.990') && txt.includes('1 × Bebida Cola 1,5 L: $1.990') && /Compra N° 1: \$3\.000/.test(txt),
+    'fiado detalle: la cuenta lleva la fecha de cada compra y sus productos (' + txt.replace(/\n/g, ' | ').slice(0, 220) + ')');
+  ok((await texto(page, '#fcMovs')).includes('1 × Bebida Cola 1,5 L $1.990'), 'fiado detalle: los movimientos muestran los productos de cada compra');
+  await foto(page, 'fiado-7-detalle');
+  await page.evaluate(() => { window.__ultimoTexto = ''; }); await page.uncheck('#fcDet'); await page.click('#fcCompartir');
+  await page.waitForFunction(() => window.__ultimoTexto).catch(() => {});
+  const txt2 = await page.evaluate(() => window.__ultimoTexto || '');
+  ok(txt2.includes('Últimos movimientos:') && !txt2.includes('Bebida Cola') && await page.evaluate(() => JSON.parse(localStorage.getItem('pos.fiadodet.v1')) === false), 'fiado detalle: sin la casilla va solo con los totales (y se recuerda)');
+  await page.check('#fcDet');
   // Administrador: anula el abono, edita el tope
   await recargarVenta(page, 'Cristobal');
   await page.click('#hMenu'); await page.click('#mFiado'); await page.waitForSelector('#fdLista [data-fc="fc1"]');

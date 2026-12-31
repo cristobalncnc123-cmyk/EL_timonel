@@ -514,6 +514,8 @@ button.mi.peligro{color:var(--mal)}
 .fi-lista button small{color:var(--mut)}
 .fi-lista .fi-nuevo{color:var(--acc);font-weight:600}
 .fi-ya{padding:.35em .2em;font-size:.9em}
+.fd-movs .fd-prods{display:block;color:var(--mut);margin-top:.15em}
+.fd-det{margin:.2em 0 .4em}
 .fi-tope{margin-top:.4em}
 .lv .lv-t.debe{color:var(--mal,#dc2626)}
 .lv .lv-t.al-dia{color:var(--mut);font-size:.95em}
@@ -6175,6 +6177,7 @@ async function verClienteFiado(id) {
       (Number(c.tope) > 0 && Number(c.saldo) > Number(c.tope) ? '<div class="h-nota mal">Pasó su tope de ' + plata(c.tope) + '</div>' : '') + '</div></div>' +
     '<div class="botones"><button class="pri" id="fcAbono"' + (debe ? '' : ' disabled') + '>' + ico('entra') + ' Recibir un abono</button><button id="fcCompartir">Compartir su cuenta</button>' +
       (c.tel ? '<button id="fcWsp">Enviar por WhatsApp</button>' : '') + (adm ? '<button id="fcEditar">Editar</button>' : '') + '</div>' +
+    '<label class="check fd-det"><input type="checkbox" id="fcDet"' + (leer(K_FIADO_DET, true) ? ' checked' : '') + '><span>Enviar con los productos y la fecha de cada compra</span></label>' +
     '<div class="aviso" id="fcAviso"></div>' +
     '<div class="titulo">Movimientos</div><div id="fcMovs" class="vacio">Cargando…</div>' +
     '<div class="botones"><button id="fcVolver">Volver al fiado</button>' + (adm && !debe && !c.nuevo ? '<button class="peligro" id="fcQuitar">Quitar cliente</button>' : '') +
@@ -6186,9 +6189,10 @@ async function verClienteFiado(id) {
     try { await rpc('fiado_cliente_guardar', { p: conPase({ us: usuario.id, id: c.id, del: true }) }); fiado.l = fiadoLista().filter(x => x.id !== c.id); fiadoGuardar(); toast(c.nom + ' quitado del fiado'); abrirFiado(); }
     catch (e) { toast(e.message, 5000); verClienteFiado(c.id); }
   });
-  let movs = [];
+  let movs = [], det = {};   // det[venta_id] = productos de esa compra (Caja 1.67)
+  $('fcDet').onchange = () => guardar(K_FIADO_DET, $('fcDet').checked);
   const compartir = wsp => {
-    const txt = estadoCuentaTxt(c, movs);
+    const txt = estadoCuentaTxt(c, movs, $('fcDet').checked ? det : null);
     if (!wsp) return compartirTexto(txt, 'Cuenta de ' + c.nom);
     let n = String(c.tel).replace(/\D/g, ''); if (n.length === 9) n = '56' + n; else if (n.length === 8) n = '569' + n;
     window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(txt), '_blank');
@@ -6199,12 +6203,15 @@ async function verClienteFiado(id) {
   try { movs = await api('fiado_movs?select=*&cliente=eq.' + encodeURIComponent(c.id) + '&order=t.desc&limit=200'); }
   catch (e) { if ($('fcMovs')) { $('fcMovs').className = ''; $('fcMovs').innerHTML = '<div class="estado mal">' + esc(e instanceof ErrorRed ? 'Necesitas internet para ver los movimientos.' : e.message) + '</div>'; } return; }
   if (!$('fcMovs')) return;
+  det = await fiadoDetalle(movs);
+  if (!$('fcMovs')) return;
   $('fcMovs').className = movs.length ? 'lista-ventas lv fd-movs' : 'vacio';
   $('fcMovs').innerHTML = movs.length ? movs.map(m => {
     const ab = m.tipo === 'abono';
     return '<div class="item' + (m.anulado ? ' anulado' : '') + '"><span class="lv-h">' + new Date(m.t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' }) + '</span><span class="lv-d"><b>' +
       (ab ? 'Abono · ' + esc(MEDIOS[m.medio] || m.medio || '') : 'Compra' + (m.venta_num ? ' N° ' + m.venta_num : '')) + '</b>' + (m.anulado ? ' <em class="pill mal">Anulado</em>' : '') +
-      '<small>' + [fechaHora(m.t), esc(m.us_nom || ''), !ab && m.aut_nom && m.aut_nom !== m.us_nom ? 'autorizó ' + esc(m.aut_nom) : !ab && !m.aut_nom ? '⚠ sin autorización' : '', m.nota ? esc(m.nota) : ''].filter(Boolean).join(' · ') + '</small></span>' +
+      '<small>' + [fechaHora(m.t), esc(m.us_nom || ''), !ab && m.aut_nom && m.aut_nom !== m.us_nom ? 'autorizó ' + esc(m.aut_nom) : !ab && !m.aut_nom ? '⚠ sin autorización' : '', m.nota ? esc(m.nota) : ''].filter(Boolean).join(' · ') + '</small>' +
+      (!ab && det[m.venta_id] ? '<small class="fd-prods">' + det[m.venta_id].map(i => esc(cantTxt(i.cant) + ' × ' + i.nom) + ' ' + plata(i.subtotal)).join(' · ') + '</small>' : '') + '</span>' +
       '<b class="lv-t ' + (ab ? 'bien' : '') + '">' + (ab ? '−' : '+') + plata(m.monto) + '</b>' +
       (ab && adm && !m.anulado ? '<button data-anab="' + esc(m.id) + '" class="peligro" title="Anular abono">✕</button>' : '') + '</div>';
   }).join('') : 'Sin movimientos.';
@@ -6218,13 +6225,44 @@ async function verClienteFiado(id) {
   });
 }
 
-function estadoCuentaTxt(c, movs) {
-  const neg = (negocio && negocio.negocio && negocio.negocio.nombre) || 'El Timonel';
-  const l = (movs || []).filter(m => !m.anulado).slice(0, 15);
-  return 'Cuenta de ' + c.nom + ' · ' + neg + '\n' + new Date().toLocaleDateString('es-CL') + '\n\n' +
-    (Number(c.saldo) > 0 ? 'Total que debe: ' + plata(c.saldo) : Number(c.saldo) < 0 ? 'Saldo a favor: ' + plata(-c.saldo) : 'No tiene deuda. ¡Gracias!') +
-    (l.length ? '\n\nÚltimos movimientos:\n' + l.map(m => new Date(m.t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit' }) + ' ' +
-      (m.tipo === 'abono' ? 'Abono (' + (MEDIOS[m.medio] || m.medio) + ') −' : 'Compra' + (m.venta_num ? ' N° ' + m.venta_num : '') + ' ') + plata(m.monto)).join('\n') : '');
+// Cuenta del cliente para compartir. Con det (Caja 1.67, pedido del usuario, 2026-12-31: "qué productos ha pedido, con fecha de compra"): si debe, lo que debe desde la
+// última vez que quedó al día (compras con su fecha y productos, y los abonos); si no debe, los últimos movimientos con sus productos.
+const K_FIADO_DET = 'pos.fiadodet.v1';
+const fiadoFecha = t => new Date(t).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
+async function fiadoDetalle(movs) {
+  const ids = [...new Set((movs || []).filter(m => m.tipo === 'cargo' && m.venta_id && !m.anulado).map(m => m.venta_id))].slice(0, 80), det = {};
+  if (!ids.length) return det;
+  try {
+    const vs = await api('ventas?select=id,venta_items(n,nom,cant,pre,subtotal,devuelto)&id=in.(' + ids.map(x => '"' + encodeURIComponent(x) + '"').join(',') + ')');
+    (vs || []).forEach(v => { det[v.id] = (v.venta_items || []).slice().sort((a, b) => a.n - b.n); });
+  } catch (e) { /* sin internet o sin permiso: la cuenta sale sin los productos */ }
+  return det;
+}
+function fiadoLoQueDebe(movs) {   // lo que debe: los movimientos desde la última vez que quedó en $0 (o a favor)
+  const asc = (movs || []).filter(m => !m.anulado).slice().sort((a, b) => new Date(a.t) - new Date(b.t));
+  let s = 0, desde = 0;
+  asc.forEach((m, i) => { s += m.tipo === 'abono' ? -Number(m.monto) : Number(m.monto); if (s <= 0) desde = i + 1; });
+  return asc.slice(desde);
+}
+function estadoCuentaTxt(c, movs, det) {
+  const neg = (negocio && negocio.negocio && negocio.negocio.nombre) || 'El Timonel', debe = Number(c.saldo) > 0;
+  const medio = m => m.medio === 'devolucion' ? 'Devolución' : (MEDIOS[m.medio] || m.medio || '');
+  const cab = 'Cuenta de ' + c.nom + ' · ' + neg + '\n' + fiadoFecha(Date.now()) + '\n\n' +
+    (debe ? 'Total que debe: ' + plata(c.saldo) : Number(c.saldo) < 0 ? 'Saldo a favor: ' + plata(-c.saldo) : 'No tiene deuda. ¡Gracias!');
+  if (!det) {
+    const l = (movs || []).filter(m => !m.anulado).slice(0, 15);
+    return cab + (l.length ? '\n\nÚltimos movimientos:\n' + l.map(m => fiadoFecha(m.t) + ' ' +
+      (m.tipo === 'abono' ? 'Abono (' + medio(m) + ') −' : 'Compra' + (m.venta_num ? ' N° ' + m.venta_num : '') + ' ') + plata(m.monto)).join('\n') : '');
+  }
+  let l = debe ? fiadoLoQueDebe(movs) : (movs || []).filter(m => !m.anulado).slice(0, 10).reverse();
+  if (l.length > 40) l = l.slice(-40);
+  const lin = l.map(m => {
+    if (m.tipo === 'abono') return fiadoFecha(m.t) + ' · Abono (' + medio(m) + '): −' + plata(m.monto);
+    const its = det[m.venta_id] || [];
+    return fiadoFecha(m.t) + ' · Compra' + (m.venta_num ? ' N° ' + m.venta_num : '') + ': ' + plata(m.monto) +
+      its.map(i => '\n   ' + cantTxt(i.cant) + ' × ' + i.nom + ': ' + plata(i.subtotal) + (Number(i.devuelto) > 0 ? ' (devolvió ' + cantTxt(i.devuelto) + ')' : '')).join('');
+  });
+  return cab + (lin.length ? '\n\n' + (debe ? 'Detalle de lo que debe:' : 'Últimas compras:') + '\n' + lin.join('\n\n') : '');
 }
 
 function abonarFiado(c) {

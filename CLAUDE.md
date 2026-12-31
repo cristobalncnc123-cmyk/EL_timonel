@@ -259,6 +259,10 @@ Ficha (`editarClienteFiado`): `#feAviso` "Ya hay un cliente del fiado llamado X 
 apellido o un apodo"); `pos_cobrar` con un cliente nuevo (creado sin internet en otra caja) que ya existe con ese nombre anota la deuda al que ya existía, y la Caja lo junta (`fiadoUnir`: la cola y
 la lista local pasan al id de la base). Migración `fiado_sin_nombres_repetidos` APLICADA el 2026-12-29 (sin repetidos en la base a esa fecha; pos_cobrar parchado en su lugar, fiado_cliente_guardar
 reenviada entera). Guías no cambia (allí un mismo nombre puede ser otra sucursal). Pruebas: `pruebaFiadoSinRepetir` (foto fiado-6-ya-existe) y tests/sql pruebas.sql (fiado).
+Detalle del fiado (Caja 1.67, pedido del usuario, 2026-12-31: "qué productos ha pedido, con fecha de compra"): `verClienteFiado` pide los productos de cada compra (`fiadoDetalle`: `ventas?id=in.(…)` con
+`venta_items`, hasta 80; sin internet sale sin ellos) y los muestra bajo cada compra (`.fd-prods`). Casilla `#fcDet` "Enviar con los productos y la fecha de cada compra" (`pos.fiadodet.v1`, marcada por
+defecto): `estadoCuentaTxt(c, movs, det)` manda "Detalle de lo que debe:" = los movimientos desde la última vez que quedó en $0 (`fiadoLoQueDebe`; máx. 40), cada compra con fecha dd-mm-aaaa, N°, total y
+sus productos (cant × nombre: subtotal, "devolvió N"), y los abonos; sin deuda, las últimas compras. Sin la casilla, el texto corto de antes. Sin cambios en la base. Prueba: en `pruebaFiado` (foto fiado-7-detalle).
 Etiquetas de precio (Caja 1.32 e Inventario, pedido del usuario; admin): Menú → Administración `mEtiquetas` y botón `#gpEtiq` en Productos →
 `abrirEtiquetas` (filtros `#etFil` Cambiaron de precio / Nunca impresos / Todos, `#etLista`, tamaño `#etTam` chica 3×8, mediana 2×6 (por defecto, `ETQ_TAM_DEF`; Caja 1.36) o grande 2×4; medidas en `ETQ_TAM[t].d`) → PDF hoja
 carta (`etqPDF`: canvas 612×792 pt, líneas de corte, nombre, precio grande, código de barras EAN-13/EAN-8/UPC-A o Code128 propio `etqBarras`).
