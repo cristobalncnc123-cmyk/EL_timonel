@@ -104,6 +104,10 @@ select prueba.ok(not exists (select 1 from caja_chica) and not exists (select 1 
              and exists (select 1 from caja_movs where medio = 'otro' and cierre_id is null)
              and (pos_caja()->'abierta'->>'fuera_otro')::numeric = 18000,
                  'demo: pagos con «otros» (con nota, uno hoy) y por transferencia, sin caja chica');
+select prueba.ok((pos_caja()->'abierta'->>'guias')::numeric > 0 and (pos_caja()->'abierta'->>'guias_debito')::numeric > 0
+             and jsonb_array_length(pos_caja()->'abierta'->'guias_l') = 2
+             and (select g.pago from caja_movs m join guias g on g.id = m.guia_id where m.motivo = 'guia' and m.medio = 'caja') = 'pagada',
+                 'demo: hoy se pagaron 2 guías en la caja (la consignación quedó pagada)');
 select prueba.ok((pos_cobrar(('{"id":"dx2","us":"demo-ped","us_nom":"Pedro","items":[{"pid":"' || (select id from productos where nom = 'Bebida cola 1,5 L') || '","nom":"Bebida cola 1,5 L","pre":1990,"cant":3}],'
                  || '"promos":[{"id":"x","nom":"3 bebidas 1,5 L por $5.000","veces":1,"ahorro":970}]}')::jsonb)->>'total')::numeric = 5000,
                  'demo: se puede vender con la promoción');

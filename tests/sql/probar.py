@@ -197,6 +197,13 @@ def caja_chica(base):
     return resultados(psql(base, "-f", os.path.join(AQUI, "cajachica.sql")).stderr)
 
 
+def guia_pago(base):
+    todos = ("nucleo.sql", "seguridad.sql", "pos.sql", "admin.sql", "inventario.sql", "guias.sql")
+    for f in todos + todos:  # dos veces: el script se puede repetir sin daño
+        archivo(base, os.path.join(SQL, f))
+    return resultados(psql(base, "-f", os.path.join(AQUI, "guiapago.sql")).stderr)
+
+
 def admin_reglas(base):
     todos = ("nucleo.sql", "seguridad.sql", "pos.sql", "admin.sql", "inventario.sql", "guias.sql", "pagos.sql", "seguridad_estricta.sql", "seguridad_admin.sql")
     for f in todos + todos:  # dos veces: el script se puede repetir sin daño
@@ -251,6 +258,7 @@ if __name__ == "__main__":
     ok &= escenario("redondeo", redondeo)
     ok &= escenario("pagos", pagos)
     ok &= escenario("caja_chica", caja_chica)
+    ok &= escenario("guia_pago", guia_pago)
     ok &= escenario("admin_reglas", admin_reglas)
     ok &= escenario("estricta", estricta)
     ok &= escenario("sii", sii)

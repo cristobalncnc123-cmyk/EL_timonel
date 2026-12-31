@@ -445,6 +445,22 @@ begin
      where id = v_g;
   end loop;
   insert into public.correlativos (negocio_id, tipo, ultimo) values (p_neg, 'guia_despacho', v_gnum_d), (p_neg, 'guia_consignacion', v_gnum_c);
+  -- Pagos de guías en la Caja (Caja 1.68): hoy el repartidor trajo en efectivo la última consignación (queda «Pagada») y la mitad del último despacho con débito
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'caja_movs' and column_name = 'guia_id') then
+    execute $q$
+      with c as (select * from public.guias where negocio_id = $1 and tipo = 'consignacion' and pago = 'pendiente' and total > 0 order by numero desc limit 1),
+           d as (select * from public.guias where negocio_id = $1 and tipo = 'despacho' and total > 0 order by numero desc limit 1),
+           ins as (
+             insert into public.caja_movs (id, negocio_id, caja, tipo, motivo, medio, monto, nota, us, us_nom, t, srv, guia_id, guia_tipo, guia_num, guia_cli)
+             select gen_random_uuid()::text, $1, 'principal', 'ingreso', 'guia', 'caja', c.total, 'Lo trajo el repartidor', $2, $3, now() - interval '50 minutes', $4,
+                    c.id, c.tipo, c.numero, c.cli_nom from c
+             union all
+             select gen_random_uuid()::text, $1, 'principal', 'ingreso', 'guia', 'debito', round(d.total / 2), 'Primera mitad', $2, $3, now() - interval '20 minutes', $4,
+                    d.id, d.tipo, d.numero, d.cli_nom from d
+             returning guia_id)
+      update public.guias set pago = 'pagada', pago_fecha = $5 where id in (select id from c)
+    $q$ using p_neg, v_us[2], v_usn[2], v_ms, v_hoy;
+  end if;
 
   return jsonb_build_object('productos', array_length(v_pid, 1), 'ventas', v_n_ventas, 'cierres', v_cnum,
                             'guias', v_gnum_d + v_gnum_c, 'clientes_fiado', 5, 'clientes_guias', 6);

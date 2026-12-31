@@ -6,7 +6,7 @@ Cada app se vende por separado. Si un negocio tiene más de una, se conectan sol
 | Archivo      | Qué es                                                        | Orden |
 |--------------|---------------------------------------------------------------|-------|
 | `nucleo.sql` | Negocios, licencias, seguridad por negocio. Migra lo que ya hay. | 1     |
-| `pos.sql`    | Punto de venta: ventas, comprobante interno, cobro, anular, resumen. Fiado sin nombres repetidos (`fiado_nom_clave`, Caja 1.67): migración `fiado_sin_nombres_repetidos` APLICADA el 2026-12-29. | 2     |
+| `pos.sql`    | Punto de venta: ventas, comprobante interno, cobro, anular, resumen. Fiado sin nombres repetidos (`fiado_nom_clave`, Caja 1.67): migración `fiado_sin_nombres_repetidos` APLICADA el 2026-12-29. Pagos de guías en la Caja (`caja_movs.motivo = 'guia'`, `pos_guia_buscar`, Caja 1.68): migración `pagos_de_guias` (pos_caja_datos, pos_caja_mov y pos_caja_mov_anular reenviadas enteras; demo_cargar parchada en su lugar). | 2     |
 | `informe.sql` | Informe de ventas de la Caja: `pos_informe(p)` (solo lectura, admin con pase): totales, comparación con el periodo anterior, por día, hora, medio de pago, vendedor, caja, producto y familia (hasta 366 días). Va después de `pos.sql` y `seguridad.sql`. | 2b |
 | `admin.sql`  | Panel de administración: operadores y funciones `op_*`.        | 3     |
 | `inventario.sql` | Stock por movimientos (trigger `inv_mov_stock`).            | 4     |

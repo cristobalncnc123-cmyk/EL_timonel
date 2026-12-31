@@ -358,7 +358,9 @@ async function conectar(page, S) {
     // Ingresos y egresos de efectivo
     const movsDe = (caja, cierre) => (S.movs || []).filter(m => !m.anulado && (cierre ? m.cierre === cierre : !m.cierre && (m.caja || 'principal') === caja));
     // Caja 1.64: solo los de medio 'caja' cuentan en el efectivo; los otros van en `fuera` (S.sinMedio = base sin la columna medio)
-    const conMovs = (d, todos) => { const l = todos.filter(m => (m.medio || 'caja') === 'caja'), f = todos.filter(m => (m.medio || 'caja') !== 'caja');
+    const conMovs = (d, todos) => { const l = todos.filter(m => (m.medio || 'caja') === 'caja'), f = todos.filter(m => (m.medio || 'caja') !== 'caja' && m.motivo !== 'guia'), g = todos.filter(m => m.motivo === 'guia');
+      const sumG = md => g.filter(m => m.medio === md).reduce((a, m) => a + m.monto, 0);   // pagos de guías (Caja 1.68)
+      Object.assign(d, { guias: sumG('caja'), guias_debito: sumG('debito'), guias_credito: sumG('credito'), guias_transf: sumG('transferencia'), guias_l: g.map(m => Object.assign({}, m)) });
       Object.assign(d, { ingresos: l.filter(m => m.tipo === 'ingreso').reduce((a, m) => a + m.monto, 0),
       egresos: l.filter(m => m.tipo === 'egreso').reduce((a, m) => a + m.monto, 0), proveedores: l.filter(m => m.motivo === 'proveedor').reduce((a, m) => a + m.monto, 0),
       retiros: l.filter(m => m.motivo === 'retiro').reduce((a, m) => a + m.monto, 0), movs: l.map(m => Object.assign({}, m)) });
@@ -438,10 +440,21 @@ async function conectar(page, S) {
       if (!(p.monto > 0)) return json({ code: '22023', message: 'Indica un monto mayor que cero.' }, 400);
       if (p.motivo === 'proveedor' && !p.proveedor) return json({ code: '22023', message: 'Indica a qué proveedor se le pagó.' }, 400);
       const medio = S.sinMedio ? 'caja' : p.medio || 'caja';
-      if (medio !== 'caja' && p.motivo !== 'proveedor') return json({ code: '22023', message: 'Solo un pago a proveedor se puede hacer por transferencia u otros.' }, 400);
+      if (medio !== 'caja' && p.motivo !== 'proveedor' && p.motivo !== 'guia') return json({ code: '22023', message: 'Solo un pago a proveedor se puede hacer por transferencia u otros.' }, 400);
+      let gg = null, gpag = 0;   // pago de guía (Caja 1.68): mismo control que pos_caja_mov
+      if (p.motivo === 'guia') {
+        if (!['despacho', 'consignacion'].includes(p.guia_tipo) || !(p.guia_num > 0)) return error400('Indica el tipo y el número de la guía.');
+        const tx = (p.guia_tipo === 'consignacion' ? 'consignación' : 'guía de despacho') + ' N° ' + p.guia_num;
+        gg = (S.guiasPago || []).find(x => x.tipo === p.guia_tipo && x.numero === p.guia_num) || null;
+        if (gg) {
+          gpag = (S.movs || []).filter(m => !m.anulado && m.guia_id === gg.id).reduce((a, m) => a + m.monto, 0);
+          if (!p.sin_red && gg.estado === 'anulada') return error400('La ' + tx + ' está anulada.');
+          if (!p.sin_red && gpag + p.monto > gg.total) return error400('La ' + tx + ' es por $' + gg.total.toLocaleString('es-CL') + ': falta $' + (gg.total - gpag).toLocaleString('es-CL') + '.');
+        } else if (!p.sin_red && !S.sinGuias) return error400('No se encontró la ' + tx + ' en Guías. Revisa el número y el tipo.');
+      }
       if (medio === 'otro' && !(p.nota || '').trim()) return json({ code: '22023', message: 'Con «Otros», escribe en la nota de dónde salió la plata.' }, 400);
       if (medio === 'chica' && !p.sin_red && p.monto > chicaSaldoS()) return json({ code: '22023', message: 'No alcanza la caja chica: tiene $' + chicaSaldoS().toLocaleString('es-CL') + '.' }, 400);
-      if (p.motivo !== 'ingreso' && medio === 'caja' && !p.sin_red) {
+      if (p.motivo !== 'ingreso' && p.motivo !== 'guia' && medio === 'caja' && !p.sin_red) {
         const hay = enCaja(p.caja || 'principal');
         if (p.monto > hay) return json({ code: '22023', message: 'No hay suficiente efectivo en la caja: hay $' + hay.toLocaleString('es-CL') + '.' }, 400);
       }
@@ -451,10 +464,20 @@ async function conectar(page, S) {
         else if (!S.estricto) aut = S.usuarios.find(u => u.rol === 'admin' && !u.del && u.id === (p.aut || p.us));
         if (!aut) return json({ code: '42501', message: 'Un retiro de caja necesita la autorización de un administrador.' }, 403);
       }
-      const m = { id: p.id, caja: p.caja || 'principal', tipo: p.motivo === 'ingreso' ? 'ingreso' : 'egreso', motivo: p.motivo, medio, monto: p.monto,
+      const m = { id: p.id, caja: p.caja || 'principal', tipo: p.motivo === 'ingreso' || p.motivo === 'guia' ? 'ingreso' : 'egreso', motivo: p.motivo, medio, monto: p.monto,
                   proveedor: p.proveedor || null, nota: p.nota || null, us: p.us, us_nom: p.us_nom, aut: aut ? aut.id : null, aut_nom: aut ? aut.nom : null,
                   t: new Date(p.t || Date.now()).toISOString(), anulado: false };
-      S.movs.push(m); return json(Object.assign({}, m, { repetido: false }));
+      if (p.motivo === 'guia') Object.assign(m, { guia_id: gg ? gg.id : null, guia_tipo: p.guia_tipo, guia_num: p.guia_num, guia_cli: (gg && gg.cli_nom) || p.guia_cli || null });
+      const pagada = !!gg && gg.tipo === 'consignacion' && gpag + p.monto >= gg.total;
+      if (pagada) gg.pago = 'pagada';
+      S.movs.push(m); return json(Object.assign({}, m, { repetido: false }, p.motivo === 'guia' ? { guia: { existe: !!gg, total: gg && gg.total, pagado: gpag + p.monto, pagada } } : {}));
+    }
+    if (ruta === '/rest/v1/rpc/pos_guia_buscar') {
+      const p = cuerpo.p || {}; S.guiaBuscadas = (S.guiaBuscadas || []).concat([p]);
+      const pag = g => (S.movs || []).filter(m => !m.anulado && m.guia_id === g.id).reduce((a, m) => a + m.monto, 0);
+      const con = g => Object.assign({}, g, { pagado: pag(g), falta: Math.max(g.total - pag(g), 0) });
+      if (p.numero) { const g = (S.guiasPago || []).find(x => x.tipo === p.tipo && x.numero === Number(p.numero)); return json({ guias: !S.sinGuias, guia: g ? con(g) : null }); }
+      return json({ guias: !S.sinGuias, lista: (S.guiasPago || []).filter(g => g.estado === 'activa' && g.total > pag(g) && (g.tipo === 'despacho' || g.pago === 'pendiente')).map(con) });
     }
     if (ruta === '/rest/v1/rpc/pos_caja_mov_anular') {
       const p = cuerpo.p;
@@ -1647,7 +1670,7 @@ async function pruebaMovimientos(browser) {
   await entrar('Cristobal', '1234');
   // Ingreso
   await page.click('#iIngreso'); await page.waitForSelector('#mvMonto');
-  ok(!(await page.isVisible('#mvProv')) && !(await page.isVisible('#mvMot')), 'ingreso: solo pide monto y nota');
+  ok(!(await page.isVisible('#mvProv')) && await page.isVisible('#mvMot [data-v="ingreso"].sel') && !(await page.isVisible('#mvGuiaZ')), 'ingreso: parte en «Ingreso de efectivo» y solo pide monto y nota');
   await page.click('#mvOk'); ok((await texto(page, '#mvAv')).includes('monto'), 'ingreso: sin monto avisa');
   await page.fill('#mvMonto', '10000'); await page.fill('#mvNota', 'Sencillo');
   ok((await texto(page, '#mvOk')).includes('$10.000'), 'ingreso: el botón muestra el monto');
@@ -3894,6 +3917,123 @@ async function pruebaPagosProveedores(browser) {
 }
 // Caja 1.63 (pedido del usuario: "hay pedidos que se hacen hoy pero llegan los jueves"): el tope sale el día en que LLEGA el pedido
 // Cómo se pagó a un proveedor (Caja 1.64-1.65, pedido del usuario: "en vez de caja chica coloquemos otros y exigir una nota para saber de dónde salió la plata")
+// Pago de guías en la Caja (Caja 1.68, pedido del usuario, 2026-12-31: "ventas a terreno… en débito o efectivo… enlazar eso con un número de guía")
+async function pruebaPagoGuia(browser) {
+  const S = nuevoServidor(), hoy = new Date().toISOString().slice(0, 10);
+  S.guiasPago = [
+    { id: 'gd1', tipo: 'despacho', numero: 15, fecha: hoy, cli_nom: 'Minimarket Sol', total: 50000, estado: 'activa', pago: null },
+    { id: 'gc1', tipo: 'consignacion', numero: 15, fecha: hoy, cli_nom: 'Don Pepe', total: 30000, estado: 'activa', pago: 'pendiente' },
+    { id: 'gd2', tipo: 'despacho', numero: 17, fecha: hoy, cli_nom: 'Kiosco', total: 9000, estado: 'anulada', pago: null }];
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } }), page = await ctx.newPage(), errores = [];
+  page.on('pageerror', e => errores.push(e.message));
+  await conectar(page, S); await page.goto(URL_APP); await ingresar(page);
+  const entrar = async (nom, pinx) => {
+    await page.click('#pinUsuarios button:has-text("' + nom + '")'); for (const d of pinx) await page.click('#pinTeclas button[data-k="' + d + '"]');
+    await page.click('#pinOk'); await page.waitForSelector('#pInicio:not(.oculto)');
+  };
+  const cerrada = () => page.waitForSelector('#ventana.oculto', { state: 'attached' });
+  const toastTxt = () => page.evaluate(() => document.getElementById('toast').textContent);
+  const info = async (txt) => { await page.waitForFunction(t => (document.getElementById('mvGInfo').textContent || '').includes(t), txt, { timeout: 8000 }).catch(() => {}); return texto(page, '#mvGInfo'); };
+  await entrar('Ana', '5555');   // un vendedor también puede
+  // 1. La opción dentro del Ingreso
+  await page.click('#iIngreso'); await page.waitForSelector('#mvMot');
+  await page.click('#mvMot [data-v="guia"]');
+  ok(await page.isVisible('#mvGuiaZ') && (await texto(page, '#mvTit')) === 'Pago de guía' && await page.evaluate(() => document.activeElement.id === 'mvGNum')
+     && await page.isVisible('#mvGTipo [data-gt="despacho"].sel') && await page.isVisible('#mvGMedio [data-gm="caja"].sel'),
+     'guía: «Pago de guía» pide el tipo (despacho por defecto), el N° y cómo pagó (efectivo por defecto)');
+  const med = await texto(page, '#mvGMedio');
+  ok(['Efectivo', 'Débito', 'Crédito', 'Transferencia'].every(x => med.includes(x)), 'guía: medios efectivo, débito, crédito y transferencia');
+  await page.fill('#mvMonto', '1000'); await page.click('#mvOk');
+  ok((await texto(page, '#mvAv')).includes('número de la guía') && !(S.movsRecibidos || []).length, 'guía: sin número no se registra');
+  // 2. Buscar: encuentra el cliente y lo que falta
+  await page.fill('#mvMonto', ''); await page.fill('#mvGNum', '15');
+  let tx = await info('Minimarket Sol');
+  ok(tx.includes('Guía de despacho N° 15') && tx.includes('Minimarket Sol') && tx.includes('$50.000') && tx.includes('Falta'), 'guía: la encuentra con su cliente, total y lo que falta (' + tx + ')');
+  ok((await page.inputValue('#mvMonto')) === '$50.000', 'guía: el monto queda con lo que falta');
+  await page.click('#mvGTipo [data-gt="consignacion"]');
+  tx = await info('Don Pepe');
+  ok(tx.includes('Consignación N° 15') && (await page.inputValue('#mvMonto')) === '$30.000', 'guía: el mismo N° en consignación es otra guía (y cambia el monto)');
+  await page.click('#mvGTipo [data-gt="despacho"]'); await info('Minimarket Sol');
+  // 3. No deja pagar de más
+  await page.fill('#mvMonto', '60000');
+  await page.waitForFunction(() => /no puedes ingresar más/.test(document.getElementById('mvGInfo').textContent));
+  await page.click('#mvOk');
+  ok((await texto(page, '#mvAv')).includes('falta $50.000') && !(S.movsRecibidos || []).length, 'guía: no deja ingresar más de lo que falta');
+  // 4. Efectivo: $20.000 (la primera parte)
+  await page.fill('#mvMonto', '20000'); await page.fill('#mvNota', 'Lo trajo el repartidor');
+  await foto(page, 'guia-1-pago');
+  await page.click('#mvOk'); await cerrada();
+  const m1 = S.movs.find(m => m.motivo === 'guia');
+  ok(m1 && m1.tipo === 'ingreso' && m1.medio === 'caja' && m1.monto === 20000 && m1.guia_tipo === 'despacho' && m1.guia_num === 15 && m1.guia_id === 'gd1' && m1.guia_cli === 'Minimarket Sol' && m1.us === 'emp1',
+     'guía: se registra enlazada a la guía, en efectivo, con quién lo hizo');
+  ok((await toastTxt()).includes('Pago de guía de $20.000 registrado') && (await toastTxt()).includes('Guía de despacho N° 15'), 'guía: el aviso dice la guía');
+  ok(await page.evaluate(() => efectivoEnCaja()) === 20000, 'guía: el efectivo entra a la caja');
+  // 5. Débito: el resto; "Por cobrar" para elegirla
+  await page.click('#iIngreso'); await page.waitForSelector('#mvMot'); await page.click('#mvMot [data-v="guia"]');
+  await page.click('#mvGVer'); await page.waitForSelector('#mvGL [data-gi]');
+  const lista = await texto(page, '#mvGL');
+  ok(lista.includes('Guía de despacho N° 15') && lista.includes('$30.000') && lista.includes('ya pagó $20.000') && lista.includes('Consignación N° 15') && !lista.includes('N° 17'),
+     'por cobrar: lista lo que falta (sin la anulada)');
+  await foto(page, 'guia-2-por-cobrar');
+  await page.click('#mvGL [data-gi]:has-text("Guía de despacho N° 15")');
+  tx = await info('ya se ingresaron');
+  ok(tx.includes('ya se ingresaron $20.000') && (await page.inputValue('#mvMonto')) === '$30.000' && (await page.inputValue('#mvGNum')) === '15', 'por cobrar: al tocarla queda elegida con lo que falta');
+  await page.click('#mvGMedio [data-gm="debito"]');
+  ok((await texto(page, '#mvGMedioAv')).includes('no entra efectivo'), 'débito: avisa que no entra efectivo a la caja');
+  await page.click('#mvOk'); await cerrada();
+  ok(S.movs.some(m => m.motivo === 'guia' && m.medio === 'debito' && m.monto === 30000) && await page.evaluate(() => efectivoEnCaja()) === 20000, 'débito: se registra y no cambia el efectivo');
+  // 6. Pagada completa
+  await page.click('#iIngreso'); await page.waitForSelector('#mvMot'); await page.click('#mvMot [data-v="guia"]'); await page.fill('#mvGNum', '15');
+  tx = await info('pagada completa');
+  ok(tx.includes('pagada completa'), 'guía pagada completa: lo dice');
+  await page.fill('#mvMonto', '100'); await page.click('#mvOk');
+  ok((await texto(page, '#mvAv')).includes('pagada completa'), 'guía pagada completa: no recibe más');
+  // 7. Anulada y que no existe
+  await page.fill('#mvGNum', '17'); tx = await info('anulada');
+  ok(tx.includes('anulada'), 'guía anulada: avisa');
+  await page.fill('#mvGNum', '99'); tx = await info('No se encontró');
+  await page.click('#mvOk');
+  ok(tx.includes('No se encontró') && (await texto(page, '#mvAv')).includes('No se encontró'), 'guía que no existe: no se registra');
+  // 8. Consignación con transferencia: queda pagada en Guías
+  await page.fill('#mvMonto', ''); await page.click('#mvGTipo [data-gt="consignacion"]'); await page.fill('#mvGNum', '15'); await info('Don Pepe');
+  ok((await page.inputValue('#mvMonto')) === '$30.000', 'consignación: con el monto vacío se llena con lo que falta');
+  await page.click('#mvGMedio [data-gm="transferencia"]'); await page.click('#mvOk'); await cerrada();
+  ok(S.guiasPago[1].pago === 'pagada' && (await toastTxt()).includes('quedó pagada en Guías'), 'consignación: pagada completa queda «Pagada» en Guías y lo avisa');
+  // 9. Sin internet: se guarda en la cola y se envía después
+  S.caido = true;
+  await page.click('#iIngreso'); await page.waitForSelector('#mvMot'); await page.click('#mvMot [data-v="guia"]'); await page.fill('#mvGNum', '40');
+  tx = await info('Sin internet');
+  await page.fill('#mvMonto', '5000'); await page.click('#mvOk'); await cerrada();
+  const enCola = await page.evaluate(() => movCola.map(m => m.p));
+  ok(tx.includes('Sin internet') && enCola.length === 1 && enCola[0].guia_num === 40 && enCola[0].sin_red, 'sin internet: el pago de guía queda en la cola');
+  S.caido = false; await page.evaluate(() => enviarMovs());
+  ok(S.movs.some(m => m.guia_num === 40 && !m.guia_id) && await page.evaluate(() => movCola.length) === 0, 'sin internet: al volver se envía aunque no se pueda enlazar');
+  // 10. Cierre: lista aparte, el efectivo cuadra
+  await page.evaluate(() => cerrarVentana()).catch(() => {});
+  await page.click('#iUsuario'); await page.waitForSelector('#pinUsuarios button'); await entrar('Cristobal', '1234');
+  await page.evaluate(() => abrirCierre()); await page.waitForSelector('#kGuias');
+  const kg = await texto(page, '#kGuias'), kt = await texto(page, '#kGuiasTot');
+  ok(kg.includes('Guía de despacho N° 15') && kg.includes('Minimarket Sol') && kg.includes('Débito') && kg.includes('Consignación N° 15') && kg.includes('Transferencia'),
+     'cierre: los pagos de guías salen en su propia lista');
+  ok(kt.includes('$85.000') && kt.includes('Efectivo $25.000') && kt.includes('Débito $30.000') && kt.includes('Transferencia $30.000'), 'cierre: total de guías por medio (' + kt + ')');
+  ok(!(await page.isVisible('#kFuera')), 'cierre: no salen como pagos a proveedores');
+  await page.fill('#kCont', '25000');
+  ok((await texto(page, '#kCuadre')).includes('Cuadra'), 'cierre: con el efectivo de las guías ($25.000) cuadra');
+  await foto(page, 'guia-3-cierre');
+  const F = await page.evaluate(() => cierreFilas({ numero: 9, total: 0, ventas: 0, fondo: 0, efectivo: 0, ingresos: 25000, egresos: 0, esperado: 25000, contado: 25000, diferencia: 0, deja: 0,
+    detalle: { guias: 25000, guias_debito: 30000, guias_transf: 30000, guias_l: [{ t: new Date().toISOString(), medio: 'debito', monto: 30000, guia_tipo: 'despacho', guia_num: 15, guia_cli: 'Minimarket Sol' }],
+      movs: [{ t: new Date().toISOString(), tipo: 'ingreso', motivo: 'guia', monto: 25000 }] } }).map(f => (f.s || '') + ' ' + (f.a || '') + ' ' + (f.b || '')).join('\n'));
+  ok(F.includes('+ Pagos de guías') && F.includes('PAGOS DE GUÍAS') && F.includes('Despacho N° 15 Minimarket Sol (Débito)') && F.includes('Total débito') && !F.includes('+ Ingresos de efectivo') && !F.includes('INGRESOS Y EGRESOS'),
+     'comprobante del cierre: los pagos de guías aparte, sin repetirlos como ingresos');
+  const R = await page.evaluate(() => resumenCierreTxt({ numero: 9, total: 0, ventas: 0, fondo: 0, efectivo: 0, ingresos: 25000, egresos: 0, esperado: 25000, contado: 25000, diferencia: 0, deja: 0,
+    detalle: { guias: 25000, guias_debito: 30000, guias_l: [{}, {}] } }));
+  ok(R.includes('Pagos de guías (2): efectivo $25.000 · débito $30.000') && !R.includes('Ingresos de efectivo'), 'resumen por WhatsApp: los pagos de guías por medio');
+  // 11. Capi lo conoce
+  ok(await page.evaluate(() => { const f = CAPI_FUNCIONES.find(x => x.n === 'Pago de guía'); return !!f && /ventas en terreno/.test(f.k.join(' ')); }), 'Capi: sabe qué es el pago de guía');
+  ok(!errores.length, 'pago de guía: sin errores de la página ' + errores.join(' | '));
+  await ctx.close();
+}
+
 async function pruebaMedioOtros(browser) {
   const S = nuevoServidor();
   S.movs = [{ id: 'i1', caja: 'principal', tipo: 'ingreso', motivo: 'ingreso', medio: 'caja', monto: 20000, nota: 'Sencillo', us: 'adm1', us_nom: 'Cristobal', t: new Date().toISOString(), anulado: false }];
@@ -5368,7 +5508,7 @@ async function pruebaVersion(browser) {
   const browser = await chromium.launch();
   if (OSCURO) { const nc = browser.newContext.bind(browser); browser.newContext = (o) => nc(Object.assign({ colorScheme: 'dark' }, o)); }
   try { await pruebaPC(browser); await pruebaCelular(browser); await pruebaPrimerUso(browser); await pruebaAppAndroid(browser); await pruebaOlvideClave(browser); await pruebaCierre(browser);
-        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaFiadoSinRepetir(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser); await pruebaPagosProveedores(browser); await pruebaDiasLlegada(browser); await pruebaMedioOtros(browser); await pruebaReglasAdmin(browser);
+        await pruebaProductoNuevo(browser); await pruebaGestionProductos(browser); await pruebaTicket(browser); await pruebaMarca(browser); await pruebaDescuentoAutorizado(browser); await pruebaImpresion(browser); await pruebaDatosComprobante(browser); await pruebaLectorReglas(browser); await pruebaLectorNativo(browser); await pruebaLectorWeb(); await pruebaUsuarios(browser); await pruebaSeguridad(browser); await pruebaPinServidor(browser); await pruebaCajas(browser); await pruebaIVA(browser); await pruebaFamilias(browser); await pruebaSinFamilias(browser); await pruebaPacks(browser); await pruebaOtrosCodigos(browser); await pruebaCodigoBarras(browser); await pruebaWindows(browser); await pruebaSinInternet(browser); await pruebaInicio(browser); await pruebaMovimientos(browser); await pruebaBoleta(browser); await pruebaVersion(browser); await pruebaIngresoSoporte(browser); await pruebaPrimerosPasos(browser); await pruebaPantallasVacias(browser); await pruebaPantallaAncha(browser); await pruebaActualizarSola(browser); await pruebaInforme(browser); await pruebaRespaldo(browser); await pruebaStock(browser); await pruebaProveedores(browser); await pruebaCierreWsp(browser); await pruebaPrecioAutorizado(browser); await pruebaTodasCajas(browser); await pruebaEspera(browser); await pruebaPromociones(browser); await pruebaDevoluciones(browser); await pruebaDemo(browser); await pruebaFiado(browser); await pruebaFiadoSinRepetir(browser); await pruebaEtiquetas(browser); await pruebaMasVendidos(browser); await pruebaLetra(browser); await pruebaTema(browser); await pruebaCapi(browser); await pruebaCapiPreguntas(browser); await pruebaCapiEntiende(browser); await pruebaCapiFechas(browser); await pruebaCapiVoz(browser); await pruebaRetiroBodega(browser); await pruebaPagosProveedores(browser); await pruebaDiasLlegada(browser); await pruebaMedioOtros(browser); await pruebaPagoGuia(browser); await pruebaReglasAdmin(browser);
     await pruebaCapiExplica(browser);
     await pruebaCapiAprende(browser); await pruebaCapiGuias(browser); await pruebaCapiLento(browser); await pruebaVolverPin(browser); await pruebaEnlacesWindows(browser); }
   catch (e) { mal++; console.log('ERROR ' + (e.stack || e.message).split('\n').slice(0, 4).join(' | ')); }

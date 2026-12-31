@@ -700,7 +700,7 @@ create table if not exists public.caja_movs (
 );
 -- 'fiado' = abono en efectivo de un cliente del fiado (lo escribe solo fiado_abonar)
 alter table public.caja_movs drop constraint if exists caja_movs_motivo_check;
-alter table public.caja_movs add constraint caja_movs_motivo_check check (motivo in ('ingreso', 'proveedor', 'retiro', 'otro', 'fiado', 'chica'));
+alter table public.caja_movs add constraint caja_movs_motivo_check check (motivo in ('ingreso', 'proveedor', 'retiro', 'otro', 'fiado', 'chica', 'guia'));
 -- Cómo se pagó (Caja 1.64, pedido del usuario, 2026-12-28): 'caja' = efectivo de esta caja (cuenta en el cuadre), 'chica' = de la caja chica
 -- (descuenta su saldo, ver caja_chica) o 'transferencia'. Solo un pago a proveedor puede no salir de la caja. 'chica' como motivo = efectivo
 -- de esta caja que se pasó a la caja chica (lo escribe solo caja_chica_mov).
@@ -708,7 +708,19 @@ alter table public.caja_movs add constraint caja_movs_motivo_check check (motivo
 -- de la caja (con nota obligatoria). La app ya no ofrece 'chica'; se sigue aceptando para equipos con la Caja 1.64.
 alter table public.caja_movs add column if not exists medio text not null default 'caja';
 alter table public.caja_movs drop constraint if exists caja_movs_medio_check;
-alter table public.caja_movs add constraint caja_movs_medio_check check (medio in ('caja', 'chica', 'transferencia', 'otro') and (medio = 'caja' or motivo = 'proveedor'));
+-- Pagos de guías (Caja 1.68, pedido del usuario, 2026-12-31: "ingresar las ventas a terreno… para ingresar ese dinero en caja ya sea en débito o efectivo
+-- y enlazar eso con un número de guía"): motivo 'guia' (ingreso), medio caja (efectivo, entra al cuadre) | debito | credito | transferencia (aparte en el cierre).
+-- guia_id = la guía de la app de Guías (si existe), guia_tipo + guia_num como se escribió, guia_cli = el cliente de la guía.
+alter table public.caja_movs add column if not exists guia_id   text;
+alter table public.caja_movs add column if not exists guia_tipo text;
+alter table public.caja_movs add column if not exists guia_num  bigint;
+alter table public.caja_movs add column if not exists guia_cli  text;
+create index if not exists caja_movs_guia on public.caja_movs (guia_id) where guia_id is not null;
+alter table public.caja_movs add constraint caja_movs_medio_check check (
+  (medio in ('caja', 'chica', 'transferencia', 'otro') and (medio = 'caja' or motivo = 'proveedor'))
+  or (motivo = 'guia' and medio in ('caja', 'debito', 'credito', 'transferencia')));
+alter table public.caja_movs drop constraint if exists caja_movs_guia_check;
+alter table public.caja_movs add constraint caja_movs_guia_check check (motivo <> 'guia' or (guia_tipo in ('despacho', 'consignacion') and guia_num > 0));
 create index if not exists caja_movs_abiertos on public.caja_movs (negocio_id, caja) where cierre_id is null;
 create index if not exists caja_movs_cierre   on public.caja_movs (cierre_id);
 alter table public.caja_movs enable row level security;
@@ -811,7 +823,8 @@ language sql stable security definer set search_path = public as $$
      where negocio_id = p_neg and not anulado and cierre_id is not distinct from p_cierre and (p_cierre is not null or caja = p_caja)
   ),
   m as (select * from t where medio = 'caja'),    -- los que movieron el efectivo de la caja
-  f as (select * from t where medio <> 'caja'),   -- pagos a proveedores por transferencia u otros (o caja chica): solo se informan
+  f as (select * from t where medio <> 'caja' and motivo <> 'guia'),   -- pagos a proveedores por transferencia u otros (o caja chica): solo se informan
+  g as (select * from t where motivo = 'guia'),   -- pagos de guías (Caja 1.68): el efectivo está también en m; los demás medios solo se informan
   dev as (  -- anuladas en esta caja, pero vendidas en un turno ya cerrado
     select * from public.ventas
      where negocio_id = p_neg and estado = 'anulada' and cierre_id is not null
@@ -823,7 +836,7 @@ language sql stable security definer set search_path = public as $$
      where negocio_id = p_neg and cierre_id is not distinct from p_cierre and (p_cierre is not null or caja = p_caja)
   )
   select jsonb_build_object(
-    'desde',         least((select min(t) from v), (select min(anul_t) from dev), (select min(t) from m), (select min(t) from dp)),
+    'desde',         least((select min(t) from v), (select min(anul_t) from dev), (select min(t) from t), (select min(t) from dp)),
     'ventas',        (select count(*) from ok),
     'total',         (select coalesce(sum(total), 0) from ok),
     'exento',        (select coalesce(sum(exento), 0) from ok),
@@ -854,8 +867,16 @@ language sql stable security definer set search_path = public as $$
                                  'proveedor', proveedor, 'nota', nota, 'us_nom', us_nom, 't', t) order by t)
                                  from f), '[]'::jsonb),
     'movs',          coalesce((select jsonb_agg(jsonb_build_object('id', id, 'tipo', tipo, 'motivo', motivo, 'monto', monto,
-                                 'proveedor', proveedor, 'nota', nota, 'us_nom', us_nom, 'aut_nom', aut_nom, 't', t) order by t)
+                                 'proveedor', proveedor, 'nota', nota, 'us_nom', us_nom, 'aut_nom', aut_nom, 't', t,
+                                 'guia_tipo', guia_tipo, 'guia_num', guia_num, 'guia_cli', guia_cli) order by t)
                                  from m), '[]'::jsonb),
+    'guias',         (select coalesce(sum(monto), 0) from g where medio = 'caja'),
+    'guias_debito',  (select coalesce(sum(monto), 0) from g where medio = 'debito'),
+    'guias_credito', (select coalesce(sum(monto), 0) from g where medio = 'credito'),
+    'guias_transf',  (select coalesce(sum(monto), 0) from g where medio = 'transferencia'),
+    'guias_l',       coalesce((select jsonb_agg(jsonb_build_object('id', id, 'medio', medio, 'monto', monto, 'guia_tipo', guia_tipo, 'guia_num', guia_num,
+                                 'guia_cli', guia_cli, 'nota', nota, 'us_nom', us_nom, 't', t) order by t)
+                                 from g), '[]'::jsonb),
     'por_vendedor',  coalesce((select jsonb_agg(jsonb_build_object('nom', n, 'ventas', c, 'total', s) order by s desc)
                                  from (select coalesce(nullif(us_nom, ''), 'Sin nombre') n, count(*) c, sum(total) s
                                          from ok group by 1) x), '[]'::jsonb)
@@ -1196,6 +1217,15 @@ declare
   v_pu     record;
   v_r      public.caja_movs;
   v_hay    numeric;
+  v_sinred boolean := coalesce((p->>'sin_red')::boolean, false);
+  v_gtipo  text := nullif(trim(p->>'guia_tipo'), '');
+  v_gnum   bigint := case when trim(coalesce(p->>'guia_num', '')) ~ '^[0-9]{1,15}$' then trim(p->>'guia_num')::bigint end;
+  v_g      record;      -- la guía (record: guias.sql se aplica después de este archivo)
+  v_gid    text;
+  v_gcli   text := left(nullif(trim(p->>'guia_cli'), ''), 120);
+  v_gpag   numeric := 0;
+  v_gtxt   text;
+  v_zona   text;
 begin
   if v_neg is null then
     raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
@@ -1206,6 +1236,7 @@ begin
   if v_id is null then
     raise exception 'Falta el id del movimiento.' using errcode = '22023';
   end if;
+  select null::text id, null::text tipo, null::bigint numero, null::numeric total, null::text estado, null::text pago, null::text cli_nom into v_g;
   -- Reintento (se cortó internet): devuelve el mismo movimiento
   select * into v_r from public.caja_movs where id = v_id;
   if found then
@@ -1217,7 +1248,7 @@ begin
   if nullif(p->>'pase', '') is not null or coalesce((select estricto from public.seguridad_ajustes where id = 1), false) then
     perform public.pase_exigir(p->>'us', p->>'pase', false);
   end if;
-  v_tipo := case v_motivo when 'ingreso' then 'ingreso' when 'proveedor' then 'egreso' when 'retiro' then 'egreso'
+  v_tipo := case v_motivo when 'ingreso' then 'ingreso' when 'guia' then 'ingreso' when 'proveedor' then 'egreso' when 'retiro' then 'egreso'
                           when 'otro' then case when p->>'tipo' = 'ingreso' then 'ingreso' else 'egreso' end end;
   if v_tipo is null then
     raise exception 'Tipo de movimiento no válido.' using errcode = '22023';
@@ -1231,10 +1262,12 @@ begin
   if v_motivo = 'proveedor' and v_prov is null then
     raise exception 'Indica a qué proveedor se le pagó.' using errcode = '22023';
   end if;
-  if v_medio not in ('caja', 'chica', 'transferencia', 'otro') then
+  if v_medio not in ('caja', 'chica', 'transferencia', 'otro', 'debito', 'credito')
+     or (v_motivo = 'guia' and v_medio not in ('caja', 'debito', 'credito', 'transferencia'))
+     or (v_motivo <> 'guia' and v_medio in ('debito', 'credito')) then
     raise exception 'Medio de pago no válido.' using errcode = '22023';
   end if;
-  if v_medio <> 'caja' and v_motivo <> 'proveedor' then
+  if v_medio <> 'caja' and v_motivo not in ('proveedor', 'guia') then
     raise exception 'Solo un pago a proveedor se puede hacer por transferencia u otros.' using errcode = '22023';
   end if;
   if v_medio = 'otro' and nullif(trim(p->>'nota'), '') is null then
@@ -1253,6 +1286,40 @@ begin
     end if;
     if v_aut is null then
       raise exception 'Un retiro de caja necesita la autorización de un administrador.' using errcode = '42501';
+    end if;
+  end if;
+  -- Pago de una guía: tiene que existir (si el negocio usa Guías), no estar anulada y no pagarse más de lo que vale.
+  -- "sin_red": la app no pudo revisarla; se acepta igual (la plata ya entró) y se enlaza si existe.
+  if v_motivo = 'guia' then
+    if v_gtipo is null or v_gtipo not in ('despacho', 'consignacion') or v_gnum is null or v_gnum <= 0 then
+      raise exception 'Indica el tipo y el número de la guía.' using errcode = '22023';
+    end if;
+    v_gtxt := case v_gtipo when 'consignacion' then 'consignación' else 'guía de despacho' end || ' N° ' || v_gnum;
+    perform pg_advisory_xact_lock(hashtext('guia_pago:' || v_neg || ':' || v_gtipo || ':' || v_gnum));
+    if to_regclass('public.guias') is not null then
+      execute 'select id, tipo, numero, total, estado, pago, cli_nom from public.guias where negocio_id = $1 and tipo = $2 and numero = $3'
+         into v_g using v_neg, v_gtipo, v_gnum;
+    end if;
+    if v_g.id is not null then
+      v_gid := v_g.id; v_gcli := coalesce(v_g.cli_nom, v_gcli);
+      select coalesce(sum(monto), 0) into v_gpag from public.caja_movs where negocio_id = v_neg and guia_id = v_g.id and not anulado;
+      if not v_sinred then
+        if v_g.estado = 'anulada' then
+          raise exception 'La % está anulada.', v_gtxt using errcode = '22023';
+        end if;
+        if v_g.tipo = 'consignacion' and v_g.pago = 'pagada' and v_gpag = 0 then
+          raise exception 'La % ya está marcada como pagada en Guías.', v_gtxt using errcode = '22023';
+        end if;
+        if v_gpag + v_monto > v_g.total then
+          if v_gpag >= v_g.total then
+            raise exception 'La % ya está pagada completa (%).', v_gtxt, public.pesos(v_g.total) using errcode = '22023';
+          end if;
+          raise exception 'La % es por % y ya se ingresaron %: falta %.', v_gtxt, public.pesos(v_g.total), public.pesos(v_gpag),
+            public.pesos(v_g.total - v_gpag) using errcode = '22023';
+        end if;
+      end if;
+    elsif not v_sinred and public.tiene_modulo('guias') then
+      raise exception 'No se encontró la % en Guías. Revisa el número y el tipo.', v_gtxt using errcode = '22023';
     end if;
   end if;
   -- No puede salir más efectivo del que hay en la caja (un egreso a la vez por caja).
@@ -1274,12 +1341,24 @@ begin
         public.pesos(v_hay), public.pesos(v_monto) using errcode = '22023';
     end if;
   end if;
-  insert into public.caja_movs (id, negocio_id, caja, tipo, motivo, medio, monto, proveedor, nota, us, us_nom, aut, aut_nom, t, srv)
+  insert into public.caja_movs (id, negocio_id, caja, tipo, motivo, medio, monto, proveedor, nota, us, us_nom, aut, aut_nom, t, srv,
+                                guia_id, guia_tipo, guia_num, guia_cli)
   values (v_id, v_neg, v_caja, v_tipo, v_motivo, v_medio, v_monto, case when v_motivo = 'proveedor' then v_prov end,
           left(nullif(trim(p->>'nota'), ''), 200), nullif(p->>'us', ''), nullif(p->>'us_nom', ''), v_aut, v_aut_nom,
-          coalesce(to_timestamp(nullif(p->>'t', '')::bigint / 1000.0), now()), public.ahora_ms())
+          coalesce(to_timestamp(nullif(p->>'t', '')::bigint / 1000.0), now()), public.ahora_ms(),
+          v_gid, case when v_motivo = 'guia' then v_gtipo end, case when v_motivo = 'guia' then v_gnum end, case when v_motivo = 'guia' then v_gcli end)
   returning * into v_r;
-  return to_jsonb(v_r) || '{"repetido": false}'::jsonb;
+  -- Consignación pagada completa: queda "Pagada" en Guías (y sale de la Cobranza)
+  if v_gid is not null and v_g.tipo = 'consignacion' and coalesce(v_g.pago, '') <> 'pagada' and v_gpag + v_monto >= v_g.total then
+    select zona into v_zona from public.negocios where id = v_neg;
+    execute 'update public.guias set pago = ''pagada'', pago_fecha = $2, srv = public.ahora_ms() where id = $1'
+      using v_gid, (now() at time zone coalesce(v_zona, 'America/Santiago'))::date;
+    execute 'insert into public.auditoria (negocio_id, app, us, us_nom, accion, detalle) values ($1, ''guias'', $2, $3, ''CONSIGNACION_PAGADA'', $4)'
+      using v_neg, v_r.us, v_r.us_nom, left('N° ' || v_gnum || ' · pagada en la Caja (' || public.pesos(v_gpag + v_monto) || ')', 500);
+  end if;
+  return to_jsonb(v_r) || jsonb_build_object('repetido', false,
+    'guia', case when v_motivo = 'guia' then jsonb_build_object('existe', v_gid is not null, 'total', v_g.total, 'pagado', v_gpag + v_monto,
+                 'pagada', v_gid is not null and v_g.tipo = 'consignacion' and v_gpag + v_monto >= v_g.total) end);
 end $$;
 
 -- Anular un ingreso o egreso mal ingresado (solo administrador, y solo mientras su turno siga abierto).
@@ -1290,6 +1369,8 @@ declare
   v_neg text := public.mi_negocio();
   v_m   public.caja_movs;
   v_nom text;
+  v_g   record;
+  v_pag numeric;
 begin
   if v_neg is null then
     raise exception 'Esta cuenta no pertenece a ningún negocio.' using errcode = '42501';
@@ -1297,6 +1378,7 @@ begin
   if not public.tiene_modulo('pos') then
     raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
   end if;
+  select null::text id, null::text tipo, null::bigint numero, null::numeric total, null::text estado, null::text pago, null::text cli_nom into v_g;
   perform public.pase_exigir(p->>'us', p->>'pase', true);
   select * into v_m from public.caja_movs where negocio_id = v_neg and id = p->>'id' for update;
   if v_m.id is null then
@@ -1311,8 +1393,8 @@ begin
   if v_m.motivo = 'chica' then
     raise exception 'Es una carga de la caja chica: anúlala en Pagos a proveedores → Caja chica.' using errcode = '22023';
   end if;
-  -- Anular un ingreso no puede dejar la caja con menos de cero (ese efectivo ya se usó)
-  if not v_m.anulado and v_m.tipo = 'ingreso' then
+  -- Anular un ingreso no puede dejar la caja con menos de cero (ese efectivo ya se usó); con débito u otro medio no salió de la caja
+  if not v_m.anulado and v_m.tipo = 'ingreso' and v_m.medio = 'caja' then
     perform pg_advisory_xact_lock(hashtext('pos_cierre:' || v_neg || ':' || v_m.caja));
     if public.pos_caja_efectivo(v_neg, v_m.caja) - v_m.monto < 0 then
       raise exception 'No se puede anular: sin ese ingreso la caja quedaría con menos de $0 (ya salió plata con él).' using errcode = '22023';
@@ -1322,8 +1404,58 @@ begin
     select nom into v_nom from public.usuarios where negocio_id = v_neg and id = p->>'us';
     update public.caja_movs set anulado = true, anul_t = now(), anul_us_nom = coalesce(v_nom, nullif(p->>'us_nom', '')), srv = public.ahora_ms()
      where id = v_m.id returning * into v_m;
+    -- Pago de una consignación que la dejó pagada: sin él vuelve a quedar por pagar (Caja 1.68)
+    if v_m.guia_id is not null and to_regclass('public.guias') is not null then
+      perform pg_advisory_xact_lock(hashtext('guia_pago:' || v_neg || ':' || v_m.guia_tipo || ':' || v_m.guia_num));
+      execute 'select id, tipo, numero, total, estado, pago, cli_nom from public.guias where id = $1 and negocio_id = $2' into v_g using v_m.guia_id, v_neg;
+      select coalesce(sum(monto), 0) into v_pag from public.caja_movs where negocio_id = v_neg and guia_id = v_m.guia_id and not anulado;
+      if v_g.id is not null and v_g.tipo = 'consignacion' and v_g.pago = 'pagada' and v_pag < v_g.total and v_pag + v_m.monto >= v_g.total then
+        execute 'update public.guias set pago = ''pendiente'', pago_fecha = null, srv = public.ahora_ms() where id = $1' using v_g.id;
+        execute 'insert into public.auditoria (negocio_id, app, us, us_nom, accion, detalle) values ($1, ''guias'', $2, $3, ''CONSIGNACION_REABIERTA'', $4)'
+          using v_neg, p->>'us', v_m.anul_us_nom, left('N° ' || v_g.numero || ' · se anuló su pago en la Caja (' || public.pesos(v_m.monto) || ')', 500);
+      end if;
+    end if;
   end if;
   return to_jsonb(v_m);
+end $$;
+
+-- Buscar una guía para ingresar su pago en la Caja (Caja 1.68). {tipo, numero} → {guias: el negocio usa Guías, guia: {…, pagado, falta, pagos} o null};
+-- sin número → {guias, lista: consignaciones por pagar y despachos de los últimos 14 días que aún deben algo (máx. 40)}.
+create or replace function public.pos_guia_buscar(p jsonb) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_neg  text := public.mi_negocio();
+  v_tipo text := nullif(trim(p->>'tipo'), '');
+  v_num  bigint := case when trim(coalesce(p->>'numero', '')) ~ '^[0-9]{1,15}$' then trim(p->>'numero')::bigint end;
+  v_hay  boolean := to_regclass('public.guias') is not null;
+  v_r    jsonb;
+begin
+  if v_neg is null or not public.tiene_modulo('pos') then
+    raise exception 'El Punto de Venta no está activo para este negocio.' using errcode = '42501';
+  end if;
+  if not v_hay then return jsonb_build_object('guias', false, 'guia', null, 'lista', '[]'::jsonb); end if;
+  if v_num is not null then
+    execute $q$
+      select to_jsonb(x) from (
+        select g.id, g.tipo, g.numero, g.fecha, g.cli_nom, g.total, g.estado, g.pago, g.us_nom,
+               coalesce(c.pagado, 0) pagado, greatest(g.total - coalesce(c.pagado, 0), 0) falta, coalesce(c.pagos, '[]'::jsonb) pagos
+          from public.guias g
+          left join lateral (select sum(monto) pagado, jsonb_agg(jsonb_build_object('t', t, 'monto', monto, 'medio', medio, 'us_nom', us_nom, 'caja', caja) order by t) pagos
+                               from public.caja_movs m where m.negocio_id = g.negocio_id and m.guia_id = g.id and not m.anulado) c on true
+         where g.negocio_id = $1 and g.tipo = $2 and g.numero = $3) x $q$
+      into v_r using v_neg, coalesce(v_tipo, 'despacho'), v_num;
+    return jsonb_build_object('guias', public.tiene_modulo('guias'), 'guia', v_r);
+  end if;
+  execute $q$
+    select coalesce(jsonb_agg(to_jsonb(x) order by x.fecha desc, x.numero desc), '[]'::jsonb) from (
+      select g.id, g.tipo, g.numero, g.fecha, g.cli_nom, g.total, g.pago, coalesce(c.pagado, 0) pagado, g.total - coalesce(c.pagado, 0) falta
+        from public.guias g
+        left join lateral (select sum(monto) pagado from public.caja_movs m where m.negocio_id = g.negocio_id and m.guia_id = g.id and not m.anulado) c on true
+       where g.negocio_id = $1 and g.estado = 'activa' and g.total > coalesce(c.pagado, 0)
+         and ((g.tipo = 'consignacion' and g.pago = 'pendiente') or (g.tipo = 'despacho' and g.fecha >= current_date - 14))
+       order by g.fecha desc, g.numero desc limit 40) x $q$
+    into v_r using v_neg;
+  return jsonb_build_object('guias', public.tiene_modulo('guias'), 'lista', v_r);
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -1338,11 +1470,11 @@ revoke all on function public.siguiente_numero(text, text),
 revoke all on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text, text),
                        public.pos_resumen(date, date), public.pos_caja(text), public.pos_cerrar(jsonb),
                        public.pos_caja_guardar(jsonb), public.pos_codigo_guardar(jsonb),
-                       public.pos_caja_mov(jsonb), public.pos_caja_mov_anular(jsonb), public.pos_revisar(jsonb) from public, anon;
+                       public.pos_caja_mov(jsonb), public.pos_caja_mov_anular(jsonb), public.pos_revisar(jsonb), public.pos_guia_buscar(jsonb) from public, anon;
 grant execute on function public.pos_cobrar(jsonb), public.pos_anular(text, text, text, text, text),
                           public.pos_resumen(date, date), public.pos_caja(text), public.pos_cerrar(jsonb),
                           public.pos_caja_guardar(jsonb), public.pos_codigo_guardar(jsonb),
-                          public.pos_caja_mov(jsonb), public.pos_caja_mov_anular(jsonb), public.pos_revisar(jsonb) to authenticated;
+                          public.pos_caja_mov(jsonb), public.pos_caja_mov_anular(jsonb), public.pos_revisar(jsonb), public.pos_guia_buscar(jsonb) to authenticated;
 
 
 -- ---------------------------------------------------------------------

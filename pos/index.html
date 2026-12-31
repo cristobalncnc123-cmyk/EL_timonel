@@ -514,6 +514,9 @@ button.mi.peligro{color:var(--mal)}
 .fi-lista button small{color:var(--mut)}
 .fi-lista .fi-nuevo{color:var(--acc);font-weight:600}
 .fi-ya{padding:.35em .2em;font-size:.9em}
+.mv-gfila{gap:.5em;margin-top:.5em}.mv-gfila input{flex:1;min-width:0}.mv-gfila button{flex:none}
+.mv-ginfo{margin-top:.5em;line-height:1.45}.mv-gl{max-height:16em;overflow:auto;margin-top:.5em}
+.mv-gtot{margin:.4em .2em 0;color:var(--mut);font-size:.92em}.mv-gtot b{color:var(--tx)}
 .fd-movs .fd-prods{display:block;color:var(--mut);margin-top:.15em}
 .fd-det{margin:.2em 0 .4em}
 .fi-tope{margin-top:.4em}
@@ -1067,7 +1070,7 @@ svg.inf-g .ghit:hover{fill:var(--acc);fill-opacity:.08}
 
 const SB_URL = 'https://gljfxzqadxgyqexvbtcz.supabase.co';
 const SB_KEY = 'sb_publishable_AsdUmk_thlrcIwgUHZ-Osw_Kg3tK-RW'; // pública por diseño; protege RLS
-const VERSION = '1.67';
+const VERSION = '1.68';
 // El workflow del APK (caja.yml) cambia este 0 por el número de compilación. 0 = versión web (PC / Windows).
 const COMPILACION = 0;
 // Soporte de El Timonel en la pantalla de ingreso y la de bloqueo (pedido del usuario, 2026-12-18): WhatsApp con un mensaje listo
@@ -5213,14 +5216,29 @@ async function achicarLogo(archivo) {
 
 // ---------- cierre de caja (por turno: todo lo vendido desde el cierre anterior) ----------
 function movsHTML(a, soloVer) {
-  const l = a.movs || [];
-  if (!l.length) return '';
+  const l = (a.movs || []).filter(m => m.motivo !== 'guia');   // los pagos de guías van en su propia lista (guiasHTML)
+  if (!l.length) return fueraHTML(a, soloVer) + guiasHTML(a, soloVer);
   return '<div class="titulo">Ingresos y egresos de efectivo</div><div class="lista-movs">' + l.map(m =>
     '<div class="item mov"><i class="mv-ico ' + (m.tipo === 'egreso' ? 'sale' : 'entra') + '">' + ico(m.tipo === 'egreso' ? 'sale' : 'entra') + '</i><span>' + new Date(m.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' · ' + esc(MOTIVOS[m.motivo] || m.motivo) +
     (m.proveedor ? ' · ' + esc(m.proveedor) : '') + (m.nota ? ' · <span class="mut">' + esc(m.nota) + '</span>' : '') +
     '<br><small class="mut">' + esc(m.us_nom || '') + (m.aut_nom && m.aut_nom !== m.us_nom ? ' · autorizó ' + esc(m.aut_nom) : '') + '</small></span>' +
     '<b class="' + (m.tipo === 'egreso' ? 'mal' : 'bien') + '">' + (m.tipo === 'egreso' ? '−' : '+') + plata(m.monto) + '</b>' +
-    (esAdmin() && !soloVer && m.motivo !== 'fiado' && m.motivo !== 'chica' ? '<button data-anmov="' + esc(m.id) + '" class="peligro" title="Anular">✕</button>' : '') + '</div>').join('') + '</div>' + fueraHTML(a, soloVer);
+    (esAdmin() && !soloVer && m.motivo !== 'fiado' && m.motivo !== 'chica' ? '<button data-anmov="' + esc(m.id) + '" class="peligro" title="Anular">✕</button>' : '') + '</div>').join('') + '</div>' + fueraHTML(a, soloVer) + guiasHTML(a, soloVer);
+}
+// Pagos de guías del turno (Caja 1.68): el efectivo ya está en el cuadre; débito, crédito y transferencia solo se informan
+function guiasHTML(a, soloVer) {
+  const l = a.guias_l || [];
+  if (!l.length) return '';
+  const N = Number, tot = l.reduce((x, m) => x + N(m.monto), 0);
+  const med = [['caja', a.guias], ['debito', a.guias_debito], ['credito', a.guias_credito], ['transferencia', a.guias_transf]].filter(x => N(x[1]));
+  return '<div class="titulo">Pagos de guías (ventas en terreno)</div><p class="mut mv-fuera-ayuda">El efectivo entra al cuadre de la caja; débito, crédito y transferencia van aparte.</p>' +
+    '<div class="lista-movs" id="kGuias">' + l.map(m =>
+    '<div class="item mov"><i class="mv-ico ' + (m.medio === 'caja' ? 'entra' : 'fuera') + '">' + ico(GUIA_MEDIO_ICO[m.medio] || 'tarjeta') + '</i><span>' + new Date(m.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' · ' +
+    esc(guiaTxt(m.guia_tipo, m.guia_num)) + (m.guia_cli ? ' · ' + esc(m.guia_cli) : '') + ' <span class="pill ' + (m.medio === 'caja' ? 'bien' : 'gris') + '">' + esc(GUIA_MEDIOS[m.medio] || m.medio) + '</span>' +
+    (m.nota ? ' · <span class="mut">' + esc(m.nota) + '</span>' : '') + '<br><small class="mut">' + esc(m.us_nom || '') + '</small></span>' +
+    '<b class="' + (m.medio === 'caja' ? 'bien' : 'mut') + '">' + (m.medio === 'caja' ? '+' : '') + plata(m.monto) + '</b>' +
+    (esAdmin() && !soloVer ? '<button data-anmov="' + esc(m.id) + '" class="peligro" title="Anular">✕</button>' : '') + '</div>').join('') + '</div>' +
+    '<div class="mv-gtot" id="kGuiasTot">Total guías <b>' + plata(tot) + '</b>' + (med.length ? ' · ' + med.map(x => esc(GUIA_MEDIOS[x[0]]) + ' ' + plata(x[1])).join(' · ') : '') + '</div>';
 }
 // Pagos a proveedores por transferencia u otros (Caja 1.64-1.65): se informan aparte, no cambian el cuadre del efectivo
 function fueraHTML(a, soloVer) {
@@ -5255,7 +5273,8 @@ function cierreFilas(c) {
   hr(); ce('EFECTIVO', 1);
   l('Fondo inicial', plata(c.fondo)); l('+ Ventas en efectivo', plata(c.efectivo));
   if (N(c.devol_efectivo)) l('- Devoluciones', '-' + plata(c.devol_efectivo));
-  if (N(c.ingresos)) l('+ Ingresos de efectivo', plata(c.ingresos));
+  if (N(c.ingresos) - N(d.guias || 0)) l('+ Ingresos de efectivo', plata(N(c.ingresos) - N(d.guias || 0)));
+  if (N(d.guias)) l('+ Pagos de guías', plata(d.guias));
   if (N(d.proveedores)) l('- Pagos a proveedores', '-' + plata(d.proveedores));
   if (N(d.retiros)) l('- Retiros de caja', '-' + plata(d.retiros));
   if (N(d.a_chica)) l('- A la caja chica', '-' + plata(d.a_chica));
@@ -5272,9 +5291,16 @@ function cierreFilas(c) {
     if (N(d.fuera_chica)) l('Total caja chica', plata(d.fuera_chica), 1);
     if (N(d.fuera_transf)) l('Total transferencias', plata(d.fuera_transf), 1);
   }
-  if ((d.movs || []).length) {
+  if ((d.guias_l || []).length) {
+    hr(); ce('PAGOS DE GUÍAS', 1);
+    d.guias_l.forEach(m => l(new Date(m.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' ' + (m.guia_tipo === 'consignacion' ? 'Consig.' : 'Despacho') + ' N° ' + m.guia_num +
+      (m.guia_cli ? ' ' + m.guia_cli : '') + ' (' + (GUIA_MEDIOS[m.medio] || m.medio) + ')', plata(m.monto)));
+    [['caja', d.guias], ['debito', d.guias_debito], ['credito', d.guias_credito], ['transferencia', d.guias_transf]].filter(x => N(x[1])).forEach(x => l('Total ' + GUIA_MEDIOS[x[0]].toLowerCase(), plata(x[1]), 1));
+  }
+  const movsC = (d.movs || []).filter(m => m.motivo !== 'guia');
+  if (movsC.length) {
     hr(); ce('INGRESOS Y EGRESOS', 1);
-    d.movs.forEach(m => l(new Date(m.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' ' + (MOTIVOS[m.motivo] || m.motivo) +
+    movsC.forEach(m => l(new Date(m.t).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) + ' ' + (MOTIVOS[m.motivo] || m.motivo) +
       (m.proveedor ? ' · ' + m.proveedor : '') + (m.aut_nom && m.aut_nom !== m.us_nom ? ' (aut. ' + m.aut_nom + ')' : ''), (m.tipo === 'egreso' ? '-' : '') + plata(m.monto)));
   }
   if (c.nota) { hr(); F.push({ k: 't', s: 'Nota: ' + c.nota }); }
@@ -5427,7 +5453,9 @@ function resumenCierreTxt(c) {
   L.push('');
   L.push('Efectivo: debería haber ' + plata(c.esperado) + ', se contaron ' + plata(c.contado));
   L.push(dif === 0 ? '✅ Cuadra' : (dif > 0 ? '⚠️ Sobran ' : '⚠️ Faltan ') + plata(Math.abs(dif)));
-  if (N(c.ingresos)) L.push('Ingresos de efectivo: ' + plata(c.ingresos));
+  if (N(c.ingresos) - N(d.guias || 0)) L.push('Ingresos de efectivo: ' + plata(N(c.ingresos) - N(d.guias || 0)));
+  if ((d.guias_l || []).length) L.push('Pagos de guías (' + d.guias_l.length + '): ' + [['caja', d.guias], ['debito', d.guias_debito], ['credito', d.guias_credito], ['transferencia', d.guias_transf]]
+    .filter(x => N(x[1])).map(x => GUIA_MEDIOS[x[0]].toLowerCase() + ' ' + plata(x[1])).join(' · '));
   if (N(c.egresos)) L.push('Egresos (proveedores, retiros): −' + plata(c.egresos));
   if (N(d.fuera_chica) || N(d.fuera_transf) || N(d.fuera_otro)) L.push('Pagos a proveedores sin efectivo de la caja: ' + [N(d.fuera_transf) ? 'transferencia ' + plata(d.fuera_transf) : '',
     N(d.fuera_otro) ? 'otros ' + plata(d.fuera_otro) : '', N(d.fuera_chica) ? 'caja chica ' + plata(d.fuera_chica) : ''].filter(Boolean).join(' · '));
@@ -5717,12 +5745,17 @@ async function accionUsuario(a, id) {
 // Ingreso: entra plata a la caja (sencillo, aporte). Egreso: pago a proveedor o retiro de caja (el retiro de un vendedor lo
 // autoriza un administrador con su PIN, como los descuentos). Van a la base con pos_caja_mov (mismo id = no se duplica);
 // sin internet quedan en movCola (pos.movs.v1) y se envían con la cola de ventas. El cierre los suma / resta al efectivo.
-const MOTIVOS = { ingreso: 'Ingreso de efectivo', proveedor: 'Pago a proveedor', retiro: 'Retiro de caja', otro: 'Otro', fiado: 'Abono de fiado', chica: 'A la caja chica' };
+const MOTIVOS = { ingreso: 'Ingreso de efectivo', proveedor: 'Pago a proveedor', retiro: 'Retiro de caja', otro: 'Otro', fiado: 'Abono de fiado', chica: 'A la caja chica', guia: 'Pago de guía' };
+// Pago de guías (Caja 1.68, pedido del usuario, 2026-12-31: "ingresar las ventas a terreno… ya sea en débito o efectivo… enlazar eso con un número de guía"):
+// Ingreso → «Pago de guía»: tipo (despacho | consignación) + N°, que se busca con pos_guia_buscar; medio efectivo (entra al cuadre) o débito / crédito / transferencia (aparte en el cierre).
+const GUIA_MEDIOS = { caja: 'Efectivo', debito: 'Débito', credito: 'Crédito', transferencia: 'Transferencia' };
+const GUIA_MEDIO_ICO = { caja: 'billete', debito: 'tarjeta', credito: 'tarjeta', transferencia: 'transfer' };
+const guiaTxt = (tipo, num) => (tipo === 'consignacion' ? 'Consignación' : 'Guía de despacho') + ' N° ' + num;
 // Cómo se pagó a un proveedor (Caja 1.64, pedido del usuario: "hay veces que se pagará con efectivo de caja chica o con transferencias"; Caja 1.65: "en vez de caja chica
 // coloquemos otros y exigir una nota para saber de dónde salió la plata"). Solo 'caja' sale del efectivo de esta caja;
 // los otros se anotan aparte en el cierre. `movMedio` = la base lo acepta (pos_caja trae `fuera`; se recuerda para usarlo sin internet).
 const MOV_MEDIOS = { caja: 'Efectivo de la caja', transferencia: 'Transferencia', otro: 'Otros' };
-const MOV_MEDIO_TXT = Object.assign({ chica: 'Caja chica' }, MOV_MEDIOS);   // 'chica' = pagos de la Caja 1.64
+const MOV_MEDIO_TXT = Object.assign({ chica: 'Caja chica', debito: 'Débito', credito: 'Crédito' }, MOV_MEDIOS);   // 'chica' = pagos de la Caja 1.64
 const MOV_MEDIO_ICO = { caja: 'billete', transferencia: 'transfer', otro: 'cuaderno', chica: 'caja' };
 const K_MEDIO = 'pos.medio.v1';
 let movMedio = !!leer(K_MEDIO, false);
@@ -5734,16 +5767,25 @@ function notarMedio(cj) {
   { movMedio = si; guardar(K_MEDIO, si); }
 }
 function abrirMov(tipo, motivo, provIni) {
-  const egreso = tipo === 'egreso'; motivo = egreso ? (motivo || 'proveedor') : 'ingreso';
+  const egreso = tipo === 'egreso'; motivo = egreso ? (motivo || 'proveedor') : (motivo === 'guia' ? 'guia' : 'ingreso');
+  let gTipo = 'despacho', gMedio = 'caja', gInfo = null, gHay = null, gBusca = null, gEspera = 0, gAuto = 0, gSinRed = false;   // pago de guía (Caja 1.68)
   const id = uuid(), admins = usuarios.filter(u => !u.del && u.rol === 'admin');
   let aut = esAdmin() ? { id: usuario.id, nom: usuario.nom } : null, autSel = admins.length === 1 ? admins[0].id : null, autFallas = 0, autEspera = 0;
   const provs = [...new Set(leer(K.prov, []).concat(provsVivos().map(x => x.nom)))];
   let hay = null, sinRed = false;   // efectivo que hay en la caja (null = aún no se sabe)
   let medio = 'caja';   // cómo se paga al proveedor (Caja 1.64)
-  ventana('<div class="v-cab mv-cab ' + (egreso ? 't-rojo' : 't-verde') + '"><i class="mv-ic">' + ico(egreso ? 'sale' : 'entra') + '</i><h2>' + (egreso ? 'Egreso de efectivo' : 'Ingreso de efectivo') +
+  ventana('<div class="v-cab mv-cab ' + (egreso ? 't-rojo' : 't-verde') + '"><i class="mv-ic">' + ico(egreso ? 'sale' : 'entra') + '</i><h2><span id="mvTit">' + (egreso ? 'Egreso de efectivo' : 'Ingreso de efectivo') + '</span>' +
     '<small class="mut">' + esc(cajaAct().nom) + ' · ' + esc(usuario ? usuario.nom : '') + '</small></h2></div>' +
     (egreso ? '<div class="estado mv-hay" id="mvHay">Revisando el efectivo de la caja…</div>' : '') +
-    (egreso ? '<div class="seg mv-mot" id="mvMot"><button data-v="proveedor">' + ico('tienda') + ' Pago a proveedor</button><button data-v="retiro">' + ico('caja') + ' Retiro de caja</button></div>' : '') +
+    (egreso ? '<div class="seg mv-mot" id="mvMot"><button data-v="proveedor">' + ico('tienda') + ' Pago a proveedor</button><button data-v="retiro">' + ico('caja') + ' Retiro de caja</button></div>'
+      : '<div class="seg mv-mot" id="mvMot"><button data-v="ingreso">' + ico('billete') + ' Ingreso de efectivo</button><button data-v="guia">' + ico('camion') + ' Pago de guía</button></div>') +
+    (egreso ? '' : '<div id="mvGuiaZ" class="oculto"><label>¿Qué guía pagan? <small class="mut">(venta en terreno)</small></label>' +
+      '<div class="seg mv-gtipo" id="mvGTipo"><button type="button" data-gt="despacho">Guía de despacho</button><button type="button" data-gt="consignacion">Consignación</button></div>' +
+      '<div class="fila mv-gfila"><input id="mvGNum" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="N° de la guía"><button type="button" id="mvGVer">' + ico('cuaderno') + ' Por cobrar</button></div>' +
+      '<div id="mvGL" class="lista-ventas lv mv-gl oculto"></div><div id="mvGInfo" class="estado mv-ginfo oculto"></div>' +
+      '<div id="mvGCliZ" class="oculto"><label for="mvGCli">Cliente (opcional)</label><input id="mvGCli" maxlength="120" autocomplete="off" placeholder="Ej.: Minimarket Sol"></div>' +
+      '<label>¿Cómo pagó?</label><div class="seg mv-medio" id="mvGMedio">' + Object.keys(GUIA_MEDIOS).map(k => '<button type="button" data-gm="' + k + '">' + ico(GUIA_MEDIO_ICO[k]) + ' ' + GUIA_MEDIOS[k] + '</button>').join('') +
+      '</div><div class="estado oculto" id="mvGMedioAv"></div></div>') +
     '<div id="mvProvZ"><label for="mvProv">Proveedor</label><input id="mvProv" list="mvProvL" autocomplete="off" maxlength="80" placeholder="Ej.: Distribuidora Sur">' +
     '<datalist id="mvProvL">' + provs.map(x => '<option value="' + esc(x) + '">').join('') + '</datalist><div class="mv-tope oculto" id="mvTope"></div>' +
     (egreso ? '<div id="mvMedioZ" class="oculto"><label>¿Cómo se pagó?</label><div class="seg mv-medio" id="mvMedio">' +
@@ -5757,8 +5799,75 @@ function abrirMov(tipo, motivo, provIni) {
     '<button type="button" class="pri" id="mvAutOk" style="flex:none">Autorizar</button></div></div><div id="mvAutListo" class="aut-ok oculto"></div>' +
     '<div class="aviso" id="mvAv"></div>' +
     '<div class="botones cobro-bot"><button onclick="cerrarVentana()">Volver</button><button class="pri" id="mvOk">Registrar</button></div>', 'cobro-v');
+  const pintarGuia = () => {   // pago de guía: tipo, lo que se encontró y el medio
+    const g = motivo === 'guia';
+    $('mvGuiaZ').classList.toggle('oculto', !g);
+    $('mvTit').textContent = g ? 'Pago de guía' : 'Ingreso de efectivo';
+    if (!g) return;
+    $('mvGTipo').querySelectorAll('[data-gt]').forEach(b => b.classList.toggle('sel', b.dataset.gt === gTipo));
+    $('mvGMedio').querySelectorAll('[data-gm]').forEach(b => b.classList.toggle('sel', b.dataset.gm === gMedio));
+    const av = $('mvGMedioAv'); av.className = 'estado' + (gMedio === 'caja' ? ' oculto' : '');
+    av.innerHTML = ico(GUIA_MEDIO_ICO[gMedio]) + ' Con ' + esc((GUIA_MEDIOS[gMedio] || '').toLowerCase()) + ' no entra efectivo a la caja: sale aparte en el cierre.';
+    const el = $('mvGInfo'), n = $('mvGNum').value.trim(), m = leerNum($('mvMonto').value);
+    $('mvGCliZ').classList.toggle('oculto', !(n && gHay === false && !gInfo));
+    if (!n) { el.className = 'estado mv-ginfo oculto'; return; }
+    if (gBusca) { el.className = 'estado mv-ginfo'; el.textContent = 'Buscando la ' + guiaTxt(gTipo, n).toLowerCase() + '…'; return; }
+    if (gSinRed) { el.className = 'estado mv-ginfo'; el.innerHTML = ico('alerta') + ' Sin internet: no se puede revisar la guía. Se enlazará al volver la conexión.'; return; }
+    if (!gInfo) {
+      el.className = 'estado mv-ginfo' + (gHay ? ' mal' : '');
+      el.innerHTML = gHay ? ico('alerta') + ' No se encontró la ' + esc(guiaTxt(gTipo, n).toLowerCase()) + '. Revisa el número y si es despacho o consignación.'
+        : ico('cuaderno') + ' Se anotará la ' + esc(guiaTxt(gTipo, n).toLowerCase()) + ' (este negocio no tiene la app de Guías).';
+      return;
+    }
+    const x = gInfo, falta = Number(x.falta), pagada = x.tipo === 'consignacion' && x.pago === 'pagada' && !Number(x.pagado);
+    const mal = x.estado === 'anulada' || pagada || falta <= 0 || m > falta;
+    el.className = 'estado mv-ginfo' + (mal ? ' mal' : ' bien');
+    el.innerHTML = '<b>' + esc(guiaTxt(x.tipo, x.numero)) + ' · ' + esc(x.cli_nom || 'Sin cliente') + '</b><br>' +
+      [fechaCorta(x.fecha), 'Total ' + plata(x.total), Number(x.pagado) ? 'ya se ingresaron ' + plata(x.pagado) : ''].filter(Boolean).join(' · ') +
+      (x.estado === 'anulada' ? '<br>' + ico('alerta') + ' Esta guía está <b>anulada</b>: no recibe pagos.'
+        : pagada ? '<br>' + ico('alerta') + ' Ya está marcada como <b>pagada</b> en Guías.'
+        : falta <= 0 ? '<br>' + ico('check') + ' Ya está <b>pagada completa</b>.'
+        : '<br>Falta <b id="mvGFalta">' + plata(falta) + '</b>' + (m > falta ? ' · ' + ico('alerta') + ' no puedes ingresar más de eso' : ''));
+  };
+  const buscarGuia = () => {
+    clearTimeout(gEspera); gInfo = null; gSinRed = false;
+    const n = $('mvGNum').value.replace(/\D/g, '');
+    if (!n) { gBusca = null; return pintar(); }
+    const q = gTipo + ':' + n;
+    gBusca = q; pintar();
+    gEspera = setTimeout(async () => {
+      try {
+        const r = await rpc('pos_guia_buscar', { p: { tipo: gTipo, numero: n } });
+        if (gBusca !== q) return;
+        gHay = !!r.guias; gInfo = r.guia || null;
+        if (gInfo && Number(gInfo.falta) > 0 && gInfo.estado !== 'anulada') {   // el monto queda con lo que falta (si no se escribió otro)
+          const m = leerNum($('mvMonto').value);
+          if (!m || m === gAuto) { gAuto = Number(gInfo.falta); $('mvMonto').value = plata(gAuto); }
+          if (gInfo.cli_nom) $('mvGCli').value = '';
+        }
+      } catch (e) { if (gBusca !== q) return; if (e instanceof ErrorRed) gSinRed = true; else { gHay = true; gInfo = null; } }
+      gBusca = null; if ($('mvGInfo')) pintar();
+    }, 350);
+  };
+  const verPorCobrar = async () => {
+    const l = $('mvGL');
+    if (!l.classList.contains('oculto')) { l.classList.add('oculto'); return; }
+    l.className = 'lista-ventas lv mv-gl vacio'; l.textContent = 'Buscando guías por cobrar…';
+    try {
+      const r = await rpc('pos_guia_buscar', { p: {} }), x = r.lista || [];
+      gHay = !!r.guias;
+      l.className = 'lista-ventas lv mv-gl' + (x.length ? '' : ' vacio');
+      l.innerHTML = x.length ? x.map((g, i) => '<button type="button" class="item" data-gi="' + i + '"><span class="lv-h">' + esc(fechaCorta(g.fecha)) + '</span><span class="lv-d"><b>' +
+        esc(guiaTxt(g.tipo, g.numero)) + '</b><small>' + esc(g.cli_nom || '') + (Number(g.pagado) ? ' · ya pagó ' + plata(g.pagado) : '') + '</small></span><b class="lv-t">' + plata(g.falta) + '</b></button>').join('')
+        : (gHay ? 'No hay guías por cobrar: consignaciones por pagar ni despachos de los últimos 14 días.' : 'Este negocio no tiene la app de Guías: escribe el número de la guía.');
+      l.querySelectorAll('[data-gi]').forEach(b => b.onclick = () => {
+        const g = x[Number(b.dataset.gi)]; gTipo = g.tipo; $('mvGNum').value = g.numero; l.classList.add('oculto'); buscarGuia(); $('mvMonto').focus();
+      });
+    } catch (e) { l.className = 'lista-ventas lv mv-gl vacio'; l.textContent = e instanceof ErrorRed ? 'Necesitas internet para ver las guías por cobrar.' : e.message; }
+  };
   const pintar = () => {
     if ($('mvMot')) $('mvMot').querySelectorAll('button').forEach(b => b.classList.toggle('sel', b.dataset.v === motivo));
+    if (!egreso) pintarGuia();
     $('mvProvZ').classList.toggle('oculto', motivo !== 'proveedor');
     if (motivo !== 'proveedor') medio = 'caja';
     const m = leerNum($('mvMonto').value), deCaja = medio === 'caja';
@@ -5780,7 +5889,8 @@ function abrirMov(tipo, motivo, provIni) {
       $('mvHay').className = 'estado' + (no ? ' mal' : '') + (deCaja ? '' : ' oculto');
       $('mvHay').innerHTML = ico('billete') + ' Efectivo en la caja: <b>' + plata(hay) + '</b>' + (no ? '<br>No alcanza: no puedes sacar más de lo que hay.' : '');
     } else if (egreso) $('mvHay').classList.toggle('oculto', !deCaja);
-    $('mvOk').textContent = 'Registrar ' + (egreso ? (motivo === 'retiro' ? 'retiro' : 'pago') : 'ingreso') + (m > 0 ? ' ' + plata(m) : '');
+    $('mvOk').textContent = 'Registrar ' + (egreso ? (motivo === 'retiro' ? 'retiro' : 'pago') : motivo === 'guia' ? 'pago' : 'ingreso') + (m > 0 ? ' ' + plata(m) : '');
+    if (!egreso) { $('mvNotaL').textContent = motivo === 'guia' ? 'Nota (opcional)' : 'Motivo o nota (opcional)'; $('mvNota').placeholder = motivo === 'guia' ? 'Ej.: lo trajo el repartidor' : 'Ej.: sencillo para vuelto'; }
     const tp = motivo === 'proveedor' && topeDe($('mvProv').value.trim());   // tope que dejó el administrador (solo informa)
     $('mvTope').classList.toggle('oculto', !tp);
     if (tp) { $('mvTope').className = 'mv-tope' + (m > Number(tp.tope) ? ' mal' : '');
@@ -5796,7 +5906,14 @@ function abrirMov(tipo, motivo, provIni) {
     $('mvAutQuien').querySelectorAll('[data-aut]').forEach(b => b.onclick = () => { autSel = b.dataset.aut; pedirAut(); $('mvAutPin').focus(); });
     $('mvAutPin').focus();
   };
-  if ($('mvMot')) $('mvMot').onclick = ev => { const b = ev.target.closest('button'); if (b) { motivo = b.dataset.v; $('mvAv').textContent = ''; pintar(); } };
+  if ($('mvMot')) $('mvMot').onclick = ev => { const b = ev.target.closest('button'); if (b) { motivo = b.dataset.v; $('mvAv').textContent = ''; pintar(); if (motivo === 'guia' && !$('mvGNum').value) $('mvGNum').focus(); } };
+  if (!egreso) {
+    $('mvGTipo').onclick = ev => { const b = ev.target.closest('[data-gt]'); if (b && b.dataset.gt !== gTipo) { gTipo = b.dataset.gt; $('mvAv').textContent = ''; buscarGuia(); } };
+    $('mvGMedio').onclick = ev => { const b = ev.target.closest('[data-gm]'); if (b) { gMedio = b.dataset.gm; $('mvAv').textContent = ''; pintar(); } };
+    $('mvGNum').oninput = () => { $('mvAv').textContent = ''; buscarGuia(); };
+    $('mvGNum').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('mvMonto').focus(); } };
+    $('mvGVer').onclick = verPorCobrar;
+  }
   if ($('mvMedio')) $('mvMedio').onclick = ev => {
     const b = ev.target.closest('[data-md]'); if (!b) return;
     medio = b.dataset.md; $('mvAv').textContent = ''; pintar();
@@ -5833,14 +5950,29 @@ function abrirMov(tipo, motivo, provIni) {
       return $('mvNota').focus();
     }
     if (motivo === 'retiro' && !aut) return pedirAut();
+    const gNum = motivo === 'guia' ? $('mvGNum').value.replace(/\D/g, '') : '';
+    if (motivo === 'guia') {
+      if (!gNum) { $('mvAv').textContent = 'Escribe el número de la guía (o elígela en «Por cobrar»).'; return $('mvGNum').focus(); }
+      if (gBusca) { $('mvAv').textContent = 'Espera: estoy buscando la guía.'; return; }
+      const x = gInfo;
+      if (!x && gHay && !gSinRed) { $('mvAv').textContent = 'No se encontró la ' + guiaTxt(gTipo, gNum).toLowerCase() + '. Revisa el número.'; return $('mvGNum').focus(); }
+      if (x && x.estado === 'anulada') { $('mvAv').textContent = 'Esa guía está anulada: no recibe pagos.'; return; }
+      if (x && x.tipo === 'consignacion' && x.pago === 'pagada' && !Number(x.pagado)) { $('mvAv').textContent = 'Esa consignación ya está marcada como pagada en Guías.'; return; }
+      if (x && monto > Number(x.falta)) { $('mvAv').textContent = Number(x.falta) > 0 ? 'A esa guía le falta ' + plata(x.falta) + ': no puedes ingresar más.' : 'Esa guía ya está pagada completa.'; return $('mvMonto').focus(); }
+    }
     const p = { id, caja: cajaAct().id, tipo, motivo, monto: Math.round(monto), nota: $('mvNota').value.trim(), us: usuario && usuario.id,
       us_nom: usuario && usuario.nom, t: Date.now() };
+    if (motivo === 'guia') {
+      p.guia_tipo = gTipo; p.guia_num = Number(gNum);
+      const cli = (gInfo && gInfo.cli_nom) || $('mvGCli').value.trim(); if (cli) p.guia_cli = cli;
+      if (gMedio !== 'caja') p.medio = gMedio;
+    }
     if (motivo === 'proveedor') p.proveedor = prov;
     if (motivo === 'proveedor' && movMedio && medio !== 'caja') p.medio = medio;
     if (motivo === 'retiro') { p.aut = aut.id; p.aut_nom = aut.nom; const ap = aut.pase || paseDe(aut.id); if (ap) p.aut_pase = ap; }
     $('mvOk').disabled = true;
-    let enCola = false;
-    try { await rpc('pos_caja_mov', { p: conPase(p) }); }
+    let enCola = false, res = null;
+    try { res = await rpc('pos_caja_mov', { p: conPase(p) }); }
     catch (e) {
       if (!(e instanceof ErrorRed)) { $('mvAv').textContent = 'No se registró: ' + e.message; $('mvOk').disabled = false; return; }
       p.sin_red = true;   // sin internet: la base lo acepta aunque no pueda revisar el efectivo (la plata ya salió)
@@ -5848,14 +5980,16 @@ function abrirMov(tipo, motivo, provIni) {
     }
     if (prov) guardar(K.prov, [prov].concat(provs.filter(x => norm(x) !== norm(prov))).slice(0, 40));
     cerrarVentana();
-    toast('✔ ' + MOTIVOS[motivo] + ' de ' + plata(p.monto) + (movFuera(p) ? ' (' + MOV_MEDIO_TXT[p.medio].toLowerCase() + ')' : '') + ' registrado' + (enCola ? ' (sin internet: se enviará al volver)' : ''), 4000);
+    toast('✔ ' + MOTIVOS[motivo] + ' de ' + plata(p.monto) + (movFuera(p) ? ' (' + MOV_MEDIO_TXT[p.medio].toLowerCase() + ')' : '') + ' registrado' +
+      (motivo === 'guia' ? ' · ' + guiaTxt(p.guia_tipo, p.guia_num) + (res && res.guia && res.guia.pagada ? ': quedó pagada en Guías' : '') : '') +
+      (enCola ? ' (sin internet: se enviará al volver)' : ''), 5000);
     if (escritorio()) {
       const ai = ajustesImp();
       if (ai.cajon && !movFuera(p)) abrirCajon(true);
-      if (egreso && ai.auto) imprimirDirecto(movFilas(p), { aviso: false });
+      if ((egreso || motivo === 'guia') && ai.auto) imprimirDirecto(movFilas(p), { aviso: false });
     }
   };
-  pintar(); $(motivo === 'proveedor' && !provIni ? 'mvProv' : 'mvMonto').focus();
+  pintar(); $(motivo === 'proveedor' && !provIni ? 'mvProv' : motivo === 'guia' ? 'mvGNum' : 'mvMonto').focus();
   if (egreso) efectivoEnCaja().then(h => { hay = h; if ($('mvHay')) pintar(); }).catch(e => {
     sinRed = true;
     if ($('mvHay')) $('mvHay').textContent = e instanceof ErrorRed ? '⚠ Sin internet: no se puede revisar el efectivo de la caja.' : '⚠ No se pudo revisar el efectivo: ' + e.message;
@@ -5892,11 +6026,16 @@ function movFilas(p) {
   F.push({ k: 'hr' });
   if (p.proveedor) F.push({ k: 'l', a: 'Proveedor', b: p.proveedor });
   if (p.motivo === 'proveedor' && p.medio) F.push({ k: 'l', a: 'Pagado con', b: MOV_MEDIO_TXT[p.medio] || p.medio });
+  if (p.motivo === 'guia') {
+    F.push({ k: 'l', a: 'Guía', b: guiaTxt(p.guia_tipo, p.guia_num) });
+    if (p.guia_cli) F.push({ k: 'l', a: 'Cliente', b: p.guia_cli });
+    F.push({ k: 'l', a: 'Pagó con', b: GUIA_MEDIOS[p.medio || 'caja'] });
+  }
   F.push({ k: 'box', a: 'MONTO', b: plata(p.monto) });
   F.push({ k: 'l', a: 'Registró', b: p.us_nom || '' });
   if (p.aut_nom) F.push({ k: 'l', a: 'Autorizó', b: p.aut_nom });
   if (p.nota) F.push({ k: 't', s: 'Nota: ' + p.nota });
-  F.push({ k: 'c', s: ' ' }); F.push({ k: 'c', s: ' ' }); F.push({ k: 'c', s: '______________________' }); F.push({ k: 'c', s: 'Firma' });
+  F.push({ k: 'c', s: ' ' }); F.push({ k: 'c', s: ' ' }); F.push({ k: 'c', s: '______________________' }); F.push({ k: 'c', s: p.motivo === 'guia' ? 'Firma de quien entrega' : 'Firma' });
   F.push({ k: 'hr' }); F.push({ k: 'c', s: 'Documento interno de control de caja.', g: 0.8 });
   return F;
 }
@@ -6961,6 +7100,10 @@ const CAPI_FUNCIONES = [
     que: 'cada venta del turno con su comprobante, para volver a imprimirlo o compartirlo.', como: 'Toca una venta para verla, <b>anularla</b> (administrador) o <b>Devolver productos</b>. Arriba ves si quedan ventas "por enviar".' },
   { n: 'Ingreso de efectivo', k: ['ingreso de efectivo', 'ingreso '], ir: () => abrirMov('ingreso'), donde: capiMenu('Ingreso de efectivo'),
     que: 'anota la plata que entra a la caja sin ser venta: el sencillo del día, un aporte. Se suma en el cierre.' },
+  { n: 'Pago de guía', k: ['pago de guia', 'pagar una guia', 'venta en terreno', 'ventas en terreno', 'ventas a terreno', 'plata de la guia', 'repartidor'], ir: () => abrirMov('ingreso', 'guia'),
+    donde: capiMenu('Ingreso de efectivo') + ' → «Pago de guía»',
+    que: 'ingresa a la caja la plata de una venta en terreno (guía de despacho o consignación), enlazada al número de la guía.',
+    como: 'Elige el tipo, escribe el N° (o tócala en <b>Por cobrar</b>) y cómo pagó: <b>Efectivo</b> entra al cuadre; <b>Débito</b>, <b>Crédito</b> o <b>Transferencia</b> salen aparte en el cierre. No deja pagar más de lo que vale la guía y una consignación pagada completa queda <b>Pagada</b> en Guías.' },
   { n: 'Egreso de efectivo', k: ['egreso de efectivo', 'egreso ', 'retiro '], ir: () => abrirMov('egreso'), donde: capiMenu('Egreso de efectivo'),
     que: 'anota la plata que sale de la caja: un pago a proveedor (con su nombre) o un retiro. Se resta en el cierre.', como: 'El retiro de un vendedor lo autoriza un administrador. No se puede sacar más de lo que hay. Un pago a proveedor puede hacerse con <b>Efectivo de la caja</b>, <b>Transferencia</b> u <b>Otros</b> (con una nota de dónde salió la plata): los dos últimos no tocan el efectivo y salen aparte en el cierre.' },
   { n: 'Cierre de caja', k: ['cierre de caja', 'cierre ', 'cerrar caja'], ir: () => abrirCierre(), guia: 'cierre', donde: capiMenu('Cierre de caja') + ' (también en el Inicio)',
