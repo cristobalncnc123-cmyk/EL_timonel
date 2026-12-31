@@ -273,7 +273,7 @@ caja | debito | credito | transferencia, `guia_id`/`guia_tipo`/`guia_num`/`guia_
 pagado/falta/pagos; {} → lista por cobrar: consignaciones pendientes y despachos de 14 días). `pos_caja_datos`: el efectivo de las guías va en `ingresos` (cuadre) y además `guias`, `guias_debito`,
 `guias_credito`, `guias_transf`, `guias_l`; `fuera` ya no los incluye. Cierre: `guiasHTML` (`#kGuias`, `#kGuiasTot`; los ingresos en efectivo de guías no se repiten en `movsHTML`), `cierreFilas` "+ Pagos de guías"
 y "PAGOS DE GUÍAS", `resumenCierreTxt` "Pagos de guías (N): …". Capi: `CAPI_FUNCIONES` "Pago de guía". Ejemplo en `demo_cargar` (hoy: una consignación en efectivo, la mitad de un despacho con débito).
-Migración `pagos_de_guias`. Pruebas: `pruebaPagoGuia` (fotos guia-1-pago, guia-2-por-cobrar, guia-3-cierre) y tests/sql escenario "guia_pago" (tests/sql/guiapago.sql).
+Migración `pagos_de_guias` APLICADA en Supabase el 2026-12-31. Pruebas: `pruebaPagoGuia` (fotos guia-1-pago, guia-2-por-cobrar, guia-3-cierre) y tests/sql escenario "guia_pago" (tests/sql/guiapago.sql).
 Etiquetas de precio (Caja 1.32 e Inventario, pedido del usuario; admin): Menú → Administración `mEtiquetas` y botón `#gpEtiq` en Productos →
 `abrirEtiquetas` (filtros `#etFil` Cambiaron de precio / Nunca impresos / Todos, `#etLista`, tamaño `#etTam` chica 3×8, mediana 2×6 (por defecto, `ETQ_TAM_DEF`; Caja 1.36) o grande 2×4; medidas en `ETQ_TAM[t].d`) → PDF hoja
 carta (`etqPDF`: canvas 612×792 pt, líneas de corte, nombre, precio grande, código de barras EAN-13/EAN-8/UPC-A o Code128 propio `etqBarras`).
