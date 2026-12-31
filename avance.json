@@ -1,5 +1,5 @@
 {
-  "actualizado": "2026-12-29",
+  "actualizado": "2026-12-31",
   "pendientes": [
     "Certificado digital",
     "Certificar con el SII",
@@ -24,6 +24,7 @@
     "Retiro de bodega",
     "Pagos a proveedores",
     "Pago por transferencia/otros",
-    "Reglas admin en la base"
+    "Reglas admin en la base",
+    "Detalle del fiado"
   ]
 }
