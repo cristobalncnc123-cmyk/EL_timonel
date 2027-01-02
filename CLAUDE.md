@@ -758,3 +758,14 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   `cerrarVentana`, `ico` y `nativo` son adaptadores de pocas líneas antes del bloque), `inventario.capi.v1.voz`, su package.json y build.yml. Pruebas: `pruebaCapiVoz` en tests/guias
   (foto capi-5-voz) y en el Inventario (fotos capi-8-voz, capi-9-ajustes-voz).
 - Etapas posibles después, sin decidir: 2) buscador de precio y stock; 3) asistente con IA (clave solo en una Edge Function, nunca en la app).
+
+## Pendiente: tarjeta de sellos digital para clientes (pedido del usuario, 2027-01-02; NO desarrollar todavía)
+- Módulo propio, opcional por negocio (licencia aparte).
+- Marcar productos o familias que "dan sello" y definir la regla del premio. Por definir: premio por cantidad de un producto o por monto de compra.
+- QR en la boleta: único, de un solo uso y con vencimiento.
+- La tarjeta del cliente es una página web (sin instalar app).
+- La Caja avisa "Premio disponible" al cajero y hace el canje.
+- Si se anula la venta, se descuenta el sello.
+- El premio sale del inventario como movimiento "canje".
+- Posible: Capi como sello, con diseño propio. Más adelante: Google Wallet y Apple Wallet.
+- Requisito previo: ventas e inventario funcionando.

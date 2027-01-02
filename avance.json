@@ -1,12 +1,13 @@
 {
-  "actualizado": "2026-12-31",
+  "actualizado": "2027-01-02",
   "pendientes": [
     "Certificado digital",
     "Certificar con el SII",
     "Nota de crédito parcial",
     "Pedir folios al SII",
     "Factura electrónica",
-    "Guía electrónica"
+    "Guía electrónica",
+    "Tarjeta de sellos digital"
   ],
   "hechos": [
     "App de Caja",
