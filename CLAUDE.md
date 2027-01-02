@@ -767,6 +767,10 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
 - La Caja avisa "Premio disponible" al cajero y hace el canje.
 - Si se anula la venta, se descuenta el sello.
 - El premio sale del inventario como movimiento "canje".
+- Aviso al completar la tarjeta (acordado con el usuario, 2027-01-02): 1) la tarjeta web cambia a "¡Tarjeta completa!" al escanear el último sello, con un QR para canjear
+  el premio y su fecha de vencimiento; 2) la boleta imprime "¡Completaste tus 10 sellos! Tu premio te espera" si el cliente se identificó; 3) la Caja avisa "Premio disponible" la próxima vez;
+  4) botón de WhatsApp en la Caja con el mensaje listo (como el estado de cuenta del fiado; gratis). Para más adelante: WhatsApp automático (API de Meta, de pago),
+  correo automático (Brevo) y avisos de Google/Apple Wallet. Maqueta (privada del usuario): https://claude.ai/artifact/QmGspwZZjQsgnTATQmtCcC
 - Posible: Capi como sello, con diseño propio. Más adelante: Google Wallet y Apple Wallet.
 - Requisito previo: ventas e inventario funcionando.
 - También en Guías (pedido del usuario, 2027-01-02): las guías de despacho con algunos productos marcados dan sellos al cliente (QR en el PDF de la guía).
