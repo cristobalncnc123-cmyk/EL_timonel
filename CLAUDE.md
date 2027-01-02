@@ -769,3 +769,6 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
 - El premio sale del inventario como movimiento "canje".
 - Posible: Capi como sello, con diseño propio. Más adelante: Google Wallet y Apple Wallet.
 - Requisito previo: ventas e inventario funcionando.
+- También en Guías (pedido del usuario, 2027-01-02): las guías de despacho con algunos productos marcados dan sellos al cliente (QR en el PDF de la guía).
+  Por definir: si es la misma tarjeta que la de la Caja o una aparte, si cuentan también las consignaciones y si el sello se da al hacer la guía o cuando se paga
+  (con el Pago de guía de la Caja 1.68); si la guía se anula, se descuenta el sello.
