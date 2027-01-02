@@ -569,6 +569,11 @@ boleta al cobrar, timbre PDF417 en la XP-80, folios para sin internet, nota de c
 el SII usando el RUT del negocio (en espera: el usuario aún no tiene certificado para probar); después factura y guía de despacho
 en Guías, y (acordado con el usuario) pedir los folios CAF automáticamente al SII como LocalShop, con aviso cuando queden pocos.
 Hoy los folios se suben a mano en Integración SII.
+Pendiente (pedido del usuario, 2027-01-02): **boleta con un proveedor certificado** mientras no esté la certificación propia. La Caja enviaría cada venta a la API del
+proveedor (misma cola, reintento sin internet y reimpresión que hoy) y mostraría su timbre. Comparados (precios aprox. de 2026, sin IVA): OpenFactura (Haulmer) Pyme $360.000/año con documentos
+ilimitados (1.ª opción; confirmar si la API viene en ese plan o solo en Grandes $1.200.000/año), LibreDTE $40.000/mes con 2.000 documentos + $15 c/u (2.ª opción), Bsale API 1,5 UF/mes por
+3.000 documentos + 0,6 UF habilitación; SimpleAPI descartado (exige certificarse igual). Los pagos con tarjeta no necesitan boleta (el voucher vale como boleta). El usuario cotiza y elige;
+preguntas: API en el plan, habilitación ante el SII a cargo del proveedor, timbre PDF417 para la térmica de 80 mm. El certificado del negocio lo recibe el proveedor, nunca el repositorio.
 Núcleo `supabase/functions/_shared/sii/` (JS puro, WebCrypto, mismo resultado en Node y Deno):
 - `xml.js`: árbol `E(nombre, atributos, hijos)`, `xmlTexto`/`documento` (ISO-8859-1, salto de línea entre elementos)
   y `c14n` (canónico inclusivo, igual a lxml), `leerXml`, `limpiar` (solo caracteres ISO-8859-1).
