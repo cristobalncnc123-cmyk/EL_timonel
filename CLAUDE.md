@@ -771,6 +771,10 @@ solo vive en Supabase): el correo llega a cualquier cliente y el cambio de clave
   el premio y su fecha de vencimiento; 2) la boleta imprime "¡Completaste tus 10 sellos! Tu premio te espera" si el cliente se identificó; 3) la Caja avisa "Premio disponible" la próxima vez;
   4) botón de WhatsApp en la Caja con el mensaje listo (como el estado de cuenta del fiado; gratis). Para más adelante: WhatsApp automático (API de Meta, de pago),
   correo automático (Brevo) y avisos de Google/Apple Wallet. Maqueta (privada del usuario): https://claude.ai/artifact/QmGspwZZjQsgnTATQmtCcC
+- Registro del cliente al escanear (acordado con el usuario, 2027-01-02; pantalla 7 de la maqueta): el primer escaneo suma el sello y ofrece "Crea tu tarjeta" con nombre,
+  celular (WhatsApp) y correo opcional, más casilla de consentimiento (ley chilena de datos personales: solo para la tarjeta y avisos, se pueden borrar). El celular es la clave (sin
+  clientes repetidos, como `fiadoClave`); el cliente queda solo en la Caja (y en Guías si da su RUT: por definir). Sin registrarse, el sello queda guardado en su celular. "Ya tengo
+  tarjeta": entra con su celular, confirmado con un enlace por WhatsApp o correo (el SMS es de pago). Cada QR es de un solo uso y vence; un cliente nunca ve datos de otro.
 - Posible: Capi como sello, con diseño propio. Más adelante: Google Wallet y Apple Wallet.
 - Requisito previo: ventas e inventario funcionando.
 - También en Guías (pedido del usuario, 2027-01-02): las guías de despacho con algunos productos marcados dan sellos al cliente (QR en el PDF de la guía).
